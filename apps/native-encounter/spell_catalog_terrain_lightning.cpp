@@ -138,11 +138,15 @@ bool applyDisenchantToSlot(cs::Continuation &c, const Profile &profile,
     a.rangedDistance = 0;
     stripped = true;
   }
-  if (a.flag104) {
+  const bool isNaturalFlyer =
+      !m::isWizardKind(a.ai.kind) &&
+      a.ai.type < profile.native.types.size() &&
+      profile.native.types[a.ai.type].scalar.type_3c != 0;
+  if (a.flag104 && !isNaturalFlyer) {
     a.flag104 = 0;
     stripped = true;
   }
-  if (a.animationKind == 3u) {
+  if (a.animationKind == 3u && !isNaturalFlyer) {
     a.animationKind = 0u;
     stripped = true;
   }
@@ -729,6 +733,94 @@ void executeChainLightning(cs::Continuation &c, const Profile &profile,
   ex.remainingTicks = 12u;
 }
 
+void applyPe32LightningGooeyCounterAtSpawn(cs::Continuation &c, const Profile &profile,
+                                           cs::NativeWizardState &s, m::Cell to) {
+  const auto dims = c.world.dimensions;
+  if (to.x < 0 || to.x >= dims.x || to.y < 0 || to.y >= dims.y ||
+      to.z < 0 || to.z >= dims.z)
+    return;
+  // Exact Chaos.exe 0x00495459 (InitEffect ET 21, targetId == -1) -> 0x00493e20:
+  // Ground-targeted Lightning counters active Gooey Blob (EffectType 0x1a) at spawn
+  // on the struck cell (or z+1 above a full solid block class94 == 0x10), subtracting
+  // SPELL[72].Damage (90) from remaining lifetime (+0x1d2) and switching its animation
+  // to [ANI_7] (EFFECTS0.ani seq 8, 4 passes x 2 frames = 8 ticks -> event 2 -> 0x00497d32).
+  const std::size_t idx =
+      (std::size_t(to.z) * unsigned(dims.y) + unsigned(to.y)) * unsigned(dims.x) +
+      unsigned(to.x);
+  std::uint16_t originTileId = 0u;
+  std::int32_t originClass94 = 0;
+  if (idx < c.native.cells.size()) {
+    originTileId = c.native.cells[idx].kind;
+    if (originTileId < profile.native.terrain.size())
+      originClass94 = profile.native.terrain[originTileId].classification_94;
+  }
+  const auto &lMeta = spellMetaFor(s, 72u);
+  const std::int32_t counterDmg =
+      lMeta.damage > 0 ? lMeta.damage : game::kPe32LightningGooeyCounterDamage;
+  auto cellHead = [&](game::Pe32TileCoord3 cell) -> std::uint16_t {
+    for (std::size_t i = 0; i < s.effects.size(); ++i) {
+      const auto &other = s.effects[i];
+      if (!other.active || !other.extended ||
+          other.extended->kind != cs::NativeExtendedEffectKind::persistentZone ||
+          pe32SpellDescriptor(other.spell).kind != Pe32SpellHandlerKind::gooeyBlob ||
+          other.extended->appliedCount == 0u ||
+          other.extended->hopsRemaining == 27u) {
+        continue;
+      }
+      bool onCell = (other.extended->aim.x == cell.x &&
+                     other.extended->aim.y == cell.y &&
+                     other.extended->aim.z == cell.z);
+      for (const auto &tc : other.extended->trailCells) {
+        if (tc.x == cell.x && tc.y == cell.y && tc.z == cell.z) {
+          onCell = true;
+          break;
+        }
+      }
+      if (onCell)
+        return static_cast<std::uint16_t>(i + 1u);
+    }
+    return game::kPe32MapCellEffectListEmpty;
+  };
+  auto lookupNode = [&](std::uint16_t effId) -> std::optional<game::Pe32CellEffectNode> {
+    if (effId == 0u || effId == game::kPe32MapCellEffectListEmpty)
+      return std::nullopt;
+    const std::size_t slot = static_cast<std::size_t>(effId - 1u);
+    if (slot >= s.effects.size() || !s.effects[slot].active || !s.effects[slot].extended)
+      return std::nullopt;
+    game::Pe32CellEffectNode node;
+    node.effectType = game::kPe32EffectTypeGooeyBlobActive;
+    node.remainingLifetime = static_cast<std::int32_t>(s.effects[slot].extended->remainingTicks);
+    node.nextEffectId = game::kPe32MapCellEffectListEmpty;
+    return node;
+  };
+  const auto counter = game::pe32EvaluateSpellCounterEffect1A(
+      {to.x, to.y, to.z}, {dims.x, dims.y, dims.z}, originTileId, originClass94,
+      cellHead, lookupNode, counterDmg);
+  if (counter.hit && counter.matchedEffectId > 0u) {
+    const std::size_t slot = static_cast<std::size_t>(counter.matchedEffectId - 1u);
+    if (slot < s.effects.size() && s.effects[slot].active && s.effects[slot].extended) {
+      auto &blob = s.effects[slot];
+      if (counter.newRemainingLifetime <= 0) {
+        if (s.economy.originalRules) {
+          blob.extended->hopsRemaining = 27u;
+          blob.extended->remainingTicks = 12u;
+        } else {
+          for (const auto &tc : blob.extended->trailCells)
+            unlinkGooeyActionObject(c, profile, tc);
+          blob.active = false;
+          blob.extended.reset();
+          increment(s.expirations);
+        }
+      } else {
+        blob.extended->remainingTicks = static_cast<unsigned>(counter.newRemainingLifetime);
+        if (s.economy.originalRules && counter.resetAnimation)
+          blob.placement.parameters[3] = 8u;
+      }
+      increment(s.impacts);
+    }
+  }
+}
+
 void executeDirectLightning(cs::Continuation &c, const Profile &profile,
                             const cs::NativeConsequences &fx,
                             cs::NativeWizardState &s,
@@ -765,81 +857,18 @@ void executeDirectLightning(cs::Continuation &c, const Profile &profile,
   } else {
     if (to.x >= 0 && to.x < dims.x && to.y >= 0 && to.y < dims.y &&
         to.z >= 0 && to.z < dims.z) {
-      // Exact Chaos.exe 0x00495459 (targetId == -1) -> 0x00493e20:
-      // Ground-targeted Lightning counters active Gooey Blob (EffectType 0x1a) on the struck
-      // cell (or z+1 above a full solid block class94 == 0x10), subtracting SPELL[72].Damage (90)
-      // from remaining lifetime (+0x1d2) and dissolving it if remaining <= 0.
       const std::size_t idx =
           (std::size_t(to.z) * unsigned(dims.y) + unsigned(to.y)) * unsigned(dims.x) +
           unsigned(to.x);
       std::uint16_t originTileId = 0u;
-      std::int32_t originClass94 = 0;
-      if (idx < c.native.cells.size()) {
+      if (idx < c.native.cells.size())
         originTileId = c.native.cells[idx].kind;
-        if (originTileId < profile.native.terrain.size())
-          originClass94 = profile.native.terrain[originTileId].classification_94;
-      }
-      const auto &lMeta = spellMetaFor(s, 72u);
-      const std::int32_t counterDmg =
-          lMeta.damage > 0 ? lMeta.damage : game::kPe32LightningGooeyCounterDamage;
-      auto cellHead = [&](game::Pe32TileCoord3 cell) -> std::uint16_t {
-        for (std::size_t i = 0; i < s.effects.size(); ++i) {
-          const auto &other = s.effects[i];
-          if (!other.active || !other.extended ||
-              other.extended->kind != cs::NativeExtendedEffectKind::persistentZone ||
-              pe32SpellDescriptor(other.spell).kind != Pe32SpellHandlerKind::gooeyBlob) {
-            continue;
-          }
-          bool onCell = (other.extended->aim.x == cell.x &&
-                         other.extended->aim.y == cell.y &&
-                         other.extended->aim.z == cell.z);
-          for (const auto &tc : other.extended->trailCells) {
-            if (tc.x == cell.x && tc.y == cell.y && tc.z == cell.z) {
-              onCell = true;
-              break;
-            }
-          }
-          if (onCell)
-            return static_cast<std::uint16_t>(i + 1u); // 1-based non-zero slot ID
-        }
-        return game::kPe32MapCellEffectListEmpty;
-      };
-      auto lookupNode = [&](std::uint16_t effId) -> std::optional<game::Pe32CellEffectNode> {
-        if (effId == 0u || effId == game::kPe32MapCellEffectListEmpty)
-          return std::nullopt;
-        const std::size_t slot = static_cast<std::size_t>(effId - 1u);
-        if (slot >= s.effects.size() || !s.effects[slot].active || !s.effects[slot].extended)
-          return std::nullopt;
-        game::Pe32CellEffectNode node;
-        node.effectType = game::kPe32EffectTypeGooeyBlobActive;
-        node.remainingLifetime = static_cast<std::int32_t>(s.effects[slot].extended->remainingTicks);
-        node.nextEffectId = game::kPe32MapCellEffectListEmpty;
-        return node;
-      };
-      const auto counter = game::pe32EvaluateSpellCounterEffect1A(
-          {to.x, to.y, to.z}, {dims.x, dims.y, dims.z}, originTileId, originClass94,
-          cellHead, lookupNode, counterDmg);
-      if (counter.hit && counter.matchedEffectId > 0u) {
-        const std::size_t slot = static_cast<std::size_t>(counter.matchedEffectId - 1u);
-        if (slot < s.effects.size() && s.effects[slot].active && s.effects[slot].extended) {
-          auto &blob = s.effects[slot];
-          if (counter.newRemainingLifetime <= 0) {
-            for (const auto &tc : blob.extended->trailCells)
-              unlinkGooeyActionObject(c, profile, tc);
-            blob.active = false;
-            blob.extended.reset();
-            increment(s.expirations);
-          } else {
-            blob.extended->remainingTicks = static_cast<unsigned>(counter.newRemainingLifetime);
-          }
-          increment(s.impacts);
-        }
-      }
+      if (!s.economy.originalRules)
+        applyPe32LightningGooeyCounterAtSpawn(c, profile, s, to);
       // Exact Chaos.exe 0x0048dc8c -> 0x0048dcf3 -> 0x0048ecf0: when targetId == -1
       // (ground-targeted Lightning or Storm Lightning bolt whose TraceSkyDropImpact
-      // 0x0048a270 missed all creature hitboxes), 0x0048dc89 counters ground hazards
-      // (Gooey Blob ET 26 above) AND shatters struck totem pillars [0x14d..0x16e]
-      // via Totem::Destroy (0x00490354 / 0x0049064b, sound 1026 at top slice).
+      // 0x0048a270 missed all creature hitboxes), 0x0048dc89 shatters struck totem
+      // pillars [0x14d..0x16e] via Totem::Destroy (0x00490354 / 0x0049064b, sound 1026).
       if (originTileId >= 0x14du && originTileId <= 0x16eu) {
         bool shatteredTotem = false;
         int topClearedZ = to.z;
@@ -1351,11 +1380,20 @@ bool tickChainLightningEffect(cs::Continuation &c, const Profile &profile,
     // Also detect any lower-slot summonThrow finishing on this same tick (which in
     // Chaos.exe EffectManager::Update runs before curSlot and frees its slot first),
     // while respecting active creature/weapon projectiles occupying EffectManager
-    // slots via isPe32EffectSlotBusy(c, j).
+    // slots via isPe32EffectSlotBusy(c, j) and active BlastWave clouds (ET 44)
+    // occupying lower slots via hasActivePe32BlastCloud(s).
     e.placement.parameters[59] = c.native.tick;
+    // Exact Chaos.exe EffectManager::Alloc: an active BlastWave cloud occupies lower
+    // slots UNLESS another BlastWave (e.g. Fire 58 ET 6) just detonated on this same
+    // tick and freed its own lower ET 6 parent slot (0x0048dc7f) ahead of this hop.
+    const bool freshParentFreedThisTick = std::any_of(
+        s.blastPoolLeases.begin(), s.blastPoolLeases.end(),
+        [&](const auto &lease) { return lease.startTick == c.native.tick; });
+    const unsigned minNextSlot =
+        (hasActivePe32BlastCloud(s) && !freshParentFreedThisTick) ? (curSlot + 1u) : 0u;
     unsigned nextSlot = UINT32_MAX;
     bool willRecycleSummonSlot = false;
-    for (unsigned j = 0u; j < s.effects.size(); ++j) {
+    for (unsigned j = minNextSlot; j < s.effects.size(); ++j) {
       if (!s.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
         nextSlot = j;
         break;

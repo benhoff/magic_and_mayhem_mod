@@ -1,5 +1,6 @@
 #include "wizards_internal.hpp"
 #include "spell_catalog.hpp"
+#include "spell_catalog_internal.hpp"
 #include "species.hpp"
 #include "../../game/simulation/pe32_ballistic_solver.hpp"
 #include "../../game/simulation/pe32_los_raycast.hpp"
@@ -432,6 +433,9 @@ bool WizardFrame::summon(unsigned actor, unsigned spell, m::Cell aim) {
     c.execution.at(slot).roamHome = *point;
     geometry.snap(*at, *point);
     geometry.reserve(*at, *point, true);
+    // Exact Chaos.exe 0x005065c9 -> 0x0051aa30: Creature::Init morphs trampled
+    // terrain (+0xc8 morphKind) under the summoned creature's footprint.
+    morphTerrainUnderCreatureFootprint(c, profile, *at);
     if (s.economy.originalRules && slot < c.actions.motion.size()) {
       // Exact Chaos.exe 0x00506ac9..0x00506af2 (Creature::Init):
       // If the owner has a wizard, face toward the wizard's cell (0x00508250);
@@ -920,6 +924,11 @@ bool WizardFrame::launchSummonThrow(unsigned actor, unsigned spell, m::Cell aim)
       e.placement.parameters[5] = floatBits(sol.vz);
       e.placement.parameters[6] = 0u;
       e.placement.parameters[7] = 1u;
+      if (s.economy.originalRules) {
+        e.placement.parameters[spell_detail::kPe32FireClusterOrdParam] =
+            spell_detail::allocatePe32FireClusterOrd(s, c.native.tick, 2u,
+                                                     &c.native.projectiles);
+      }
       ex.trailCells.push_back(ex.origin);
       e.extended = std::move(ex);
       return true;
@@ -957,232 +966,239 @@ bool WizardFrame::launchSummonThrow(unsigned actor, unsigned spell, m::Cell aim)
   return true;
 }
 
-void WizardFrame::advanceSummonThrows() {
-  bool summonedAny = false;
+bool WizardFrame::advanceSummonThrowAtSlot(unsigned i) {
+  if (i >= s.effects.size())
+    return false;
+  auto &e = s.effects[i];
+  if (!e.active || !e.extended ||
+      e.extended->kind != cs::NativeExtendedEffectKind::summonThrow)
+    return false;
+  auto &ex = *e.extended;
+  if (ex.appliedCount == c.native.tick + 1u)
+    return false;
+  ex.appliedCount = c.native.tick + 1u;
   const auto dims = c.world.dimensions;
   const int spanFx = std::max(1, dims.x * 32);
   const int spanFy = std::max(1, dims.y * 32);
   const int maxFz = std::max(0, dims.z * 16 - 1);
-  for (unsigned i = 0; i < s.effects.size(); ++i) {
-    auto &e = s.effects[i];
-    if (!e.active || !e.extended ||
-        e.extended->kind != cs::NativeExtendedEffectKind::summonThrow)
-      continue;
-    auto &ex = *e.extended;
-    if (ex.appliedCount == c.native.tick + 1u)
-      continue;
-    ex.appliedCount = c.native.tick + 1u;
-    if (s.economy.originalRules && e.placement.active &&
-        e.placement.parameters[7] == 1u && dims.x > 0 && dims.y > 0 && dims.z > 0 &&
-        !c.native.cells.empty()) {
-      auto bitsToFloat = [](std::uint32_t u) -> float {
-        float v = 0.0f;
-        std::memcpy(&v, &u, sizeof(v));
-        return v;
-      };
-      const game::Pe32IntVec3 bOrigin{
-          static_cast<std::int32_t>(e.placement.parameters[0]),
-          static_cast<std::int32_t>(e.placement.parameters[1]),
-          static_cast<std::int32_t>(e.placement.parameters[2])};
-      const float vx = bitsToFloat(e.placement.parameters[3]);
-      const float vy = bitsToFloat(e.placement.parameters[4]);
-      const float vz = bitsToFloat(e.placement.parameters[5]);
-      std::int32_t accDist = static_cast<std::int32_t>(e.placement.parameters[6]);
-      std::int32_t x = static_cast<std::int32_t>(e.placement.units[0]);
-      std::int32_t y = static_cast<std::int32_t>(e.placement.units[1]);
-      std::int32_t z = static_cast<std::int32_t>(e.placement.units[2]);
-      const std::int32_t frame = static_cast<std::int32_t>(++ex.pulseCounter);
-      const auto arc = game::pe32EvalBallisticArcStep(bOrigin, vx, vy, vz, frame, dims.z);
-      if (arc.outOfZBounds || frame > 80) {
-        e.active = false;
-        e.extended.reset();
-        continue;
+  if (s.economy.originalRules && e.placement.active &&
+      e.placement.parameters[7] == 1u && dims.x > 0 && dims.y > 0 && dims.z > 0 &&
+      !c.native.cells.empty()) {
+    auto bitsToFloat = [](std::uint32_t u) -> float {
+      float v = 0.0f;
+      std::memcpy(&v, &u, sizeof(v));
+      return v;
+    };
+    const game::Pe32IntVec3 bOrigin{
+        static_cast<std::int32_t>(e.placement.parameters[0]),
+        static_cast<std::int32_t>(e.placement.parameters[1]),
+        static_cast<std::int32_t>(e.placement.parameters[2])};
+    const float vx = bitsToFloat(e.placement.parameters[3]);
+    const float vy = bitsToFloat(e.placement.parameters[4]);
+    const float vz = bitsToFloat(e.placement.parameters[5]);
+    std::int32_t accDist = static_cast<std::int32_t>(e.placement.parameters[6]);
+    std::int32_t x = static_cast<std::int32_t>(e.placement.units[0]);
+    std::int32_t y = static_cast<std::int32_t>(e.placement.units[1]);
+    std::int32_t z = static_cast<std::int32_t>(e.placement.units[2]);
+    const std::int32_t frame = static_cast<std::int32_t>(++ex.pulseCounter);
+    const auto arc = game::pe32EvalBallisticArcStep(bOrigin, vx, vy, vz, frame, dims.z);
+    if (arc.outOfZBounds || frame > 80) {
+      e.active = false;
+      e.extended.reset();
+      return false;
+    }
+    const std::int32_t nx = wrap(arc.nextSubPos.x, spanFx);
+    const std::int32_t ny = wrap(arc.nextSubPos.y, spanFy);
+    const std::int32_t nz = arc.nextSubPos.z;
+    const std::int32_t spellSubRange =
+        static_cast<std::int32_t>((e.spell < s.spells.size() && s.spells[e.spell].range > 0)
+                                      ? s.spells[e.spell].range
+                                      : 7) * 32;
+    const std::size_t terrainCount = profile.native.terrain.size();
+    std::int32_t dummy = 0;
+    auto ray = game::Pe32Ray3D::init(x, y, z, nx, ny, nz, dims.x, dims.y, 32, &dummy);
+    bool hitTerrain = false;
+    unsigned hitCreatureSlot = UINT32_MAX;
+    m::Cell curCell{x >> 5, y >> 5, z >> 4};
+    m::Cell hitCell = curCell;
+    bool destroyedOob = false;
+    for (unsigned st = 0u; st < 1000u; ++st) {
+      if (x == nx && y == ny && z == nz)
+        break;
+      ray.step(x, y, z, accDist);
+      if (z < 0 || z >= dims.z * 16) {
+        destroyedOob = true;
+        break;
       }
-      const std::int32_t nx = wrap(arc.nextSubPos.x, spanFx);
-      const std::int32_t ny = wrap(arc.nextSubPos.y, spanFy);
-      const std::int32_t nz = arc.nextSubPos.z;
-      const std::int32_t spellSubRange =
-          static_cast<std::int32_t>((e.spell < s.spells.size() && s.spells[e.spell].range > 0)
-                                        ? s.spells[e.spell].range
-                                        : 7) * 32;
-      const std::size_t terrainCount = profile.native.terrain.size();
-      std::int32_t dummy = 0;
-      auto ray = game::Pe32Ray3D::init(x, y, z, nx, ny, nz, dims.x, dims.y, 32, &dummy);
-      bool hitTerrain = false;
-      unsigned hitCreatureSlot = UINT32_MAX;
-      m::Cell curCell{x >> 5, y >> 5, z >> 4};
-      m::Cell hitCell = curCell;
-      bool destroyedOob = false;
-      for (unsigned st = 0u; st < 1000u; ++st) {
-        if (x == nx && y == ny && z == nz)
-          break;
-        ray.step(x, y, z, accDist);
-        if (z < 0 || z >= dims.z * 16) {
-          destroyedOob = true;
+      x = wrap(x, spanFx);
+      y = wrap(y, spanFy);
+      const int cx = x >> 5;
+      const int cy = y >> 5;
+      const int cz = z >> 4;
+      curCell = {cx, cy, cz};
+      const std::size_t cIdx =
+          (std::size_t(cz) * std::size_t(dims.y) + std::size_t(cy)) *
+              std::size_t(dims.x) +
+          std::size_t(cx);
+      if (cIdx < c.native.cells.size()) {
+        const auto &cell = c.native.cells[cIdx];
+        if ((cell.flags & 0x4000u) != 0u) {
+          hitTerrain = true;
+          hitCell = curCell;
           break;
         }
-        x = wrap(x, spanFx);
-        y = wrap(y, spanFy);
-        const int cx = x >> 5;
-        const int cy = y >> 5;
-        const int cz = z >> 4;
-        curCell = {cx, cy, cz};
-        const std::size_t cIdx =
-            (std::size_t(cz) * std::size_t(dims.y) + std::size_t(cy)) *
-                std::size_t(dims.x) +
-            std::size_t(cx);
-        if (cIdx < c.native.cells.size()) {
-          const auto &cell = c.native.cells[cIdx];
-          if ((cell.flags & 0x4000u) != 0u) {
+        if (cell.kind != 0u && cell.kind < terrainCount) {
+          game::Pe32VoxelMask32 mask{};
+          for (std::size_t k = 0u; k < 32u; ++k)
+            mask[k] = std::to_integer<std::uint8_t>(
+                profile.native.terrain[cell.kind].unknown_00[k]);
+          if (game::pe32IsTerrainVoxelSolid(mask, (x >> 2) & 7, (y >> 2) & 7,
+                                            (z >> 2) & 3)) {
             hitTerrain = true;
             hitCell = curCell;
             break;
           }
-          if (cell.kind != 0u && cell.kind < terrainCount) {
-            game::Pe32VoxelMask32 mask{};
-            for (std::size_t k = 0u; k < 32u; ++k)
-              mask[k] = std::to_integer<std::uint8_t>(
-                  profile.native.terrain[cell.kind].unknown_00[k]);
-            if (game::pe32IsTerrainVoxelSolid(mask, (x >> 2) & 7, (y >> 2) & 7,
-                                              (z >> 2) & 3)) {
-              hitTerrain = true;
-              hitCell = curCell;
-              break;
-            }
-          }
-          for (std::size_t n = 0u; n < 27u && hitCreatureSlot == UINT32_MAX; ++n) {
-            const game::Pe32IntVec3 off =
-                (n == 0u) ? game::Pe32IntVec3{0, 0, 0} : game::kPe32NeighborOffsets27[n];
-            const int nzCell = cz + off.z;
-            if (nzCell < 0 || nzCell >= dims.z)
-              continue;
-            const int nxCell = wrap(cx + off.x, dims.x);
-            const int nyCell = wrap(cy + off.y, dims.y);
-            const std::size_t nIdx =
-                (std::size_t(nzCell) * std::size_t(dims.y) + std::size_t(nyCell)) *
-                    std::size_t(dims.x) +
-                std::size_t(nxCell);
-            if (nIdx >= c.native.cells.size())
-              continue;
-            const std::uint16_t occVal = c.native.cells[nIdx].occupant;
-            if (occVal == 0xffffu)
-              continue;
-            const unsigned occSlot = unsigned(occVal - 1u);
-            if (occSlot >= c.world.creatures.size() || occSlot == ex.source)
-              continue;
-            const auto &occ = c.world.creatures[occSlot];
-            if (!living(occ) || occ.ai.type == 27u)
-              continue;
-            const int odx = game::pe32TorusSignedDelta(x, occ.finePosition.x, spanFx);
-            const int ody = game::pe32TorusSignedDelta(y, occ.finePosition.y, spanFy);
-            const int odz = z - occ.finePosition.z;
-            const auto hb = game::Pe32CreatureHitbox::init(
-                int(occ.height), occ.width == 2u);
-            if (hb.contains(odx, ody, odz)) {
-              hitCreatureSlot = occSlot;
-              hitCell = curCell;
-              break;
-            }
-          }
-          if (hitCreatureSlot != UINT32_MAX)
+        }
+        for (std::size_t n = 0u; n < 27u && hitCreatureSlot == UINT32_MAX; ++n) {
+          const game::Pe32IntVec3 off =
+              (n == 0u) ? game::Pe32IntVec3{0, 0, 0} : game::kPe32NeighborOffsets27[n];
+          const int nzCell = cz + off.z;
+          if (nzCell < 0 || nzCell >= dims.z)
+            continue;
+          const int nxCell = wrap(cx + off.x, dims.x);
+          const int nyCell = wrap(cy + off.y, dims.y);
+          const std::size_t nIdx =
+              (std::size_t(nzCell) * std::size_t(dims.y) + std::size_t(nyCell)) *
+                  std::size_t(dims.x) +
+              std::size_t(nxCell);
+          if (nIdx >= c.native.cells.size())
+            continue;
+          const std::uint16_t occVal = c.native.cells[nIdx].occupant;
+          if (occVal == 0xffffu)
+            continue;
+          const unsigned occSlot = unsigned(occVal - 1u);
+          if (occSlot >= c.world.creatures.size() || occSlot == ex.source)
+            continue;
+          const auto &occ = c.world.creatures[occSlot];
+          if (!living(occ) || occ.ai.type == 27u)
+            continue;
+          const int odx = game::pe32TorusSignedDelta(x, occ.finePosition.x, spanFx);
+          const int ody = game::pe32TorusSignedDelta(y, occ.finePosition.y, spanFy);
+          const int odz = z - occ.finePosition.z;
+          const auto hb = game::Pe32CreatureHitbox::init(
+              int(occ.height), occ.width == 2u);
+          if (hb.contains(odx, ody, odz)) {
+            hitCreatureSlot = occSlot;
+            hitCell = curCell;
             break;
-        }
-        if ((accDist / 2) > (spellSubRange + 32)) {
-          destroyedOob = true;
-          break;
-        }
-      }
-      if (destroyedOob) {
-        e.active = false;
-        e.extended.reset();
-        continue;
-      }
-      if (hitTerrain || hitCreatureSlot < c.world.creatures.size()) {
-        const unsigned source = ex.source;
-        const unsigned spell = e.spell;
-        const unsigned refundMana = unsigned(std::max(0, ex.damage)) * 256u;
-        bool materialized = false;
-        if (source < c.world.creatures.size() && living(c.world.creatures.at(source))) {
-          if (summon(source, spell, hitCell)) {
-            summonedAny = true;
-            materialized = true;
-          } else if (refundMana > 0u) {
-            mana(source, refundMana);
           }
         }
-        if (materialized) {
-          // Morph ET 6 in-place to ET 8 summon puff (active spawnTick..spawnTick+8 = 9 ticks,
-          // freed on spawnTick+9, matching Chaos.exe EffectManager slot hold and
-          // campaign_mission_deployments.cpp) using a resolved terrainEdit carrier.
-          e.spell = 38u;
-          e.placement.active = false;
-          e.placement.type = 8u;
-          ex.kind = cs::NativeExtendedEffectKind::terrainEdit;
-          ex.resolved = true;
-          ex.radius = 0u;
-          ex.pulseInterval = 1u;
-          ex.hopsRemaining = 8u;
-          // Exact Chaos.exe 0x00489200 + 0x00494ab0 (ET 8 CREATESPELL animation length):
-          // 2x2/special species {2, 4, 6, 7, 8, 9, 17, 18} select ANI_17..19 (8 ticks);
-          // standard species select ANI_14 (Chaos, 9t), ANI_15 (Law, 9t), or ANI_16 (Neutral, 8t).
-          const bool isLargeOrSpecialCreateAnim =
-              spell == 2u || spell == 4u || spell == 6u || spell == 7u ||
-              spell == 8u || spell == 9u || spell == 17u || spell == 18u;
-          const unsigned align =
-              (spell >= 1u && spell < s.spellMeta.size()) ? s.spellMeta[spell].alignment : 1u;
-          ex.remainingTicks =
-              (!isLargeOrSpecialCreateAnim && (align == 0u || align == 2u)) ? 9u : 8u;
-          ex.appliedCount = c.native.tick + 1u;
-        } else {
-          e.active = false;
-          e.extended.reset();
-        }
-        continue;
+        if (hitCreatureSlot != UINT32_MAX)
+          break;
       }
-      const unsigned uFx = unsigned(wrap(x, spanFx));
-      const unsigned uFy = unsigned(wrap(y, spanFy));
-      const unsigned uFz = unsigned(std::clamp(z, 0, maxFz));
-      const unsigned cx = uFx >> 5;
-      const unsigned cy = uFy >> 5;
-      const unsigned cz = uFz >> 4;
-      e.placement.units = {uFx, uFy, uFz};
-      e.placement.position = {cx, cy, cz};
-      e.placement.cell = (cz * unsigned(dims.y) + cy) * unsigned(dims.x) + cx;
-      e.placement.parameters[6] = static_cast<std::uint32_t>(accDist);
-      const m::Cell trailCell{int(cx), int(cy), int(cz)};
-      if (ex.trailCells.size() < 64 &&
-          (ex.trailCells.empty() || !(ex.trailCells.back() == trailCell)))
-        ex.trailCells.push_back(trailCell);
-      ex.remainingTicks = std::max(ex.remainingTicks, 2u);
-      continue;
+      if ((accDist / 2) > (spellSubRange + 32)) {
+        destroyedOob = true;
+        break;
+      }
     }
-    ++ex.pulseCounter;
-    const unsigned total = std::max(1u, ex.pulseInterval);
-    const double t = double(std::min(ex.pulseCounter, total)) / double(total);
-    const auto pt = evaluateSummonArcFine(ex.origin, ex.aim, c.world.dimensions, t);
-    setSummonThrowPlacement(c, e, pt[0], pt[1], pt[2]);
-    const m::Cell curCell{int(e.placement.position[0]),
-                          int(e.placement.position[1]),
-                          int(e.placement.position[2])};
-    if (ex.trailCells.size() < 64 &&
-        (ex.trailCells.empty() || !(ex.trailCells.back() == curCell)))
-      ex.trailCells.push_back(curCell);
-    if (ex.remainingTicks > 1u)
-      --ex.remainingTicks;
-    if (ex.pulseCounter >= total) {
-      const unsigned source = ex.source;
-      const unsigned spell = e.spell;
-      const m::Cell dest = ex.aim;
-      const unsigned refundMana = unsigned(std::max(0, ex.damage)) * 256u;
+    if (destroyedOob) {
       e.active = false;
       e.extended.reset();
-      if (source < c.world.creatures.size() && living(c.world.creatures.at(source))) {
-        if (summon(source, spell, dest))
-          summonedAny = true;
-        else if (refundMana > 0u)
-          mana(source, refundMana);
-      }
+      return false;
     }
+    if (hitTerrain || hitCreatureSlot < c.world.creatures.size()) {
+      const unsigned source = ex.source;
+      const unsigned spell = e.spell;
+      const unsigned refundMana = unsigned(std::max(0, ex.damage)) * 256u;
+      bool materialized = false;
+      if (source < c.world.creatures.size() && living(c.world.creatures.at(source))) {
+        if (summon(source, spell, hitCell)) {
+          materialized = true;
+        } else if (refundMana > 0u) {
+          mana(source, refundMana);
+        }
+      }
+      if (materialized) {
+        // Morph ET 6 in-place to ET 8 summon puff (active spawnTick..spawnTick+8 = 9 ticks,
+        // freed on spawnTick+9, matching Chaos.exe EffectManager slot hold and
+        // campaign_mission_deployments.cpp) using a resolved terrainEdit carrier.
+        e.spell = 38u;
+        e.placement.active = false;
+        e.placement.type = 8u;
+        ex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+        ex.resolved = true;
+        ex.radius = 0u;
+        ex.pulseInterval = 1u;
+        ex.hopsRemaining = 8u;
+        // Exact Chaos.exe 0x00489200 + 0x00494ab0 (ET 8 CREATESPELL animation length):
+        // 2x2/special species {2, 4, 6, 7, 8, 9, 17, 18} select ANI_17..19 (8 ticks);
+        // standard species select ANI_14 (Chaos, 9t), ANI_15 (Law, 9t), or ANI_16 (Neutral, 8t).
+        const bool isLargeOrSpecialCreateAnim =
+            spell == 2u || spell == 4u || spell == 6u || spell == 7u ||
+            spell == 8u || spell == 9u || spell == 17u || spell == 18u;
+        const unsigned align =
+            (spell >= 1u && spell < s.spellMeta.size()) ? s.spellMeta[spell].alignment : 1u;
+        ex.remainingTicks =
+            (!isLargeOrSpecialCreateAnim && (align == 0u || align == 2u)) ? 9u : 8u;
+        ex.appliedCount = c.native.tick + 1u;
+      } else {
+        e.active = false;
+        e.extended.reset();
+      }
+      return materialized;
+    }
+    const unsigned uFx = unsigned(wrap(x, spanFx));
+    const unsigned uFy = unsigned(wrap(y, spanFy));
+    const unsigned uFz = unsigned(std::clamp(z, 0, maxFz));
+    const unsigned cx = uFx >> 5;
+    const unsigned cy = uFy >> 5;
+    const unsigned cz = uFz >> 4;
+    e.placement.units = {uFx, uFy, uFz};
+    e.placement.position = {cx, cy, cz};
+    e.placement.cell = (cz * unsigned(dims.y) + cy) * unsigned(dims.x) + cx;
+    e.placement.parameters[6] = static_cast<std::uint32_t>(accDist);
+    const m::Cell trailCell{int(cx), int(cy), int(cz)};
+    if (ex.trailCells.size() < 64 &&
+        (ex.trailCells.empty() || !(ex.trailCells.back() == trailCell)))
+      ex.trailCells.push_back(trailCell);
+    ex.remainingTicks = std::max(ex.remainingTicks, 2u);
+    return false;
+  }
+  ++ex.pulseCounter;
+  const unsigned total = std::max(1u, ex.pulseInterval);
+  const double t = double(std::min(ex.pulseCounter, total)) / double(total);
+  const auto pt = evaluateSummonArcFine(ex.origin, ex.aim, c.world.dimensions, t);
+  setSummonThrowPlacement(c, e, pt[0], pt[1], pt[2]);
+  const m::Cell curCell{int(e.placement.position[0]),
+                        int(e.placement.position[1]),
+                        int(e.placement.position[2])};
+  if (ex.trailCells.size() < 64 &&
+      (ex.trailCells.empty() || !(ex.trailCells.back() == curCell)))
+    ex.trailCells.push_back(curCell);
+  if (ex.remainingTicks > 1u)
+    --ex.remainingTicks;
+  if (ex.pulseCounter >= total) {
+    const unsigned source = ex.source;
+    const unsigned spell = e.spell;
+    const m::Cell dest = ex.aim;
+    const unsigned refundMana = unsigned(std::max(0, ex.damage)) * 256u;
+    e.active = false;
+    e.extended.reset();
+    if (source < c.world.creatures.size() && living(c.world.creatures.at(source))) {
+      if (summon(source, spell, dest))
+        return true;
+      else if (refundMana > 0u)
+        mana(source, refundMana);
+    }
+  }
+  return false;
+}
+
+void WizardFrame::advanceSummonThrows() {
+  bool summonedAny = false;
+  for (unsigned i = 0; i < s.effects.size(); ++i) {
+    if (advanceSummonThrowAtSlot(i))
+      summonedAny = true;
   }
   if (summonedAny)
     cs::updateNativeWorldPlannerSources(c);

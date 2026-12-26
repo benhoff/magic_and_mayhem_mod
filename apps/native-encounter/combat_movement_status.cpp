@@ -708,11 +708,9 @@ void Combat::pulseLureAura(m::AutonomousCreature &a) {
       continue;
     if (roll < threshold) {
       if (commands->target(other, int(a.ai.slot))) {
+        // Exact Chaos.exe 0x00514198 (Creature::PulseLureAura): sets +0x784 = 1
+        // without modifying +0x788 (which remains 0 from Creature::Init).
         other.block784 = 1u;
-        if (c.native.wizards)
-          c.native.wizards->subvertedOwners[other.ai.slot] = a.ai.owner;
-        if (aux)
-          aux->subvertedOwnerBySlot[other.ai.slot] = a.ai.owner;
       }
     }
   }

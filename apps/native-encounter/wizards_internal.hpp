@@ -79,6 +79,7 @@ class WizardFrame {
   std::optional<m::Cell> resolveSummonDestination(unsigned actor, unsigned spell,
                                                   m::Cell aim);
   bool launchSummonThrow(unsigned actor, unsigned spell, m::Cell aim);
+  bool advanceSummonThrowAtSlot(unsigned slotIdx);
   void advanceSummonThrows();
 
   void launch(cs::NativeWizardEffect &e, const cast::CastEffectDescriptor &d);
@@ -150,6 +151,7 @@ class WizardFrame {
   void bloodLust(cs::NativeWizardEffect &e);
   void cure(cs::NativeWizardEffect &e);
   void projectiles();
+  void advanceWizardProjectileAtSlot(unsigned slotIdx);
 
 public:
   WizardFrame(cs::Continuation &state, const Profile &p,

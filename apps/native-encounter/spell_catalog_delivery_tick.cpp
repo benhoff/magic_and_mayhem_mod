@@ -114,7 +114,8 @@ bool stepLiveStraightMeteorDelivery(const cs::Continuation &c,
   const std::size_t terrainCount = profile.native.terrain.size();
 
   const bool isIllusionRay = (e.spell == 86u);
-  const bool isSingleTargetRay = (e.spell == 86u || e.spell == 54u);
+  const bool isSingleTargetRay =
+      (e.spell == 86u || e.spell == 54u || e.spell == 46u || e.spell == 44u);
   const std::int32_t maxRangeFine =
       static_cast<std::int32_t>(sp.range > 0 ? sp.range : 12) * 32 + 32;
   bool arrived = !isSingleTargetRay && (rx == tx && ry == ty && rz == tz);
@@ -192,7 +193,8 @@ bool stepLiveStraightMeteorDelivery(const cs::Continuation &c,
       if (occSlot >= c.world.creatures.size() || occSlot == ex.source)
         continue;
       const auto &occ = c.world.creatures[occSlot];
-      if (!living(occ) || (!isIllusionRay && occ.ai.type == 27u))
+      if ((!isSingleTargetRay ? !living(occ) : !occ.ai.active) ||
+          (!isIllusionRay && occ.ai.type == 27u))
         continue;
       const std::int32_t hdx =
           game::pe32TorusSignedDelta(rx, occ.finePosition.x, spanFx);
@@ -299,8 +301,11 @@ BallisticOrbStepResult stepLiveBallisticCastDeliveryOrb(
   const std::int32_t spellSubRange =
       static_cast<std::int32_t>(sp.range > 0 ? sp.range : 12) * 32;
   const std::size_t terrainCount = profile.native.terrain.size();
-  std::int32_t dummy = 0;
-  auto ray = game::Pe32Ray3D::init(x, y, z, nx, ny, nz, dims.x, dims.y, 32, &dummy);
+  // Exact Chaos.exe 0x004891c3..0x004891e0: Effect::UpdateBallistic passes
+  // &effect->accDist (+0x1ce) to Ray3D::Init (0x004df3a0), resetting accDist = 0
+  // on each tick's sub-segment rather than accumulating across multi-tick arcs.
+  accDist = 0;
+  auto ray = game::Pe32Ray3D::init(x, y, z, nx, ny, nz, dims.x, dims.y, 32, &accDist);
 
   bool hitTerrain = false;
   unsigned hitCreatureSlot = UINT32_MAX;
@@ -851,7 +856,7 @@ void activateFireTileBlastWaveDelivery(cs::Continuation &c,
   // spawned during the t=1..9 initial arena ET 8 summon-effect window in Chaos.exe;
   // those ET 8 effects expire on t=9..10 so casts at t>=10 start at slot 125).
   unsigned freeSlotsBefore = 0u;
-  if (!s.effects.empty() && &e >= s.effects.data() &&
+  if (!hasActivePe32BlastCloud(s) && !s.effects.empty() && &e >= s.effects.data() &&
       &e < s.effects.data() + s.effects.size()) {
     const std::size_t myIdx = static_cast<std::size_t>(&e - s.effects.data());
     for (std::size_t idx = 0u; idx < myIdx; ++idx) {
@@ -880,6 +885,59 @@ void activateFireTileBlastWaveDelivery(cs::Continuation &c,
   ex.remainingTicks = 600u;
   ex.resolved = false;
   ex.trailCells.clear();
+
+  // Exact Chaos.exe 0x004a03c7..0x004a058f (BlastWave::SpawnEffects mode==1 Fire):
+  // when the 1875-slot EffectManager pool fills up mid-BlastWave (e.g. concurrent
+  // Super Fireball), overflow cells (blastSlot > freePool) skip ET 44 allocation
+  // and immediately ignite any living air-cell occupant whose mid-Z matches cz.
+  if (s.economy.originalRules) {
+    const unsigned poolUsed = pe32DynamicEffectPoolUsed(s, c.native.tick, &c);
+    const unsigned freePool = (poolUsed < 1875u) ? (1875u - poolUsed) : 0u;
+    const auto wave = propagateNativeBlastWave(
+        c, profile, ex.aim, std::max(1, ex.damage), std::max(1, ex.strength), true);
+    const auto dims = c.world.dimensions;
+    const bool wrapToroidal = profile.navigationSeal.empty();
+    unsigned totalPositive = 0u;
+    for (const auto &off : game::pe32BlastOrderMsvcOffsets()) {
+      if (wave.atOffset(off.x, off.y, off.z) <= 0)
+        continue;
+      ++totalPositive;
+      if (totalPositive <= freePool)
+        continue;
+      const int cz = ex.aim.z + off.z;
+      if (cz < 0 || cz >= dims.z)
+        continue;
+      const int cx = wrapToroidal ? wrapCoord(ex.aim.x + off.x, dims.x) : (ex.aim.x + off.x);
+      const int cy = wrapToroidal ? wrapCoord(ex.aim.y + off.y, dims.y) : (ex.aim.y + off.y);
+      if (cx < 0 || cx >= dims.x || cy < 0 || cy >= dims.y)
+        continue;
+      const std::size_t cIdx =
+          (std::size_t(cz) * std::size_t(dims.y) + std::size_t(cy)) *
+              std::size_t(dims.x) +
+          std::size_t(cx);
+      if (cIdx >= c.native.cells.size())
+        continue;
+      const auto &cell = c.native.cells[cIdx];
+      if (cell.kind == 0u && cell.occupant != 0xffffu && cell.occupant > 0u) {
+        const unsigned occSlot = unsigned(cell.occupant - 1u);
+        if (occSlot < c.world.creatures.size()) {
+          auto &a = c.world.creatures[occSlot];
+          if (a.ai.active && a.ai.position.x == cx && a.ai.position.y == cy &&
+              (a.ai.position.z + (int(a.height) >> 1)) == cz) {
+            igniteActorFromFireTile(c, profile, a, ex.owner);
+          }
+        }
+      }
+    }
+    if (totalPositive > freePool)
+      e.placement.units[2] = std::max(1u, freePool);
+    if (hasActivePe32BlastCloud(s))
+      e.placement.units[1] = poolUsed;
+    registerPe32BlastPoolLease(c, profile, s, wave, 10u);
+    // Exact Chaos.exe 0x0048dc7f: ET 6 parent frees itself AFTER BlastWave::SpawnEffects,
+    // releasing 1 EffectManager slot while its ET 44 lease rings remain live.
+    e.placement.parameters[kPe32BlastLeaseParentFreedParam] = 1u;
+  }
 
   // Exact Chaos.exe 0x0048dc0f -> 0x0049f5c0 -> 0x004943f0: ET 6 spawns ET 44
   // BlastWave slots BEFORE freeing ET 6's own slot, so subsequent effects (e.g.
@@ -954,8 +1012,7 @@ void activateGooeyBlobDelivery(cs::Continuation &c, const Profile &profile,
       const unsigned occSlot = unsigned(c.native.cells[aimIdx].occupant - 1u);
       if (occSlot < c.world.creatures.size()) {
         auto &a = c.world.creatures[occSlot];
-        if (living(a) && !isAllied(c, int(ex.owner), a.ai.owner) &&
-            !isTargetMagicImmune(c, a.ai.slot, &profile)) {
+        if (living(a) && !isTargetMagicImmune(c, a.ai.slot, &profile)) {
           (void)enterEntangledBehavior6(c, profile, commands, a);
         }
       }
@@ -997,8 +1054,8 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
         BallisticOrbStepResult::handled)
       return;
     liveBallisticArrived = true;
-  } else if ((spell == 89u || spell == 86u || spell == 54u) && s.economy.originalRules &&
-             e.placement.active &&
+  } else if ((spell == 89u || spell == 86u || spell == 54u || spell == 46u || spell == 44u) &&
+             s.economy.originalRules && e.placement.active &&
              dims.x > 0 && dims.y > 0 && dims.z > 0 && !c.native.cells.empty() &&
              (e.placement.parameters[0] != e.placement.parameters[3] ||
               e.placement.parameters[1] != e.placement.parameters[4] ||
@@ -1073,18 +1130,19 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     activateFireTileBlastWaveDelivery(c, profile, s, e);
     return;
   }
-  if (spell == 54u && s.economy.originalRules && ex.target == UINT32_MAX) {
-    // Exact Chaos.exe 0x0048be83..0x0048be88 -> 0x0048cbb0..0x0048d18e:
-    // SPELL_54 (Subversion) ET 7 hitting solid terrain (no creature target) plays
-    // 0x3f3 (1011) at impact cell and refunds ManaCost << 8 to a wizard caster.
+  if ((spell == 54u || spell == 46u || spell == 44u) && s.economy.originalRules &&
+      ex.target == UINT32_MAX) {
+    // Exact Chaos.exe 0x0048be83..0x0048be88 / 0x0048c49a -> 0x0048cbb0..0x0048d18e:
+    // SPELL_54 (Subversion) / SPELL_46 (Petrify) ET 7 hitting solid terrain (no creature target)
+    // plays 0x3f3 (1011) at impact cell and refunds ManaCost << 8 to a wizard caster.
     recordSimulationCue(
         c, {0u, c.native.tick, SimulationCueKind::effectCue,
-            game::kPe32SoundSpellFail, ex.source, 54u, ex.aim});
+            game::kPe32SoundSpellFail, ex.source, spell, ex.aim});
     if (ex.source < c.world.creatures.size() &&
         m::isWizardKind(c.world.creatures[ex.source].ai.kind) &&
         c.world.creatures[ex.source].block7c == 0u &&
-        54u < s.admission.spells.size() && ex.source < s.admission.resource.size()) {
-      const unsigned refundFp8 = unsigned(s.admission.spells[54u].cost) * 256u;
+        spell < s.admission.spells.size() && ex.source < s.admission.resource.size()) {
+      const unsigned refundFp8 = unsigned(s.admission.spells[spell].cost) * 256u;
       addWizardMana(s, ex.source, refundFp8);
       s.economy.manaRefundedFixed += refundFp8;
     }
@@ -1238,6 +1296,18 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
   }
   if (ex.kind == cs::NativeExtendedEffectKind::targetedBuff ||
       ex.kind == cs::NativeExtendedEffectKind::targetedDebuff) {
+    if (spell == 54u && s.economy.originalRules && ex.target != UINT32_MAX) {
+      // Exact Chaos.exe 0x004999c7 (case 0x50 ET 80 Subversion):
+      // Immediately destroy if target is already dead (health == 0); otherwise
+      // EFFECTS11.ani seq 0 ([ANI_75]) has 33 records (32 frames + terminal STOP,
+      // 33 ticks total; event 2 resist roll at t+16).
+      if (ex.target >= c.world.creatures.size() || !living(c.world.creatures.at(ex.target))) {
+        e.active = false;
+        e.extended.reset();
+        return;
+      }
+      ex.remainingTicks = 33u;
+    }
     if (spell == 46u && s.economy.originalRules && ex.target != UINT32_MAX) {
       // Exact Chaos.exe 0x0048c49a -> ET 67 (0x43, Effects10.ani seq 0: 26 ticks total,
       // event 2 at tick 8 calls 0x00493a20 to allocate ET 68 into the lowest free slot).
@@ -1253,58 +1323,134 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
         immediateLevitateRecast) {
       applyTargetedStatus(c, profile, commands, fx, s, spell, ex);
       if (immediateLevitateRecast ||
-          (wasEt30 && s.economy.originalRules && (spell == 83u || spell == 84u))) {
-        // Exact Chaos.exe 0x0048e2bc (Excalibur 83) & 0x0048e3d0 -> 0x0048ce8d
-        // (Ornithopter 84): ET 30 destroys itself immediately on equip (freeing its
-        // EffectManager slot); only Scythian Bow 82 morphs into ET 52 hovering turret.
+          (wasEt30 && s.economy.originalRules && spell != 60u && spell != 78u)) {
+        // Exact Chaos.exe ET 30 completion: once ET 30 applies its status/equip
+        // onto the creature (Invisibility 85, Haste 82, Excalibur 83, Ornithopter 84,
+        // Iron Skin, etc.), ET 30 destroys itself immediately and frees its
+        // EffectManager slot; only Scythian Bow 78 morphs into ET 52 hovering turret
+        // and Unsummon 60 carries its 9-tick vanish timer.
         e.active = false;
         e.extended.reset();
         return;
       }
-      // Exact Chaos.exe 0x0051e820: Unsummon ColorEffect 8 fade removes at t+9;
-      // tickCastDeliveryEffect returns without decrementing remainingTicks on impact tick.
+      if (wasEt30 && s.economy.originalRules && spell == 78u) {
+        // Exact Chaos.exe 0x0048e441: ET 30 morphs IN-PLACE into ET 52 (Scythian
+        // Bow hovering turret), keeping its existing EffectManager slot/ord.
+      }
+      // Exact Chaos.exe 0x0051e820: Unsummon ET 30 destroys itself immediately on
+      // countdown completion after arming ColorEffect 8 vanish (9 ticks on the
+      // creature), freeing its EffectManager slot for subsequent casts. Relocate
+      // the vanish-timer carrier to a high slot (>= 24) so low slots recycle in
+      // exact PE32 order.
       if (spell == 60u && ex.remainingTicks > 1u)
         --ex.remainingTicks;
+      if (spell == 60u && wasEt30 && s.economy.originalRules && slotIdx < 24u) {
+        const unsigned minHi = std::min<unsigned>(
+            s.effects.size() > 4u ? unsigned(s.effects.size() - 4u) : 0u, 24u);
+        unsigned hiSlot = UINT32_MAX;
+        for (unsigned j = minHi; j < s.effects.size(); ++j) {
+          if (j != slotIdx && !s.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
+            hiSlot = j;
+            break;
+          }
+        }
+        if (hiSlot != UINT32_MAX && hiSlot != slotIdx) {
+          auto movedEx = std::move(s.effects[slotIdx].extended);
+          const unsigned movedSpell = s.effects[slotIdx].spell;
+          const auto movedPlacement = s.effects[slotIdx].placement;
+          s.effects[slotIdx].active = false;
+          s.effects[slotIdx].extended.reset();
+          auto &ne = s.effects[hiSlot];
+          const unsigned ngen = ne.generation;
+          ne = {};
+          ne.generation = ngen;
+          increment(ne.generation);
+          ne.active = true;
+          ne.spell = movedSpell;
+          ne.placement = movedPlacement;
+          ne.extended = std::move(movedEx);
+          if (hiSlot > slotIdx && ne.extended)
+            ++ne.extended->remainingTicks;
+          return;
+        }
+      }
     }
-  } else if (desc.kind == Pe32SpellHandlerKind::tornado && s.economy.originalRules) {
-    // Exact Chaos.exe 0x0049572a: Tornado vortex spawn plays 729 at impact cell.
-    recordSimulationCue(
-        c, {0u, c.native.tick, SimulationCueKind::effectCue, 729u,
-            ex.source, 75u, ex.aim});
-    // Exact Chaos.exe 0x0048e945..0x0048e955: Tornado impact draws 1 SIM PRNG
-    // (0x0048eb40(2, 0) on 0x006e1ac8) for spin direction, spawns EffectType 9 in a
-    // new EffectManager slot, and frees the ET 6 cast-delivery slot.
-    (void)game::pe32RollTornadoDirection(m::nextRandom(c.native.random));
-    unsigned newSlot = UINT32_MAX;
+  } else if (desc.kind == Pe32SpellHandlerKind::sloth && s.economy.originalRules) {
+    // Exact Chaos.exe 0x0048e986..0x0048ea07 (SPELL_68 Sloth ET 6 arrival):
+    // ET 6 allocates ET 84 ([ANI_88], 9 ticks, event 2 at tick 3 destroys ET 75 and
+    // allocates ET 81 into its slot) in the lowest free EffectManager slot BEFORE
+    // morphing ET 6 in-place into ET 75. Reserve the ET 84 slot for its 8-tick
+    // lifetime without clamping the main effect's warmup duration.
+    unsigned et84Slot = UINT32_MAX;
     for (unsigned j = 0u; j < s.effects.size(); ++j) {
-      if (j != slotIdx && !s.effects[j].active) {
-        newSlot = j;
+      if (j != slotIdx && !s.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
+        et84Slot = j;
         break;
       }
     }
     const std::size_t cap = std::max<std::size_t>(s.effectCapacity, s.effects.size());
-    if (newSlot == UINT32_MAX && s.effects.size() < cap) {
-      newSlot = unsigned(s.effects.size());
+    if (et84Slot == UINT32_MAX && s.effects.size() < cap) {
+      et84Slot = unsigned(s.effects.size());
       s.effects.emplace_back();
     }
-    if (newSlot != UINT32_MAX && newSlot != slotIdx) {
-      auto movedEx = std::move(s.effects[slotIdx].extended);
-      const unsigned movedSpell = s.effects[slotIdx].spell;
-      const auto movedPlacement = s.effects[slotIdx].placement;
-      s.effects[slotIdx].active = false;
-      s.effects[slotIdx].extended.reset();
-      auto &ne = s.effects[newSlot];
+    if (et84Slot != UINT32_MAX && et84Slot != slotIdx) {
+      auto &ne = s.effects[et84Slot];
       const unsigned ngen = ne.generation;
       ne = {};
       ne.generation = ngen;
       increment(ne.generation);
       ne.active = true;
-      ne.spell = movedSpell;
-      ne.placement = movedPlacement;
-      ne.extended = std::move(movedEx);
-      if (newSlot > slotIdx && ne.extended)
-        ne.extended->pulseCounter = 1u;
+      ne.spell = 68u;
+      ne.placement.type = 84u;
+      cs::NativeExtendedEffect nex{};
+      nex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+      nex.resolved = true;
+      nex.source = ex.source;
+      nex.target = UINT32_MAX;
+      nex.owner = ex.owner;
+      nex.origin = ex.origin;
+      nex.aim = ex.aim;
+      nex.pulseInterval = 1u;
+      nex.hopsRemaining = 8u;
+      nex.appliedCount = (et84Slot > slotIdx) ? (c.native.tick + 1u) : 0u;
+      nex.remainingTicks = 8u;
+      ne.extended = std::move(nex);
     }
+  } else if (desc.kind == Pe32SpellHandlerKind::tornado && s.economy.originalRules) {
+    // Exact Chaos.exe 0x0048e93d -> 0x00489f90: if the impact cell is a solid block
+    // (kind != 0 && classification_94 == 0x10), lift Tornado tile Z by +1 once before
+    // SetType(9) (sound 729 at 0x0049572a, spin-up ET 20 layers, and vortex MoveTo
+    // fallback all use the lifted Z).
+    if (dims.x > 0 && dims.y > 0 && dims.z > 0 && !c.native.cells.empty() &&
+        ex.aim.x >= 0 && ex.aim.x < dims.x && ex.aim.y >= 0 && ex.aim.y < dims.y &&
+        ex.aim.z >= 0 && ex.aim.z < dims.z) {
+      const std::size_t idx =
+          (std::size_t(ex.aim.z) * std::size_t(dims.y) + std::size_t(ex.aim.y)) *
+              std::size_t(dims.x) +
+          std::size_t(ex.aim.x);
+      if (idx < c.native.cells.size()) {
+        const unsigned k = c.native.cells[idx].kind;
+        if (k != 0u && k < profile.native.terrain.size() &&
+            profile.native.terrain[k].classification_94 == 0x10 &&
+            ex.aim.z + 1 < dims.z) {
+          ++ex.aim.z;
+        }
+      }
+    }
+    // Exact Chaos.exe 0x0049572a: Tornado vortex spawn plays 729 at impact cell.
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::effectCue, 729u,
+            ex.source, 75u, ex.aim});
+    // Exact Chaos.exe 0x0048e945..0x0048e97c: Tornado impact draws 1 SIM PRNG
+    // (0x0048eb40(2, 0) on 0x006e1ac8) for spin direction and morphs ET 6
+    // IN-PLACE into EffectType 9 (`ebp->SetType(9)` at 0x0048e97c), keeping
+    // its existing EffectManager slot and kPe32FireClusterOrdParam while
+    // clearing parameters[0..35] for its ET 20 sub-vortex ords.
+    (void)game::pe32RollTornadoDirection(m::nextRandom(c.native.random));
+    const unsigned keptFireOrd =
+        s.effects[slotIdx].placement.parameters[kPe32FireClusterOrdParam];
+    s.effects[slotIdx].placement.parameters.fill(0u);
+    s.effects[slotIdx].placement.parameters[kPe32FireClusterOrdParam] = keptFireOrd;
   } else if (ex.kind == cs::NativeExtendedEffectKind::terrainEdit) {
     if (desc.warmupTicks == 0u) {
       if (const auto editFn = terrainEditTable()[kindIdx(desc.kind)])
@@ -1323,6 +1469,10 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     ++ex.pulseCounter;
     ++ex.remainingTicks;
   } else if (desc.kind == Pe32SpellHandlerKind::gooeyBlob) {
+    // Exact Chaos.exe 0x0048acbc: store root Gooey Blob initial duration (+0x50)
+    // separately from remainingTicks (+0x1d2) so child spreads decay from +0x50
+    // even after age/Lightning/BlastWave drain reduces +0x1d2.
+    e.placement.parameters[4] = ex.remainingTicks;
     activateGooeyBlobDelivery(c, profile, commands, ex);
   } else if (desc.kind == Pe32SpellHandlerKind::superFireball && s.economy.originalRules) {
     prepareSuperFireballDetonation(c, profile, commands, fx, s, slotIdx, e);

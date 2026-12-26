@@ -666,7 +666,7 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
     if (s.economy.originalRules && spell == 41u && poolUsed >= 64u) {
       minSlot = std::min<unsigned>(
           s.effects.size() > 8u ? unsigned(s.effects.size() - 8u) : 0u, 16u);
-    } else if (s.economy.originalRules && c.native.tick <= 9u &&
+    } else if (s.economy.originalRules && c.native.tick <= 8u &&
                (spell == 73u || spell == 88u || spell == 34u)) {
       unsigned nonWizCount = 0u;
       for (const auto &cr : c.world.creatures) {
@@ -930,115 +930,113 @@ void WizardFrame::cure(cs::NativeWizardEffect &e) {
   }
 }
 
-void WizardFrame::projectiles() {
-  const bool hasProj = std::any_of(
-      s.effects.begin(), s.effects.end(),
-      [](const auto &e) { return e.active && e.spell == 73; });
-  if (!hasProj)
+void WizardFrame::advanceWizardProjectileAtSlot(unsigned i) {
+  if (i >= s.effects.size())
+    return;
+  auto &e = s.effects[i];
+  if (!e.active || e.extended || e.spell != 73)
     return;
   SparseType3ProjectilePool pool(c, s.effectCapacity);
-  for (unsigned i = 0; i < s.effects.size(); ++i)
-    if (s.effects[i].active && s.effects[i].spell == 73)
-      pool.addSlot(i, s.effects[i].placement, c);
-  for (unsigned i = 0; i < s.effects.size(); ++i) {
-    auto &e = s.effects[i];
-    if (!e.active || e.spell != 73)
-      continue;
-    std::vector<cast::ProjectileActor> targets;
-    targets.reserve(c.world.creatures.size());
-    for (const auto &a : c.world.creatures)
-      targets.push_back(
-          {a.ai.health, a.ai.recent, unsigned(a.ai.age), a.ai.visible});
-    cast::ProjectileServices lower;
-    lower.motion = [&](auto &effect) {
-      const auto result = pool.step(i, e.movement, c, profile);
-      e.placement = pool.records()[i];
-      if (result == 0)
-        effect.target = e.placement.parameters[7];
-      return result;
-    };
-    lower.damage = [&](auto &a, int amount, unsigned owner, const auto &) {
-      const auto id = unsigned(&a - targets.data());
-      auto &targetActor = c.world.creatures.at(id);
-      // SPELL_73 (Magic Sphere) has DoMRCheck = FALSE in spells.cfg: deliver full
-      // spell Damage under authentic PE32 rules (mitigated only by Hex Pendant / Iron Skin / Giant).
-      const unsigned baseCombat = m::isWizardKind(targetActor.ai.kind)
-                                      ? profile.wizardBaseCombatRating(id)
-                                      : 0u;
-      const bool magicImmune =
-          id < c.maintenance.size() && id < c.execution.size() &&
-          c.maintenance[id].status821 > 0u && targetActor.animationKind != 1u &&
-          c.execution[id].valueScale8ed == baseCombat;
-      if (s.economy.originalRules && magicImmune)
-        return;
-      int delivered = amount;
-      if (!s.economy.originalRules) {
-        const auto mr = std::min(90u, profile.native.types.at(targetActor.ai.type).magicResist);
-        delivered = mr ? std::max(1, (amount * int(100u - mr)) / 100) : amount;
-      }
-      fx.damage(targetActor, delivered, int(owner), e.projectile.attacker);
-      a.health = targetActor.ai.health;
-      increment(s.impacts);
-    };
-    lower.bounce = [&](auto &, bool releaseOnExpire) {
-      increment(s.bounces);
-      // Sync creator slot (+0x44) after updateProjectile resets source = -1 on wall ricochet
-      // so bounceType3Projectile preserves UINT32_MAX per Chaos.exe 0x004973f7 -> 0x0048ee40.
+  pool.addSlot(i, e.placement, c);
+  std::vector<cast::ProjectileActor> targets;
+  targets.reserve(c.world.creatures.size());
+  for (const auto &a : c.world.creatures)
+    targets.push_back(
+        {a.ai.health, a.ai.recent, unsigned(a.ai.age), a.ai.visible});
+  cast::ProjectileServices lower;
+  lower.motion = [&](auto &effect) {
+    const auto result = pool.step(i, e.movement, c, profile);
+    e.placement = pool.records()[i];
+    if (result == 0)
+      effect.target = e.placement.parameters[7];
+    return result;
+  };
+  lower.damage = [&](auto &a, int amount, unsigned owner, const auto &) {
+    const auto id = unsigned(&a - targets.data());
+    auto &targetActor = c.world.creatures.at(id);
+    // SPELL_73 (Magic Sphere) has DoMRCheck = FALSE in spells.cfg: deliver full
+    // spell Damage under authentic PE32 rules (mitigated only by Hex Pendant / Iron Skin / Giant).
+    const unsigned baseCombat = m::isWizardKind(targetActor.ai.kind)
+                                    ? profile.wizardBaseCombatRating(id)
+                                    : 0u;
+    const bool magicImmune =
+        id < c.maintenance.size() && id < c.execution.size() &&
+        c.maintenance[id].status821 > 0u && targetActor.animationKind != 1u &&
+        c.execution[id].valueScale8ed == baseCombat;
+    if (s.economy.originalRules && magicImmune)
+      return;
+    int delivered = amount;
+    if (!s.economy.originalRules) {
+      const auto mr = std::min(90u, profile.native.types.at(targetActor.ai.type).magicResist);
+      delivered = mr ? std::max(1, (amount * int(100u - mr)) / 100) : amount;
+    }
+    fx.damage(targetActor, delivered, int(owner), e.projectile.attacker);
+    a.health = targetActor.ai.health;
+    increment(s.impacts);
+  };
+  lower.bounce = [&](auto &, bool releaseOnExpire) {
+    increment(s.bounces);
+    // Sync creator slot (+0x44) after updateProjectile resets source = -1 on wall ricochet
+    // so bounceType3Projectile preserves UINT32_MAX per Chaos.exe 0x004973f7 -> 0x0048ee40.
+    e.placement.parameters[6] = e.projectile.source;
+    if (!bounceType3Projectile(c, profile, e, releaseOnExpire) && releaseOnExpire)
+      e.active = false;
+  };
+  lower.release = [&](auto &) { e.active = false; increment(s.expirations); };
+  lower.animationTick = [&] { return animate(e); };
+  lower.animationRestart = [&] {
+    startAnimation(e, s.projectileAsset, s.projectileSequence);
+  };
+  lower.visibleDamage = [&](auto &target) {
+    const auto targetSlot = unsigned(&target - targets.data());
+    if (targetSlot < c.maintenance.size() && c.world.localOwner >= 0 &&
+        c.world.localOwner < 8) {
+      c.maintenance[targetSlot].visibilityAge[unsigned(c.world.localOwner)] =
+          0u;
+    }
+    const m::Cell pos = targetSlot < c.world.creatures.size()
+                            ? c.world.creatures[targetSlot].ai.position
+                            : m::Cell{};
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::visibleDamage, e.spell,
+            targetSlot, e.projectile.attacker, pos});
+  };
+  lower.startAudio = [](auto &effect) { effect.audio = 1; };
+  lower.followAudio = [&](auto &effect) {
+    m::Cell pos{};
+    if (e.placement.active) {
+      pos = {int(e.placement.units[0]) / 32, int(e.placement.units[1]) / 32,
+             int(e.placement.units[2]) / 16};
+    } else if (e.projectile.attacker < c.world.creatures.size()) {
+      pos = c.world.creatures[e.projectile.attacker].ai.position;
+    }
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::projectileFollow, e.spell,
+            i, effect.audio, pos});
+  };
+  cast::updateProjectile(e.projectile, targets, s.spells[73].magnitude,
+                         c.world.localOwner, lower);
+  if (e.projectile.cachedActor) {
+    const auto id = *e.projectile.cachedActor;
+    c.world.creatures.at(id).ai.recent = targets[id].recentAttacker;
+    c.world.creatures.at(id).ai.age = targets[id].recentTime;
+    if (s.economy.originalRules) {
+      // Exact Chaos.exe 0x00488e90 -> updateProjectile: ET 3 Magic Sphere pierces
+      // struck creatures (advancing source = target so the same slot isn't re-hit)
+      // and continues flying until terrain/bounce exhaustion or remaining <= 0.
       e.placement.parameters[6] = e.projectile.source;
-      if (!bounceType3Projectile(c, profile, e, releaseOnExpire) && releaseOnExpire)
-        e.active = false;
-    };
-    lower.release = [&](auto &) { e.active = false; increment(s.expirations); };
-    lower.animationTick = [&] { return animate(e); };
-    lower.animationRestart = [&] {
-      startAnimation(e, s.projectileAsset, s.projectileSequence);
-    };
-    lower.visibleDamage = [&](auto &target) {
-      const auto targetSlot = unsigned(&target - targets.data());
-      if (targetSlot < c.maintenance.size() && c.world.localOwner >= 0 &&
-          c.world.localOwner < 8) {
-        c.maintenance[targetSlot].visibilityAge[unsigned(c.world.localOwner)] =
-            0u;
-      }
-      const m::Cell pos = targetSlot < c.world.creatures.size()
-                              ? c.world.creatures[targetSlot].ai.position
-                              : m::Cell{};
-      recordSimulationCue(
-          c, {0u, c.native.tick, SimulationCueKind::visibleDamage, e.spell,
-              targetSlot, e.projectile.attacker, pos});
-    };
-    lower.startAudio = [](auto &effect) { effect.audio = 1; };
-    lower.followAudio = [&](auto &effect) {
-      m::Cell pos{};
-      if (e.placement.active) {
-        pos = {int(e.placement.units[0]) / 32, int(e.placement.units[1]) / 32,
-               int(e.placement.units[2]) / 16};
-      } else if (e.projectile.attacker < c.world.creatures.size()) {
-        pos = c.world.creatures[e.projectile.attacker].ai.position;
-      }
-      recordSimulationCue(
-          c, {0u, c.native.tick, SimulationCueKind::projectileFollow, e.spell,
-              i, effect.audio, pos});
-    };
-    cast::updateProjectile(e.projectile, targets, s.spells[73].magnitude,
-                           c.world.localOwner, lower);
-    if (e.projectile.cachedActor) {
-      const auto id = *e.projectile.cachedActor;
-      c.world.creatures.at(id).ai.recent = targets[id].recentAttacker;
-      c.world.creatures.at(id).ai.age = targets[id].recentTime;
-      if (s.economy.originalRules) {
-        // Exact Chaos.exe 0x00488e90 -> updateProjectile: ET 3 Magic Sphere pierces
-        // struck creatures (advancing source = target so the same slot isn't re-hit)
-        // and continues flying until terrain/bounce exhaustion or remaining <= 0.
-        e.placement.parameters[6] = e.projectile.source;
-        e.projectile.cachedActor.reset();
-      } else {
-        // Native bounded delivery releases a resolved projectile; original
-        // impact visual/bounce lifetime remains a separate policy boundary.
-        e.active = false;
-      }
+      e.projectile.cachedActor.reset();
+    } else {
+      // Native bounded delivery releases a resolved projectile; original
+      // impact visual/bounce lifetime remains a separate policy boundary.
+      e.active = false;
     }
   }
+}
+
+void WizardFrame::projectiles() {
+  for (unsigned i = 0; i < s.effects.size(); ++i)
+    advanceWizardProjectileAtSlot(i);
 }
 
 } // namespace mnm::encounter::detail

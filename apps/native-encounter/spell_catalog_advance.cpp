@@ -73,7 +73,10 @@ void advanceSecondaryStatusesAndAlignment(cs::Continuation &c,
           continue;
         if (ef.spell == 33u && ef.extended->hopsRemaining == 27u)
           continue;
-        if (isAllied(c, int(ef.extended->owner), a.ai.owner) ||
+        const bool origRules =
+            c.native.wizards && c.native.wizards->economy.originalRules;
+        const bool gooeyAlliesSticky = (origRules && ef.spell == 33u);
+        if ((!gooeyAlliesSticky && isAllied(c, int(ef.extended->owner), a.ai.owner)) ||
             isTargetMagicImmune(c, slot, &profile))
           continue;
         for (const auto &tc : ef.extended->trailCells) {
@@ -251,6 +254,37 @@ void tickTargetedExtendedEffect(cs::Continuation &c, const Profile &profile,
         // Subtract 1 tick for this post-creature tick; advancePreCreatureWizardEffects
         // counts down remaining ticks and applies when pulseCounter reaches 0 on the lift tick.
         ex.pulseCounter = ex.pulseCounter > 1u ? (ex.pulseCounter - 1u) : 0u;
+        // Exact Chaos.exe 0x0048bcd6 -> 0x00522880: Levitate ET 11 frees its EffectManager
+        // slot immediately upon arming the target creature's +0x7cc platform animation.
+        // Relocate the internal platform-timer carrier to a high slot (>= 24) so subsequent
+        // casts recycle the freed low slot in exact PE32 order.
+        if (slotIdx < 24u) {
+          const unsigned minHi = std::min<unsigned>(
+              s.effects.size() > 4u ? unsigned(s.effects.size() - 4u) : 0u, 24u);
+          unsigned hiSlot = UINT32_MAX;
+          for (unsigned j = minHi; j < s.effects.size(); ++j) {
+            if (j != slotIdx && !s.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
+              hiSlot = j;
+              break;
+            }
+          }
+          if (hiSlot != UINT32_MAX && hiSlot != slotIdx) {
+            auto movedEx = std::move(s.effects[slotIdx].extended);
+            const unsigned movedSpell = s.effects[slotIdx].spell;
+            const auto movedPlacement = s.effects[slotIdx].placement;
+            s.effects[slotIdx].active = false;
+            s.effects[slotIdx].extended.reset();
+            auto &ne = s.effects[hiSlot];
+            const unsigned ngen = ne.generation;
+            ne = {};
+            ne.generation = ngen;
+            increment(ne.generation);
+            ne.active = true;
+            ne.spell = movedSpell;
+            ne.placement = movedPlacement;
+            ne.extended = std::move(movedEx);
+          }
+        }
       }
     }
     return;
@@ -695,7 +729,8 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
           s.effects.emplace_back();
         }
         if (childSlot != UINT32_MAX) {
-          const unsigned childOrd = allocatePe32FireClusterOrd(s, c.native.tick, 2u);
+          const unsigned childOrd =
+              allocatePe32FireClusterOrd(s, c.native.tick, 2u, &c.native.projectiles);
           auto &ce = s.effects[childSlot];
           const unsigned gen = ce.generation;
           ce = {};
@@ -720,12 +755,17 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
           cex.remainingTicks = 8u;
           ce.extended = std::move(cex);
           // Exact Chaos.exe 0x00495441: Storm Lightning bolt spawn plays 903 (Thunder)
-          // and 743 (Shocker) if striking a living non-magic-immune creature.
+          // and 743 (Shocker) if striking a living non-magic-immune creature; on ground
+          // hit (target == -1), 0x004954a8 -> 0x00493e20 counters active ET 26 Gooey Blob.
           recordSimulationCue(
               c, {0u, c.native.tick, SimulationCueKind::effectCue, 903u,
                   src, 72u, m::Cell{strike.x, strike.y, impactZ}});
-          if (sky.hitCreatureSlot >= 0)
+          if (sky.hitCreatureSlot >= 0) {
             triggerPe32ElectricShock(c, profile, unsigned(sky.hitCreatureSlot), 72u);
+          } else {
+            applyPe32LightningGooeyCounterAtSpawn(
+                c, profile, s, m::Cell{strike.x, strike.y, impactZ});
+          }
         }
       } else if (sky.valid && desc.kind == Pe32SpellHandlerKind::meteorShower) {
         // Exact Chaos.exe 0x0048e014 -> EffectType 0x23 (ET 35, SPELL_34 Meteor):
@@ -754,7 +794,8 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
           s.effects.emplace_back();
         }
         if (childSlot != UINT32_MAX) {
-          const unsigned childOrd = allocatePe32FireClusterOrd(s, c.native.tick, 2u);
+          const unsigned childOrd =
+              allocatePe32FireClusterOrd(s, c.native.tick, 2u, &c.native.projectiles);
           auto &ce = s.effects[childSlot];
           const unsigned gen = ce.generation;
           ce = {};

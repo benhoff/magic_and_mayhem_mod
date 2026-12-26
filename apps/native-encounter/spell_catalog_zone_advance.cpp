@@ -521,7 +521,7 @@ void prepareSuperFireballDetonation(cs::Continuation &c, const Profile &profile,
     // BlastWave::Create runs while the parent ET 2/5/6 projectile slot is still
     // allocated, admitting (1875 - used) cells before the parent frees itself
     // (kPe32BlastLeaseParentFreedParam = 1u after registerPe32BlastPoolLease).
-    // Overflow cells past pool saturation execute MapCell::ApplyBlastDamage
+    // Overflow cells past pool saturation execute MapCell::ApplyBlastDamage (0x004eb040)
     // immediately on the detonation tick (in MSVC6 qsort blast order).
     constexpr unsigned kPe32DynamicPoolCap = 1875u;
     const unsigned used = pe32DynamicEffectPoolUsed(s, c.native.tick, &c);
@@ -691,8 +691,8 @@ void prepareSuperFireballDetonation(cs::Continuation &c, const Profile &profile,
   // Exact Chaos.exe 0x0049f68f: after Super Fireball spawns its ET 44 BlastWave
   // children, the parent ET 2/5/6 slot frees immediately (matching Magic Mist
   // relocation at spell_catalog_delivery_tick.cpp:1129). Relocate our internal
-  // ring-tracker to a high slot (>= 24) so subsequent spawns (e.g. Meteor ET 35)
-  // recycle the freed low slot in exact EffectManager order.
+  // ring-tracker to a high slot (>= 24) so subsequent spawns (e.g. Meteor ET 35
+  // or Scythian Bow 82) recycle the freed low slot in exact EffectManager order.
   if (s.economy.originalRules && slotIdx < 24u) {
     const unsigned minHi = std::min<unsigned>(
         s.effects.size() > 4u ? unsigned(s.effects.size() - 4u) : 0u, 24u);
@@ -978,7 +978,8 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
                               const Pe32SpellDescriptor &desc, unsigned slotIdx,
                               cs::NativeWizardEffect &e,
                               std::vector<bool> *alreadyTicked,
-                              const std::function<void(unsigned)> *stepProjectilesAtSlot) {
+                              const std::function<void(unsigned)> *stepProjectilesAtSlot,
+                              const std::function<void(unsigned)> *stepSummonThrowAtSlot) {
   auto &ex = *e.extended;
   ZoneTickContext zctx{c, profile, commands, fx, s, desc, ex, slotIdx, e.generation};
   if (desc.kind == Pe32SpellHandlerKind::tangleVine && s.economy.originalRules) {
@@ -989,7 +990,7 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
     tickGooeyBlobZone(c, profile, zctx, e);
   } else if (desc.kind == Pe32SpellHandlerKind::fireTile) {
     if (tickFireTileZone(c, profile, commands, fx, s, desc, slotIdx, e, alreadyTicked,
-                         stepProjectilesAtSlot))
+                         stepProjectilesAtSlot, stepSummonThrowAtSlot))
       return;
   } else if (desc.kind == Pe32SpellHandlerKind::pestilence) {
     tickPestilenceZone(c, profile, zctx, e);

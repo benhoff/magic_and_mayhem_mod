@@ -178,6 +178,12 @@ bool performTeleport(cs::Continuation &c, const Profile &profile,
                      cs::model::OwnedCreatureCommands &commands, unsigned actor,
                      cs::model::Cell destination, bool airborneDrop = false);
 
+// Exact Chaos.exe 0x0051aa30 -> 0x0051ab75..0x0051acca -> 0x004eb820:
+// morph destructible/trampled terrain tiles (+0xc8 morphKind) under a creature's
+// footprint on initial placement (Creature::Init 0x005065c9), deployment, or summon.
+void morphTerrainUnderCreatureFootprint(cs::Continuation &c, const Profile &profile,
+                                        const cs::model::AutonomousCreature &a);
+
 // Exact Chaos.exe 0x0049F6E0 / 0x0049F7E0 3D terrain-attenuated blast wave
 // propagation over Continuation cells and Profile terrain voxel masks + TTD +0x9C
 // blastResistance.
@@ -360,7 +366,9 @@ void advanceExtendedWizardEffects(
     cs::Continuation &c, const Profile &profile,
     cs::model::OwnedCreatureCommands &commands,
     const cs::NativeConsequences &fx,
-    const std::function<void(unsigned)> &stepProjectilesAtSlot = {});
+    const std::function<void(unsigned)> &stepProjectilesAtSlot = {},
+    const std::function<void(unsigned)> &stepSummonThrowAtSlot = {},
+    const std::function<void(unsigned)> &stepWizardProjectileAtSlot = {});
 void advancePreCreatureWizardEffects(cs::Continuation &c, const Profile &profile,
                                      cs::model::OwnedCreatureCommands &commands,
                                      const cs::NativeConsequences &fx);

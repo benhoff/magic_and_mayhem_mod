@@ -179,13 +179,28 @@ void Combat::remove(m::AutonomousCreature &a) {
     }
     const unsigned wizardSpecies = a.ai.type;
     const int deadWizardOwner = a.ai.owner;
+    if (deadWizardOwner >= 0 && deadWizardOwner < 8) {
+      if (c.environment.ownerController[unsigned(deadWizardOwner)] == int(a.ai.slot))
+        c.environment.ownerController[unsigned(deadWizardOwner)] = -1;
+      // Exact Chaos.exe 0x00465490 -> 0x004667c0 (Owner::SetWizard(-1)):
+      // when the local human wizard dies in campaign, g_localOwner (0x00644520)
+      // becomes -1 so orphaned surviving minions run StrategicCreatureWork (0x0052a98e).
+      if (c.native.wizards && c.native.wizards->economy.originalRules &&
+          c.native.wizards->quickBattleRuntimes.empty() &&
+          deadWizardOwner == c.environment.localOwner &&
+          c.world.human[unsigned(deadWizardOwner)]) {
+        c.environment.localOwner = -1;
+      }
+    }
     if (c.native.wizards && c.native.wizards->economy.originalRules) {
       if (deadWizardOwner >= 0)
         (void)teardownOwnerTotemEffects(c, *p, unsigned(deadWizardOwner));
-      for (auto &other : c.world.creatures) {
-        if (other.ai.slot != a.ai.slot && other.ai.active && other.ai.health &&
-            other.ai.owner == deadWizardOwner && !m::isWizardKind(other.ai.kind)) {
-          health(other, m::Entry::signedHealth, -100000, -1, -1, false);
+      if (!c.native.wizards->quickBattleRuntimes.empty()) {
+        for (auto &other : c.world.creatures) {
+          if (other.ai.slot != a.ai.slot && other.ai.active && other.ai.health &&
+              other.ai.owner == deadWizardOwner && !m::isWizardKind(other.ai.kind)) {
+            health(other, m::Entry::signedHealth, -100000, -1, -1, false);
+          }
         }
       }
     }
@@ -209,6 +224,8 @@ int Combat::effectiveAttackerOwner(const m::AutonomousCreature &atk) const {
       const auto it = c.native.wizards->subvertedOwners.find(atk.ai.slot);
       if (it != c.native.wizards->subvertedOwners.end() && it->second >= 0)
         return it->second;
+      if (c.native.wizards->economy.originalRules)
+        return 0; // Exact Chaos.exe 0x00514198: +0x788 defaults to 0 when only +0x784 is latched.
     }
     if (aux) {
       const auto it = aux->subvertedOwnerBySlot.find(atk.ai.slot);
@@ -226,6 +243,11 @@ unsigned Combat::actorIntelligence(const m::AutonomousCreature &a) const {
         return ctrl.spellbook.intelligence;
     }
   }
+  // Exact Chaos.exe Creature+0x88 (0x0050c354 / 0x00514f6d / 0x0051506d):
+  // rank-promoted creatures (LORD +50%, KING +100%) read their live promoted
+  // intelligence field rather than the unscaled base species intelligence.
+  if (a.intelligence > 0)
+    return unsigned(a.intelligence);
   if (const auto spIt = p->dynamicSpecies.find(a.ai.type);
       spIt != p->dynamicSpecies.end())
     return spIt->second.intelligence;
@@ -656,15 +678,28 @@ void Combat::handleLethalCreatureCleanup(m::AutonomousCreature &a, int source,
   if (wasKingBeforeDeath)
     (void)promoteNextKingForSpecies(c, *p, a.ai.type, a.ai.slot);
   // Exact Chaos.exe 0x0050774f..0x00507964 & 0x0051f7ee -> 0x0049e170 -> 0x00490260:
-  // when a non-illusion wizard dies, immediately kill all remaining living creatures
-  // belonging to that army (-100000 HP, killer = -1) and tear down their active totems.
+  // when a non-illusion wizard dies in Quick Battle / Multiplayer (0x00689920 == 1 || 2),
+  // immediately kill all remaining living creatures belonging to that army (-100000 HP,
+  // killer = -1). In Campaign mode (0x00689920 == 0, empty quickBattleRuntimes), 0x00507786
+  // skips the army sweep while still spawning ET 22 WIZARD_DIE and tearing down totems.
   if (m::isWizardKind(a.ai.kind) && a.block7c == 0u && c.native.wizards &&
       c.native.wizards->economy.originalRules) {
     const int deadWizardOwner = a.ai.owner;
-    for (auto &other : c.world.creatures) {
-      if (other.ai.slot != a.ai.slot && other.ai.active && other.ai.health &&
-          other.ai.owner == deadWizardOwner) {
-        health(other, m::Entry::signedHealth, -100000, -1, -1, false);
+    if (deadWizardOwner >= 0 && deadWizardOwner < 8) {
+      if (c.environment.ownerController[unsigned(deadWizardOwner)] == int(a.ai.slot))
+        c.environment.ownerController[unsigned(deadWizardOwner)] = -1;
+      if (c.native.wizards->quickBattleRuntimes.empty() &&
+          deadWizardOwner == c.environment.localOwner &&
+          c.world.human[unsigned(deadWizardOwner)]) {
+        c.environment.localOwner = -1;
+      }
+    }
+    if (!c.native.wizards->quickBattleRuntimes.empty()) {
+      for (auto &other : c.world.creatures) {
+        if (other.ai.slot != a.ai.slot && other.ai.active && other.ai.health &&
+            other.ai.owner == deadWizardOwner) {
+          health(other, m::Entry::signedHealth, -100000, -1, -1, false);
+        }
       }
     }
     // Exact Chaos.exe 0x0051f5e0 -> 0x0049d640 (ET 22 WIZARD_DIE) BEFORE 0x0049e170
@@ -1459,7 +1494,9 @@ void Combat::hit(m::AutonomousCreature &a) {
           ex.aim = b.ai.position;
           ex.pulseInterval = 1u;
           ex.hopsRemaining = 0x3bu; // ET 59 melee impact spark sentinel
-          ex.remainingTicks = 8u;
+          // Exact Chaos.exe 0x004962eb -> [ANI_67] (EFFECTS1.ani seq 12: 6 frames + stop):
+          // spawned pre-effect-sweep on tick t, ticks t..t+5, frees slot on t+5.
+          ex.remainingTicks = 6u;
           ef.extended = std::move(ex);
         }
       }

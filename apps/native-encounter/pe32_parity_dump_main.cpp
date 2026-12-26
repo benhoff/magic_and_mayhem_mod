@@ -1254,9 +1254,12 @@ int runMicroDiff(const fs::path &install,
       // via c.native.pe32PhaseSlots so multi-wizard regions align 1:1 with Wine.
       if (!c.native.pe32PhaseSlots.empty()) {
         for (unsigned s = 0u; s < c.world.creatures.size() && s < c.native.pe32PhaseSlots.size(); ++s) {
-          if (c.native.pe32PhaseSlots[s] == u && c.world.creatures[s].ai.active &&
-              s < c.generations.size() && c.generations[s] != 0u) {
-            return s;
+          if (c.native.pe32PhaseSlots[s] == u) {
+            if (c.world.creatures[s].ai.active &&
+                s < c.generations.size() && c.generations[s] != 0u) {
+              return s;
+            }
+            return std::nullopt;
           }
         }
       }
@@ -1526,16 +1529,26 @@ int runMicroDiff(const fs::path &install,
                 if (dp.x > 0 || dp.y > 0 || dp.z > 0)
                   intent.position = {dp.x, dp.y, dp.z};
                 intent.target.reset();
-              } else if (!intent.target && cmd.args[2] > 0 && cachedDormantPrefix.has_value()) {
-                const unsigned deadIdx = *cachedDormantPrefix + unsigned(cmd.args[2]);
-                if (deadIdx < c.world.creatures.size()) {
-                  const auto &dp = c.world.creatures[deadIdx].ai.position;
+              } else if (!intent.target && cmd.args[2] > 0) {
+                std::optional<unsigned> deadIdx;
+                if (!c.native.pe32PhaseSlots.empty()) {
+                  for (unsigned s = 0u; s < c.world.creatures.size() && s < c.native.pe32PhaseSlots.size(); ++s) {
+                    if (c.native.pe32PhaseSlots[s] == unsigned(cmd.args[2])) {
+                      deadIdx = s;
+                      break;
+                    }
+                  }
+                }
+                if (!deadIdx && cachedDormantPrefix.has_value())
+                  deadIdx = *cachedDormantPrefix + unsigned(cmd.args[2]);
+                if (deadIdx && *deadIdx < c.world.creatures.size()) {
+                  const auto &dp = c.world.creatures[*deadIdx].ai.position;
                   if (dp.x > 0 || dp.y > 0 || dp.z > 0)
                     intent.position = {dp.x, dp.y, dp.z};
                   if ((intent.spell == 60u || intent.spell == 80u ||
                        intent.spell == 85u || intent.spell == 87u) &&
-                      deadIdx < c.generations.size() && c.generations[deadIdx] != 0u) {
-                    intent.target = game::Handle{deadIdx, c.generations[deadIdx]};
+                      *deadIdx < c.generations.size() && c.generations[*deadIdx] != 0u) {
+                    intent.target = game::Handle{*deadIdx, c.generations[*deadIdx]};
                   }
                 }
               }
@@ -2686,9 +2699,12 @@ int runSavReplay(const fs::path &install,
       // via c.native.pe32PhaseSlots so multi-wizard regions align 1:1 with Wine.
       if (!c.native.pe32PhaseSlots.empty()) {
         for (unsigned s = 0u; s < c.world.creatures.size() && s < c.native.pe32PhaseSlots.size(); ++s) {
-          if (c.native.pe32PhaseSlots[s] == u && c.world.creatures[s].ai.active &&
-              s < c.generations.size() && c.generations[s] != 0u) {
-            return s;
+          if (c.native.pe32PhaseSlots[s] == u) {
+            if (c.world.creatures[s].ai.active &&
+                s < c.generations.size() && c.generations[s] != 0u) {
+              return s;
+            }
+            return std::nullopt;
           }
         }
       }

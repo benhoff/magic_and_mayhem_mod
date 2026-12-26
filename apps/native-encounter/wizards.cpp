@@ -579,6 +579,23 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
              aim.z >= 0 && aim.z < d.z,
          "Ground spell aim out of bounds");
   }
+  if (s.economy.originalRules &&
+      (s.admission.resource.at(actor) >> 8) < costs.at(spell)) {
+    // Exact Chaos.exe 0x0057bc7b..0x0057bcf0: opcode-4 insufficient-mana rejection
+    // emits 3D sound 0x3f3 (1011) at aim cell before aborting the cast.
+    m::Cell failCell = aim;
+    if (intent.target && target < c.world.creatures.size()) {
+      const auto &tcr = c.world.creatures.at(target);
+      if (tcr.ai.health) {
+        failCell = {(tcr.finePosition.x + tcr.aimXY) / 32,
+                    (tcr.finePosition.y + tcr.aimXY) / 32,
+                    (tcr.finePosition.z + tcr.aimZ) / 16};
+      }
+    }
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::effectCue, 0x3f3u, actor,
+            spell, failCell});
+  }
   need(s.admission.resource.at(actor) >= costs.at(spell) * 256u, "Insufficient mana");
   // Exact Chaos.exe 0x0053919a -> 0x0057b710 (CastSpell): human opcode-4 casts
   // never disengage an active melee fight or reset wizard behavior from 9 to 1.
@@ -788,17 +805,25 @@ void WizardFrame::runPostCreatureSpells(
       }
     }
   }
-  for (auto &e : s.effects)
-    if (e.active && !e.extended && e.spell == 41)
+  for (std::size_t idx = 0u; idx < s.effects.size(); ++idx) {
+    auto &e = s.effects[idx];
+    if (e.active && !e.extended && e.spell == 41) {
+      // Exact Chaos.exe 0x0048b552 -> 0x0048b689 -> 0x00494ab0(0x4d):
+      // Cure ET 11 morphs IN-PLACE into ET 77 without relocating its EffectManager slot.
       cure(e);
-    else if (e.active && !e.extended && e.spell == 42)
+    } else if (e.active && !e.extended && e.spell == 42) {
       bloodLust(e);
-  if (std::any_of(s.effects.begin(), s.effects.end(),
+    }
+  }
+  const bool hasExtendedLoop =
+      !s.spellMeta.empty() ||
+      std::any_of(s.effects.begin(), s.effects.end(),
+                  [](const auto &e) { return e.active && e.extended.has_value(); });
+  if (!hasExtendedLoop &&
+      std::any_of(s.effects.begin(), s.effects.end(),
                   [](const auto &e) { return e.active && !e.extended && e.spell == 73; }))
     projectiles();
-  if (!s.spellMeta.empty() ||
-      std::any_of(s.effects.begin(), s.effects.end(),
-                  [](const auto &e) { return e.active && e.extended.has_value(); })) {
+  if (hasExtendedLoop) {
     // Only advance summonThrows before extended effects when an active castDelivery
     // occupies a higher slot (matching EffectManager slot order, e.g. s319 Pestilence
     // hitting a newly summoned Troll on the same tick) without disturbing arrow timing.
@@ -812,20 +837,13 @@ void WizardFrame::runPostCreatureSpells(
         if (ef.extended->kind == cs::NativeExtendedEffectKind::summonThrow) {
           seenSummon = true;
           maxSummonAge = std::max(maxSummonAge, ef.extended->pulseCounter);
-        } else if (seenSummon &&
-                   (ef.extended->kind == cs::NativeExtendedEffectKind::castDelivery ||
-                    ef.extended->kind == cs::NativeExtendedEffectKind::bombardment ||
-                    (ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
-                     !(ef.spell == 75u && ef.extended->appliedCount > maxSummonAge)))) {
-          hasEarlierSummonBeforeCastDelivery = true;
-          break;
         }
       }
       // Exact Chaos.exe EffectManager slot order: a Fire BlastWave cluster's ET 14
       // tiles allocate after any summonThrow (ET 6) that was already in flight when
       // Fire detonated, even if the synthetic single-slot Fire carrier reused a lower
       // slot in Native.
-      if (!hasEarlierSummonBeforeCastDelivery && seenSummon) {
+      if (seenSummon) {
         for (const auto &ef : s.effects) {
           if (!ef.active || !ef.extended)
             continue;
@@ -841,7 +859,13 @@ void WizardFrame::runPostCreatureSpells(
       if (hasEarlierSummonBeforeCastDelivery)
         advanceSummonThrows();
     }
-    advanceExtendedWizardEffects(c, profile, commands, fx, stepProjectilesAtSlot);
+    advanceExtendedWizardEffects(
+        c, profile, commands, fx, stepProjectilesAtSlot,
+        [this](unsigned slotIdx) {
+          if (advanceSummonThrowAtSlot(slotIdx))
+            cs::updateNativeWorldPlannerSources(c);
+        },
+        [this](unsigned slotIdx) { advanceWizardProjectileAtSlot(slotIdx); });
   }
 }
 

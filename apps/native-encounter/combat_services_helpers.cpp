@@ -728,16 +728,14 @@ void Combat::handleMaintenanceOwnerEvent(m::AutonomousCreature &a, unsigned owne
 }
 
 void Combat::runStrategicCreatureWork(m::AutonomousCreature &a) {
-  // Exact Chaos.exe 0x00523470 (Creature::StrategicCreatureWork) -> 0x00523860
-  // (Creature::ChooseRoamRegion) delegated directly to portable strategy.cpp:
-  // handles strategyGuard suppression, reachable visible hostile acquisition
-  // (attack when enemyRadius+fearBias > 0, flee substate 2 when <= 0), and
-  // idle region roaming avoiding blocked Power-Point columns (0x6c5c84).
+  // Exact Chaos.exe 0x0052a94f..0x0052a998 -> 0x00523470 (Creature::StrategicCreatureWork)
+  // -> 0x00523860 (Creature::ChooseRoamRegion) delegated directly to portable strategy.cpp:
+  // 0x0052a94f only gates on active + health + owner controller before calling 0x00523470.
+  // In particular, stunned (beh==8) and forced-move (blockDE3!=0) creatures still run
+  // 0x00523470 so the flee branch writes a.ai.target (0x0052370d) before 0x0051c3a0
+  // (sv.substate) or 0x0050ad10 (sv.attack) applies its own behavior/flag guards.
   if (!commands || !a.ai.active || !a.ai.health ||
-      m::isWizardKind(a.ai.kind) || a.ai.type == 22u ||
-      a.block7c || a.block723 || a.block71c || a.blockDE3 ||
-      a.ai.behavior == 5u || a.ai.behavior == 6u ||
-      a.ai.behavior == 8u || a.ai.behavior == 15u || a.ai.behavior == 16u) {
+      m::isWizardKind(a.ai.kind) || a.ai.type == 22u) {
     return;
   }
   if (a.ai.owner < 0 || a.ai.owner >= 8)

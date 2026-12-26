@@ -23,14 +23,15 @@ namespace {
 unsigned allocatePe32FireClusterOrdForSlot(const cs::Continuation &c,
                                            unsigned allocSlot,
                                            const cs::NativeCreatureProjectile *skipProj,
-                                           unsigned skipEffSlot = UINT32_MAX) {
+                                           unsigned skipEffSlot = UINT32_MAX,
+                                           bool ignoreSlotOrder = false) {
   if (!c.native.wizards || !c.native.wizards->economy.originalRules ||
       hasActivePe32BlastCloud(*c.native.wizards)) {
     return 0u;
   }
   const auto &ws = *c.native.wizards;
   unsigned fireSlot = UINT32_MAX;
-  for (unsigned fi = 0u; fi < ws.effects.size() && fi < allocSlot; ++fi) {
+  for (unsigned fi = 0u; fi < ws.effects.size() && (ignoreSlotOrder || fi < allocSlot); ++fi) {
     const auto &fe = ws.effects[fi];
     if (fe.active && fe.extended && fe.spell == 58u &&
         fe.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
@@ -66,6 +67,17 @@ unsigned allocatePe32FireClusterOrdForSlot(const cs::Continuation &c,
         const auto &ef = ws.effects[oi];
         if (!ef.active || oi == fireSlot || oi == skipEffSlot)
           continue;
+        if (ef.spell == 75u && ef.extended &&
+            ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone) {
+          for (unsigned sv = 0u; sv < 36u; ++sv) {
+            if (ef.placement.parameters[sv] == ord && ord > 0u) {
+              used = true;
+              break;
+            }
+          }
+          if (used)
+            break;
+        }
         if (ef.placement.parameters[58] > 0u &&
             ef.placement.parameters[58] == ord) {
           used = true;
@@ -103,6 +115,14 @@ void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
     return;
   const bool scythianBowShot = (nt.rangedSpell == 0u && spell == 98u);
   const bool originalRules = c.native.wizards && c.native.wizards->economy.originalRules;
+  // Exact Chaos.exe 0x0057bd00 -> EffectManager::Alloc (0x0049cdb0): when the
+  // 1875-slot dynamic EffectManager pool is exhausted (e.g. concurrent Super
+  // Fireball + Fire BlastWaves), creature ranged spell allocation fails cleanly
+  // before emitting PlaySpellCastSound (0x0057bdd2).
+  if (originalRules && !scythianBowShot &&
+      pe32DynamicEffectPoolUsed(*c.native.wizards, c.native.tick) >= 1875u) {
+    return;
+  }
   const auto dims = c.world.dimensions;
   const unsigned dir = c.actions.motion.at(a.ai.slot).direction & 7u;
   const auto offset = nt.muzzleOffsets.at(dir);
@@ -282,12 +302,25 @@ void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
     const bool blastCloudActive = hasActivePe32BlastCloud(*c.native.wizards);
     const unsigned maxEff = unsigned(std::max<std::size_t>(
         c.native.wizards->effects.size(), c.native.wizards->effectCapacity));
+    const bool fireClusterOwnsOrdZero = [&]() {
+      for (const auto &fe : c.native.wizards->effects) {
+        if (fe.active && fe.extended && fe.spell == 58u &&
+            fe.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+            fe.extended->hopsRemaining == 64u && fe.extended->damage > 0 &&
+            !fe.extended->trailCells.empty() &&
+            ((fe.placement.parameters[0] >> 22u) & 0x3ffu) == 0u) {
+          return true;
+        }
+      }
+      return false;
+    }();
     unsigned effSlot = blastCloudActive
                            ? std::min<unsigned>(maxEff > 1u ? maxEff - 1u : 0u, 40u)
                            : 0u;
     while (effSlot < maxEff) {
-      bool busy = effSlot < c.native.wizards->effects.size() &&
-                  c.native.wizards->effects[effSlot].active;
+      bool busy = (effSlot == 0u && fireClusterOwnsOrdZero) ||
+                  (effSlot < c.native.wizards->effects.size() &&
+                   c.native.wizards->effects[effSlot].active);
       if (!busy) {
         for (const auto &other : c.native.projectiles) {
           if (&other != slotPtr && other.active &&
@@ -1111,7 +1144,7 @@ void Combat::advanceCreatureProjectilesAtEffectSlot(unsigned effSlot) {
           te.spell = 50u;
           te.placement.type = 19u;
           const unsigned trailFireOrd1 =
-              allocatePe32FireClusterOrdForSlot(c, trailSlot, nullptr, trailSlot);
+              allocatePe32FireClusterOrdForSlot(c, trailSlot, nullptr, trailSlot, true);
           if (trailFireOrd1 > 1u)
             te.placement.parameters[58] = trailFireOrd1 - 1u;
           cs::NativeExtendedEffect tex;
@@ -1126,11 +1159,24 @@ void Combat::advanceCreatureProjectilesAtEffectSlot(unsigned effSlot) {
           tex.hopsRemaining = 19u;
           // Exact Chaos.exe 0x0049534f -> 0x004983de -> 0x00464ec0 (ET 19 trail):
           // ANI_40 / ANI_76 / ANI_77 have 7 frames + terminal stop -> 8 ticks total.
-          // When trailSlot == effSlot (projectile deleted itself and recycled its own slot),
-          // spell_catalog.cpp skips ticking slot i on tick t so 7u frees on t+7; for
-          // trailSlot < effSlot (skips t -> frees t+8) and trailSlot > effSlot (ticks t ->
-          // frees t+7), 8u matches Chaos.exe exactly.
-          tex.remainingTicks = (trailSlot == effSlot) ? 7u : 8u;
+          // When spawned during Fire-cluster interleaving, trailSlot > activeFireSlot ticks
+          // later on the same tick (8u); otherwise trailSlot != effSlot ticks on t (8u) while
+          // trailSlot == effSlot skips tick t (7u).
+          unsigned activeFireSlot = UINT32_MAX;
+          for (unsigned fi = 0u; fi < ws.effects.size(); ++fi) {
+            const auto &fe = ws.effects[fi];
+            if (fe.active && fe.extended && fe.spell == 58u &&
+                fe.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+                fe.extended->hopsRemaining == 64u && fe.extended->damage > 0 &&
+                !fe.extended->trailCells.empty()) {
+              activeFireSlot = fi;
+              break;
+            }
+          }
+          const bool willTickSameTick =
+              (activeFireSlot != UINT32_MAX) ? (trailSlot > activeFireSlot)
+                                             : (trailSlot != effSlot);
+          tex.remainingTicks = willTickSameTick ? 8u : 7u;
           te.extended = std::move(tex);
         }
       }
@@ -1224,7 +1270,7 @@ void Combat::advanceCreatureProjectiles() {
         te.spell = 50u;
         te.placement.type = 19u;
         const unsigned trailFireOrd1 =
-            allocatePe32FireClusterOrdForSlot(c, trailSlot, nullptr, trailSlot);
+            allocatePe32FireClusterOrdForSlot(c, trailSlot, nullptr, trailSlot, true);
         if (trailFireOrd1 > 1u)
           te.placement.parameters[58] = trailFireOrd1 - 1u;
         cs::NativeExtendedEffect tex;

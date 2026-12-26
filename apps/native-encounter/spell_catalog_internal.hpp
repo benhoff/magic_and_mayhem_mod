@@ -594,7 +594,8 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
                               const Pe32SpellDescriptor &desc, unsigned slotIdx,
                               cs::NativeWizardEffect &e,
                               std::vector<bool> *alreadyTicked = nullptr,
-                              const std::function<void(unsigned)> *stepProjectilesAtSlot = nullptr);
+                              const std::function<void(unsigned)> *stepProjectilesAtSlot = nullptr,
+                              const std::function<void(unsigned)> *stepSummonThrowAtSlot = nullptr);
 void stepTangleVinePillar(cs::Continuation &c, const Profile &profile,
                           cs::NativeWizardState &s, unsigned slotIdx,
                           bool initialRootTick);
@@ -605,12 +606,19 @@ bool tickFireTileZone(cs::Continuation &c, const Profile &profile,
                       const Pe32SpellDescriptor &desc, unsigned slotIdx,
                       cs::NativeWizardEffect &e,
                       std::vector<bool> *alreadyTicked = nullptr,
-                      const std::function<void(unsigned)> *stepProjectilesAtSlot = nullptr);
+                      const std::function<void(unsigned)> *stepProjectilesAtSlot = nullptr,
+                      const std::function<void(unsigned)> *stepSummonThrowAtSlot = nullptr);
+void igniteActorFromFireTile(cs::Continuation &c, const Profile &profile,
+                             m::AutonomousCreature &victim, unsigned ownerId);
 void unlinkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cell pos,
                              bool clearFlag20 = true);
-inline unsigned allocatePe32FireClusterOrd(const cs::NativeWizardState &s,
-                                           unsigned /*tick*/ = 0u,
-                                           unsigned minOrd = 2u) {
+void applyPe32LightningGooeyCounterAtSpawn(cs::Continuation &c, const Profile &profile,
+                                           cs::NativeWizardState &s, m::Cell to);
+inline unsigned allocatePe32FireClusterOrd(
+    const cs::NativeWizardState &s,
+    unsigned /*tick*/ = 0u,
+    unsigned minOrd = 2u,
+    const std::vector<cs::NativeCreatureProjectile> *projectiles = nullptr) {
   constexpr std::size_t kOrdParam = 58u;
   if (!s.economy.originalRules)
     return 0u;
@@ -637,9 +645,31 @@ inline unsigned allocatePe32FireClusterOrd(const cs::NativeWizardState &s,
     }
     if (used)
       continue;
+    if (projectiles) {
+      for (const auto &pr : *projectiles) {
+        if (pr.active &&
+            pr.placement.parameters[kPe32ProjectileFireClusterOrdParam] == ord + 1u) {
+          used = true;
+          break;
+        }
+      }
+      if (used)
+        continue;
+    }
     for (const auto &ef : s.effects) {
       if (!ef.active || &ef == fire)
         continue;
+      if (ef.spell == 75u && ef.extended &&
+          ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone) {
+        for (unsigned sv = 0u; sv < 36u; ++sv) {
+          if (ef.placement.parameters[sv] == ord) {
+            used = true;
+            break;
+          }
+        }
+        if (used)
+          break;
+      }
       if (ef.placement.parameters[kOrdParam] == 0u ||
           ef.placement.parameters[kOrdParam] != ord)
         continue;
@@ -694,6 +724,17 @@ inline unsigned countFreePe32FireClusterOrdsBelow(const cs::NativeWizardState &s
     for (const auto &ef : s.effects) {
       if (!ef.active || &ef == fire)
         continue;
+      if (ef.spell == 75u && ef.extended &&
+          ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone) {
+        for (unsigned sv = 0u; sv < 36u; ++sv) {
+          if (ef.placement.parameters[sv] == ord) {
+            used = true;
+            break;
+          }
+        }
+        if (used)
+          break;
+      }
       if (ef.placement.parameters[kOrdParam] == 0u ||
           ef.placement.parameters[kOrdParam] != ord)
         continue;

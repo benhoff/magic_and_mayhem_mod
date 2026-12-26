@@ -109,6 +109,10 @@ public:
     // TaskKind 5 is absent (e.g. immediately after .sav load) by resetting state -> 0
     // without calling FinishEvent / decrementing remainingActions.
     bool resetOrphanActiveCommands(const std::set<std::uint32_t>& liveEventIds);
+    // Exact Chaos.exe 0x00441e92..0x00441ece: when an interruptible COMMAND event's
+    // actor dies or aborts before arrival while state == 1, reset the event to
+    // state == 0 (pending) with its initial pauses restored and remainingActions intact.
+    bool abortActiveCommand(std::uint32_t eventId);
 
     // Exact Chaos.exe 0x0056c1b0 ScriptManager::IsInterfaceCommandRestricted(cmd, arg1, arg2):
     // returns true iff an active tutorial DIALOGUE (type==2, state==1, TutorialCommand!=0)

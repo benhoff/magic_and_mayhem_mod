@@ -282,8 +282,14 @@ game::ScenarioWorldView CampaignMissionSession::buildWorldView() const {
                         : config_.coordTransform.toScript(a.ai.position);
       st.health = static_cast<std::int32_t>(a.ai.health);
       st.maxHealth = static_cast<std::int32_t>(std::max(1u, a.ai.maximumHealth));
-      st.status = isLiving(a) ? game::ScenarioCharacterStatus::aliveInBattle
-                              : game::ScenarioCharacterStatus::deadInBattle;
+      // Exact Chaos.exe 0x0051ecce..0x0051ecd3 (Creature::ChangeOwner): Subversion
+      // clears creature+0x68 (scriptCharacter = 0), detaching the creature from its
+      // EVT character handle so ScenarioRunner sees DEAD_IN_BATTLE immediately.
+      if (!b.isWizard && a.ai.owner != b.owner)
+        b.subverted = true;
+      st.status = (isLiving(a) && !b.subverted)
+                      ? game::ScenarioCharacterStatus::aliveInBattle
+                      : game::ScenarioCharacterStatus::deadInBattle;
       // Exact Chaos.exe 0x0056bea0 (CheckArmyHasArtefact): project live inventory items
       // of any living actor (including allied/rival wizards like Percival on Celtic R6)
       // into ScenarioActorState::artefacts so PossessingArmy + DependentArtefact matches.
@@ -1442,11 +1448,25 @@ void CampaignMissionSession::updateMissionOutcome() {
       if (actorExitingViaPortal || runner_.hasPendingDeathPortalFor(actor.name))
         continue;
     }
+    if (isPlayer && !actor.keyCharacter) {
+      // Exact Chaos.exe 0x0046b133..0x0046b22e: local player wizard death without
+      // an explicit script KeyCharacter=True entry starts a 120-tick (0x78)
+      // defeat countdown (decrementing immediately on the death tick to 119,
+      // then triggering DefeatDialog / 0x006deed0=1 on deathTick + 119).
+      if (!playerDefeatStartTick_)
+        playerDefeatStartTick_ = c.native.tick;
+      if (c.native.tick >= *playerDefeatStartTick_ + 119u) {
+        outcome_ = MissionOutcome::defeat;
+        defeatReason_ = "You were killed.";
+        return;
+      }
+      continue;
+    }
     const auto deathOutcome = game::simulation::pe32EvtEvaluateActorDeath(
         actor.speciesId,
         actor.exited ? game::simulation::Pe32EvtDependentCharStatus::ExitedFromBattle
                      : game::simulation::Pe32EvtDependentCharStatus::AliveInBattle,
-        isPlayer || actor.keyCharacter);
+        actor.keyCharacter);
     if (deathOutcome.triggerMissionDefeat) {
       outcome_ = MissionOutcome::defeat;
       defeatReason_ = isPlayer ? std::string("You were killed.")

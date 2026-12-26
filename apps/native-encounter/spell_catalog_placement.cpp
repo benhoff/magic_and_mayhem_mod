@@ -345,8 +345,9 @@ bool refineStraightCastTravelAndCollision(const cs::Continuation &c,
       e.spell == 89u && ex.target < c.world.creatures.size() && !targetLiving &&
       c.world.creatures.at(ex.target).ai.active;
   const bool useTargetAim = targetLiving;
-  if (e.spell == 89u && !useTargetAim) {
-    // Exact Chaos.exe 0x0057ba26: ground-targeted (or dead-corpse-targeted) ET 2
+  if ((e.spell == 89u || e.spell == 86u || e.spell == 54u || e.spell == 46u || e.spell == 44u) &&
+      !useTargetAim) {
+    // Exact Chaos.exe 0x0057ba26: ground-targeted (or dead-target) ET 2/7
     // aims at tile center (x*32 + 16, y*32 + 16, z*16 + 8).
     if (targetDeadCorpseSuperFireball) {
       const auto &tgt = c.world.creatures.at(ex.target);
@@ -367,7 +368,7 @@ bool refineStraightCastTravelAndCollision(const cs::Continuation &c,
     ty = wrapCoord(tgt.finePosition.y + aimXY, spanFy);
     tz = std::clamp(tgt.finePosition.z + aimZ, 0, maxFz);
   }
-  if (e.spell == 89u || e.spell == 86u || e.spell == 54u) {
+  if (e.spell == 89u || e.spell == 86u || e.spell == 54u || e.spell == 46u || e.spell == 44u) {
     // Preserve exact launch-tick ET 2/7 muzzle origin and target aim in
     // e.placement.parameters[0..5] so live straight-ray stepping follows the
     // exact launch ray (including aimZ for height-1 targets).
@@ -1081,8 +1082,12 @@ bool activateExtendedSpellPayload(const cs::NativeWizardState &s,
       // Exact Chaos.exe 0x00494ab0 case 0x45 (ET 69 Judgement, ANI_58 = Effects10.ani seq 1):
       // 43 ANI records total — fires event 2 (0x00493a20 sky bolts) at record 19 (t+20)
       // and plays 22 trailing frames before opcode 6 frees the EffectManager slot at t+43.
+      // Exact Chaos.exe 0x00496844 (ET 18 Terror, [ANI_50] Effects8.ani seq 0):
+      // speed=2, 7 intro frames (event 2 at t+14) + 37 outro frames + STOP = 89 ticks.
       if (s.economy.originalRules && desc.kind == Pe32SpellHandlerKind::judgement) {
         ex.remainingTicks = 43u;
+      } else if (s.economy.originalRules && desc.kind == Pe32SpellHandlerKind::terror) {
+        ex.remainingTicks = std::max(ex.remainingTicks, 89u);
       } else {
         ex.remainingTicks = std::max(ex.remainingTicks, desc.warmupTicks + 2u);
       }
@@ -1695,8 +1700,25 @@ void expandGooeyBlob2x2Footprint(cs::Continuation &c, const Profile &profile,
   const bool wrapToroidal = profile.navigationSeal.empty();
   const bool originalRules = c.native.wizards && c.native.wizards->economy.originalRules;
   const int spellStr = pe32SpellDescriptor(33u).defaultStrength;
+  std::optional<unsigned> exactCellOccupantSlot;
+  if (originalRules && !c.native.cells.empty() &&
+      ex.aim.x >= 0 && ex.aim.x < dims.x && ex.aim.y >= 0 && ex.aim.y < dims.y &&
+      ex.aim.z >= 0 && ex.aim.z < dims.z) {
+    const std::size_t aimIdx =
+        (std::size_t(ex.aim.z) * std::size_t(dims.y) + std::size_t(ex.aim.y)) *
+            std::size_t(dims.x) +
+        std::size_t(ex.aim.x);
+    if (aimIdx < c.native.cells.size() && c.native.cells[aimIdx].occupant != 0xffffu &&
+        c.native.cells[aimIdx].occupant > 0u) {
+      exactCellOccupantSlot = unsigned(c.native.cells[aimIdx].occupant - 1u);
+    } else {
+      return;
+    }
+  }
   for (const auto &a : c.world.creatures) {
     if (!living(a) || a.width != 2u)
+      continue;
+    if (exactCellOccupantSlot && a.ai.slot != *exactCellOccupantSlot)
       continue;
     // Exact Chaos.exe 0x0048ad20 does not filter wizards/allies/MR when wrapping 2x2 footprints.
     if (!originalRules &&
@@ -1704,7 +1726,7 @@ void expandGooeyBlob2x2Footprint(cs::Continuation &c, const Profile &profile,
          isTargetMagicImmune(c, a.ai.slot, &profile))) {
       continue;
     }
-    bool overlaps = false;
+    bool overlaps = exactCellOccupantSlot.has_value();
     for (int dy = 0; dy < 2 && !overlaps; ++dy) {
       for (int dx = 0; dx < 2 && !overlaps; ++dx) {
         const int fx = wrapToroidal
@@ -1741,9 +1763,12 @@ void expandGooeyBlob2x2Footprint(cs::Continuation &c, const Profile &profile,
         {dims.x, dims.y, dims.z}, wrapToroidal, isMoving, routeStep);
     if (!wrap.expanded)
       continue;
+    // Exact Chaos.exe 0x0048ad90..0x0048ae3b: whenever the parent Gooey Blob is not
+    // already on the 2x2 creature's anchor cell (coveredCells[0]), relocate the parent
+    // onto coveredCells[0] (whether stationary or moving) so the 3 siblings occupy
+    // coveredCells[1..3] without duplicating a corner cell.
     const m::Cell rootCell{wrap.coveredCells[0].x, wrap.coveredCells[0].y, wrap.coveredCells[0].z};
-    if (wrap.relocatedParent)
-      ex.aim = rootCell;
+    ex.aim = rootCell;
     // Exact 0x0048af0f (G05) & 0x0048af92 (G07): reserve up to 3 independent sibling
     // EffectType 0x19 slots (breaking early if pool exhausted) and initialize each
     // non-null sibling with decayed duration = parentDur - SpellStrength.
@@ -1809,3 +1834,65 @@ void expandGooeyBlob2x2Footprint(cs::Continuation &c, const Profile &profile,
 }
 
 } // namespace mnm::encounter::spell_detail
+
+namespace mnm::encounter {
+
+void morphTerrainUnderCreatureFootprint(cs::Continuation &c, const Profile &profile,
+                                        const cs::model::AutonomousCreature &a) {
+  if (!a.ai.active || !a.ai.health || a.ai.flying)
+    return;
+  const auto d = c.world.dimensions;
+  if (d.x <= 0 || d.y <= 0 || d.z <= 0 || profile.native.terrain.empty())
+    return;
+  const int z = a.ai.position.z;
+  if (z < 0 || z >= d.z)
+    return;
+  const int w = std::max(1, int(a.width));
+  const bool wrapToroidal = profile.navigationSeal.empty();
+  cs::NativeCreatureGeometry geometry(c, profile.native);
+  for (int oy = 0; oy < w; ++oy) {
+    for (int ox = 0; ox < w; ++ox) {
+      const int x = wrapToroidal ? spell_detail::wrapCoord(a.ai.position.x + ox, d.x)
+                                 : (a.ai.position.x + ox);
+      const int y = wrapToroidal ? spell_detail::wrapCoord(a.ai.position.y + oy, d.y)
+                                 : (a.ai.position.y + oy);
+      if (x < 0 || x >= d.x || y < 0 || y >= d.y)
+        continue;
+      std::size_t idx =
+          (std::size_t(z) * std::size_t(d.y) + std::size_t(y)) * std::size_t(d.x) +
+          std::size_t(x);
+      if (idx >= c.native.cells.size())
+        continue;
+      std::uint16_t kind = c.native.cells[idx].kind;
+      // Exact Chaos.exe 0x0051ab38..0x0051ab72 / 0x0051ac73..0x0051acb2:
+      // if cell at (x,y,z) has classification_94 == 16, probe supporting tile (x,y,z-1).
+      if (kind < profile.native.terrain.size() &&
+          profile.native.terrain[kind].classification_94 == 16u && z > 0) {
+        idx = (std::size_t(z - 1) * std::size_t(d.y) + std::size_t(y)) * std::size_t(d.x) +
+              std::size_t(x);
+        kind = c.native.cells[idx].kind;
+      }
+      if (kind >= profile.native.terrain.size())
+        continue;
+      std::int32_t morphKind = -1;
+      std::memcpy(&morphKind, profile.native.terrain[kind].unknown_b1.data() + 0x17,
+                  sizeof(morphKind));
+      if (morphKind < 0 || std::size_t(morphKind) >= profile.native.terrain.size() ||
+          std::uint16_t(morphKind) == kind)
+        continue;
+      auto &cell = c.native.cells[idx];
+      const bool unoccupied = (cell.occupant == 0xffffu);
+      if (unoccupied && profile.native.terrain[kind].classification_94 == 16u)
+        cell.flags &= static_cast<std::uint16_t>(~0x0001u);
+      cell.kind = static_cast<std::uint16_t>(morphKind);
+      if (profile.native.terrain[std::size_t(morphKind)].classification_94 == 16u)
+        cell.flags |= 0x0001u;
+      else if (unoccupied && morphKind == 0)
+        cell.flags &= static_cast<std::uint16_t>(~0x0003u);
+      ++c.native.cellEpoch;
+      geometry.syncEditedCell(idx);
+    }
+  }
+}
+
+} // namespace mnm::encounter

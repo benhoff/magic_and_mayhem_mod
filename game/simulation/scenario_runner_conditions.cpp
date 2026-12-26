@@ -591,6 +591,18 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
             }
         }
     }
+    if (ev.type == assets::ScenarioEventType::command && ev.command.commandCharacter) {
+        const std::string cmdName = trim(*ev.command.commandCharacter);
+        if (!cmdName.empty() && !equalsIgnoreCase(cmdName, "NULL")) {
+            if (const auto* cmdActor = world.findActor(cmdName)) {
+                if (cmdActor->status == ScenarioCharacterStatus::deadInBattle ||
+                    cmdActor->status == ScenarioCharacterStatus::exitedFromBattle ||
+                    cmdActor->status == ScenarioCharacterStatus::deadInCampaign) {
+                    return fail;
+                }
+            }
+        }
+    }
     const ScenarioActorState* depActor = nullptr;
     if (!evaluateDependentCharacterGates(ev, world, depActor))
         return fail;

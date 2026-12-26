@@ -1,4 +1,5 @@
 #include "campaign_mission_internal.hpp"
+#include "spell_catalog.hpp"
 #include "../../game/simulation/pe32_terrain_placement_intel.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_regional.hpp"
@@ -304,7 +305,11 @@ void CampaignMissionSession::bindInitialArmiesAndPlayer() {
   b.owner = a0.ai.owner;
   b.speciesId = static_cast<std::int32_t>(a0.ai.type);
   b.isWizard = (a0.ai.type == 0);
-  b.keyCharacter = true;
+  // Exact Chaos.exe 0x0056c290 / 0x0046b133: the player wizard is only an
+  // immediate-defeat DependentCharacter (0x006dbc27=1) when explicitly marked
+  // KeyCharacter=True in the EVT script; otherwise player death runs the
+  // 120-tick World::Update countdown (0x100a8=0x78 -> 0x006deed0=1).
+  b.keyCharacter = false;
   b.discovered = true;
   b.lastArenaPosition = a0.ai.position;
   b.lastScriptPosition = config_.coordTransform.toScript(a0.ai.position);
@@ -818,6 +823,9 @@ void CampaignMissionSession::populateMpsWanderingCreatures(cs::model::RandomStat
         cont.execution[chosenSlot].fearBias = 5;
       geom.snap(actor, *stand);
       geom.reserve(actor, *stand, true);
+      // Exact Chaos.exe 0x005065c9 -> 0x0051aa30: Creature::Init morphs trampled
+      // terrain (+0xc8 morphKind) under the placed creature's footprint.
+      morphTerrainUnderCreatureFootprint(cont, profile_, actor);
       // Exact Chaos.exe 0x004f058a -> 0x00506290 -> 0x00520790: MPS wandering
       // creatures initialize facing direction 3 and run their pre-tick idle
       // reset (0x00516870 gesture roll + 0x0050dbe4 idle animation variant when

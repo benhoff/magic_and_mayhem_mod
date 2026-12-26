@@ -7882,6 +7882,51 @@ int main(int argc, char **argv) try {
             "Resumed mission must preserve savedLightningSegments, savedCreaturePrintFx, and inactive slot 0");
   }
 
+  // Regression test for Chaos.exe 0x0046b133..0x0046b1b7 & 0x0056c290 (s668):
+  // When the local player wizard does NOT have KeyCharacter = True in the scenario
+  // script (e.g. Greek R8), dying clears localOwner (-1) without wiping surviving
+  // army units and triggers MissionOutcome::defeat after the 120-tick World::Update
+  // countdown (deathTick + 119), NOT immediately on death.
+  {
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Greek";
+    opts.regionId = 8;
+    opts.difficulty = 1;
+    opts.seed = 668u;
+    opts.regionSeed = 668u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.stitchFullRegion = true;
+    auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    auto sess = loaded.start(668u);
+    require(!sess.actors().empty() && !sess.actors()[0].keyCharacter,
+            "Greek R8 player wizard without KeyCharacter=True must not set keyCharacter=true");
+    (void)sess.step();
+    const std::uint32_t deathTick = sess.continuation().native.tick;
+    // Kill player wizard directly on deathTick.
+    auto cp = sess.exportCheckpoint();
+    {
+      auto cont = mnm::command_session::decode(cp.simulationState.systems);
+      cont.world.creatures.at(0).ai.health = 0u;
+      cp.simulationState.systems = mnm::command_session::encode(cont);
+    }
+    auto resumed = loaded.resume(encodeMissionCheckpoint(cp));
+    // First tick after death: still ongoing (countdown starts at 120 -> 119).
+    auto rep = resumed.step();
+    require(rep.outcome == MissionOutcome::inProgress,
+            "non-KeyCharacter player death must not trigger immediate defeat on tick 0");
+    // Step to tick deathTick + 118: must still be ongoing.
+    while (resumed.continuation().native.tick < deathTick + 119u) {
+      rep = resumed.step();
+      require(rep.outcome == MissionOutcome::inProgress,
+              "non-KeyCharacter player defeat must wait for full 120-tick countdown (0x0046b133)");
+    }
+    // Next tick (deathTick + 120, i.e. first step at >= deathTick + 119 + 1): defeat!
+    rep = resumed.step();
+    require(rep.outcome == MissionOutcome::defeat,
+            "non-KeyCharacter player defeat must trigger after 120-tick countdown");
+  }
+
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

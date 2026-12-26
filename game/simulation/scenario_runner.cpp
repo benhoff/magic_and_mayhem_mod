@@ -312,6 +312,24 @@ bool ScenarioRunner::resetOrphanActiveCommands(const std::set<std::uint32_t>& li
     return clearedAny;
 }
 
+bool ScenarioRunner::abortActiveCommand(std::uint32_t eventId) {
+    bool abortedAny = false;
+    for (std::size_t i = 0; i < script_.events.size(); ++i) {
+        if (script_.events[i].id != eventId)
+            continue;
+        auto& slot = slots_[i];
+        if (!slot.activeCommand || slot.completed)
+            continue;
+        slot.activeCommand = false;
+        slot.prePauseRemaining = -1;
+        slot.postPauseRemaining = 0;
+        slot.artefactTriggerCount = 0;
+        recomputeTutorialWatch();
+        abortedAny = true;
+    }
+    return abortedAny;
+}
+
 std::vector<ScenarioAction> ScenarioRunner::pollBrainCommandEvents(
     const ScenarioWorldView& world,
     const std::function<bool(std::string_view)>& isActorIdle) {

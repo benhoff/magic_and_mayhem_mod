@@ -905,6 +905,9 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       c.execution[chosenSlot].roamHome = *stand;
     geom.snap(actor, *stand);
     geom.reserve(actor, *stand, true);
+    // Exact Chaos.exe 0x005065c9 -> 0x0051aa30: Creature::Init morphs trampled
+    // terrain (+0xc8 morphKind) under the placed creature's footprint.
+    morphTerrainUnderCreatureFootprint(c, profile_, actor);
     if (chosenSlot < c.native.pe32PhaseSlots.size()) {
       unsigned cand = 0u;
       for (;;) {
@@ -1044,15 +1047,24 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
         // Exact Chaos.exe 0x00489200 + 0x00494ab0 (ET 8 CREATESPELL animation length):
         // 2x2/special species {2, 4, 6, 7, 8, 9, 17, 18} select ANI_17..19 (8 ticks);
         // standard species select ANI_14 (Chaos, 9t), ANI_15 (Law, 9t), or ANI_16 (Neutral, 8t).
+        // Tick-1 EVT deployments run before EffectManager::Update on t=1, so they tick on
+        // t=1 itself (appliedCount = 0) rather than skipping to t+1.
         const unsigned sp = c.world.creatures.at(chosenSlot).ai.type;
         const bool isLargeOrSpecialCreateAnim =
             sp == 2u || sp == 4u || sp == 6u || sp == 7u ||
             sp == 8u || sp == 9u || sp == 17u || sp == 18u;
         const unsigned align =
             (sp >= 1u && sp < s.spellMeta.size()) ? s.spellMeta[sp].alignment : 1u;
-        pex.remainingTicks =
-            (!isLargeOrSpecialCreateAnim && (align == 0u || align == 2u)) ? 9u : 8u;
-        pex.appliedCount = c.native.tick + 1u;
+        if (c.native.tick <= 1u) {
+          const unsigned baseTicks =
+              (align == 2u || actor.width >= 2u || isLargeOrSpecialCreateAnim) ? 7u : 8u;
+          pex.remainingTicks = baseTicks + 1u;
+          pex.appliedCount = 0u;
+        } else {
+          pex.remainingTicks =
+              (!isLargeOrSpecialCreateAnim && (align == 0u || align == 2u)) ? 9u : 8u;
+          pex.appliedCount = c.native.tick + 1u;
+        }
         pe.extended = std::move(pex);
       }
     }

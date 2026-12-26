@@ -952,10 +952,12 @@ void Combat::advanceCreatureMrRecovery() {
   for (auto &a : c.world.creatures) {
     if (!a.ai.active || !a.ai.health || a.ai.type >= p->native.types.size())
       continue;
-    // Exact Chaos.exe Creature::Update MR recovery (0x4f9e90..0x4f9ecb):
-    // compares creature+0x84 against CreatureDef[species].MagicResist (+0x28; 50 for wizards).
+    // Exact Chaos.exe Creature::Update MR recovery (0x0050a7d3..0x0050a808):
+    // compares creature+0x84 against raw CreatureDef[species].MagicResist (+0x28),
+    // without applying Lord/King rank MR boosters.
     unsigned maxMr = p->native.types[a.ai.type].magicResist;
-    if (!m::isWizardKind(a.ai.kind) && isCombatCreature(a.ai.type) &&
+    const bool origRules = c.native.wizards && c.native.wizards->economy.originalRules;
+    if (!origRules && !m::isWizardKind(a.ai.kind) && isCombatCreature(a.ai.type) &&
         isVeterancyBattle(p->bytes) && c.backend.size() > xpOffset(c, 0)) {
       const unsigned rank =
           (p->strictPe32KingDeathSuccession && a.ai.slot < c.execution.size())

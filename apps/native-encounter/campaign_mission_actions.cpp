@@ -536,8 +536,22 @@ void CampaignMissionSession::advancePendingInteractions() {
     const auto &cont = session_.continuation();
     if (actor->slot >= cont.world.creatures.size() ||
         !isLiving(cont.world.creatures[actor->slot])) {
-      if (pi.eventId != 0u)
-        runner_.completeActiveCommand(pi.eventId);
+      if (pi.eventId != 0u) {
+        // Exact Chaos.exe 0x00441e92..0x00441ece: when a COMMAND event's actor dies
+        // while the event is active (state == 1), reset state 1 -> 0 (pending) without
+        // decrementing remainingActions when Interrupt != False.
+        bool interruptible = true;
+        for (const auto &ev : runner_.script().events) {
+          if (ev.id == pi.eventId && ev.type == assets::ScenarioEventType::command) {
+            interruptible = ev.dialogue.interrupt.value_or(true);
+            break;
+          }
+        }
+        if (interruptible)
+          runner_.abortActiveCommand(pi.eventId);
+        else
+          runner_.completeActiveCommand(pi.eventId);
+      }
       continue;
     }
     ++pi.ticksElapsed;

@@ -119,7 +119,8 @@ bool spawnTotemBoltEffect(ZoneTickContext &ctx, unsigned effectType,
   // (kPe32BlastLeaseParentFreedParam), the bolt would recycle that lower slot and
   // execute on the next tick instead of the current tick.
   bool lowerSlotFreedByBlastLease = false;
-  if (ctx.s.economy.originalRules && freeSlot > ctx.effectSlot) {
+  if (ctx.s.economy.originalRules && freeSlot > ctx.effectSlot &&
+      hasActivePe32BlastCloud(ctx.s)) {
     for (unsigned j = 0u; j < ctx.effectSlot && j < ctx.s.effects.size(); ++j) {
       if (ctx.s.effects[j].active &&
           ctx.s.effects[j].placement.parameters[kPe32BlastLeaseParentFreedParam] != 0u) {
@@ -167,9 +168,10 @@ bool spawnTotemBoltEffect(ZoneTickContext &ctx, unsigned effectType,
         ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue, 754u,
                 ctx.ex.source, spellId, m::Cell{ctx.ex.aim.x, ctx.ex.aim.y, cueZ}});
   } else if (effectType == 0x2eu) {
+    const int cueZ = std::max(ctx.ex.aim.z, muzzleZ - 1);
     recordSimulationCue(
         ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue, 910u,
-                ctx.ex.source, spellId, m::Cell{ctx.ex.aim.x, ctx.ex.aim.y, muzzleZ}});
+                ctx.ex.source, spellId, m::Cell{ctx.ex.aim.x, ctx.ex.aim.y, cueZ}});
     triggerPe32ElectricShock(ctx.c, ctx.profile, target.ai.slot, spellId);
   }
   return true;
@@ -732,7 +734,11 @@ bool hasOverlappingFireOrBlobAt(const cs::NativeWizardState &s,
     if (&other == &self || !other.active || !other.extended)
       continue;
     if (other.spell == 58u && other.extended->hopsRemaining == 64u) {
-      for (const auto &tc : other.extended->trailCells) {
+      for (std::size_t k = 0u; k < other.extended->trailCells.size(); ++k) {
+        if (k < other.placement.parameters.size() &&
+            (other.placement.parameters[k] & 0x7ffu) == 0x7ffu)
+          continue;
+        const auto &tc = other.extended->trailCells[k];
         if (tc.x == aim.x && tc.y == aim.y && tc.z == sliceZ)
           return true;
       }
@@ -754,13 +760,17 @@ void cancelOverlappingFireAndBlobAt(cs::Continuation &c, const Profile &profile,
       continue;
     if (other.spell == 58u && other.extended->hopsRemaining == 64u) {
       auto &oex = *other.extended;
-      std::size_t writeIdx = 0u;
       for (std::size_t k = 0u; k < oex.trailCells.size(); ++k) {
+        if (k < other.placement.parameters.size() &&
+            (other.placement.parameters[k] & 0x7ffu) == 0x7ffu)
+          continue;
         const auto &tc = oex.trailCells[k];
         if (tc.x == aim.x && tc.y == aim.y && tc.z == sliceZ) {
           // Exact Chaos.exe 0x0048fdd0: replacing the burning base cell with a totem
           // slice removes the ET 14 Fire effect without clearing 0x10 on the base cell
-          // itself (only clearing any fire bit above at z+1).
+          // itself (only clearing any fire bit above at z+1). Mark with cancelled
+          // birthTick sentinel 0x7ffu so mid-tick interleaved Fire cluster iteration
+          // never shifts indices and skips a live Fire tile; compaction removes it.
           const int tz = tc.z + 1;
           if (tc.x >= 0 && tc.x < dims.x && tc.y >= 0 && tc.y < dims.y && tz >= 0 &&
               tz < dims.z) {
@@ -774,18 +784,10 @@ void cancelOverlappingFireAndBlobAt(cs::Continuation &c, const Profile &profile,
               cs::NativeCreatureGeometry(c, profile.native).syncEditedCell(idx);
             }
           }
-          continue;
+          if (k < other.placement.parameters.size())
+            other.placement.parameters[k] = (other.placement.parameters[k] & ~0x7ffu) | 0x7ffu;
         }
-        if (writeIdx != k) {
-          oex.trailCells[writeIdx] = tc;
-          if (writeIdx < other.placement.parameters.size() &&
-              k < other.placement.parameters.size()) {
-            other.placement.parameters[writeIdx] = other.placement.parameters[k];
-          }
-        }
-        ++writeIdx;
       }
-      oex.trailCells.resize(writeIdx);
     } else if ((other.spell == 58u || other.spell == 33u) &&
                other.extended->aim.x == aim.x && other.extended->aim.y == aim.y &&
                other.extended->aim.z == sliceZ) {

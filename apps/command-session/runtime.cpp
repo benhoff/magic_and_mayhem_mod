@@ -202,7 +202,11 @@ void Runtime::commandContinuation(Continuation &c, const Hooks &h,
       c.execution.at(intent.actor.slot).follow = -1;
     if (intent.kind == game::CreatureOrderKind::attack && intent.target) {
       const auto &victim = c.world.creatures.at(intent.target->slot).ai;
-      need(victim.owner != a.ai.owner && victim.active && victim.health, "battle attack requires a living enemy");
+      const bool allowFriendlyPe32 =
+          c.native.wizards && c.native.wizards->economy.originalRules &&
+          intent.actor.slot != intent.target->slot;
+      need((allowFriendlyPe32 || victim.owner != a.ai.owner) && victim.active && victim.health,
+           "battle attack requires a living enemy");
     }
   }
   const model::Cell p{intent.position.x, intent.position.y, intent.position.z};

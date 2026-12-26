@@ -163,7 +163,8 @@ void pulseFireZone(ZoneTickContext &ctx) {
         child.extended = std::move(cex);
         if (ctx.s.economy.originalRules)
           child.placement.parameters[kPe32FireClusterOrdParam] =
-              allocatePe32FireClusterOrd(ctx.s, ctx.c.native.tick, 2u);
+              allocatePe32FireClusterOrd(ctx.s, ctx.c.native.tick, 2u,
+                                         &ctx.c.native.projectiles);
         ctx.ex.trailCells.push_back(nextCell);
         markFireCellHazardFlags(ctx.c, ctx.profile, nextCell);
       }
@@ -249,8 +250,44 @@ bool enterEntangledBehavior6(cs::Continuation &c, const Profile &profile,
 void immobilizeStickyHazardTargets(ZoneTickContext &ctx, bool applyContactDamage) {
   const auto dims = ctx.c.world.dimensions;
   const bool wrapToroidal = ctx.profile.navigationSeal.empty();
+  // Exact Chaos.exe 0x00497d93..0x00497dca & 0x0048d941..0x0048d99b:
+  // Gooey Blob (ET 26) entangles/damages ONLY the living creature occupying
+  // MapCell(ex.aim).occupant (exact Z — never flying creatures 1 layer above),
+  // without an alliance check (friendly fire applies).
+  if (ctx.desc.kind == Pe32SpellHandlerKind::gooeyBlob &&
+      ctx.s.economy.originalRules && !ctx.c.native.cells.empty() &&
+      dims.x > 0 && dims.y > 0 && dims.z > 0 &&
+      ctx.ex.aim.x >= 0 && ctx.ex.aim.x < dims.x &&
+      ctx.ex.aim.y >= 0 && ctx.ex.aim.y < dims.y &&
+      ctx.ex.aim.z >= 0 && ctx.ex.aim.z < dims.z) {
+    const std::size_t aimIdx =
+        (std::size_t(ctx.ex.aim.z) * std::size_t(dims.y) + std::size_t(ctx.ex.aim.y)) *
+            std::size_t(dims.x) +
+        std::size_t(ctx.ex.aim.x);
+    if (aimIdx >= ctx.c.native.cells.size() ||
+        ctx.c.native.cells[aimIdx].occupant == 0xffffu ||
+        ctx.c.native.cells[aimIdx].occupant == 0u) {
+      return;
+    }
+    const unsigned occSlot = unsigned(ctx.c.native.cells[aimIdx].occupant - 1u);
+    if (occSlot >= ctx.c.world.creatures.size())
+      return;
+    auto &a = ctx.c.world.creatures[occSlot];
+    if (!living(a) || isTargetMagicImmune(ctx.c, a.ai.slot, &ctx.profile))
+      return;
+    (void)enterEntangledBehavior6(ctx.c, ctx.profile, ctx.commands, a);
+    if (applyContactDamage && ctx.ex.damage > 0) {
+      ctx.fx.damage(a, ctx.ex.damage, int(ctx.ex.owner), ctx.ex.source);
+      increment(ctx.s.impacts);
+    }
+    return;
+  }
+  const bool entangleAllies =
+      ctx.desc.kind == Pe32SpellHandlerKind::gooeyBlob &&
+      ctx.s.economy.originalRules;
   for (auto &a : ctx.c.world.creatures) {
-    if (!living(a) || isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
+    if (!living(a) ||
+        (!entangleAllies && isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner)) ||
         isTargetMagicImmune(ctx.c, a.ai.slot, &ctx.profile))
       continue;
     const int w = std::max(1, int(a.width));
@@ -287,9 +324,40 @@ void immobilizeStickyHazardTargets(ZoneTickContext &ctx, bool applyContactDamage
 namespace {
 
 void pulseStickyHazardZone(ZoneTickContext &ctx) {
-  // Chaos.exe 0x0048d92f (Gooey Blob) / 0x0048e49b (Tangle Vine):
-  // exact cell occupancy entangle (0x0050cf30) and periodic contact damage.
-  immobilizeStickyHazardTargets(ctx, true);
+  // Exact Chaos.exe 0x0048d941..0x0048d99d (ET 25 Gooey Blob periodic pulse):
+  // ET 25 ONLY damages the single occupant of its own tile (ctx.ex.aim) via
+  // Creature::TakeDamage (0x00514860) and spreads via 0x0048aa50; it never calls
+  // EnterEntangledBehavior6 (0x0050cf30), which only runs on ET 26 spawn/landing
+  // (0x004954ce..0x00495503).
+  if (ctx.desc.kind == Pe32SpellHandlerKind::gooeyBlob && ctx.s.economy.originalRules) {
+    const auto dims = ctx.c.world.dimensions;
+    const bool wrapToroidal = ctx.profile.navigationSeal.empty();
+    const int bx = wrapToroidal ? wrapCoord(ctx.ex.aim.x, dims.x)
+                                : std::clamp(ctx.ex.aim.x, 0, dims.x - 1);
+    const int by = wrapToroidal ? wrapCoord(ctx.ex.aim.y, dims.y)
+                                : std::clamp(ctx.ex.aim.y, 0, dims.y - 1);
+    const int bz = ctx.ex.aim.z;
+    if (bz >= 0 && bz < dims.z && dims.x > 0 && dims.y > 0) {
+      const std::size_t idx =
+          (std::size_t(bz) * std::size_t(dims.y) + std::size_t(by)) *
+              std::size_t(dims.x) +
+          std::size_t(bx);
+      if (idx < ctx.c.native.cells.size()) {
+        const std::uint16_t occ = ctx.c.native.cells[idx].occupant;
+        if (occ != 0xffffu && occ > 0u &&
+            unsigned(occ - 1u) < ctx.c.world.creatures.size()) {
+          auto &a = ctx.c.world.creatures[unsigned(occ - 1u)];
+          if (living(a) && !isTargetMagicImmune(ctx.c, a.ai.slot, &ctx.profile)) {
+            ctx.fx.damage(a, std::max(1, ctx.ex.damage), int(ctx.ex.owner), ctx.ex.source);
+            increment(ctx.s.impacts);
+          }
+        }
+      }
+    }
+  } else {
+    // Non-originalRules Gooey Blob / Tangle Vine: cell occupancy entangle & damage.
+    immobilizeStickyHazardTargets(ctx, true);
+  }
   if (!ctx.desc.spreadsTrail || ctx.ex.trailCells.empty() || ctx.ex.trailCells.size() >= 12u)
     return;
   const auto dims = ctx.c.world.dimensions;
@@ -325,11 +393,17 @@ void pulseStickyHazardZone(ZoneTickContext &ctx) {
     const m::Cell base = ctx.ex.aim;
     const unsigned spellStrength =
         unsigned(std::max(1, ctx.ex.strength > 0 ? ctx.ex.strength : ctx.desc.defaultStrength));
-    // Exact Chaos.exe 0x0048aa91 (G01) & 0x0048abf8 (G06): gate on remainingTicks >= spellStrength
-    // and non-empty candidates BEFORE drawing PRNG (lazy callback).
+    const unsigned parentInitialDuration =
+        (ctx.effectSlot < ctx.s.effects.size() &&
+         ctx.s.effects[ctx.effectSlot].placement.parameters[4] > 0u)
+            ? ctx.s.effects[ctx.effectSlot].placement.parameters[4]
+            : ctx.ex.remainingTicks;
+    // Exact Chaos.exe 0x0048aa91 (G01) & 0x0048abf8 (G06): gate on remainingTicks (+0x1d2) >= spellStrength
+    // and non-empty candidates BEFORE drawing PRNG (lazy callback), then compute child duration
+    // from parent initial duration (+0x50 - SpellStrength, 0x0048acbc..0x0048acfa).
     const auto spread = game::pe32EvaluateGooeyBlobSpreadLazy(
         {base.x, base.y, base.z}, {dims.x, dims.y, dims.z}, ctx.ex.remainingTicks,
-        static_cast<std::int32_t>(ctx.ex.remainingTicks), spellStrength,
+        static_cast<std::int32_t>(parentInitialDuration), spellStrength,
         [&]() {
           return m::nextRandom(ctx.s.economy.originalRules ? ctx.c.native.random : ctx.s.random);
         },
@@ -368,6 +442,7 @@ void pulseStickyHazardZone(ZoneTickContext &ctx) {
         cex.aim = nextCell;
         cex.remainingTicks = unsigned(std::max<int>(1, spread.childDuration));
         cex.appliedCount = 0u;
+        cex.hopsRemaining = 0u;
         // Exact Chaos.exe ET 25 (14-tick warmup): when child lands in a slot
         // above ctx.effectSlot, the outer effects loop ticks freeSlot on this same
         // spawn tick, so start at 14u instead of 13u to bloom at spawnTick + 14.
@@ -375,27 +450,39 @@ void pulseStickyHazardZone(ZoneTickContext &ctx) {
         cex.trailCells.clear();
         cex.trailCells.push_back(nextCell);
         child.extended = std::move(cex);
-        if (ctx.s.economy.originalRules)
+        child.placement.parameters[4] = child.extended->remainingTicks;
+        if (ctx.s.economy.originalRules) {
           child.placement.parameters[kPe32FireClusterOrdParam] =
-              allocatePe32FireClusterOrd(ctx.s, ctx.c.native.tick, 2u);
-        const std::size_t nIdx =
-            (std::size_t(nextCell.z) * std::size_t(dims.y) + std::size_t(nextCell.y)) *
-                std::size_t(dims.x) +
-            std::size_t(nextCell.x);
-        if (nIdx < ctx.c.native.cells.size()) {
-          ctx.c.native.cells[nIdx].flags |= 0x20u;
-          ++ctx.c.native.cellEpoch;
-          cs::NativeCreatureGeometry(ctx.c, ctx.profile.native).syncEditedCell(nIdx);
-          // Exact Chaos.exe 0x004954ce..0x00495503 (InitEffect 0x19 GOOEY_BLOBSTART):
-          // immediately call EnterEntangledBehavior6 (0x0050cf30) on any living occupant
-          // of the newly sprouted blob tile (including wizards and caster-owned units).
-          if (ctx.s.economy.originalRules &&
-              ctx.c.native.cells[nIdx].occupant != 0xffffu) {
-            const unsigned occSlot = unsigned(ctx.c.native.cells[nIdx].occupant - 1u);
-            if (occSlot < ctx.c.world.creatures.size()) {
-              auto &occ = ctx.c.world.creatures[occSlot];
-              if (living(occ))
-                (void)enterEntangledBehavior6(ctx.c, ctx.profile, ctx.commands, occ);
+              allocatePe32FireClusterOrd(ctx.s, ctx.c.native.tick, 2u,
+                                         &ctx.c.native.projectiles);
+          // Exact Chaos.exe 0x00495514..0x00495527 (InitEffect 0x19 GOOEY_BLOBSTART):
+          // spreading onto a 2x2 creature expands into 2x2 sibling blobs via 0x0048ad20.
+          expandGooeyBlob2x2Footprint(ctx.c, ctx.profile, *ctx.s.effects[freeSlot].extended);
+        }
+        auto &spawnedEx = *ctx.s.effects[freeSlot].extended;
+        for (const auto &tc : spawnedEx.trailCells) {
+          if (tc.x < 0 || tc.x >= dims.x || tc.y < 0 || tc.y >= dims.y ||
+              tc.z < 0 || tc.z >= dims.z)
+            continue;
+          const std::size_t nIdx =
+              (std::size_t(tc.z) * std::size_t(dims.y) + std::size_t(tc.y)) *
+                  std::size_t(dims.x) +
+              std::size_t(tc.x);
+          if (nIdx < ctx.c.native.cells.size()) {
+            ctx.c.native.cells[nIdx].flags |= 0x20u;
+            ++ctx.c.native.cellEpoch;
+            cs::NativeCreatureGeometry(ctx.c, ctx.profile.native).syncEditedCell(nIdx);
+            // Exact Chaos.exe 0x004954ce..0x00495503 (InitEffect 0x19 GOOEY_BLOBSTART):
+            // immediately call EnterEntangledBehavior6 (0x0050cf30) on any living occupant
+            // of the newly sprouted blob tile (including wizards and caster-owned units).
+            if (ctx.s.economy.originalRules &&
+                ctx.c.native.cells[nIdx].occupant != 0xffffu) {
+              const unsigned occSlot = unsigned(ctx.c.native.cells[nIdx].occupant - 1u);
+              if (occSlot < ctx.c.world.creatures.size()) {
+                auto &occ = ctx.c.world.creatures[occSlot];
+                if (living(occ))
+                  (void)enterEntangledBehavior6(ctx.c, ctx.profile, ctx.commands, occ);
+              }
             }
           }
         }
@@ -565,8 +652,10 @@ void pulsePestilenceZone(ZoneTickContext &ctx) {
       continue;
     unsigned targetIt = 50u;
     if (!m::isWizardKind(a.ai.kind)) {
-      if (const auto it = ctx.profile.dynamicSpecies.find(a.ai.type);
-          it != ctx.profile.dynamicSpecies.end())
+      if (a.intelligence > 0)
+        targetIt = unsigned(a.intelligence);
+      else if (const auto it = ctx.profile.dynamicSpecies.find(a.ai.type);
+               it != ctx.profile.dynamicSpecies.end())
         targetIt = it->second.intelligence;
     } else if (ctx.c.native.wizards) {
       // Wizard creature+0x88 uses CREATURE_0 Intelligence (50) in Chaos.exe.
@@ -601,7 +690,7 @@ void pulseSlothZone(ZoneTickContext &ctx) {
   if (ctx.s.economy.originalRules) {
     if (ctx.ex.appliedCount > 0u)
       return;
-    ctx.ex.remainingTicks = std::min(ctx.ex.remainingTicks, 8u);
+    ctx.ex.remainingTicks = std::min(ctx.ex.remainingTicks, 11u);
   }
   if (ctx.ex.appliedCount == 0u) {
     recordSimulationCue(
@@ -713,8 +802,22 @@ void pulseTornadoZone(ZoneTickContext &ctx) {
   const int layersAvailable = std::max(0, dims.z - 1 - ctx.ex.aim.z);
   const unsigned spinupTicks =
       layersAvailable <= 0 ? 1u : unsigned(std::min(9, layersAvailable));
-  if (ctx.ex.appliedCount < spinupTicks)
+  if (ctx.ex.appliedCount < spinupTicks) {
+    // Exact Chaos.exe 0x00492b40: each spin-up tick allocates 4 ET 20 sub-vortex
+    // EffectManager slots (up to 36 total), plugging free holes inside any active
+    // Fire BlastWave cluster until Tornado expires.
+    if (ctx.s.economy.originalRules && ctx.effectSlot < ctx.s.effects.size() &&
+        ctx.ex.appliedCount < 9u) {
+      for (unsigned k = 0u; k < 4u; ++k) {
+        const unsigned subOrd =
+            allocatePe32FireClusterOrd(ctx.s, ctx.c.native.tick, 2u,
+                                       &ctx.c.native.projectiles);
+        if (subOrd > 0u)
+          ctx.s.effects[ctx.effectSlot].placement.parameters[ctx.ex.appliedCount * 4u + k] = subOrd;
+      }
+    }
     return;
+  }
 
   // Exact 0x00492de9 -> 0x00493010: advance 8-phase vertical multi-tile vortex sway.
   ctx.ex.hopsRemaining = static_cast<unsigned>(

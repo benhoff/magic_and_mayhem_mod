@@ -555,15 +555,73 @@ void tickTerrainEditEffect(cs::Continuation &c, const Profile &profile,
     stepFallingWorldObject(c, profile, e);
     return;
   }
+  if (ex.resolved && e.placement.type == 71u && ex.hopsRemaining == 71u) {
+    if (ex.appliedCount != 0u && c.native.tick < ex.appliedCount)
+      return;
+    if (ex.remainingTicks <= 1u) {
+      e.active = false;
+      e.extended.reset();
+    } else {
+      --ex.remainingTicks;
+    }
+    return;
+  }
   if (ex.resolved && e.placement.type == 22u && ex.hopsRemaining == 22u) {
     // Exact Chaos.exe ET 22 WIZARD_DIE -> ET 71 FIREWORKS main PRNG draws
-    // (0x00493cd7, 0x00493d1d, 0x004969f3) at t+6, t+11, t+16, t+22, t+28.
-    const unsigned age =
-        (c.native.tick >= ex.appliedCount) ? (c.native.tick - ex.appliedCount) : 0u;
-    if (age == 6u || age == 11u || age == 16u || age == 22u || age == 28u) {
+    // (0x00493cd7, 0x00493d1d, 0x004969f3) on ET 22 update ticks 7, 12, 17, 23, 29
+    // (t+6..t+28 when spawned pre-EffectManager during creature death, or t+7..t+29
+    // when spawned into a lower EffectManager slot during a post-creature effect tick).
+    // Each burst also allocates an ET 71 firework in the lowest free EffectManager slot
+    // (0x00493d89: speed 20 to (x + r1%12 - 6, y + r2%12 - 6, min(z + 5, dims.z - 1))).
+    ++ex.pulseCounter;
+    if (ex.pulseCounter == 7u || ex.pulseCounter == 12u || ex.pulseCounter == 17u ||
+        ex.pulseCounter == 23u || ex.pulseCounter == 29u) {
+      const int dx = int((m::nextRandom(c.native.random) & 0x7fffffffu) % 12u) - 6;
+      const int dy = int((m::nextRandom(c.native.random) & 0x7fffffffu) % 12u) - 6;
       (void)m::nextRandom(c.native.random);
-      (void)m::nextRandom(c.native.random);
-      (void)m::nextRandom(c.native.random);
+      auto &ws = *c.native.wizards;
+      if (ws.economy.originalRules) {
+        unsigned fwSlot = UINT32_MAX;
+        for (unsigned j = 0u; j < ws.effects.size(); ++j) {
+          if (j != slotIdx && !ws.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
+            fwSlot = j;
+            break;
+          }
+        }
+        const std::size_t cap = std::max<std::size_t>(ws.effectCapacity, ws.effects.size());
+        if (fwSlot == UINT32_MAX && ws.effects.size() < cap) {
+          fwSlot = unsigned(ws.effects.size());
+          ws.effects.emplace_back();
+        }
+        if (fwSlot != UINT32_MAX && fwSlot != slotIdx) {
+          const int maxZ = std::max(0, c.world.dimensions.z - 1);
+          const int dz = std::min(ex.aim.z + 5, maxZ) - ex.aim.z;
+          const double distFine = std::hypot(double(dx * 32), double(dy * 32), double(dz * 16));
+          const unsigned travelTicks = std::max(10u, unsigned(distFine / 20.0) + 5u);
+          auto &fw = ws.effects[fwSlot];
+          const unsigned fgen = fw.generation;
+          fw = {};
+          fw.generation = fgen + 1u;
+          if (fw.generation == 0u)
+            fw.generation = 1u;
+          fw.active = true;
+          fw.spell = 99u;
+          fw.placement.active = true;
+          fw.placement.initialized = true;
+          fw.placement.type = 71u;
+          cs::NativeExtendedEffect fex{};
+          fex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+          fex.resolved = true;
+          fex.owner = ex.owner;
+          fex.source = ex.source;
+          fex.origin = ex.aim;
+          fex.aim = ex.aim;
+          fex.hopsRemaining = 71u;
+          fex.appliedCount = (fwSlot < slotIdx) ? (c.native.tick + 1u) : 0u;
+          fex.remainingTicks = travelTicks;
+          fw.extended = std::move(fex);
+        }
+      }
     }
     if (ex.remainingTicks <= 1u) {
       e.active = false;
@@ -703,7 +761,9 @@ void advanceExtendedWizardEffects(
     cs::Continuation &c, const Profile &profile,
     m::OwnedCreatureCommands &commands,
     const cs::NativeConsequences &fx,
-    const std::function<void(unsigned)> &stepProjectilesAtSlot) {
+    const std::function<void(unsigned)> &stepProjectilesAtSlot,
+    const std::function<void(unsigned)> &stepSummonThrowAtSlot,
+    const std::function<void(unsigned)> &stepWizardProjectileAtSlot) {
   // 1. Secondary status timer expirations, Lucifer's Farewell DOT pacing, & alignment drift.
   advanceSecondaryStatusesAndAlignment(c, profile, commands, fx);
 
@@ -792,8 +852,16 @@ void advanceExtendedWizardEffects(
       continue;
     auto &s = *c.native.wizards;
     auto &e = s.effects[i];
-    if (!e.active || !e.extended)
+    if (!e.active)
       continue;
+    if (!e.extended) {
+      if (stepWizardProjectileAtSlot && e.spell == 73u) {
+        stepWizardProjectileAtSlot(i);
+        if (i < alreadyTicked.size())
+          alreadyTicked[i] = true;
+      }
+      continue;
+    }
     const auto &desc = pe32SpellDescriptor(e.spell);
 
     switch (e.extended->kind) {
@@ -836,6 +904,22 @@ void advanceExtendedWizardEffects(
         alreadyTicked[i] = true;
       break;
     case cs::NativeExtendedEffectKind::persistentZone:
+      if (s.economy.originalRules && e.spell == 75u &&
+          e.placement.parameters[kPe32FireClusterOrdParam] > 0u) {
+        bool deferToLaterFireCluster = false;
+        for (unsigned j = i + 1u; j < s.effects.size(); ++j) {
+          const auto &fe = s.effects[j];
+          if (fe.active && fe.extended && fe.spell == 58u &&
+              fe.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+              fe.extended->hopsRemaining == 64u && fe.extended->damage > 0 &&
+              !fe.extended->trailCells.empty()) {
+            deferToLaterFireCluster = true;
+            break;
+          }
+        }
+        if (deferToLaterFireCluster)
+          break;
+      }
       if (s.economy.originalRules && (e.spell == 62u || e.spell == 89u) &&
           e.extended->appliedCount > 0u) {
         // Exact Chaos.exe EffectManager slot order: a BlastWave (ET 44/45) spawned
@@ -862,13 +946,15 @@ void advanceExtendedWizardEffects(
             alreadyTicked[j] = true;
             tickPersistentZoneEffect(
                 c, profile, commands, fx, s, pe32SpellDescriptor(fe.spell), j, fe,
-                &alreadyTicked, stepProjectilesAtSlot ? &stepProjectilesAtSlot : nullptr);
+                &alreadyTicked, stepProjectilesAtSlot ? &stepProjectilesAtSlot : nullptr,
+                stepSummonThrowAtSlot ? &stepSummonThrowAtSlot : nullptr);
           }
         }
       }
       tickPersistentZoneEffect(
           c, profile, commands, fx, s, desc, i, e, &alreadyTicked,
-          stepProjectilesAtSlot ? &stepProjectilesAtSlot : nullptr);
+          stepProjectilesAtSlot ? &stepProjectilesAtSlot : nullptr,
+          stepSummonThrowAtSlot ? &stepSummonThrowAtSlot : nullptr);
       if (i < alreadyTicked.size())
         alreadyTicked[i] = true;
       break;
@@ -897,13 +983,33 @@ void advanceExtendedWizardEffects(
       tickTerrainEditEffect(c, profile, commands, fx, desc, i);
       break;
     case cs::NativeExtendedEffectKind::summonThrow:
-      // Stepped by WizardFrame::advanceSummonThrows() in wizards.cpp.
+      if (stepSummonThrowAtSlot && s.economy.originalRules) {
+        stepSummonThrowAtSlot(i);
+        if (i < alreadyTicked.size())
+          alreadyTicked[i] = true;
+      }
       break;
     case cs::NativeExtendedEffectKind::castDelivery:
       if (desc.category == cs::NativeSpellCategory::specialSummon) {
         // Stepped in advanceExtendedTargetedBuffs() after creature projectiles
         // so earlier-slot creature projectiles resolve before newly cast Clone/RaiseDead.
         break;
+      }
+      if (s.economy.originalRules && e.spell == 75u &&
+          e.placement.parameters[kPe32FireClusterOrdParam] > 0u) {
+        bool deferToLaterFireCluster = false;
+        for (unsigned j = i + 1u; j < s.effects.size(); ++j) {
+          const auto &fe = s.effects[j];
+          if (fe.active && fe.extended && fe.spell == 58u &&
+              fe.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+              fe.extended->hopsRemaining == 64u && fe.extended->damage > 0 &&
+              !fe.extended->trailCells.empty()) {
+            deferToLaterFireCluster = true;
+            break;
+          }
+        }
+        if (deferToLaterFireCluster)
+          break;
       }
       tickCastDeliveryEffect(c, profile, commands, fx, s, desc, i, e);
       if (i < alreadyTicked.size())

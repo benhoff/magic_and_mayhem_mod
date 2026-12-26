@@ -49,6 +49,7 @@ struct MissionActorBinding {
   bool temporary = false;
   bool guard = false;
   bool exited = false;
+  mutable bool subverted = false; // Exact 0x0051ecd3: Creature::ChangeOwner detaches scriptCharacter (+0x68 = 0)
   bool discovered = false;
   unsigned prevHealth = 0u;
   std::int32_t prevTarget = -1;
@@ -653,6 +654,10 @@ private:
   std::int64_t totalExperience_ = 0;
   MissionOutcome outcome_ = MissionOutcome::inProgress;
   std::string defeatReason_;
+  // Exact Chaos.exe 0x0046b133..0x0046b22e: when the local player wizard dies
+  // without KeyCharacter=True in DependentCharacters, World::Update starts a
+  // 120-tick (0x78) defeat countdown (0x100a8) before opening the defeat screen.
+  std::optional<std::uint32_t> playerDefeatStartTick_;
   MissionExecutionStats stats_{};
 
   // Transient UI/player observation inputs for ScenarioWorldView.

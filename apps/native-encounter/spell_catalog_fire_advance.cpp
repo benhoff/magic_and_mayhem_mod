@@ -52,9 +52,11 @@ game::Pe32FirePlacementCellInfo probeFirePlacementCell(const cs::Continuation &c
   return info;
 }
 
+} // namespace
+
 void igniteActorFromFireTile(cs::Continuation &c, const Profile &profile,
                              m::AutonomousCreature &victim, unsigned ownerId) {
-  if (!living(victim) || isTargetMagicImmune(c, victim.ai.slot) || victim.protection8c9 > 0u)
+  if (!victim.ai.active || isTargetMagicImmune(c, victim.ai.slot) || victim.protection8c9 > 0u)
     return;
   const unsigned burnTime = victim.ai.type < profile.native.types.size()
                                 ? profile.native.types[victim.ai.type].burnTime
@@ -69,6 +71,8 @@ void igniteActorFromFireTile(cs::Continuation &c, const Profile &profile,
   maint.status744 = std::max(maint.status744, burnTime);
   maint.status74c = ownerId;
 }
+
+namespace {
 
 void tickSingleFireTileEffect(cs::Continuation &c, const Profile &profile,
                               m::OwnedCreatureCommands &commands, const cs::NativeConsequences &fx,
@@ -134,7 +138,7 @@ void tickSingleFireTileEffect(cs::Continuation &c, const Profile &profile,
       if (spread.spread && fex.trailCells.size() < 24u) {
         const m::Cell nextCell{spread.targetCell.x, spread.targetCell.y, spread.targetCell.z};
         const bool insideBorder =
-            profile.navigationSeal.empty() ||
+            s.economy.originalRules || profile.navigationSeal.empty() ||
             (nextCell.x >= 1 && nextCell.x < dims.x - 1 && nextCell.y >= 1 &&
              nextCell.y < dims.y - 1);
         if (insideBorder &&
@@ -357,7 +361,7 @@ void trySpreadClusterFireTile(cs::Continuation &c, const Profile &profile,
     return;
   const m::Cell nextCell{spread.targetCell.x, spread.targetCell.y, spread.targetCell.z};
   const bool insideBorder =
-      profile.navigationSeal.empty() ||
+      s.economy.originalRules || profile.navigationSeal.empty() ||
       (nextCell.x >= 1 && nextCell.x < dims.x - 1 && nextCell.y >= 1 &&
        nextCell.y < dims.y - 1);
   if (!insideBorder)
@@ -544,9 +548,11 @@ void trySpreadClusterFireTile(cs::Continuation &c, const Profile &profile,
            &e < s.effects.data() + s.effects.size())
               ? (unsigned(&e - s.effects.data()) + 1u)
               : 0u;
+      const unsigned priorBlastLowSlots =
+          (!hasActivePe32BlastCloud(s) && ex.appliedCount >= 16u) ? e.placement.units[1] : 0u;
       const unsigned lowerSlotCapacity =
-          std::max((ex.radius == 0u) ? 1u : (ex.appliedCount >= 16u ? (ex.radius + 1u) : 0u),
-                   slotCap);
+          ((ex.radius == 0u) ? 1u : (ex.appliedCount >= 16u ? std::max(ex.radius + 1u, slotCap) : 0u)) +
+          priorBlastLowSlots;
       if (s.economy.originalRules && lowerSlotCapacity > 0u && pluggedMinOrd <= 2u) {
         unsigned usedLower = 0u;
         for (std::size_t ei = 0u;
@@ -554,13 +560,16 @@ void trySpreadClusterFireTile(cs::Continuation &c, const Profile &profile,
           if (((e.placement.parameters[ei] >> 22u) & 0x3ffu) < lowerOrdCeiling)
             ++usedLower;
         }
+        usedLower = std::max(usedLower, e.placement.units[0]);
         for (const auto &pt : pendingNewTiles) {
           if (pt.slotOrd < lowerOrdCeiling)
             ++usedLower;
         }
         for (const auto &ef : s.effects) {
           if (ef.active && &ef != &e &&
-              ef.placement.parameters[kPe32FireClusterOrdParam] < lowerOrdCeiling) {
+              ((ef.placement.parameters[kPe32FireClusterOrdParam] > 0u &&
+                ef.placement.parameters[kPe32FireClusterOrdParam] < lowerOrdCeiling) ||
+               (&ef < &e && ef.placement.parameters[kPe32FireClusterOrdParam] == 0u))) {
             ++usedLower;
           }
         }
@@ -779,6 +788,7 @@ bool advanceFallingClusterFireTile(cs::Continuation &c, const Profile &profile,
 }
 
 void advanceFireBlastWaveRingSchedule(cs::Continuation &c, const Profile &profile,
+                                      const cs::NativeWizardEffect &e,
                                       const cs::NativeExtendedEffect &ex,
                                       bool wrapToroidal,
                                       std::vector<PendingFireTile> &pendingNewTiles) {
@@ -789,6 +799,7 @@ void advanceFireBlastWaveRingSchedule(cs::Continuation &c, const Profile &profil
   const unsigned elapsed = ex.appliedCount + 1u;
   if (elapsed < 10u || elapsed > 16u)
     return;
+  const unsigned admittedCap = e.placement.units[2];
   const auto wave = propagateNativeBlastWave(
       c, profile, ex.aim, std::max(1, ex.damage), std::max(1, ex.strength), true);
   const auto &msvcTable = game::pe32BlastOrderMsvcOffsets();
@@ -797,6 +808,8 @@ void advanceFireBlastWaveRingSchedule(cs::Continuation &c, const Profile &profil
     if (wave.atOffset(off.x, off.y, off.z) <= 0)
       continue;
     ++blastSlot;
+    if (admittedCap > 0u && blastSlot > admittedCap)
+      break;
     const int cz = ex.aim.z + off.z;
     if (cz < 0 || cz >= dims.z)
       continue;
@@ -813,9 +826,10 @@ void advanceFireBlastWaveRingSchedule(cs::Continuation &c, const Profile &profil
     const int cy = wrapToroidal ? wrapCoord(ex.aim.y + off.y, dims.y) : (ex.aim.y + off.y);
     if (cx < 0 || cx >= dims.x || cy < 0 || cy >= dims.y)
       continue;
-    // Exact 0x00498779..0x0049885e: ignite any creature standing at (cx, cy, cz).
+    // Exact 0x00498779..0x0049885e: ignite any active creature (including corpses) whose base position matches (cx, cy, cz).
     for (auto &a : c.world.creatures) {
-      if (living(a) && a.ai.position.x == cx && a.ai.position.y == cy && a.ai.position.z == cz)
+      if (a.ai.active && a.ai.position.x == cx && a.ai.position.y == cy &&
+          a.ai.position.z == cz)
         igniteActorFromFireTile(c, profile, a, ex.owner);
     }
     pendingNewTiles.push_back({m::Cell{cx, cy, cz}, blastSlot, false, false});
@@ -836,7 +850,9 @@ void compactAndCommitFireClusterTiles(cs::Continuation &c, const Profile &profil
   // Compact expired tiles before committing newly ignited tiles.
   std::size_t writeIdx = 0u;
   for (std::size_t k = 0u; k < ex.trailCells.size(); ++k) {
-    if (!keepTile[k]) {
+    const bool cancelled =
+        (k < e.placement.parameters.size() && (e.placement.parameters[k] & 0x7ffu) == 0x7ffu);
+    if (!keepTile[k] || cancelled) {
       if (c.native.wizards) {
         c.native.wizards->fireTileSpawnKinds.erase(
             makeFireTileKey(slotIdx, e.generation, ex.trailCells[k]));
@@ -899,24 +915,19 @@ void compactAndCommitFireClusterTiles(cs::Continuation &c, const Profile &profil
     if (pt.ticksSameTick && !pt.sameTickDrawn)
       (void)(1u + ((m::nextRandom(c.native.random) & 0x7fffffffu) % 99u));
     const std::size_t newIdx = ex.trailCells.size();
+    unsigned effectiveSlotOrd = slotOrd;
     if (slotOrd == 0u && !pt.ticksSameTick && pt.alreadyValidated) {
       // Recycled lower EffectManager slot ahead of existing Fire tiles:
-      // only shift existing tile ordinals up when ord 0 is already occupied
-      // so we never create a phantom empty ord gap (e.g. ord 1 -> ord 2).
+      // EffectManager::Alloc fills free lower slots in ascending order (0, 1, ...),
+      // so when ord 0 is already occupied by an earlier recycled tile, place the
+      // new tile AFTER existing recycled tiles (preserving FIFO slot order) and
+      // shift only BlastWave tiles above it when needed.
       const bool isLightning = (ex.damage == 0 && ex.appliedCount >= 17u);
-      bool hasOrdZero = false;
-      for (std::size_t ei = 0u; ei < ex.trailCells.size() && ei < e.placement.parameters.size(); ++ei) {
-        if (((e.placement.parameters[ei] >> 22u) & 0x3ffu) == 0u) {
-          hasOrdZero = true;
-          break;
-        }
-      }
-      if (isLightning || hasOrdZero) {
-        const unsigned shiftBy = isLightning ? 2u : 1u;
-        ex.pulseInterval = std::min(std::max(1u, ex.pulseInterval) + shiftBy, 0x3ffu);
+      if (isLightning) {
+        ex.pulseInterval = std::min(std::max(1u, ex.pulseInterval) + 2u, 0x3ffu);
         for (std::size_t ei = 0u; ei < ex.trailCells.size() && ei < e.placement.parameters.size(); ++ei) {
           const unsigned curOrd = (e.placement.parameters[ei] >> 22u) & 0x3ffu;
-          const unsigned nextOrd = std::min(curOrd + shiftBy, 0x3ffu);
+          const unsigned nextOrd = std::min(curOrd + 2u, 0x3ffu);
           e.placement.parameters[ei] =
               (e.placement.parameters[ei] & 0x3fffffu) | (nextOrd << 22u);
         }
@@ -927,10 +938,50 @@ void compactAndCommitFireClusterTiles(cs::Continuation &c, const Profile &profil
             const unsigned curOtherOrd = other.placement.parameters[kPe32FireClusterOrdParam];
             if (curOtherOrd > 0u) {
               other.placement.parameters[kPe32FireClusterOrdParam] =
-                  std::min(curOtherOrd + shiftBy, 0x3ffu);
+                  std::min(curOtherOrd + 2u, 0x3ffu);
             }
           }
         }
+      } else {
+        // Place after existing recycled lower-slot tiles in FIFO order (0, 1, 2, ...),
+        // shifting only BlastWave tiles (ord >= insertOrd) when insertOrd is already taken.
+        const unsigned insertOrd = e.placement.units[0];
+        if (insertOrd > 0u) {
+          bool insertOrdOccupied = false;
+          for (std::size_t ei = 0u;
+               ei < ex.trailCells.size() && ei < e.placement.parameters.size(); ++ei) {
+            if (((e.placement.parameters[ei] >> 22u) & 0x3ffu) == insertOrd) {
+              insertOrdOccupied = true;
+              break;
+            }
+          }
+          if (insertOrdOccupied) {
+            ex.pulseInterval = std::min(std::max(1u, ex.pulseInterval) + 1u, 0x3ffu);
+            for (std::size_t ei = 0u;
+                 ei < ex.trailCells.size() && ei < e.placement.parameters.size(); ++ei) {
+              const unsigned curOrd = (e.placement.parameters[ei] >> 22u) & 0x3ffu;
+              if (curOrd >= insertOrd) {
+                const unsigned nextOrd = std::min(curOrd + 1u, 0x3ffu);
+                e.placement.parameters[ei] =
+                    (e.placement.parameters[ei] & 0x3fffffu) | (nextOrd << 22u);
+              }
+            }
+            if (c.native.wizards) {
+              for (auto &other : c.native.wizards->effects) {
+                if (!other.active || &other == &e)
+                  continue;
+                const unsigned curOtherOrd =
+                    other.placement.parameters[kPe32FireClusterOrdParam];
+                if (curOtherOrd >= insertOrd) {
+                  other.placement.parameters[kPe32FireClusterOrdParam] =
+                      std::min(curOtherOrd + 1u, 0x3ffu);
+                }
+              }
+            }
+          }
+        }
+        effectiveSlotOrd = insertOrd;
+        ++e.placement.units[0];
       }
     }
     ex.trailCells.push_back(landed);
@@ -942,7 +993,7 @@ void compactAndCommitFireClusterTiles(cs::Continuation &c, const Profile &profil
     e.placement.parameters[newIdx] =
         (tileBirth & 0x7ffu) |
         ((std::min(landedBurnC4, 0x7ffu) & 0x7ffu) << 11u) |
-        ((std::min(slotOrd, 0x3ffu) & 0x3ffu) << 22u);
+        ((std::min(effectiveSlotOrd, 0x3ffu) & 0x3ffu) << 22u);
     addedAnyTile = true;
     if (landed.z + 1 < dims.z) {
       const std::size_t aboveIdx =
@@ -978,7 +1029,8 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
                               cs::NativeWizardState &s, const Pe32SpellDescriptor &desc,
                               unsigned slotIdx, cs::NativeWizardEffect &e,
                               std::vector<bool> *alreadyTicked = nullptr,
-                              const std::function<void(unsigned)> *stepProjectilesAtSlot = nullptr) {
+                              const std::function<void(unsigned)> *stepProjectilesAtSlot = nullptr,
+                              const std::function<void(unsigned)> *stepSummonThrowAtSlot = nullptr) {
   // Exact Chaos.exe 0x0048dc0f -> 0x0049f5c0 -> 0x004a02e0 -> 0x00498779..0x00498892
   // + 0x00497e89..0x00497f30:
   // Multi-tile SPELL_58 Fire BlastWave cluster housed in a single effect slot
@@ -1020,7 +1072,16 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
       const bool isTotem =
           other.extended->kind == cs::NativeExtendedEffectKind::totem &&
           other.placement.parameters[kPe32FireClusterOrdParam] > 0u;
-      if (isGooey || isBombard || isTotem) {
+      const bool isTornado =
+          other.spell == 75u &&
+          (other.extended->kind == cs::NativeExtendedEffectKind::persistentZone ||
+           other.extended->kind == cs::NativeExtendedEffectKind::castDelivery) &&
+          other.placement.parameters[kPe32FireClusterOrdParam] > 0u;
+      const bool isSummonThrow =
+          stepSummonThrowAtSlot && *stepSummonThrowAtSlot &&
+          other.extended->kind == cs::NativeExtendedEffectKind::summonThrow &&
+          other.placement.parameters[kPe32FireClusterOrdParam] > 0u;
+      if (isGooey || isBombard || isTotem || isTornado || isSummonThrow) {
         const unsigned ord = other.placement.parameters[kPe32FireClusterOrdParam];
         interleavedHigherBlobs.emplace_back(j, ord > 0u ? ord : (ex.radius + 1u));
       }
@@ -1041,7 +1102,12 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
         (*alreadyTicked)[j] = true;
       if (j < s.effects.size() && s.effects[j].active && s.effects[j].extended) {
         const auto &bDesc = pe32SpellDescriptor(s.effects[j].spell);
-        if (s.effects[j].extended->kind == cs::NativeExtendedEffectKind::bombardment)
+        if (s.effects[j].extended->kind == cs::NativeExtendedEffectKind::summonThrow &&
+            stepSummonThrowAtSlot && *stepSummonThrowAtSlot)
+          (*stepSummonThrowAtSlot)(j);
+        else if (s.effects[j].extended->kind == cs::NativeExtendedEffectKind::castDelivery)
+          tickCastDeliveryEffect(c, profile, commands, fx, s, bDesc, j, s.effects[j]);
+        else if (s.effects[j].extended->kind == cs::NativeExtendedEffectKind::bombardment)
           tickBombardmentEffect(c, profile, fx, s, bDesc, j, s.effects[j]);
         else if (s.effects[j].extended->kind == cs::NativeExtendedEffectKind::totem)
           tickTotemEffect(c, profile, commands, fx, s, bDesc, j, s.effects[j]);
@@ -1166,6 +1232,10 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
     const unsigned packedMeta =
         (k < e.placement.parameters.size()) ? e.placement.parameters[k] : 0u;
     const unsigned birthTick = packedMeta & 0x7ffu;
+    if (birthTick == 0x7ffu) {
+      keepTile[k] = false;
+      continue;
+    }
     if (c.native.tick <= birthTick)
       continue;
     if (isPreBlastedByRecycledSuperFireball(fc, (packedMeta >> 22u) & 0x3ffu, k)) {
@@ -1286,7 +1356,7 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
   }
 
   // 2. Advance the delayed BlastWave ring schedule (elapsed = 10..16).
-  advanceFireBlastWaveRingSchedule(c, profile, ex, wrapToroidal, pendingNewTiles);
+  advanceFireBlastWaveRingSchedule(c, profile, e, ex, wrapToroidal, pendingNewTiles);
   ++ex.appliedCount;
 
   // 3 & 4. Compact expired tiles and commit newly ignited tiles in slot order.
@@ -1307,7 +1377,8 @@ bool tickFireTileZone(cs::Continuation &c, const Profile &profile,
                       m::OwnedCreatureCommands &commands, const cs::NativeConsequences &fx,
                       cs::NativeWizardState &s, const Pe32SpellDescriptor &desc, unsigned slotIdx,
                       cs::NativeWizardEffect &e, std::vector<bool> *alreadyTicked,
-                      const std::function<void(unsigned)> *stepProjectilesAtSlot) {
+                      const std::function<void(unsigned)> *stepProjectilesAtSlot,
+                      const std::function<void(unsigned)> *stepSummonThrowAtSlot) {
   auto &ex = *e.extended;
   // Early-cast Lightning-morphed Fire (at EffectManager slot 2): if an active Fire
   // BlastWave cluster in a later slot has live tiles that reused EffectManager slots
@@ -1327,7 +1398,7 @@ bool tickFireTileZone(cs::Continuation &c, const Profile &profile,
   }
   if (ex.hopsRemaining == kFireBlastWaveSentinel) {
     tickFireBlastWaveCluster(c, profile, commands, fx, s, desc, slotIdx, e, alreadyTicked,
-                             stepProjectilesAtSlot);
+                             stepProjectilesAtSlot, stepSummonThrowAtSlot);
     return true;
   }
   tickSingleFireTileEffect(c, profile, commands, fx, s, desc, e, false);

@@ -1937,40 +1937,111 @@ void testGroupAEffectSubHandlersParity(const std::filesystem::path &install) {
   {
     // Species 17 has authentic retail TileSizeXY = 2 (2x2 footprint).
     auto prof = makeTestProfile(install, {1, 5, 17}, {{1, 0}, {17, 1}}, {33});
-    auto live = encounter::createLive(prof, 1302);
-    m::Cell root{};
-    live.mutate([&](cs::Continuation &c) {
-      const auto &enemy = c.world.creatures.at(3);
-      require(enemy.width == 2u, "expected species 17 to have 2x2 footprint");
-      root = enemy.ai.position;
-      auto &ef = c.native.wizards->effects.at(0);
-      ef.active = true;
-      ef.generation = 1u;
-      ef.spell = 33u;
-      cs::NativeExtendedEffect ex;
-      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
-      ex.source = 0u;
-      ex.owner = 0u;
-      ex.origin = root;
-      // Place initial Gooey Blob cell on the (+1, +1) corner of the 2x2 enemy footprint
-      const m::Cell corner{root.x + 1, root.y + 1, root.z};
-      ex.aim = corner;
-      ex.radius = 1u;
-      ex.damage = 4;
-      ex.strength = 180;
-      ex.remainingTicks = 60u;
-      ex.pulseInterval = 18u;
-      ex.pulseCounter = 2u;
-      ex.appliedCount = 1u; // active GOOEY_BLOBNORM
-      ex.trailCells = {corner};
-      ef.extended = std::move(ex);
-    });
-    live.step();
-    const auto &efAfter = live.continuation().native.wizards->effects.at(0);
-    require(efAfter.active && efAfter.extended && efAfter.extended->trailCells.size() >= 4u,
-            "SPELL_33 Gooey Blob (0x0048ad20) did not expand across all 4 tiles of 2x2 creature");
-    require(live.continuation().world.creatures.at(3).block723 != 0u,
-            "SPELL_33 Gooey Blob did not immobilize 2x2 creature via non-root footprint overlap");
+    // (b1) Non-originalRules synthetic GOOEY_BLOBNORM corner wrap + block723 immobilization.
+    {
+      auto live = encounter::createLive(prof, 1302);
+      m::Cell root{};
+      live.mutate([&](cs::Continuation &c) {
+        c.native.wizards->economy.originalRules = false;
+        const auto &enemy = c.world.creatures.at(3);
+        require(enemy.width == 2u, "expected species 17 to have 2x2 footprint");
+        root = enemy.ai.position;
+        auto &ef = c.native.wizards->effects.at(0);
+        ef.active = true;
+        ef.generation = 1u;
+        ef.spell = 33u;
+        cs::NativeExtendedEffect ex;
+        ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+        ex.source = 0u;
+        ex.owner = 0u;
+        ex.origin = root;
+        // Place initial Gooey Blob cell on the (+1, +1) corner of the 2x2 enemy footprint
+        const m::Cell corner{root.x + 1, root.y + 1, root.z};
+        ex.aim = corner;
+        ex.radius = 1u;
+        ex.damage = 4;
+        ex.strength = 180;
+        ex.remainingTicks = 60u;
+        ex.pulseInterval = 18u;
+        ex.pulseCounter = 2u;
+        ex.appliedCount = 1u; // active GOOEY_BLOBNORM
+        ex.trailCells = {corner};
+        ef.extended = std::move(ex);
+      });
+      live.step();
+      const auto &efAfter = live.continuation().native.wizards->effects.at(0);
+      require(efAfter.active && efAfter.extended && efAfter.extended->trailCells.size() >= 4u,
+              "SPELL_33 Gooey Blob (0x0048ad20) did not expand across all 4 tiles of 2x2 creature");
+      require(live.continuation().world.creatures.at(3).block723 != 0u,
+              "SPELL_33 Gooey Blob did not immobilize 2x2 creature via non-root footprint overlap");
+    }
+    // (b2) Authentic originalRules Chaos.exe 0x00495514 -> 0x0048ad20 + 0x0050cf30:
+    // casting SPELL_33 at the (+1, +1) corner of a 2x2 creature expands to 4 active
+    // sibling cells upon ET 25 landing and enters behavior 6 (Entangled) on the 2x2 occupant.
+    {
+      auto origProf = prof;
+      origProf.initial.native.wizards->economy.originalRules = true;
+      auto live = encounter::createLive(origProf, 1303);
+      live.mutate([&](cs::Continuation &c) {
+        c.world.creatures[1].ai.active = false;
+        c.world.creatures[2].ai.active = false;
+        const auto d = c.world.dimensions;
+        auto cellIdx = [&](int x, int y, int z) {
+          return (std::size_t(z) * std::size_t(d.y) + std::size_t(y)) * std::size_t(d.x) +
+                 std::size_t(x);
+        };
+        std::uint16_t solidKind = 1u;
+        for (std::uint16_t k = 1u; k < origProf.native.terrain.size(); ++k) {
+          if (origProf.native.terrain[k].classification_94 == 0x10 &&
+              (origProf.native.terrain[k].flags_b0 & 0x08u) != 0u) {
+            solidKind = k;
+            break;
+          }
+        }
+        for (int y = 8; y <= 14 && y < d.y; ++y) {
+          for (int x = 8; x <= 14 && x < d.x; ++x) {
+            c.native.cells[cellIdx(x, y, 1)].kind = solidKind;
+            c.native.cells[cellIdx(x, y, 1)].flags = 0u;
+            for (int z = 2; z < d.z; ++z) {
+              c.native.cells[cellIdx(x, y, z)].kind = 0u;
+              c.native.cells[cellIdx(x, y, z)].flags = 0u;
+            }
+          }
+        }
+        ++c.native.cellEpoch;
+        placeActorAt(c, origProf, 0u, m::Cell{12, 12, 2});
+        placeActorAt(c, origProf, 3u, m::Cell{9, 9, 2});
+        const auto &enemy = c.world.creatures.at(3);
+        require(enemy.width == 2u, "expected species 17 to have 2x2 footprint (originalRules)");
+      });
+      ensureWizardReady(live, 0u);
+      live.command(makeActorCast(live, 0u, 33u, 3u));
+      bool expanded = false;
+      bool entangled = false;
+      for (int t = 0; t < 30; ++t) {
+        live.step();
+        const auto &c = live.continuation();
+        unsigned activeBlobs = 0u;
+        for (const auto &ef : c.native.wizards->effects) {
+          if (ef.active && ef.spell == 33u && ef.extended &&
+              ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone) {
+            ++activeBlobs;
+            if (ef.extended->trailCells.size() >= 4u)
+              expanded = true;
+          }
+        }
+        if (activeBlobs >= 4u)
+          expanded = true;
+        if (c.world.creatures.at(3).ai.behavior == game::kPe32EntangledBehavior)
+          entangled = true;
+        if (expanded && entangled)
+          break;
+      }
+      require(expanded,
+              "SPELL_33 Gooey Blob (originalRules 0x0048ad20) did not wrap 2x2 creature footprint");
+      require(entangled,
+              "SPELL_33 Gooey Blob (originalRules 0x0050cf30) did not transition 2x2 creature to behavior 6");
+    }
   }
 
   // (c) Raise Dead staggered 3-step EffectType 0x18 graveyard collapse & depletion (0x00492090)
@@ -2663,66 +2734,127 @@ void testGroup2SpellAndHazardParity(const std::filesystem::path &install) {
   //     while rejecting mode != 0 (petrified/frozen) target.
   {
     auto prof = makeTestProfile(install, {1, 5, 21}, {{5, 0}, {21, 1}}, {33});
-    auto live = encounter::createLive(prof, 1605);
-    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
-      const m::Cell pos = c.world.creatures[1].ai.position;
-      const m::Cell trollPos = c.world.creatures[3].ai.position;
-      c.world.creatures[1].blockDE3 = 1u;
-      c.world.creatures[1].ai.readiness = 1u;
-      c.world.creatures[1].ai.engaged = 1u;
-      c.world.creatures[1].ai.behavior = 3u;
-      c.world.creatures[1].ai.action = 10u;
-      c.world.creatures[1].ai.target = 2;
-      c.world.creatures[2].ai.incoming = 2u;
-
-      // Enemy Troll (slot 3) on blob cell, but petrified (mode = 1) -> must NOT enter beh=6!
-      c.world.creatures[3].mode = 1u;
-      c.world.creatures[3].ai.behavior = 1u;
-
-      auto &ef = c.native.wizards->effects.at(0);
-      ef.active = true;
-      ef.generation = 1u;
-      ef.spell = 33u;
-      cs::NativeExtendedEffect ex;
-      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
-      ex.source = 0u;
-      ex.owner = 0u;
-      ex.origin = pos;
-      ex.aim = pos;
-      ex.radius = 1u;
-      ex.damage = 4;
-      ex.strength = 60;
-      ex.remainingTicks = 80u;
-      ex.pulseInterval = 18u;
-      ex.pulseCounter = 0u;
-      ex.appliedCount = 1u; // active GOOEY_BLOBNORM (links kind-26 action object on pulse)
-      ex.trailCells = {pos, trollPos};
-      ef.extended = std::move(ex);
-
-      cs::NativeConsequences noopFx{};
-      noopFx.damage = [](m::AutonomousCreature &, int, int, unsigned) {};
-      encounter::advanceExtendedWizardEffects(c, prof, commands, noopFx);
-    });
+    // (e1) Non-originalRules multi-trail synthetic pulse + block723 lock.
     {
+      auto live = encounter::createLive(prof, 1605);
+      live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+        c.native.wizards->economy.originalRules = false;
+        const m::Cell pos = c.world.creatures[1].ai.position;
+        const m::Cell trollPos = c.world.creatures[3].ai.position;
+        c.world.creatures[1].blockDE3 = 1u;
+        c.world.creatures[1].ai.readiness = 1u;
+        c.world.creatures[1].ai.engaged = 1u;
+        c.world.creatures[1].ai.behavior = 3u;
+        c.world.creatures[1].ai.action = 10u;
+        c.world.creatures[1].ai.target = 2;
+        c.world.creatures[2].ai.incoming = 2u;
+
+        // Enemy Troll (slot 3) on blob cell, but petrified (mode = 1) -> must NOT enter beh=6!
+        c.world.creatures[3].mode = 1u;
+        c.world.creatures[3].ai.behavior = 1u;
+
+        auto &ef = c.native.wizards->effects.at(0);
+        ef.active = true;
+        ef.generation = 1u;
+        ef.spell = 33u;
+        cs::NativeExtendedEffect ex;
+        ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+        ex.source = 0u;
+        ex.owner = 0u;
+        ex.origin = pos;
+        ex.aim = pos;
+        ex.radius = 1u;
+        ex.damage = 4;
+        ex.strength = 60;
+        ex.remainingTicks = 80u;
+        ex.pulseInterval = 18u;
+        ex.pulseCounter = 0u;
+        ex.appliedCount = 1u; // active GOOEY_BLOBNORM (links kind-26 action object on pulse)
+        ex.trailCells = {pos, trollPos};
+        ef.extended = std::move(ex);
+
+        cs::NativeConsequences noopFx{};
+        noopFx.damage = [](m::AutonomousCreature &, int, int, unsigned) {};
+        encounter::advanceExtendedWizardEffects(c, prof, commands, noopFx);
+      });
+      {
+        const auto &cMid = live.continuation();
+        require(cMid.world.creatures[1].block723 != 0u &&
+                    cMid.world.creatures[1].ai.behavior == 6u &&
+                    cMid.world.creatures[1].blockDE3 == 0u &&
+                    cMid.world.creatures[1].ai.readiness == 0u &&
+                    cMid.world.creatures[1].ai.engaged == 0u &&
+                    cMid.world.creatures[2].ai.incoming == 1u,
+                "0x0050cf30 must entangle wizard (beh=6), clear flags, and decrement melee target incoming");
+        require(cMid.world.creatures[3].ai.behavior != 6u && cMid.world.creatures[3].block723 == 0u,
+                "0x0050cf30 must reject petrified (mode != 0) creature");
+      }
+      live.step();
+      {
+        const auto &cAfter = live.continuation();
+        require(cAfter.world.creatures[1].block723 != 0u &&
+                    cAfter.world.creatures[1].ai.behavior == 6u,
+                "Entangled wizard must remain locked in beh=6 while standing in active sticky hazard");
+        require(cAfter.world.creatures[3].ai.behavior != 6u && cAfter.world.creatures[3].block723 == 0u,
+                "Petrified creature must remain unentangled across live step");
+      }
+    }
+    // (e2) Authentic originalRules ET 26 (0x00497d93 -> 0x0050cf30): entangles MapCell(aim).occupant
+    //      into beh=6, clears flags & decrements incoming without touching block723, and rejects mode!=0.
+    {
+      auto origProf = prof;
+      origProf.initial.native.wizards->economy.originalRules = true;
+      auto live = encounter::createLive(origProf, 1606);
+      live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+        const m::Cell pos = c.world.creatures[1].ai.position;
+        const m::Cell trollPos = c.world.creatures[3].ai.position;
+        c.world.creatures[1].blockDE3 = 1u;
+        c.world.creatures[1].ai.readiness = 1u;
+        c.world.creatures[1].ai.engaged = 1u;
+        c.world.creatures[1].ai.behavior = 3u;
+        c.world.creatures[1].ai.action = 10u;
+        c.world.creatures[1].ai.target = 2;
+        c.world.creatures[2].ai.incoming = 2u;
+        c.world.creatures[3].mode = 1u;
+        c.world.creatures[3].ai.behavior = 1u;
+
+        auto makeBlob = [&](unsigned slot, m::Cell cell) {
+          auto &ef = c.native.wizards->effects.at(slot);
+          ef.active = true;
+          ef.generation = 1u;
+          ef.spell = 33u;
+          cs::NativeExtendedEffect ex;
+          ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+          ex.source = 0u;
+          ex.owner = 0u;
+          ex.origin = cell;
+          ex.aim = cell;
+          ex.radius = 1u;
+          ex.damage = 4;
+          ex.strength = 60;
+          ex.remainingTicks = 80u;
+          ex.pulseInterval = 18u;
+          ex.pulseCounter = 2u; // ET 26 tick
+          ex.appliedCount = 1u;
+          ex.trailCells = {cell};
+          ef.extended = std::move(ex);
+        };
+        makeBlob(0u, pos);
+        makeBlob(1u, trollPos);
+
+        cs::NativeConsequences noopFx{};
+        noopFx.damage = [](m::AutonomousCreature &, int, int, unsigned) {};
+        encounter::advanceExtendedWizardEffects(c, origProf, commands, noopFx);
+      });
       const auto &cMid = live.continuation();
-      require(cMid.world.creatures[1].block723 != 0u &&
-                  cMid.world.creatures[1].ai.behavior == 6u &&
+      require(cMid.world.creatures[1].ai.behavior == 6u &&
                   cMid.world.creatures[1].blockDE3 == 0u &&
                   cMid.world.creatures[1].ai.readiness == 0u &&
                   cMid.world.creatures[1].ai.engaged == 0u &&
                   cMid.world.creatures[2].ai.incoming == 1u,
-              "0x0050cf30 must entangle wizard (beh=6), clear flags, and decrement melee target incoming");
-      require(cMid.world.creatures[3].ai.behavior != 6u && cMid.world.creatures[3].block723 == 0u,
-              "0x0050cf30 must reject petrified (mode != 0) creature");
-    }
-    live.step();
-    {
-      const auto &cAfter = live.continuation();
-      require(cAfter.world.creatures[1].block723 != 0u &&
-                  cAfter.world.creatures[1].ai.behavior == 6u,
-              "Entangled wizard must remain locked in beh=6 while standing in active sticky hazard");
-      require(cAfter.world.creatures[3].ai.behavior != 6u && cAfter.world.creatures[3].block723 == 0u,
-              "Petrified creature must remain unentangled across live step");
+              "originalRules 0x00497d93->0x0050cf30 must entangle wizard (beh=6) and clear flags");
+      require(cMid.world.creatures[3].ai.behavior != 6u,
+              "originalRules 0x0050cf30 must reject petrified (mode != 0) creature");
     }
   }
 
@@ -3136,60 +3268,122 @@ void testGroup1SpellsAndWorldEffectsParity(const std::filesystem::path &install)
       }
     }
     require(fullBlockKind != 0u, "expected full-height block for 0x00493e20 z+1 check");
-    auto live = encounter::createLive(prof, 1702);
-    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
-      const auto dims = c.world.dimensions;
-      const m::Cell groundBlock{std::clamp(c.world.creatures[0].ai.position.x + 2, 2, dims.x - 3),
-                                std::clamp(c.world.creatures[0].ai.position.y, 2, dims.y - 3), 1};
-      const m::Cell blobCell{groundBlock.x, groundBlock.y, 2};
-      c.native.cells[(std::size_t(1) * std::size_t(dims.y) + std::size_t(groundBlock.y)) *
-                         std::size_t(dims.x) +
-                     std::size_t(groundBlock.x)]
-          .kind = fullBlockKind;
+    // (b1) Non-originalRules synthetic ET 21 tick draining active ET 26 (appliedCount=1) Gooey Blob at z+1.
+    {
+      auto live = encounter::createLive(prof, 1702);
+      live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+        c.native.wizards->economy.originalRules = false;
+        const auto dims = c.world.dimensions;
+        const m::Cell groundBlock{std::clamp(c.world.creatures[0].ai.position.x + 2, 2, dims.x - 3),
+                                  std::clamp(c.world.creatures[0].ai.position.y, 2, dims.y - 3), 1};
+        const m::Cell blobCell{groundBlock.x, groundBlock.y, 2};
+        c.native.cells[(std::size_t(1) * std::size_t(dims.y) + std::size_t(groundBlock.y)) *
+                           std::size_t(dims.x) +
+                       std::size_t(groundBlock.x)]
+            .kind = fullBlockKind;
+        for (int z = 2; z < dims.z; ++z) {
+          auto &above = c.native.cells[(std::size_t(z) * std::size_t(dims.y) +
+                                        std::size_t(groundBlock.y)) *
+                                           std::size_t(dims.x) +
+                                       std::size_t(groundBlock.x)];
+          above.kind = 0u;
+          above.occupant = 0xffffu;
+        }
+        ++c.native.cellEpoch;
 
-      // Active Gooey Blob at z=2 with remainingTicks = 200
-      auto &blob = c.native.wizards->effects.at(0);
-      blob.active = true;
-      blob.generation = 1u;
-      blob.spell = 33u;
-      cs::NativeExtendedEffect bex;
-      bex.kind = cs::NativeExtendedEffectKind::persistentZone;
-      bex.source = 1u;
-      bex.owner = 1u;
-      bex.origin = blobCell;
-      bex.aim = blobCell;
-      bex.remainingTicks = 200u;
-      bex.pulseInterval = 18u;
-      bex.pulseCounter = 10u;
-      bex.trailCells = {blobCell};
-      blob.extended = std::move(bex);
+        // Active ET 26 Gooey Blob at z=2 with remainingTicks = 200
+        auto &blob = c.native.wizards->effects.at(0);
+        blob.active = true;
+        blob.generation = 1u;
+        blob.spell = 33u;
+        cs::NativeExtendedEffect bex;
+        bex.kind = cs::NativeExtendedEffectKind::persistentZone;
+        bex.source = 1u;
+        bex.owner = 1u;
+        bex.origin = blobCell;
+        bex.aim = blobCell;
+        bex.remainingTicks = 200u;
+        bex.pulseInterval = 18u;
+        bex.pulseCounter = 10u;
+        bex.appliedCount = 1u; // active ET 26 GOOEY_BLOBNORM
+        bex.trailCells = {blobCell};
+        blob.extended = std::move(bex);
 
-      // Ground-targeted Lightning (target == UINT32_MAX) striking full block at z=1
-      auto &bolt = c.native.wizards->effects.at(1);
-      bolt.active = true;
-      bolt.generation = 1u;
-      bolt.spell = 72u;
-      cs::NativeExtendedEffect lex;
-      lex.kind = cs::NativeExtendedEffectKind::lightning;
-      lex.source = 0u;
-      lex.owner = 0u;
-      lex.target = UINT32_MAX;
-      lex.origin = c.world.creatures[0].ai.position;
-      lex.aim = groundBlock;
-      lex.damage = 90;
-      lex.pulseCounter = 0u;
-      lex.remainingTicks = 4u;
-      bolt.extended = std::move(lex);
+        // Ground-targeted Lightning (target == UINT32_MAX) striking full block at z=1
+        auto &bolt = c.native.wizards->effects.at(1);
+        bolt.active = true;
+        bolt.generation = 1u;
+        bolt.spell = 72u;
+        cs::NativeExtendedEffect lex;
+        lex.kind = cs::NativeExtendedEffectKind::lightning;
+        lex.source = 0u;
+        lex.owner = 0u;
+        lex.target = UINT32_MAX;
+        lex.origin = c.world.creatures[0].ai.position;
+        lex.aim = groundBlock;
+        lex.damage = 90;
+        lex.pulseCounter = 0u;
+        lex.remainingTicks = 4u;
+        bolt.extended = std::move(lex);
 
-      cs::NativeConsequences noopFx{};
-      noopFx.damage = [](m::AutonomousCreature &, int, int, unsigned) {};
-      noopFx.maintenance.health = [](m::AutonomousCreature &, int, int, bool) {};
-      encounter::advanceExtendedWizardEffects(c, prof, commands, noopFx);
-    });
-    // Blob started at 200, decremented by 1 on its own tick -> 199, then Lightning hit -90 -> 109!
-    const unsigned remAfterFirst = live.continuation().native.wizards->effects.at(0).extended->remainingTicks;
-    require(remAfterFirst == 109u || remAfterFirst == 110u,
-            "0x00493e20 ground Lightning on full block z=1 must subtract SPELL_72.Damage (90) from z=2 Gooey Blob");
+        cs::NativeConsequences noopFx{};
+        noopFx.damage = [](m::AutonomousCreature &, int, int, unsigned) {};
+        noopFx.maintenance.health = [](m::AutonomousCreature &, int, int, bool) {};
+        encounter::advanceExtendedWizardEffects(c, prof, commands, noopFx);
+      });
+      // Blob started at 200, decremented by 1 on its own tick -> 199, then Lightning hit -90 -> 109!
+      const unsigned remAfterFirst = live.continuation().native.wizards->effects.at(0).extended->remainingTicks;
+      require(remAfterFirst == 109u || remAfterFirst == 110u,
+              "0x00493e20 ground Lightning on full block z=1 must subtract SPELL_72.Damage (90) from z=2 Gooey Blob");
+    }
+    // (b2) Authentic originalRules 0x00495459 -> 0x00493e20: ground Lightning cast drains
+    //      active ET 26 Gooey Blob at z+1 immediately at ET 21 spawn.
+    {
+      auto origProf = prof;
+      origProf.initial.native.wizards->economy.originalRules = true;
+      auto live = encounter::createLive(origProf, 17021);
+      m::Cell groundBlock{};
+      live.mutate([&](cs::Continuation &c) {
+        const auto dims = c.world.dimensions;
+        groundBlock = m::Cell{std::clamp(c.world.creatures[0].ai.position.x + 2, 2, dims.x - 3),
+                              std::clamp(c.world.creatures[0].ai.position.y, 2, dims.y - 3), 1};
+        const m::Cell blobCell{groundBlock.x, groundBlock.y, 2};
+        c.native.cells[(std::size_t(1) * std::size_t(dims.y) + std::size_t(groundBlock.y)) *
+                           std::size_t(dims.x) +
+                       std::size_t(groundBlock.x)]
+            .kind = fullBlockKind;
+        for (int z = 2; z < dims.z; ++z) {
+          auto &above = c.native.cells[(std::size_t(z) * std::size_t(dims.y) +
+                                        std::size_t(groundBlock.y)) *
+                                           std::size_t(dims.x) +
+                                       std::size_t(groundBlock.x)];
+          above.kind = 0u;
+          above.occupant = 0xffffu;
+        }
+        ++c.native.cellEpoch;
+        auto &blob = c.native.wizards->effects.at(0);
+        blob.active = true;
+        blob.generation = 1u;
+        blob.spell = 33u;
+        cs::NativeExtendedEffect bex;
+        bex.kind = cs::NativeExtendedEffectKind::persistentZone;
+        bex.source = 1u;
+        bex.owner = 1u;
+        bex.origin = blobCell;
+        bex.aim = blobCell;
+        bex.remainingTicks = 200u;
+        bex.pulseInterval = 18u;
+        bex.pulseCounter = 10u;
+        bex.appliedCount = 1u; // active ET 26 GOOEY_BLOBNORM
+        bex.trailCells = {blobCell};
+        blob.extended = std::move(bex);
+      });
+      ensureWizardReady(live, 0u);
+      live.command(makeGroundCast(live, 0u, 72u, groundBlock));
+      const unsigned remAtSpawn = live.continuation().native.wizards->effects.at(0).extended->remainingTicks;
+      require(remAtSpawn == 110u,
+              "originalRules 0x00495459->0x00493e20 ground Lightning spawn must subtract 90 from z=2 Gooey Blob");
+    }
   }
 
   // (c) 0x00543f30 WorldObject::ConvertToFallingEffect3D + 0x0049a195 landing restoration:
@@ -4047,13 +4241,27 @@ void testStage2GuardGaps1k2kParity(const std::filesystem::path &install) {
       require(ws.admission.resource.at(1) > w1Before,
               "GAP-1K-01: killer's wizard must receive kill mana bounty");
 
-      // Now kill Owner 0's non-illusion wizard (slot 0): remaining Owner 0 Brownie (slot 3) must die!
+      // Exact Chaos.exe 0x00507786: non-illusion wizard death cascade-kills owned minions
+      // in Quick Battle / Multiplayer (0x00689920 == 1 || 2, non-empty quickBattleRuntimes),
+      // while Campaign mode (0x00689920 == 0) skips the army sweep.
       require(c.world.creatures.at(3).ai.active && c.world.creatures.at(3).ai.health > 0u,
               "second Brownie should be alive before wizard death");
+      ws.quickBattleRuntimes.emplace_back();
       fx.damage(c.world.creatures.at(0), 5000, /*sourceOwner=*/1, /*sourceSlot=*/1u);
       require(c.world.creatures.at(0).ai.health == 0u, "Owner 0 wizard should die");
       require(c.world.creatures.at(3).ai.health == 0u,
-              "GAP-1K-01 (0x00507941): non-illusion wizard death must cascade-kill owned minions");
+              "GAP-1K-01 (0x00507941): non-illusion wizard death must cascade-kill owned minions in QB/MP");
+    });
+    // Also verify Campaign mode (empty quickBattleRuntimes, 0x00689920 == 0): minions survive!
+    auto liveCamp = encounter::createLive(prof, 24011);
+    liveCamp.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(commands);
+      require(c.native.wizards->quickBattleRuntimes.empty(), "expected campaign mode");
+      fx.damage(c.world.creatures.at(0), 5000, /*sourceOwner=*/1, /*sourceSlot=*/1u);
+      require(c.world.creatures.at(0).ai.health == 0u, "Campaign Owner 0 wizard should die");
+      require(c.world.creatures.at(3).ai.active && c.world.creatures.at(3).ai.health > 0u,
+              "0x00507786: Campaign wizard death must NOT cascade-kill surviving minions");
     });
   }
 
@@ -5814,6 +6022,12 @@ void testFinal26GuardGapsParity(const std::filesystem::path &install) {
                          std::clamp(dims.y / 2, 2, dims.y - 4),
                          big.ai.position.z};
       big.ai.position = root;
+      const std::size_t rootIdx =
+          (std::size_t(root.z) * std::size_t(dims.y) + std::size_t(root.y)) *
+              std::size_t(dims.x) +
+          std::size_t(root.x);
+      if (rootIdx < c.native.cells.size())
+        c.native.cells[rootIdx].occupant = static_cast<std::uint16_t>(big.ai.slot + 1u);
       big.ai.motion = true;
       auto &seg = c.actions.segments.at(big.ai.slot);
       seg.cursor = 0u;
@@ -6311,6 +6525,8 @@ void testCastAdmissibilityAndCombatTailsParity(const std::filesystem::path &inst
       tex.pulseInterval = 10u;
       totemEf.extended = tex;
 
+      // Enable Quick Battle / Multiplayer mode (0x00689920 != 0) to verify cascade-kill.
+      c.native.wizards->quickBattleRuntimes.emplace_back();
       auto fx = encounter::consequences(prof)(c);
       fx.bindCommands(commands);
       fx.death.remove(w0);
@@ -12846,6 +13062,262 @@ void testDim2ThirtySevenRegionParityFixes(const std::filesystem::path &install) 
   }
 }
 
+void testFuzzFrontier661To680Parity(const std::filesystem::path &install) {
+  // 1. Tornado (SPELL_75) impact on a solid classification_94==0x10 block calls
+  //    0x0048e93d -> 0x00489f90 to lift tile Z by +1 before SetType(9) and sound 729.
+  {
+    auto prof = makeTestProfile(install, {1u}, {}, {75u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 68001);
+    m::Cell solidAim{};
+    std::uint16_t solidKind = 0u;
+    for (std::uint16_t k = 1u; k < prof.native.terrain.size(); ++k) {
+      if (prof.native.terrain[k].classification_94 == 0x10) {
+        solidKind = k;
+        break;
+      }
+    }
+    require(solidKind != 0u, "expected solid terrain kind for Tornado Z-lift test");
+    live.mutate([&](cs::Continuation &c) {
+      const auto d = c.world.dimensions;
+      const auto w0 = c.world.creatures[0].ai.position;
+      c.world.creatures[1].ai.active = false;
+      solidAim = {std::clamp(w0.x + 2, 1, d.x - 2), w0.y, std::min(w0.z, d.z - 3)};
+      const std::size_t idx =
+          (std::size_t(solidAim.z) * std::size_t(d.y) + std::size_t(solidAim.y)) *
+              std::size_t(d.x) +
+          std::size_t(solidAim.x);
+      c.native.cells[idx].kind = solidKind;
+      // Clear cells above solidAim so the orb arrives cleanly on solidAim.
+      for (int z = solidAim.z + 1; z < d.z; ++z) {
+        const std::size_t upIdx =
+            (std::size_t(z) * std::size_t(d.y) + std::size_t(solidAim.y)) * std::size_t(d.x) +
+            std::size_t(solidAim.x);
+        c.native.cells[upIdx].kind = 0u;
+      }
+      ++c.native.cellEpoch;
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeGroundCast(live, 0, 75, solidAim));
+    bool sawLiftedTornado = false;
+    bool sawLiftedCue729 = false;
+    for (int t = 0; t < 25; ++t) {
+      live.step();
+      const auto &c = live.continuation();
+      for (const auto &ef : c.native.wizards->effects) {
+        if (ef.active && ef.extended && ef.spell == 75u &&
+            ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone) {
+          if (ef.extended->aim.z == solidAim.z + 1)
+            sawLiftedTornado = true;
+        }
+      }
+      for (const auto &cue : encounter::simulationCues(c)) {
+        if (cue.spellOrCueId == 729u && cue.position.z == solidAim.z + 1)
+          sawLiftedCue729 = true;
+      }
+    }
+    require(sawLiftedTornado,
+            "Tornado (75) landing on solid block must lift aim.z by +1 (0x0048e93d -> 0x00489f90)");
+    require(sawLiftedCue729,
+            "Tornado (75) spawn cue 729 must emit at lifted aim.z + 1");
+  }
+
+  // 2. Terror (SPELL_76) ET 18 ([ANI_50] Effects8.ani seq 0) holds its EffectManager slot
+  //    for the full 89-tick animation (14-tick warmup -> event 2 burst + 74-tick outro + STOP).
+  {
+    auto prof = makeTestProfile(install, {1u}, {}, {76u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 68002);
+    const auto w0 = live.continuation().world.creatures[0].ai.position;
+    const m::Cell aim{std::clamp(w0.x + 2, 1, live.continuation().world.dimensions.x - 2), w0.y,
+                      w0.z};
+    ensureWizardReady(live, 0);
+    live.command(makeGroundCast(live, 0, 76, aim));
+    unsigned et18Ticks = 0u;
+    bool sawCue724 = false;
+    for (int t = 0; t < 120; ++t) {
+      live.step();
+      const auto &c = live.continuation();
+      for (const auto &ef : c.native.wizards->effects) {
+        if (ef.active && ef.extended && ef.spell == 76u &&
+            ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone) {
+          ++et18Ticks;
+        }
+      }
+      for (const auto &cue : encounter::simulationCues(c)) {
+        if (cue.spellOrCueId == 724u)
+          sawCue724 = true;
+      }
+    }
+    require(sawCue724, "Terror (76) ET 18 must emit burst cue 724 at warmup completion");
+    require(et18Ticks == 89u,
+            "Terror (76) ET 18 must hold its EffectManager slot for 89 ticks (Effects8.ani seq 0)");
+  }
+
+  // 3. Totem of Fear (SPELL_91) morphs ET 6 -> ET 32 in-place (0x0048d911..0x0048d925)
+  //    preserving its fire-cluster ord, and Raise Dead (SPELL_52) reserves a distinct
+  //    fire-cluster ord when launched via launchSpecialSummonDelivery.
+  {
+    auto prof = makeTestProfile(install, {1u, 11u}, {{1u, 1}}, {58u, 91u, 52u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 68003);
+    const m::Cell aim{12, 10, 1};
+    const m::Cell corpseAim{10, 12, 1};
+    // Clear a flat walkable patch at z=0 (leaving z=1..d.z-1 open for the 6-tile Totem of
+    // Fear column), place a dead corpse at corpseAim for Raise Dead (52), and seed an
+    // active Fire BlastWave cluster with ord 2 occupied so casts allocate >= 3.
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[1].ai.active = false;
+      const auto d = c.world.dimensions;
+      auto cellIdx = [&](int x, int y, int z) {
+        return (std::size_t(z) * std::size_t(d.y) + std::size_t(y)) * std::size_t(d.x) +
+               std::size_t(x);
+      };
+      std::uint16_t solidKind = 1u;
+      for (std::uint16_t k = 1u; k < prof.native.terrain.size(); ++k) {
+        if (prof.native.terrain[k].classification_94 == 0x10 &&
+            (prof.native.terrain[k].flags_b0 & 0x08u) != 0u) {
+          solidKind = k;
+          break;
+        }
+      }
+      cs::NativeCreatureGeometry geom(c, prof.native);
+      for (int y = 9; y <= 13 && y < d.y; ++y) {
+        for (int x = 9; x <= 15 && x < d.x; ++x) {
+          const std::size_t idx0 = cellIdx(x, y, 0);
+          c.native.cells[idx0].kind = solidKind;
+          c.native.cells[idx0].flags = 0u;
+          geom.syncEditedCell(idx0);
+          for (int z = 1; z < d.z; ++z) {
+            const std::size_t idxZ = cellIdx(x, y, z);
+            c.native.cells[idxZ].kind = 0u;
+            c.native.cells[idxZ].flags = 0u;
+            geom.syncEditedCell(idxZ);
+          }
+        }
+      }
+      ++c.native.cellEpoch;
+      placeActorAt(c, prof, 0u, {10, 10, 1});
+      placeActorAt(c, prof, 2u, corpseAim);
+      c.world.creatures[2].ai.health = 0u;
+      c.world.creatures[2].ai.corpseA = 200u;
+      c.world.creatures[2].ai.corpseB = 1u;
+      auto &s = *c.native.wizards;
+      if (s.effects.size() < 8u)
+        s.effects.resize(8u);
+      auto &fe = s.effects[0];
+      fe = {};
+      fe.active = true;
+      fe.generation = 1u;
+      fe.spell = 58u;
+      cs::NativeExtendedEffect fex{};
+      fex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      fex.hopsRemaining = 64u;
+      fex.damage = 10;
+      fex.appliedCount = 20u;
+      fex.remainingTicks = 200u;
+      fex.trailCells.push_back({14, 12, 1});
+      fe.placement.parameters[0] = (1u & 0x7ffu) | (100u << 11u) | (2u << 22u);
+      fe.extended = std::move(fex);
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeGroundCast(live, 0, 91, aim));
+    unsigned deliveryOrd = 0u;
+    unsigned totemOrd = 0u;
+    auto scanTotemOrds = [&]() {
+      for (const auto &ef : live.continuation().native.wizards->effects) {
+        if (!ef.active || !ef.extended || ef.spell != 91u)
+          continue;
+        const unsigned fo = ef.placement.parameters[58];
+        if (ef.extended->kind == cs::NativeExtendedEffectKind::castDelivery && deliveryOrd == 0u)
+          deliveryOrd = fo;
+        if (ef.extended->kind == cs::NativeExtendedEffectKind::totem && totemOrd == 0u)
+          totemOrd = fo;
+      }
+    };
+    scanTotemOrds();
+    for (int t = 0; t < 20 && totemOrd == 0u; ++t) {
+      live.step();
+      scanTotemOrds();
+    }
+    require(deliveryOrd >= 3u && totemOrd == deliveryOrd,
+            ("Totem of Fear (91) ET 6 -> ET 32 must preserve its fire-cluster ord in-place (delivery=" +
+             std::to_string(deliveryOrd) + ", totem=" + std::to_string(totemOrd) + ")")
+                .c_str());
+    // Now cast Raise Dead (52) on the corpse (target=2) and verify launchSpecialSummonDelivery reserves a distinct ord.
+    ensureWizardReady(live, 0);
+    live.command(makeActorCast(live, 0, 52, 2));
+    unsigned raiseOrd = 0u;
+    for (const auto &ef : live.continuation().native.wizards->effects) {
+      if (ef.active && ef.extended && ef.spell == 52u &&
+          ef.extended->kind == cs::NativeExtendedEffectKind::castDelivery) {
+        raiseOrd = ef.placement.parameters[58];
+      }
+    }
+    require(raiseOrd >= 3u && raiseOrd != totemOrd,
+            "Raise Dead (52) launchSpecialSummonDelivery must reserve a distinct fire-cluster ord");
+  }
+
+  // 4. Subversion (SPELL_54) ET 80 ([ANI_75] EFFECTS11.ani seq 0) destroys immediately when
+  //    arriving on a dead target (0x004999c7), and otherwise holds its slot for 33 ticks.
+  {
+    auto prof = makeTestProfile(install, {21u}, {{21u, 1}}, {54u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 68004);
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[1].ai.active = false;
+      const auto d = c.world.dimensions;
+      auto cellIdx = [&](int x, int y, int z) {
+        return (std::size_t(z) * std::size_t(d.y) + std::size_t(y)) * std::size_t(d.x) +
+               std::size_t(x);
+      };
+      std::uint16_t solidKind = 1u;
+      for (std::uint16_t k = 1u; k < prof.native.terrain.size(); ++k) {
+        if (prof.native.terrain[k].classification_94 == 0x10 &&
+            (prof.native.terrain[k].flags_b0 & 0x08u) != 0u) {
+          solidKind = k;
+          break;
+        }
+      }
+      cs::NativeCreatureGeometry geom(c, prof.native);
+      for (int y = 9; y <= 13 && y < d.y; ++y) {
+        for (int x = 9; x <= 15 && x < d.x; ++x) {
+          const std::size_t idx0 = cellIdx(x, y, 0);
+          c.native.cells[idx0].kind = solidKind;
+          c.native.cells[idx0].flags = 0u;
+          geom.syncEditedCell(idx0);
+          for (int z = 1; z < d.z; ++z) {
+            const std::size_t idxZ = cellIdx(x, y, z);
+            c.native.cells[idxZ].kind = 0u;
+            c.native.cells[idxZ].flags = 0u;
+            geom.syncEditedCell(idxZ);
+          }
+        }
+      }
+      ++c.native.cellEpoch;
+      placeActorAt(c, prof, 0u, {10, 10, 1});
+      placeActorAt(c, prof, 2u, {13, 10, 1});
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeActorCast(live, 0, 54, 2));
+    // Kill target mid-flight before ET 6 arrives.
+    live.step();
+    live.mutate([&](cs::Continuation &c) { c.world.creatures[2].ai.health = 0u; });
+    unsigned deadEt80Ticks = 0u;
+    for (int t = 0; t < 20; ++t) {
+      live.step();
+      for (const auto &ef : live.continuation().native.wizards->effects) {
+        if (ef.active && ef.extended && ef.spell == 54u &&
+            ef.extended->kind == cs::NativeExtendedEffectKind::targetedDebuff) {
+          ++deadEt80Ticks;
+        }
+      }
+    }
+    require(deadEt80Ticks == 0u,
+            "Subversion (54) ET 80 arriving on dead target must destroy immediately (0x004999c7)");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -12921,7 +13393,8 @@ int main(int argc, char **argv) try {
   run("AllDifficultyOriginalRulesAiParity", testAllDifficultyOriginalRulesAiParity);
   run("SavContinueAllDifficultyParity", testSavContinueAllDifficultyParity);
   run("Dim2ThirtySevenRegionParityFixes", testDim2ThirtySevenRegionParityFixes);
-  std::cout << "pure-native-spell-artifact-parity-test: all 62 parity suites passed\n";
+  run("FuzzFrontier661To680Parity", testFuzzFrontier661To680Parity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 63 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";
