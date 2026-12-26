@@ -58,7 +58,7 @@ r::MovementHelpers movement(const Snapshot& s) {
 }
 
 std::vector<model::Cell> probe(const r::MovementHelpers& h,model::Cell from,model::Cell to,
-    const r::CreatureMovementParameters& p,int& budget,bool reset,model::NavigationProbeState& saved) {
+    const r::CreatureMovementParameters& p,int& budget,bool reset,model::NavigationProbeState* saved) {
     const auto d=h.dimensions;
     if(!fits(xyz(from),d,p) || !fits(xyz(to),d,p)) return {};
     const auto node=[d](auto q) {return unsigned((q.z*d.y+q.y)*d.x+q.x+1);};
@@ -71,38 +71,57 @@ std::vector<model::Cell> probe(const r::MovementHelpers& h,model::Cell from,mode
     n.node_at=node;
     n.coordinates=coordinates;
     n.record=[&h,&p](const auto&,auto q) {return r::NeighborRecord{0,false,h.record(q,p)};};
-    n=r::with_standard_movement_test(n,h);
-    const auto accept=n.accept;
-    n.accept=[&](const auto& desc,auto a,auto b,const auto& record,bool special,int& category) {
-        return local(a,b) && fits(b,d,p) && accept(desc,a,b,record,special,category);
+    struct AcceptCtx {
+        const r::MovementHelpers& h;
+        const r::CreatureMovementParameters& p;
+        r::MapDimensions d;
+    } acceptCtx{h,p,d};
+    n.accept=[&acceptCtx](const auto&,auto a,auto b,const auto& record,bool,int& category) {
+        if(!local(a,b) || !fits(b,acceptCtx.d,acceptCtx.p)) return false;
+        const auto override_rec=record.engine_token<=0x7fffffffU
+            ? static_cast<std::int32_t>(record.engine_token)
+            : -1-static_cast<std::int32_t>(~record.engine_token);
+        return r::test_movement(a,b,acceptCtx.p,category,override_rec,acceptCtx.h);
     };
     r::NeighborDescriptor descriptor;
     descriptor.mode=1;
     descriptor.start=xyz(from);
     descriptor.target=xyz(to);
     std::memcpy(descriptor.unknown_18.data(),&p,sizeof(p));
-    const r::SearchWorld world{d,n.node_at,n.coordinates,[&](auto current,const auto& prior,const auto&,unsigned) {
-        return r::generate_neighbors(current,prior,descriptor,n);
-    }};
+    const r::SearchWorld world{d,n.node_at,n.coordinates,{},
+        [&n,&descriptor](auto current,const auto& prior,const auto&,unsigned,std::vector<r::Candidate>& out) {
+            r::generate_neighbors_into(current,prior,descriptor,n,out);
+        }};
     r::ObjectPrefix object{};
     const auto start=xyz(from);
     std::memcpy(reinterpret_cast<std::byte*>(&object)+8,&start,sizeof(start));
     r::RouteContextPrefix context{};
     context.unknown_route_flag=reset;
-    r::SearchState state;
-    state.best_node=saved.best;
-    state.best_heuristic=saved.heuristic;
-    state.initialized=saved.initialized;
-    for(const auto& v:saved.open) state.open.emplace(v.priority,v.node);
-    for(const auto& v:saved.records) state.records.emplace(v.node,v.record);
+    r::ScopedSearchState scoped;
+    auto& state=scoped.state;
+    if(!reset && saved) {
+        state.best_node=saved->best;
+        state.best_heuristic=saved->heuristic;
+        state.initialized=saved->initialized;
+        state.open.reserve(saved->open.size());
+        for(const auto& v:saved->open) state.open.emplace(v.priority,v.node);
+        state.records.reserve(saved->records.size());
+        for(const auto& v:saved->records) state.records.emplace(v.node,v.record);
+    }
     const auto result=r::route_search(context,object,0,xyz(to),budget,state,world);
-    saved={};
-    saved.best=state.best_node;
-    saved.heuristic=state.best_heuristic;
-    saved.initialized=state.initialized;
-    for(const auto& v:state.open) saved.open.push_back({v.first,v.second});
-    for(const auto& v:state.records) saved.records.push_back({v.first,v.second});
+    if(saved) {
+        saved->open.clear();
+        saved->records.clear();
+        saved->best=state.best_node;
+        saved->heuristic=state.best_heuristic;
+        saved->initialized=state.initialized;
+        saved->open.reserve(state.open.size());
+        for(const auto& v:state.open) saved->open.push_back({v.first,v.second});
+        saved->records.reserve(state.records.size());
+        for(const auto& v:state.records) saved->records.push_back({v.first,v.second});
+    }
     std::vector<model::Cell> path;
+    path.reserve(result.path.size());
     for(const auto id:result.path) path.push_back(cell(coordinates(id)));
     return path;
 }
@@ -139,11 +158,10 @@ model::RegionalGraphServices services(const Snapshot& s) {
             r::test_creature_line(xyz(from),xyz(to),p,{d,move});
     };
     result.resumeRoute=[h](auto from,auto to,const auto& p,int& budget,bool reset,auto& saved) {
-        return probe(h,from,to,p,budget,reset,saved);
+        return probe(h,from,to,p,budget,reset,&saved);
     };
     result.route=[h](auto from,auto to,const auto& p,int& budget) {
-        model::NavigationProbeState saved;
-        return probe(h,from,to,p,budget,true,saved);
+        return probe(h,from,to,p,budget,true,nullptr);
     };
     return result;
 }

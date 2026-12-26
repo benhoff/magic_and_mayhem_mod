@@ -49,8 +49,10 @@ nativeRegionalGraphServices(Continuation &c, const NativeCreatureProfile &p,
            return r::test_movement(a, b, v, category, record, h);
          }});
   };
-  s.resumeRoute = [h](auto from, auto to, const auto &parameters, int &budget,
-                      bool reset, model::NavigationProbeState &saved) {
+  auto runProbeRoute = [h](model::Cell from, model::Cell to,
+                           const r::CreatureMovementParameters &parameters,
+                           int &budget, bool reset,
+                           model::NavigationProbeState *saved) {
     const auto d = h.dimensions;
     r::NeighborHelpers n;
     n.dimensions = d;
@@ -63,53 +65,78 @@ nativeRegionalGraphServices(Continuation &c, const NativeCreatureProfile &p,
                             int(node / unsigned(d.x) % unsigned(d.y)),
                             int(node / unsigned(d.x * d.y))};
     };
-    n.record = [h, parameters](const auto &, auto q) {
+    n.record = [&h, &parameters](const auto &, auto q) {
       return r::NeighborRecord{0, false, h.record(q, parameters)};
     };
-    n = r::with_standard_movement_test(n, h);
+    n.accept = [&h, &parameters](const r::NeighborDescriptor &,
+                                 r::Coordinates a, r::Coordinates b,
+                                 const r::NeighborRecord &rec, bool,
+                                 std::int32_t &category) {
+      const auto override_rec =
+          rec.engine_token <= 0x7fffffffU
+              ? static_cast<std::int32_t>(rec.engine_token)
+              : -1 - static_cast<std::int32_t>(~rec.engine_token);
+      return r::test_movement(a, b, parameters, category, override_rec, h);
+    };
     r::NeighborDescriptor descriptor;
     descriptor.mode = 1;
     descriptor.start = xyz(from);
     descriptor.target = xyz(to);
     std::memcpy(descriptor.unknown_18.data(), &parameters, 22);
-    r::SearchWorld world{d, n.node_at, n.coordinates,
-                         [n, descriptor](auto current, const auto &prior,
-                                         const auto &, unsigned) {
-                           return r::generate_neighbors(current, prior,
-                                                        descriptor, n);
+    r::SearchWorld world{d, n.node_at, n.coordinates, {},
+                         [&n, &descriptor](auto current, const auto &prior,
+                                           const auto &, unsigned,
+                                           std::vector<r::Candidate> &out) {
+                           r::generate_neighbors_into(current, prior,
+                                                      descriptor, n, out);
                          }};
     r::ObjectPrefix object{};
     const auto start = xyz(from);
     std::memcpy(reinterpret_cast<unsigned char *>(&object) + 8, &start, 12);
     r::RouteContextPrefix context{};
     context.unknown_route_flag = reset ? 1 : 0;
-    r::SearchState state;
-    state.best_node = saved.best;
-    state.best_heuristic = saved.heuristic;
-    state.initialized = saved.initialized;
-    for (const auto &v : saved.open)
-      state.open.emplace(v.priority, v.node);
-    for (const auto &v : saved.records)
-      state.records.emplace(v.node, v.record);
+    r::ScopedSearchState scoped;
+    auto &state = scoped.state;
+    if (!reset && saved) {
+      state.best_node = saved->best;
+      state.best_heuristic = saved->heuristic;
+      state.initialized = saved->initialized;
+      state.open.reserve(saved->open.size());
+      for (const auto &v : saved->open)
+        state.open.emplace(v.priority, v.node);
+      state.records.reserve(saved->records.size());
+      for (const auto &v : saved->records)
+        state.records.emplace(v.node, v.record);
+    }
     auto result =
         r::route_search(context, object, 0, xyz(to), budget, state, world);
-    saved = {};
-    saved.best = state.best_node;
-    saved.heuristic = state.best_heuristic;
-    saved.initialized = state.initialized;
-    for (const auto &v : state.open)
-      saved.open.push_back({v.first, v.second});
-    for (const auto &v : state.records)
-      saved.records.push_back({v.first, v.second});
+    if (saved) {
+      saved->open.clear();
+      saved->records.clear();
+      saved->best = state.best_node;
+      saved->heuristic = state.best_heuristic;
+      saved->initialized = state.initialized;
+      saved->open.reserve(state.open.size());
+      for (const auto &v : state.open)
+        saved->open.push_back({v.first, v.second});
+      saved->records.reserve(state.records.size());
+      for (const auto &v : state.records)
+        saved->records.push_back({v.first, v.second});
+    }
     std::vector<model::Cell> path;
+    path.reserve(result.path.size());
     for (auto node : result.path)
       path.push_back(cell(n.coordinates(node)));
     return path;
   };
-  s.route = [search = s.resumeRoute](auto from, auto to, const auto &parameters,
-                                     int &budget) {
-    model::NavigationProbeState state;
-    return search(from, to, parameters, budget, true, state);
+  s.resumeRoute = [runProbeRoute](auto from, auto to, const auto &parameters,
+                                  int &budget, bool reset,
+                                  model::NavigationProbeState &saved) {
+    return runProbeRoute(from, to, parameters, budget, reset, &saved);
+  };
+  s.route = [runProbeRoute](auto from, auto to, const auto &parameters,
+                            int &budget) {
+    return runProbeRoute(from, to, parameters, budget, true, nullptr);
   };
   return s;
 }

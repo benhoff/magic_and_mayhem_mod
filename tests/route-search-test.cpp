@@ -426,6 +426,28 @@ void test_containers_and_fifo() {
     assert(visited == 500);
     m.clear();
     assert(m.empty() && m.size() == 0 && m.count(42) == 0);
+
+    // ScopedSearchState: pool reuse, nested re-entrancy, and clean reset
+    {
+        ScopedSearchState outer;
+        outer.state.open.emplace(10, 1);
+        outer.state.records[1].priority = 10;
+        outer.state.best_node = 1;
+        outer.state.best_heuristic = 5;
+        outer.state.initialized = true;
+        {
+            ScopedSearchState inner;
+            assert(inner.state.open.empty() && inner.state.records.empty() && !inner.state.initialized);
+            inner.state.open.emplace(20, 2);
+            inner.state.records[2].priority = 20;
+        }
+        assert(outer.state.open.size() == 1 && outer.state.records.size() == 1);
+    }
+    {
+        ScopedSearchState reused;
+        assert(reused.state.open.empty() && reused.state.records.empty() && !reused.state.initialized);
+        assert(reused.state.open.capacity() > 0 && reused.state.records.capacity() > 0);
+    }
 }
 
 int main() {

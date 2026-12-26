@@ -118,6 +118,7 @@ public:
 
     bool empty() const noexcept { return heap_.empty(); }
     std::size_t size() const noexcept { return heap_.size(); }
+    std::size_t capacity() const noexcept { return heap_.capacity(); }
     void clear() noexcept {
         heap_.clear();
         next_seq_ = 0;
@@ -190,6 +191,7 @@ public:
 
     bool empty() const noexcept { return entries_.empty(); }
     std::size_t size() const noexcept { return entries_.size(); }
+    std::size_t capacity() const noexcept { return entries_.capacity(); }
 
     void clear() noexcept {
         if (!entries_.empty()) {
@@ -314,6 +316,44 @@ struct SearchState {
     NodeId best_node = 0;
     std::int32_t best_heuristic = 0;
     bool initialized = false;
+};
+
+// Re-entrant thread-local SearchState pool keeping open/records buffers warm
+// across repeated searches while preserving value semantics on SearchState.
+class ScopedSearchState {
+public:
+    ScopedSearchState() {
+        auto& p = pool();
+        if (!p.empty()) {
+            state = std::move(p.back());
+            p.pop_back();
+        }
+        reset();
+    }
+    ~ScopedSearchState() {
+        auto& p = pool();
+        if (p.size() < 4u && state.open.capacity() <= 65536u && state.records.capacity() <= 65536u) {
+            reset();
+            p.push_back(std::move(state));
+        }
+    }
+    ScopedSearchState(const ScopedSearchState&) = delete;
+    ScopedSearchState& operator=(const ScopedSearchState&) = delete;
+
+    SearchState state;
+
+private:
+    void reset() noexcept {
+        state.open.clear();
+        state.records.clear();
+        state.best_node = 0;
+        state.best_heuristic = 0;
+        state.initialized = false;
+    }
+    static std::vector<SearchState>& pool() {
+        thread_local std::vector<SearchState> states;
+        return states;
+    }
 };
 enum class SearchStop { queue_empty, target_bound, budget_exhausted };
 struct SearchResult {

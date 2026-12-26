@@ -19,7 +19,11 @@ void nativeRegionalAdjust(Continuation &c,NativeCreatureGeometry &g,const model:
   auto h=g.movement();auto point=r::Coordinates{p.x,p.y,p.z};auto probe=parameters;probe.type_0c=probe.type_08=probe.object_104=1;probe.type_44=3;probe.type_index=0;probe.special_state=0;
   // The one-cell probe has flag104=1, so4f4900 bypasses support.
   bool free=!h.check(r::MovementCheck::check_46b0,point,probe)||h.check(r::MovementCheck::check_41a0,point,probe);
-  for(auto q:r::adjacent_cells(point,{d.x,d.y,d.z})){
+  auto wrapStep=[](int value,int offset,int dim){auto sum=std::int64_t(value)+offset;if(sum<0)sum+=dim;if(sum>=dim)sum-=dim;return int(sum);};
+  for(const auto offset:r::kAdjacentOffsets){
+    const auto z=std::int64_t(point.z)+offset.z;
+    if(z<0||z>=d.z)continue;
+    const r::Coordinates q{wrapStep(point.x,offset.x,d.x),wrapStep(point.y,offset.y,d.y),int(z)};
     model::Cell candidate{q.x,q.y,q.z};int category=5;
     if(!free&&!r::test_movement(point,q,probe,category,-1,h))continue;
     if(nativeRegionalLegal(g,a,candidate,boundary)){p=candidate;return;}
@@ -41,11 +45,23 @@ model::RegionalServices nativeRegionalServices(Continuation &c,const NativeCreat
   s.danger=[&c,&a](int id){return model::regionDanger(a,c.native.regions.at(unsigned(id)),c.native.regionalRiskPowers);};
   s.boundedRoute=[&g,&a](auto from,auto to){
     auto object=g.routeObject(a);std::memcpy(reinterpret_cast<unsigned char *>(&object)+8,&from.x,4);std::memcpy(reinterpret_cast<unsigned char *>(&object)+12,&from.y,4);std::memcpy(reinterpret_cast<unsigned char *>(&object)+16,&from.z,4);
-    auto neighbors=g.neighbors(a);auto world=r::neighbor_search_world(neighbors,{to.x,to.y,to.z},a.ai.slot+1);
-    world.expand=[neighbors,from,to,token=a.ai.slot+1](auto current,const auto &prior,const auto &object,unsigned){auto desc=r::creature_descriptor(object,token,0,{to.x,to.y,to.z});desc.start={from.x,from.y,from.z};return r::generate_neighbors(current,prior,desc,neighbors);};
-    r::RouteContextPrefix context{};context.unknown_route_flag=1;r::SearchState state;int budget=12;
-    const auto result=r::route_search(context,object,0,{to.x,to.y,to.z},budget,state,world);
-    const auto endpoint=world.node_at({to.x,to.y,to.z});return std::find(result.path.begin(),result.path.end(),endpoint)!=result.path.end();
+    auto neighbors=g.neighbors(a);
+    const r::Coordinates targetCoord{to.x,to.y,to.z};
+    struct ExpandCtx {
+      const r::NeighborHelpers &neighbors;
+      model::Cell from;
+      r::Coordinates target;
+      std::uint32_t token;
+    } expandCtx{neighbors,from,targetCoord,static_cast<std::uint32_t>(a.ai.slot+1)};
+    r::SearchWorld world{neighbors.dimensions,neighbors.node_at,neighbors.coordinates,{},
+      [&expandCtx](auto current,const auto &prior,const auto &object,unsigned,std::vector<r::Candidate> &out){
+        auto desc=r::creature_descriptor(object,expandCtx.token,0,expandCtx.target);
+        desc.start={expandCtx.from.x,expandCtx.from.y,expandCtx.from.z};
+        r::generate_neighbors_into(current,prior,desc,expandCtx.neighbors,out);
+      }};
+    r::RouteContextPrefix context{};context.unknown_route_flag=1;r::ScopedSearchState scoped;int budget=12;
+    const auto result=r::route_search(context,object,0,targetCoord,budget,scoped.state,world);
+    const auto endpoint=world.node_at(targetCoord);return std::find(result.path.begin(),result.path.end(),endpoint)!=result.path.end();
   };
   return s;
 }

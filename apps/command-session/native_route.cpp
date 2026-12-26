@@ -38,15 +38,32 @@ bool immediateNativeRoute(Continuation &c, const NativeCreatureProfile &p,
   auto object = geometry.routeObject(a);
   std::memcpy(&object.route, words.data(), sizeof(object.route));
   auto neighbors = geometry.neighbors(a);
-  auto world = reconstruction::neighbor_search_world(
-      neighbors, {target.x, target.y, target.z}, a.ai.slot + 1);
+  const reconstruction::Coordinates targetCoord{target.x, target.y, target.z};
+  struct ExpandCtx {
+    const reconstruction::NeighborHelpers &neighbors;
+    reconstruction::Coordinates target;
+    std::uint32_t token;
+  } expandCtx{neighbors, targetCoord, static_cast<std::uint32_t>(a.ai.slot + 1)};
+  reconstruction::SearchWorld world{
+      neighbors.dimensions,
+      neighbors.node_at,
+      neighbors.coordinates,
+      {},
+      [&expandCtx](auto current, const auto &prior, const auto &obj,
+                   unsigned unknown,
+                   std::vector<reconstruction::Candidate> &out) {
+        reconstruction::generate_neighbors_into(
+            current, prior,
+            reconstruction::creature_descriptor(obj, expandCtx.token, unknown,
+                                                expandCtx.target),
+            expandCtx.neighbors, out);
+      }};
   reconstruction::RouteContextPrefix context{};
   context.unknown_route_flag = 1;
-  reconstruction::SearchState search;
+  reconstruction::ScopedSearchState scoped;
   int budget = 250;
-  reconstruction::route_search(context, object, mode,
-                               {target.x, target.y, target.z}, budget, search,
-                               world);
+  reconstruction::route_search(context, object, mode, targetCoord, budget,
+                               scoped.state, world);
   std::memcpy(words.data(), &context.route, sizeof(context.route));
   auto bits = [](unsigned v) {
     return v <= 0x7fffffffu ? int(v) : -1 - int(~v);

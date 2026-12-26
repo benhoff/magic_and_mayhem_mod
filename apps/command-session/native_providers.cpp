@@ -397,13 +397,23 @@ class NativeContext {
     services.adjustLegal=[this](const auto &actor,auto &point){nativeRegionalAdjust(c_,geometry_,actor,point,p_->boundary);};
     services.coarse=[this](auto &actor,auto to,auto &out){out=actorSnapshot(actor);return model::coarseCreatureRoute(actor,c_.actions.motion.at(actor.ai.slot).direction,c_.world.dimensions,to,out,[this,&actor](auto from,auto end,unsigned &category){return geometry_.terrainMove(actor,from,end,category);},[this,&actor](auto q){return fx_.autonomy.geometry.hazardous(actor,q);});};
     services.search=[this](auto &actor,unsigned mode,auto target,auto &request,int &budget){
-      auto &saved=c_.native.search.at(0);r::SearchState search;r::RouteContextPrefix context{};
-      if(!request.scratchDirty){need(saved.initialized,"native shared search absent");for(auto v:saved.open)search.open.emplace(v.priority,v.node);for(auto v:saved.records)search.records.emplace(v.node,v.record);search.best_node=saved.bestNode;search.best_heuristic=saved.bestHeuristic;search.initialized=true;std::memcpy(&context,saved.context.data(),sizeof(context));}
-      else {saved={};context.unknown_route_flag=1;}
+      auto &saved=c_.native.search.at(0);r::ScopedSearchState scoped;auto &search=scoped.state;r::RouteContextPrefix context{};
+      if(!request.scratchDirty){need(saved.initialized,"native shared search absent");search.open.reserve(saved.open.size());for(const auto &v:saved.open)search.open.emplace(v.priority,v.node);search.records.reserve(saved.records.size());for(const auto &v:saved.records)search.records.emplace(v.node,v.record);search.best_node=saved.bestNode;search.best_heuristic=saved.bestHeuristic;search.initialized=true;std::memcpy(&context,saved.context.data(),sizeof(context));}
+      else {saved.open.clear();saved.records.clear();saved.bestNode=0;saved.bestHeuristic=0;saved.initialized=false;saved.destination={};saved.context.fill(0);context.unknown_route_flag=1;}
       auto object=geometry_.routeObject(actor);auto words=routeWords(actorSnapshot(actor));std::memcpy(&object.route,words.data(),sizeof(object.route));
-      auto neighbors=geometry_.neighbors(actor);auto world=r::neighbor_search_world(neighbors,{target.x,target.y,target.z},actor.ai.slot+1);
-      r::route_search(context,object,mode,{target.x,target.y,target.z},budget,search,world);
-      saved.open.clear();saved.records.clear();for(auto v:search.open)saved.open.push_back({v.first,v.second});for(auto v:search.records)saved.records.push_back({v.first,v.second});saved.bestNode=search.best_node;saved.bestHeuristic=search.best_heuristic;saved.initialized=search.initialized;saved.destination=target;std::memcpy(saved.context.data(),&context,sizeof(context));
+      auto neighbors=geometry_.neighbors(actor);
+      const r::Coordinates targetCoord{target.x,target.y,target.z};
+      struct ExpandCtx {
+        const r::NeighborHelpers &neighbors;
+        r::Coordinates target;
+        std::uint32_t token;
+      } expandCtx{neighbors,targetCoord,static_cast<std::uint32_t>(actor.ai.slot+1)};
+      r::SearchWorld world{neighbors.dimensions,neighbors.node_at,neighbors.coordinates,{},
+        [&expandCtx](auto current,const auto &prior,const auto &obj,unsigned unknown,std::vector<r::Candidate> &out){
+          r::generate_neighbors_into(current,prior,r::creature_descriptor(obj,expandCtx.token,unknown,expandCtx.target),expandCtx.neighbors,out);
+        }};
+      r::route_search(context,object,mode,targetCoord,budget,search,world);
+      saved.open.clear();saved.records.clear();saved.open.reserve(search.open.size());saved.records.reserve(search.records.size());for(const auto &v:search.open)saved.open.push_back({v.first,v.second});for(const auto &v:search.records)saved.records.push_back({v.first,v.second});saved.bestNode=search.best_node;saved.bestHeuristic=search.best_heuristic;saved.initialized=search.initialized;saved.destination=target;std::memcpy(saved.context.data(),&context,sizeof(context));
       request.scratchDirty=context.unknown_route_flag!=0;request.scratch=routeSnapshot(context.route);
     };
     auto result=model::requestCreatureRoute(a,c_.execution.at(a.ai.slot),c_.actions.motion.at(a.ai.slot),c_.actions.segments.at(a.ai.slot),c_.native.routeMetadata.at(a.ai.slot),shared,nativeRegionalEnvironment(c_),c_.world.dimensions,target,mode,regions!=0,services);
