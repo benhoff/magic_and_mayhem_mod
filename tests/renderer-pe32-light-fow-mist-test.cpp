@@ -372,6 +372,15 @@ void testPersistentShroudGridRestore() {
     check(grid.displayAt(2, 2, 2) > -60 &&
               grid.shroudGrid()[(1u * 16u + 2u) * 16u + 2u] == -60,
           "living unit illuminates and explores new cells on top of restored shroud");
+
+    // Verify setFowSubTick aligns the 8-tick amortised FOW commit cycle with savedWorld.counter.
+    grid.setFowSubTick(kPe32FowAmortizedTicks - 2);
+    check(grid.fowSubTick() == kPe32FowAmortizedTicks - 2, "setFowSubTick sets exact phase");
+    grid.setFowSubTick(-1);
+    check(grid.fowSubTick() == kPe32FowAmortizedTicks - 1, "setFowSubTick wraps negative phase");
+    const auto repA = grid.stepTick(units, rel, {});
+    check(repA.fowCommitted && grid.fowSubTick() == 0,
+          "setFowSubTick(N-1) commits on the very next tick");
 }
 
 } // namespace

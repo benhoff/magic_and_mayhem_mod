@@ -134,6 +134,7 @@ CampaignMissionSession CampaignMissionSession::fromCheckpoint(
   session.highlightedTutorialSpell_ = cp.highlightedTutorialSpell;
   session.selectedCreatureType_ = cp.selectedCreatureType;
   session.savedFowShroudGrid_ = cp.mapShroudGrid;
+  session.savedWorldCounter_ = cp.savedWorldCounter;
   if (!cp.doorsSnapshot.empty())
     session.doors_ = game::decodeDoorSystemState(cp.doorsSnapshot, session.config_.doorCatalog);
   for (const auto &obj : session.session_.continuation().native.worldObjects) {

@@ -53,12 +53,11 @@ inline bool usesBlueTerrainPalette(const SceneManifest &manifest) {
 }
 
 inline const std::array<int, 16> &waterWaveTable() {
-  static const auto table = [] {
-    std::array<int, 16> t{};
-    for (int i = 0; i < 16; ++i)
-      t[std::size_t(i)] = 8 - int(-8.0 * std::sin(i * 0x1.921fb52713c02p-2));
-    return t;
-  }();
+  // Exact Chaos.exe 0x57dbd0 x87-truncated table at 0x656640[16]
+  // (confirmed in research/runtime/raster-displacement-physical-boundary.md;
+  // avoids host libm rounding index 4 -> 16 or index 12 -> 0 on ARM64).
+  static constexpr std::array<int, 16> table = {
+      8, 11, 13, 15, 15, 15, 13, 11, 8, 5, 3, 1, 1, 1, 3, 5};
   return table;
 }
 

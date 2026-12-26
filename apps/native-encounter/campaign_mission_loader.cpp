@@ -1915,6 +1915,7 @@ void CampaignMissionSession::restoreSavedDoorStates(
   if (savedWorld.mapShroudGrid.size() == expectedShroud) {
     savedFowShroudGrid_ = savedWorld.mapShroudGrid;
   }
+  savedWorldCounter_ = savedWorld.counter;
 }
 
 std::set<std::uint32_t> CampaignMissionSession::restoreSavedEventsAndDiplomacy(
@@ -2157,6 +2158,7 @@ CampaignMissionSession::applyOriginalSavedWorld(
                        ? savedCampaign.activeBattleMapPath.value_or(std::string{})
                        : savedWorld.mapPath;
   report.prngSeed = savedCampaign.activeBattlePrngSeed.value_or(17u);
+  savedWorldCounter_ = savedWorld.counter;
 
   // 1. Hydrate ScenarioRunner campaign flags (0..59) and completed regions (1..36).
   hydrateSavedCampaignFlagsAndRegions(savedCampaign, report);

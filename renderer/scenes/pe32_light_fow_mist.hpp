@@ -146,6 +146,10 @@ public:
     void reconfigure(const Pe32LightConfig& config);
     void resetAll(std::int8_t fillValue = kPe32LightDarkest);
     void loadShroudGrid(const std::vector<std::int8_t>& shroud);
+    void setFowSubTick(int subTick) {
+        const int rem = subTick % kPe32FowAmortizedTicks;
+        fowSubTick_ = rem < 0 ? rem + kPe32FowAmortizedTicks : rem;
+    }
     void requestForceRefresh() { forceRefresh_ = true; } // 0x004f2dd0
 
     int width() const { return width_; }

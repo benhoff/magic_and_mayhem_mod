@@ -1,4 +1,5 @@
 #include "encounter_scene.hpp"
+#include "../../game/simulation/pe32_spell_effects.hpp"
 #include "../native-encounter/encounter_combat_api.hpp"
 #include "../native-encounter/encounter_cues.hpp"
 #include <algorithm>
@@ -347,6 +348,7 @@ void EncounterScene::trackExtendedEffectAndProjectileVisuals(
   // Track extended wizard effects & creature projectiles to spawn authentic
   // EXPLODE (E13 ANI_6) / LARGE_EXPLOSION (E45 ANI_56) bursts on impact/resolution.
   std::map<std::pair<unsigned, unsigned>, TrackedExtendedEffectVisual> nextExtended;
+  std::set<std::tuple<int, int, int>> burySparkleCellsThisTick;
   if (state.native.wizards) {
     for (unsigned idx = 0; idx < state.native.wizards->effects.size(); ++idx) {
       const auto &ef = state.native.wizards->effects[idx];
@@ -385,8 +387,10 @@ void EncounterScene::trackExtendedEffectAndProjectileVisuals(
         // exclude EffectType 0x17 falling collapsed blocks (ex.radius == 0x17),
         // ET 8 summon puffs (hopsRemaining == 8), ET 0x3b melee sparks (0x3b), and
         // EffectType 0x3d falling world objects (0x3d) that reuse spell=38 terrainEdit.
-        spawnBurySparkleCurtain(game::Point{ex.aim.x, ex.aim.y, ex.aim.z},
-                                ex.radius, state.world.dimensions);
+        if (burySparkleCellsThisTick.insert({ex.aim.x, ex.aim.y, ex.aim.z}).second) {
+          spawnBurySparkleCurtain(game::Point{ex.aim.x, ex.aim.y, ex.aim.z},
+                                  ex.radius, state.world.dimensions);
+        }
         explodedNow = true;
       } else if (!explodedNow && ef.spell == 77u &&
                  ex.kind == command_session::NativeExtendedEffectKind::persistentZone) {
@@ -544,6 +548,25 @@ void EncounterScene::trackExtendedEffectAndProjectileVisuals(
     const game::Point impCell{imp.cell.x, imp.cell.y, imp.cell.z};
     spawnExplosionEffect(impFine, impCell, state.world.dimensions, imp.largeExplosion);
     explodedCellsThisTick.insert({impCell.x, impCell.y, impCell.z});
+  }
+  // Exact Chaos.exe 0x0048bcab (Disenchant SPELL_43) and 0x0048d461 (Bury SPELL_38):
+  // under originalRules, BlastWave detonation frees the parent effect slot immediately
+  // and records a kPe32SoundBlastExplode (1013) cue with aux == spellId. Trigger the
+  // staggered 3D [ANI_51] sparkle curtain directly from that cue as well.
+  for (const auto &cue : encounter::simulationCues(state)) {
+    if (cue.seq <= lastSeenBlastSparkleCueSeq_)
+      continue;
+    if (cue.kind != encounter::SimulationCueKind::effectCue ||
+        cue.spellOrCueId != game::kPe32SoundBlastExplode ||
+        (cue.auxArg != 38u && cue.auxArg != 43u)) {
+      continue;
+    }
+    lastSeenBlastSparkleCueSeq_ = cue.seq;
+    if (burySparkleCellsThisTick.insert({cue.position.x, cue.position.y, cue.position.z}).second) {
+      spawnBurySparkleCurtain(
+          game::Point{cue.position.x, cue.position.y, cue.position.z},
+          cue.auxArg == 43u ? 10u : 11u, state.world.dimensions);
+    }
   }
   if (pe32Particles_) {
     // Exact Chaos.exe 0x00467a2f..0x00467b26 + 0x00549a00 (type 0x19):

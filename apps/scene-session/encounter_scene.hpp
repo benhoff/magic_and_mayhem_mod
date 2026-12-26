@@ -477,6 +477,7 @@ class EncounterScene {
   std::map<std::pair<unsigned, unsigned>, TrackedExtendedEffectVisual> trackedExtendedEffects_;
   std::uint64_t lastSeenEffectImpactSeq_ = 0u;
   std::uint64_t lastSeenCharmCueSeq_ = 0u;
+  std::uint64_t lastSeenBlastSparkleCueSeq_ = 0u;
   std::optional<game::Point> lastExplosionFine_;
   std::map<std::pair<unsigned, unsigned>, TrackedCreatureProjectileVisual> trackedCreatureProjectiles_;
   std::uint64_t totalSummonBurstVisualsSpawned_ = 0u;
@@ -507,6 +508,8 @@ class EncounterScene {
   std::uint32_t lastPe32LightTick_ = 0u;
   bool pe32LightSeeded_ = false;
   bool pe32SavedShroudApplied_ = false;
+  std::uint64_t lastPe32ObsPointSig_ = 0u;
+  bool lastPe32HermesActive_ = false;
   std::optional<game::Point> lastPlayerLightCell_;
   struct TrackedActorVisual {
     bool active = false;
@@ -725,10 +728,12 @@ class EncounterScene {
     bool hasPe32Grid = false;
     bool hasWaterLayer = false;
     std::uint64_t lightRev = 0;
+    unsigned shadingCount = 0;
     int dx = 0, dy = 0, dz = 0;
     bool operator==(const CachedLightKey &o) const {
       return fowEnabled == o.fowEnabled && hasPe32Grid == o.hasPe32Grid &&
              hasWaterLayer == o.hasWaterLayer && lightRev == o.lightRev &&
+             shadingCount == o.shadingCount &&
              dx == o.dx && dy == o.dy && dz == o.dz;
     }
   };

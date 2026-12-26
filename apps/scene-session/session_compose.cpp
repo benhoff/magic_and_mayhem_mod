@@ -461,8 +461,9 @@ void SceneSession::ComposeContext::appendPrinterPasses(
       base.composite.mode = render::CompositeMode::displace;
       base.composite.retainOutsideDisplacement = true;
       base.composite.rowPeriod = 16;
+      const std::uint32_t waveTick = source.tick + source.waveTickOffset;
       for (unsigned j = 0; j < 16; ++j)
-        base.composite.rowOffsets[j] = wt[(j + source.tick + 1u - skip) & 15u];
+        base.composite.rowOffsets[j] = wt[(j + waveTick + 1u - skip) & 15u];
       out.push_back(std::move(base));
       return;
     }
@@ -499,8 +500,9 @@ void SceneSession::ComposeContext::appendPrinterPasses(
       effect.kind = render::RowEffectKind::placeSource;
       effect.wholeRunClip = false;
       effect.offsets.resize(art.height);
+      const std::uint32_t waveTick = source.tick + source.waveTickOffset;
       for (unsigned r = 0; r < art.height; ++r) {
-        const auto sum = std::uint32_t(source.tick + std::uint32_t(top) + r);
+        const auto sum = std::uint32_t(waveTick + std::uint32_t(top) + r);
         effect.offsets[r] = clipped
             ? std::abs(3 - int(sum % 6u))
             : st[sum % 6u];
@@ -543,15 +545,16 @@ void SceneSession::ComposeContext::appendPrinterPasses(
     composite.mode = render::CompositeMode::displace;
     composite.retainOutsideDisplacement = true;
     base.wholeOpaqueRunClipping = true;
+    const std::uint32_t waveTick = source.tick + source.waveTickOffset;
     if (left < clip.left || left + art.width > clip.right) {
       composite.rowPeriod = 16;
       for (unsigned j = 0; j < 16; ++j)
-        composite.rowOffsets[j] = std::abs(8 - int((source.tick + j) & 15u));
+        composite.rowOffsets[j] = std::abs(8 - int((waveTick + j) & 15u));
     } else {
       static const auto table = reconstruction::startupWaveTableForPrecision<double>();
       const auto amplitude = unsigned(kind - 14);
       composite.rowPeriod = 2 * amplitude;
-      composite.rowOffsets = reconstruction::startupWaveOffsets(table, amplitude, source.tick);
+      composite.rowOffsets = reconstruction::startupWaveOffsets(table, amplitude, waveTick);
     }
     out.push_back(std::move(base));
     return;

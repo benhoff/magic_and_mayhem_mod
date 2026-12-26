@@ -455,15 +455,16 @@ void SceneSession::ComposeContext::composeEntitiesAndEffects() {
               composite.mode = render::CompositeMode::displace;
               composite.retainOutsideDisplacement = true;
               pass.wholeOpaqueRunClipping = true;
+              const std::uint32_t waveTick = source.tick + source.waveTickOffset;
               if (left < viewport.left || left + art.width > viewport.right) {
                 composite.rowPeriod = 16;
                 for (unsigned j = 0; j < 16; ++j)
-                  composite.rowOffsets[j] = std::abs(8 - int((source.tick + j) & 15u));
+                  composite.rowOffsets[j] = std::abs(8 - int((waveTick + j) & 15u));
               } else {
                 static const auto table = reconstruction::startupWaveTableForPrecision<double>();
                 composite.rowPeriod = 2 * amplitude;
                 composite.rowOffsets =
-                    reconstruction::startupWaveOffsets(table, amplitude, source.tick);
+                    reconstruction::startupWaveOffsets(table, amplitude, waveTick);
               }
               fxPasses.push_back(std::move(pass));
               break;
@@ -481,8 +482,9 @@ void SceneSession::ComposeContext::composeEntitiesAndEffects() {
               pass.composite.mode = render::CompositeMode::displace;
               pass.composite.retainOutsideDisplacement = true;
               pass.composite.rowPeriod = 16;
+              const std::uint32_t waveTick = source.tick + source.waveTickOffset;
               for (unsigned j = 0; j < 16; ++j)
-                pass.composite.rowOffsets[j] = wt[(j + source.tick + 1u - skip) & 15u];
+                pass.composite.rowOffsets[j] = wt[(j + waveTick + 1u - skip) & 15u];
               fxPasses.push_back(std::move(pass));
               break;
             }

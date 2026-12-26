@@ -47,7 +47,9 @@ void SceneSession::ComposeContext::composeTerrainAndArtifacts() {
     if (source.terrainTint)
       composeKey.terrainTint = *source.terrainTint;
     composeKey.waterWavePhase =
-        (published && camera.specialLayer > 0u) ? (source.tick & 15u) : 0u;
+        (published && camera.specialLayer > 0u)
+            ? ((source.tick + source.waveTickOffset) & 15u)
+            : 0u;
     composeKey.usesBlue = terrainUsesBlue;
     const bool lightAliveMatch =
         !source.sharedPublishedLight ||
@@ -409,8 +411,9 @@ void SceneSession::ComposeContext::composeTerrainAndArtifacts() {
           waterDraw.composite.mode = render::CompositeMode::displace;
           waterDraw.composite.retainOutsideDisplacement = true;
           waterDraw.composite.rowPeriod = 16;
+          const std::uint32_t waveTick = source.tick + source.waveTickOffset;
           for (unsigned j = 0; j < 16; ++j)
-            waterDraw.composite.rowOffsets[j] = waterWave[(j + source.tick + 1u - skip) & 15u];
+            waterDraw.composite.rowOffsets[j] = waterWave[(j + waveTick + 1u - skip) & 15u];
         }
         // Submit even horizontally-clipped water tiles with rasterize=false so
         // sortSpriteQueue preserves exact equal-depth tie-breaking order.

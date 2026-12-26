@@ -91,12 +91,14 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
       pe32SavedShroudApplied_ = false;
     }
     const bool needInitial = !pe32LightSeeded_;
+    bool appliedSavedShroudNow = false;
     if (!pe32SavedShroudApplied_ && mission_ && !mission_->savedFowShroudGrid().empty()) {
       const auto &shroud = mission_->savedFowShroudGrid();
       const std::size_t halfDepth = static_cast<std::size_t>(pe32LightFow_->halfDepth());
       if (shroud.size() == area * halfDepth) {
         pe32LightFow_->loadShroudGrid(shroud);
         pe32SavedShroudApplied_ = true;
+        appliedSavedShroudNow = true;
         // Also seed 2D minimap exploredVisibility_ from any explored half-Z layer.
         bool minimapSeeded = false;
         for (std::size_t flat = 0u; flat < area; ++flat) {
@@ -119,6 +121,33 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
       }
     }
     bool forceTeleportRefresh = false;
+    // Exact Chaos.exe 0x00567065..0x00567ca2: when a dialogue sets Illuminate = True
+    // (adding an allied observation point) or spawns Hermes (species 27, owner 0),
+    // immediately force a full FOW stamp so shroudGrid_ and displayGrid_ light up on
+    // that tick instead of waiting up to two 8-tick amortised cycles.
+    std::uint64_t obsPointSig = 14695981039346656037ull;
+    for (const auto &op : c.native.observationPoints) {
+      if (!isAlliedToLocal(op.owner) || (!op.permanent && op.remaining == 0))
+        continue;
+      obsPointSig ^= static_cast<std::uint64_t>(op.position.x + 1) * 1099511628211ull;
+      obsPointSig ^= static_cast<std::uint64_t>(op.position.y + 17) * 0x9e3779b97f4a7c15ull;
+      obsPointSig ^= static_cast<std::uint64_t>(op.position.z + 31) * 0xbf58476d1ce4e5b9ull;
+    }
+    if (obsPointSig != lastPe32ObsPointSig_) {
+      if (pe32LightSeeded_ && obsPointSig != 14695981039346656037ull)
+        forceTeleportRefresh = true;
+      lastPe32ObsPointSig_ = obsPointSig;
+    }
+    bool hermesActiveNow = false;
+    for (const auto &cr : c.world.creatures) {
+      if (cr.ai.active && cr.ai.health > 0 && cr.ai.type == 27u && isAlliedToLocal(cr.ai.owner)) {
+        hermesActiveNow = true;
+        break;
+      }
+    }
+    if (hermesActiveNow && !lastPe32HermesActive_ && pe32LightSeeded_)
+      forceTeleportRefresh = true;
+    lastPe32HermesActive_ = hermesActiveNow;
     std::optional<game::Point> curPlayerCell;
     if (!c.world.creatures.empty() && c.world.creatures[0].ai.active &&
         c.world.creatures[0].ai.health > 0) {
@@ -289,6 +318,13 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
         const auto rep = pe32LightFow_->stepTick(probes, rel, dynLights);
         if (rep.fowCommitted || rep.lightsCommitted)
           anyCommit = true;
+      }
+      if (appliedSavedShroudNow && mission_ && mission_->savedWorldCounter() > 0u) {
+        // Align the 8-tick amortised FOW commit cycle with retail Chaos.exe's
+        // global 0x6c4830 tick counter saved in the .sav file.
+        pe32LightFow_->setFowSubTick(static_cast<int>(
+            (mission_->savedWorldCounter() + c.native.tick) %
+            static_cast<std::uint32_t>(render::kPe32FowAmortizedTicks)));
       }
       if (anyCommit || pe32LightVisibility_.size() != area) {
         auto exported = pe32LightFow_->exportFowOverlayVisibilityU8();
@@ -781,7 +817,8 @@ void EncounterScene::attachPublishedLight(
     return;
 
   const CachedLightKey lkey{inWorldFogOfWar_, hasPe32Grid, hasWaterLayer,
-                            lightVisibilityRevision_, dims.x, dims.y, dims.z};
+                            lightVisibilityRevision_, manifest_.shading.count,
+                            dims.x, dims.y, dims.z};
   if (cachedPublishedLight_ && cachedLightKey_ == lkey) {
     source.sharedPublishedLight = cachedPublishedLight_;
     return;
@@ -791,7 +828,11 @@ void EncounterScene::attachPublishedLight(
   const std::size_t total =
       static_cast<std::size_t>(dims.x) * static_cast<std::size_t>(dims.y) * halfZ;
   auto light = std::make_shared<ScenePublishedLight>();
-  light->quantum = 4;
+  // Exact Chaos.exe 0x004fcf50 (DAT_005e41ac = 0x100 / TerrainLightLevels):
+  // CFG/prefs.cfg defaults to TerrainLightLevels=256 (quantum=1), whereas
+  // hardcoding quantum=4 truncated 75% of shaded tiles upward by +1..+3 light units.
+  const unsigned shadingLevels = std::clamp(manifest_.shading.count, 1u, 256u);
+  light->quantum = std::max(1, static_cast<int>(256u / shadingLevels));
   // Retail Chaos.exe (0x004bfda0 TerrainView::TerrainView, 0x004f849d imul 0x71(%esi),%edi):
   // TerrainView+0x71 (0x006899a1) is never written and remains 0 in .bss (chaos.cfg's
   // UWLightGradient at 0x00657fe4 is parsed at 0x004e5461 but never read). Using a non-zero
@@ -825,8 +866,10 @@ void EncounterScene::applyPowerPointTerrainAnimation(
   auto &map = *source.terrain;
   const auto &sites = cachedPowerSites(state);
   const unsigned tpf = std::max(1u, powerPointTerrainAnim_.ticksPerFrame);
+  const std::uint32_t animTick =
+      state.native.tick + (mission_ ? mission_->savedWorldCounter() : 0u);
   const std::size_t stepIdx =
-      static_cast<std::size_t>(state.native.tick / tpf) % powerPointTerrainAnim_.frames.size();
+      static_cast<std::size_t>(animTick / tpf) % powerPointTerrainAnim_.frames.size();
   const unsigned animFrame = powerPointTerrainAnim_.frames[stepIdx];
   if (animFrame >= profile_->terrain.size() ||
       profile_->terrain[animFrame].classification_94 != 16) {
@@ -1092,6 +1135,8 @@ void EncounterScene::publish(SceneSourceSnapshot source,
                              const command_session::Continuation *stateOverride,
                              double visualTickOffset) {
   const auto &lightState = stateOverride ? *stateOverride : committed();
+  if (mission_ && mission_->savedWorldCounter() > 0u)
+    source.waveTickOffset = mission_->savedWorldCounter();
   if (!source.traversalViewport)
     source.traversalViewport = reconstruction::terrainTraversalViewport(manifest_.viewport);
   applyEntityVisibilityPolicy(source, lightState);

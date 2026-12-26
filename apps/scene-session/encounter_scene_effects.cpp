@@ -76,6 +76,8 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
   lastPe32LightTick_ = state.native.tick;
   pe32LightSeeded_ = false;
   pe32SavedShroudApplied_ = false;
+  lastPe32ObsPointSig_ = 0u;
+  lastPe32HermesActive_ = false;
   lastPlayerLightCell_.reset();
   wizardDeathEffects_.clear();
   wizardDeathFireworks_.clear();
@@ -87,9 +89,12 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
   nextPickupVisualSlot_ = 30000u;
   trackedExtendedEffects_.clear();
   lastSeenEffectImpactSeq_ = 0u;
+  lastSeenBlastSparkleCueSeq_ = 0u;
   lastExplosionFine_.reset();
   for (const auto &imp : encounter::effectImpacts(state))
     lastSeenEffectImpactSeq_ = std::max(lastSeenEffectImpactSeq_, imp.seq);
+  for (const auto &cue : encounter::simulationCues(state))
+    lastSeenBlastSparkleCueSeq_ = std::max(lastSeenBlastSparkleCueSeq_, cue.seq);
   trackedCreatureProjectiles_.clear();
   totalSummonBurstVisualsSpawned_ = 0u;
   totalCreateSpellVisualsSpawned_ = 0u;

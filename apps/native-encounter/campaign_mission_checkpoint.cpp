@@ -10,7 +10,7 @@ namespace {
 
 // Binary codec for MNMMIS01 CampaignMissionCheckpoint.
 constexpr std::array<std::uint8_t, 8> kMissionMagic{{'M', 'N', 'M', 'M', 'I', 'S', '0', '1'}};
-constexpr std::uint32_t kMissionVersion = 8;
+constexpr std::uint32_t kMissionVersion = 9;
 constexpr std::size_t kMaxMissionBytes = 32u * 1024u * 1024u;
 constexpr std::uint32_t kMaxString = 8192;
 constexpr std::uint32_t kMaxList = 4096;
@@ -301,6 +301,8 @@ game::Bytes encodeMissionCheckpoint(const CampaignMissionCheckpoint &cp) {
       shroudBytes[i] = static_cast<std::uint8_t>(cp.mapShroudGrid[i]);
     w.blob(shroudBytes);
   }
+  // MNMMIS01 v9: persist saved Chaos.exe 0x6c4830 world tick counter.
+  w.u32(cp.savedWorldCounter);
   return w.out;
 }
 
@@ -536,6 +538,9 @@ CampaignMissionCheckpoint decodeMissionCheckpoint(const game::Bytes &bytes) {
     for (std::size_t i = 0u; i < shroudBytes.size(); ++i)
       cp.mapShroudGrid[i] = static_cast<std::int8_t>(shroudBytes[i]);
   }
+  if (version >= 9u) {
+    cp.savedWorldCounter = r.u32();
+  }
 
   need(r.pos == bytes.size(), "unexpected trailing bytes in mission checkpoint");
   return cp;
@@ -568,6 +573,7 @@ CampaignMissionCheckpoint CampaignMissionSession::exportCheckpoint() const {
   cp.highlightedTutorialSpell = highlightedTutorialSpell_;
   cp.selectedCreatureType = selectedCreatureType_;
   cp.mapShroudGrid = savedFowShroudGrid_;
+  cp.savedWorldCounter = savedWorldCounter_;
   return cp;
 }
 

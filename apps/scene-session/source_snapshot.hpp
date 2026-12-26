@@ -214,6 +214,10 @@ struct ScenePublishedLight {
 struct SceneSourceSnapshot {
   std::uint64_t epoch = 1, revision = 1;
   std::uint32_t tick = 0;
+  // Optional world-tick base offset (e.g., Chaos.exe 0x6c4830 counter restored from
+  // a mid-battle .sav) so PRT_WATER / PRT_SHIMMER phases match retail without shifting
+  // session tick deltas.
+  std::uint32_t waveTickOffset = 0;
   game::Point dimensions;
   unsigned sourceView = 0;
   std::vector<SceneEntitySource> entities;

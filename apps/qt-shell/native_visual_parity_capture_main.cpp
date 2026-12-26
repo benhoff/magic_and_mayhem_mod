@@ -440,6 +440,9 @@ inline bool inChaosHudRegion(int x, int y, int w, int h) {
     return true;
   if (x >= w - 540 && y >= h - 168)
     return true;
+  // Retail bottom spell-bar braid & orb slots extend leftward to x ~ 36 (y >= h - 56).
+  if (x >= 36 && y >= h - 56)
+    return true;
   return false;
 }
 
@@ -1386,9 +1389,15 @@ int main(int argc, char **argv) try {
             m.nativeStepMae > std::max(12.0, m.wineStepMae * 2.5 + 6.0)) {
           const bool camMoved =
               (prevHdr.column != pkt.hdr.column || prevHdr.row != pkt.hdr.row ||
+               prevHdr.tileZ != pkt.hdr.tileZ ||
                prevHdr.offX != pkt.hdr.offX || prevHdr.offY != pkt.hdr.offY ||
+               prevHdr.cutLevel != pkt.hdr.cutLevel ||
                prevHdr.view != pkt.hdr.view);
-          const bool speechPan = (prevHdr.speechActive != 0 || pkt.hdr.speechActive != 0) && camMoved;
+          // During SpeechBox transitions, Wine's Xvfb framebuffer can lag camera/roof
+          // pans by 1 frame (wineStepMae ~ 0 while Native already follows the new camera).
+          const bool speechPan =
+              (prevHdr.speechActive != 0 || pkt.hdr.speechActive != 0) &&
+              (camMoved || m.wineStepMae < 0.5);
           if (speechPan) {
             m.speechCameraScroll = true;
           } else {

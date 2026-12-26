@@ -4660,9 +4660,10 @@ void testPe32CfgGuardRegressionsA(const std::filesystem::path &installRoot) {
         require(sawPerched && sawDeparting,
                 "HermesAtCharacter perched + departing lifecycle incomplete");
 
-        // Verify MNMMIS01 v8 checkpoint preserves savedFowShroudGrid().
+        // Verify MNMMIS01 v9 checkpoint preserves savedFowShroudGrid() and savedWorldCounter().
         const std::vector<std::int8_t> shroudPattern = {-128, -60, -30, 0, -60, -128};
         hcMission.setSavedFowShroudGrid(shroudPattern);
+        hcMission.setSavedWorldCounter(527u);
         const auto cpBytes = hcMission.exportCheckpointBytes();
         auto resumedHc = mnm::encounter::CampaignMissionSession::fromCheckpointBytes(
             loadedHc.profile,
@@ -4670,7 +4671,9 @@ void testPe32CfgGuardRegressionsA(const std::filesystem::path &installRoot) {
                                       loadedHc.runnerConfig),
             cpBytes);
         require(resumedHc.savedFowShroudGrid() == shroudPattern,
-                "MNMMIS01 v8 checkpoint must round-trip savedFowShroudGrid()");
+                "MNMMIS01 v9 checkpoint must round-trip savedFowShroudGrid()");
+        require(resumedHc.savedWorldCounter() == 527u,
+                "MNMMIS01 v9 checkpoint must round-trip savedWorldCounter()");
       }
 
       // Death inventory drop (0x005137d0) + PortalPosition=CHARACTER nudging:

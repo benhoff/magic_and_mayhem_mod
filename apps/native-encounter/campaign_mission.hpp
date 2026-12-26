@@ -215,6 +215,8 @@ struct CampaignMissionCheckpoint {
   std::optional<std::int32_t> selectedCreatureType;
   // Exact PE32 Map+0x7dc persistent 3D explored FOW shroud grid (size ((depth+1)/2)*w*h).
   std::vector<std::int8_t> mapShroudGrid;
+  // Saved Chaos.exe 0x6c4830 world tick counter (for PRT_WATER / FOW phase sync).
+  std::uint32_t savedWorldCounter = 0u;
 };
 
 game::Bytes encodeMissionCheckpoint(const CampaignMissionCheckpoint &checkpoint);
@@ -329,6 +331,8 @@ public:
   void setSavedFowShroudGrid(std::vector<std::int8_t> shroud) {
     savedFowShroudGrid_ = std::move(shroud);
   }
+  std::uint32_t savedWorldCounter() const { return savedWorldCounter_; }
+  void setSavedWorldCounter(std::uint32_t counter) { savedWorldCounter_ = counter; }
 
   // Cold checkpoint export.
   CampaignMissionCheckpoint exportCheckpoint() const;
@@ -592,6 +596,7 @@ private:
   std::optional<std::int32_t> highlightedTutorialSpell_;
   std::optional<std::int32_t> selectedCreatureType_;
   std::vector<std::int8_t> savedFowShroudGrid_;
+  std::uint32_t savedWorldCounter_ = 0u;
 };
 
 // Loads a real installed campaign mission (e.g., realm="Celtic", regionId=1 for
