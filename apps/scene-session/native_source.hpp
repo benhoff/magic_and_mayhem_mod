@@ -125,6 +125,8 @@ struct NativeSceneSourceBindings {
     std::uint32_t printer = 2;
     bool lit = false;
     std::optional<reconstruction::AnimationControllerState> continuation;
+    std::optional<std::uint32_t> fixedFrame;
+    std::optional<reconstruction::AnimationOffset> fixedFrameOffset;
   };
   std::array<std::uint32_t, 2> profileStamp{};
   std::vector<assets::ResourceId> animations;

@@ -3454,6 +3454,64 @@ int main(int argc, char **argv) try {
         require(pfxScene->totalExplosionVisualsSpawned() > expBefore,
                 "SPELL_62 kPe32SoundBlastExplode cue must spawn 3D [ANI_59] BlastWave explosion cloud");
       }
+
+      // Regression (Greek_R10 t=270): overlapping Bury/Disenchant BlastWave sparkle curtains
+      // (up to 2x1875 > SceneAnimationLimits::receivers=3072) must render via zero-allocation
+      // fixedFrame + fixedFrameOffset without exhausting SceneAnimationBindings or limits.entities.
+      {
+        const auto buryBefore = pfxScene->totalBuryBurstVisualsSpawned();
+        const auto &comm = pfxScene->committed();
+        const auto wizPos = comm.world.creatures.at(0).ai.position;
+        auto offsetPos = wizPos;
+        offsetPos.x = std::clamp(wizPos.x + 1, 0, std::max(0, comm.world.dimensions.x - 1));
+        encounter::recordSimulationCue(
+            comm, {0u, comm.native.tick, encounter::SimulationCueKind::effectCue,
+                   game::kPe32SoundBlastExplode, 0u, 38u, wizPos});
+        encounter::recordSimulationCue(
+            comm, {0u, comm.native.tick, encounter::SimulationCueKind::effectCue,
+                   game::kPe32SoundBlastExplode, 0u, 43u, offsetPos});
+        for (int t = 0; t < 4; ++t)
+          pfxScene->step();
+        require(pfxScene->totalBuryBurstVisualsSpawned() >= buryBefore + 2u,
+                "Overlapping Bury + Disenchant BlastWave curtains must both spawn and step without Scene animation retained budget failure");
+
+        auto snapCont = pfxScene->committed();
+        snapCont.native.wizards.reset();
+        snapCont.native.projectiles.clear();
+        snapCont.native.worldObjects.clear();
+        snapCont.actions.objects = {};
+        for (auto &cr : snapCont.world.creatures)
+          cr.ai.active = false;
+        scene::NativeSceneSourceBindings tb;
+        tb.profileStamp = snapCont.native.profileStamp;
+        scene::NativeSceneSourceBindings::TransientEffectSpriteVisual tv;
+        tv.slotId = 0u;
+        tv.generation = 1u;
+        tv.effectType = 45u;
+        tv.fine = {64, 64, 16};
+        tv.resource = assets::ResourceId{assets::ResourceKind::effect, "effects5"};
+        tv.sequence = 8u;
+        tv.printer = 2u;
+        tv.lit = false;
+        tv.fixedFrame = 218u;
+        tv.fixedFrameOffset = reconstruction::AnimationOffset{3, -5};
+        tb.transientEffectVisuals.push_back(tv);
+        const auto snap = scene::nativeSceneSnapshot(snapCont, tb, 1u, 1u, 0u, nullptr);
+        bool sawFixedTransient = false;
+        for (const auto &ent : snap.entities) {
+          if (ent.identity.family == game::Family::missileEffect && !ent.layers.empty()) {
+            const auto &an = ent.layers[0].animation;
+            if (an.fixedFrame == std::optional<std::uint32_t>{218u} &&
+                an.fixedFrameOffset.has_value() &&
+                an.fixedFrameOffset->x == 3 && an.fixedFrameOffset->y == -5 &&
+                !an.continuation.has_value()) {
+              sawFixedTransient = true;
+            }
+          }
+        }
+        require(sawFixedTransient,
+                "TransientEffectSpriteVisual with fixedFrame must emit direct SPR frame without ANI continuation");
+      }
     }
   }
 

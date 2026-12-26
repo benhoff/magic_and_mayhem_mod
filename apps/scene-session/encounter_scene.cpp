@@ -368,6 +368,7 @@ EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
         manifest.camera, d.x, d.y, d.z, focus.x, focus.y, focus.z);
   }
   SceneSessionLimits limits;
+  limits.entities = 8192;
   limits.draws = sceneDrawLimit_;
   limits.rendering.draws = sceneDrawLimit_;
   limits.rendering.cache.indexedAtlas = true;
@@ -497,6 +498,7 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
         c.native.wizards ? 4 : d.y / 2, 3);
   }
   SceneSessionLimits limits;
+  limits.entities = 8192;
   limits.draws = sceneDrawLimit_;
   limits.rendering.draws = sceneDrawLimit_;
   limits.rendering.cache.indexedAtlas = bool(c.native.wizards) || bool(encounterProfile_);

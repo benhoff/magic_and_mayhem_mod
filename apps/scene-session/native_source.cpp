@@ -1419,7 +1419,8 @@ void appendTransientEffectEntities(const command_session::Continuation &c,
   std::uint32_t fallbackCursor = 0u;
 
   for (const auto &tv : b.transientEffectVisuals) {
-    if (tv.resource.name.empty() || !tv.generation || !tv.continuation.has_value())
+    if (tv.resource.name.empty() || !tv.generation ||
+        (!tv.fixedFrame.has_value() && !tv.continuation.has_value()))
       continue;
     std::uint32_t localSlot = tv.slotId;
     if (localSlot >= effect_slots::kTransientCap || !usedTransientSlots.insert(localSlot).second) {
@@ -1455,7 +1456,12 @@ void appendTransientEffectEntities(const command_session::Continuation &c,
     visual.lit = tv.lit;
     visual.animation.resource = tv.resource;
     visual.animation.sequence = tv.sequence;
-    visual.animation.continuation = tv.continuation;
+    if (tv.fixedFrame.has_value()) {
+      visual.animation.fixedFrame = tv.fixedFrame;
+      visual.animation.fixedFrameOffset = tv.fixedFrameOffset;
+    } else {
+      visual.animation.continuation = tv.continuation;
+    }
     entity.layers.push_back(std::move(visual));
     result.entities.push_back(std::move(entity));
   }

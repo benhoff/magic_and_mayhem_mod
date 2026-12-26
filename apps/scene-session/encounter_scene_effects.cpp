@@ -1215,6 +1215,26 @@ void EncounterScene::populateTransientEffectBindings(
     return true;
   };
 
+  // Resolve controller's already-ticked sprite frame + offset directly to fixedFrame so
+  // large BlastWave curtains (up to 1,875 sparkles per Disenchant/Bury/Fire cast) bypass
+  // SceneAnimationBindings Track allocation and cannot exhaust SceneAnimationLimits::receivers.
+  auto bindResolvedFrame =
+      [](const std::vector<assets::AnimationRecord> &records,
+         const reconstruction::NoCdAnimationController &ctrl,
+         NativeSceneSourceBindings::TransientEffectSpriteVisual &vis) {
+        const auto st = ctrl.state();
+        if (st.forward.displayedRecord.has_value() &&
+            *st.forward.displayedRecord < records.size()) {
+          const auto &disp = records[*st.forward.displayedRecord];
+          if (disp.opcode == 0u && disp.argument >= 0) {
+            vis.fixedFrame = static_cast<std::uint32_t>(disp.argument);
+            vis.fixedFrameOffset = reconstruction::spriteOffset(disp, 1u, 0u);
+            return;
+          }
+        }
+        vis.continuation = st;
+      };
+
   // 1. One-shot event bursts (SUMMON_CREATURE ANI_14..19, EXPLODE ANI_6, LARGE_EXPLOSION ANI_56,
   //    Bury ANI_51, and EffectType 0x52 DIGIT floating numbers from EFFECTS5 seq 12..61).
   std::uint32_t emitTransientSlot = 0u;
@@ -1255,7 +1275,7 @@ void EncounterScene::populateTransientEffectBindings(
     } else {
       vis.lit = (rec.printer == 31u || eff.effectType == 19u);
     }
-    vis.continuation = eff.controller->state();
+    bindResolvedFrame(rec.records, *eff.controller, vis);
     activeBindings.transientEffectVisuals.push_back(std::move(vis));
   }
 
@@ -1296,7 +1316,7 @@ void EncounterScene::populateTransientEffectBindings(
       vis.sequence = artifactTeleportRecipe_->sequence;
       vis.printer = artifactTeleportRecipe_->printer;
       vis.lit = false;
-      vis.continuation = pv.teleportController->state();
+      bindResolvedFrame(artifactTeleportRecipe_->records, *pv.teleportController, vis);
       const SceneIdentity sid{game::Family::missileEffect,
                               effect_slots::kTransientBase + localSlot, pv.generation};
       activeBindings.previousFinePositions[sid] = {pv.prevFine.x, pv.prevFine.y, pv.prevFine.z};
@@ -1326,7 +1346,7 @@ void EncounterScene::populateTransientEffectBindings(
     vis.sequence = rec->sequence;
     vis.printer = rec->printer;
     vis.lit = (rec->printer == 31u);
-    vis.continuation = pv.controller->state();
+    bindResolvedFrame(rec->records, *pv.controller, vis);
     const SceneIdentity sid{game::Family::missileEffect,
                             effect_slots::kTransientBase + localSlot, pv.generation};
     activeBindings.previousFinePositions[sid] = {pv.prevFine.x, pv.prevFine.y, pv.prevFine.z};
