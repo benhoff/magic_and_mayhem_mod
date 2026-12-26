@@ -46,10 +46,11 @@ case "$TARGET" in
     *) echo "MNM_QT_TARGET must be mnm-native or mnm-qt-shell" >&2; exit 2 ;;
 esac
 # CMake's generated build still checks dependencies and regenerates when needed.
+BUILD_JOBS=${MNM_QT_BUILD_JOBS:-$(nproc 2>/dev/null || echo 4)}
 if [[ "$BUILD_TESTS" == ON ]]; then
-    cmake --build "$BUILD_DIR" --parallel 4
+    cmake --build "$BUILD_DIR" --parallel "$BUILD_JOBS"
 else
-    cmake --build "$BUILD_DIR" --target "$TARGET" --parallel 4
+    cmake --build "$BUILD_DIR" --target "$TARGET" --parallel "$BUILD_JOBS"
 fi
 if [[ "$TARGET" == mnm-native ]]; then
     exec "$BUILD_DIR/mnm-native" --repo "$REPO_DIR" "$@"

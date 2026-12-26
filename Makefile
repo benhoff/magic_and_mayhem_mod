@@ -6,7 +6,7 @@ PRESET ?= game
 APPLY ?= 0
 BEFORE ?=
 
-.PHONY: help run run-original qt-shell \
+.PHONY: help run doctor run-original qt-shell \
 	configure build test-native \
 	verify-originals test-effect-stress test-land-branch \
 	prune-branches git-gc-loose
@@ -19,8 +19,9 @@ help:
 		'  make configure [PRESET=game]    Configure a CMake preset (game, native-core, qt-shell, skirmish, ...)' \
 		'  make build [PRESET=game]        Configure and build a CMake preset into working/build/<preset>' \
 		'  make test-native [PRESET=game]  Run CTest for a built CMake preset' \
-		'  make run                        Launch the game with the native renderer (./run-native.sh)' \
-		'  make run-original               Launch the prepared original game (./tools/run-game.sh)' \
+		'  make run                        Launch the pure-native Wine-free game (./run-native.sh)' \
+		'  make doctor                     Check pure-native asset, audio, and toolchain readiness (./run-native.sh --doctor)' \
+		'  make run-original               Launch the prepared original 1998 game via Wine (./tools/run-game.sh)' \
 		'  make qt-shell                   Build and launch the native Qt host (./tools/run-qt-shell.sh)' \
 		'' \
 		'Verify & test:' \
@@ -44,6 +45,9 @@ test-native:
 
 run:
 	./run-native.sh
+
+doctor:
+	./run-native.sh --doctor
 
 run-original:
 	./tools/run-game.sh

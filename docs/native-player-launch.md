@@ -1,14 +1,27 @@
-# Native renderer player launcher
+# Native player launcher
+
+> **Pure-native default:** `./run-native.sh` (and `./run-x86.sh`) now launches the
+> **Wine-free pure-native `mnm-native` engine** by default (full 37-region
+> campaign, Quick Battle, TCP multiplayer, Grimoire, and Replay Viewer) using
+> prepared game assets under `working/game-clean` (or `working/game-nocd`).
+> Wine, a No-CD `Chaos.exe`, and `Dx6eng.exe` are **not required** for default
+> play. Check readiness with `./run-native.sh --doctor`.
+>
+> To opt in to the legacy **Wine-hosted PE32 + native renderer** mode documented
+> below (for differential oracle checks or historical comparisons), pass
+> `./run-native.sh --wine-hosted` (alias `--legacy-wine`).
+
+## Legacy Wine-hosted PE32 + native renderer (`--wine-hosted`)
 
 The [completion contract](native-rendering-closure.md) defines the supported
 player acceptance target, configuration boundaries and remaining scope decisions.
-These launch instructions describe supplied behavior; they do not certify that
-all completion requirements have passed.
+These launch instructions describe supplied behavior when running with
+`--wine-hosted`.
 
-Launch with:
+Launch the legacy Wine-hosted mode with:
 
 ```sh
-./run-native.sh
+./run-native.sh --wine-hosted
 ```
 
 On x86 Linux, `./run-x86.sh` is an equivalent entry point.

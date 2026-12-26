@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Launch native-only graphics with a dedicated, reusable Wine simulation prefix."""
+"""Launch Magic & Mayhem natively in mnm-native (Wine-free by default; --wine-hosted for legacy PE32)."""
 import argparse
 import fcntl
 import importlib.util
@@ -127,9 +127,23 @@ def validate_music_dir(music_dir):
     return resolved
 
 
+def resolve_pure_native_assets_root(root, environment):
+    """Resolve asset root for Wine-free mnm-native (prefers working/game-clean, falls back to working/game-nocd)."""
+    explicit = environment.get('MNM_MENU_GAME_SOURCE')
+    if explicit:
+        return Path(explicit).resolve()
+    clean = (root / 'working/game-clean').resolve()
+    nocd = (root / 'working/game-nocd').resolve()
+    if (clean / 'Realms/Celtic/Plains/Terrain.spr').is_file():
+        return clean
+    if (nocd / 'Realms/Celtic/Plains/Terrain.spr').is_file():
+        return nocd
+    return clean
+
+
 def run_doctor(root, environment, music_dir=None):
     """Read-only readiness preflight for pure-native campaign/battle launch."""
-    source_game = Path(environment.get('MNM_MENU_GAME_SOURCE', root / 'working/game-nocd')).resolve()
+    source_game = resolve_pure_native_assets_root(root, environment)
     required_assets = {
         'terrain_spr': source_game / 'Realms/Celtic/Plains/Terrain.spr',
         'sounds_ini': source_game / 'Sounds/Sounds.ini',
@@ -175,9 +189,9 @@ def run_doctor(root, environment, music_dir=None):
 
     remediation = []
     if not assets_ok:
-        remediation.append('Prepare game assets: ./tools/prepare-working.sh --player')
+        remediation.append('Prepare game assets (no Wine or No-CD needed): ./tools/prepare-working.sh --player')
     if not tools_status['cmake']:
-        remediation.append('Install cmake to build/run mnm-qt-shell')
+        remediation.append('Install cmake to build/run mnm-native')
     if not tools_status['cxx']:
         remediation.append('Install clang++ or a C++17 compiler')
     if not manifest_ok:
@@ -187,6 +201,8 @@ def run_doctor(root, environment, music_dir=None):
 
     return {
         'schema': 1,
+        'default_mode': 'pure-native',
+        'wine_required': False,
         'pure_native_ready': bool(assets_ok and tools_ok),
         'assets_root': str(source_game),
         'assets': asset_status,
@@ -304,41 +320,39 @@ def prepare_prefix(root, prefix, template, environment):
 
 def main(argv=None, root=ROOT):
     parser = argparse.ArgumentParser(description=__doc__, epilog=(
-        'Graphics use our native renderer without original presentation fallback. '
-        'Native terrain lighting is the default; set MNM_TERRAIN_LIGHTING=original to override. '
-        'Native minimap composition is the default on little-endian Linux with normal batch stores. '
-        'Set MNM_MINIMAP_HOST=off for the PE32 writer. '
-        'Linux ARM64 independent World delivery defaults to guarded sleep; set MNM_CAMPAIGN_PACER_DEADLINE=0 for polling. '
-        'Eligible Linux ARM64 sessions use the native primary AI evaluator; set MNM_PRIMARY_AI_NATIVE=0 for in-process SSE2. '
-        'Eligible Linux ARM64 sessions use the native pathfinding scheduler; set MNM_NATIVE_PATHFINDING=0 for PE32 pathfinding. '
-        'Eligible little-endian Linux sessions default to SceneSession with full PE32 draw/producer bypass; '
-        'use --scene-session off (or MNM_SCENE_SESSION=off) for the legacy resident path. '
-        'Eligible view-zero Worlds use one-way native terrain; set MNM_NATIVE_TERRAIN_ONE_WAY=0 to use the original planner path. '
-        'Set MNM_LIVE_TERRAIN_HANDOFF=0 to disable the terrain handoff. '
-        'Wine still runs the original simulation. Full-game rendering equivalence remains pending. '
-        'Use ./run-x86.sh --original-renderer for the original game renderer.'))
+        'Default launch runs the Wine-free pure-native mnm-native campaign shell directly '
+        '(Main Menu -> Realm Viewer -> Campaign/Quick Battle/Multiplayer/Grimoire/Replay Viewer) '
+        'using prepared game assets under working/game-clean (or working/game-nocd). '
+        'Pass --wine-hosted (or --legacy-wine) to run the legacy Wine-hosted PE32 simulation '
+        'with our native Qt/OpenGL renderer and SceneSession bypass options. '
+        'Use ./run-x86.sh --original-renderer for the original 1998 Wine renderer.'))
+    parser.add_argument('--wine-hosted', '--legacy-wine', dest='wine_hosted',
+                        action='store_true',
+                        help='Opt in to the legacy Wine-hosted PE32 simulation + native Qt/OpenGL renderer '
+                             '(requires Wine and a pinned No-CD installation)')
     parser.add_argument('--prefix', type=Path,
-                        help='Dedicated owned prefix; uses local settings, otherwise working/native-player/wineprefix')
-    parser.add_argument('--output-owner', type=Path, help='New explicitly assigned ownership directory under working/')
+                        help='Dedicated owned Wine prefix (with --wine-hosted; defaults to working/native-player/wineprefix)')
+    parser.add_argument('--output-owner', type=Path,
+                        help='New explicitly assigned ownership directory under working/ (with --wine-hosted)')
     parser.add_argument('--prefix-template', type=Path,
-                        help='Optional stopped, admitted prefix to clone on first launch')
+                        help='Optional stopped, admitted Wine prefix to clone on first launch (with --wine-hosted)')
     parser.add_argument('--world-delivery', choices=('auto', 'synchronous', 'independent'), default='auto',
-                        help='World delivery: auto selects independent rendering on Linux ARM64; '
+                        help='World delivery (with --wine-hosted): auto selects independent rendering on Linux ARM64; '
                              'synchronous retains the original launch policy')
     parser.add_argument('--scene-session', choices=SCENE_SESSION_MODES, default=None,
-                        help='SceneSession presentation profile: auto enables full PE32 draw+producer bypass '
-                             'on eligible little-endian Linux launches; off keeps the legacy resident path')
+                        help='SceneSession presentation profile (with --wine-hosted): auto enables full PE32 '
+                             'draw+producer bypass on eligible little-endian Linux launches; off keeps the legacy resident path')
     parser.add_argument('--pure-native', action='store_true',
-                        help='Launch the pure-native playable battle directly in mnm-native without Wine '
+                        help='Launch a standalone pure-native playable battle directly in mnm-native without Wine '
                              '(defaults to roster mode; combine with --native-battle to choose mode)')
     parser.add_argument('--pure-native-campaign', '--campaign', dest='pure_native_campaign',
                         action='store_true',
-                        help='Launch the pure-native campaign shell (Main Menu -> Realm Viewer -> Battle -> Results) '
-                             'directly in mnm-native without Wine or intro videos')
+                        help='Launch the pure-native campaign shell in mnm-native without Wine '
+                             '(this is the default when no other mode flag is given)')
     parser.add_argument('--native-replay', type=Path, default=None,
                         help='Play back a saved MNMREP01 battle replay (.mnr) directly in mnm-native without Wine')
     parser.add_argument('--campaign-saves', type=Path, default=None,
-                        help='Directory for pure-native campaign JSON saves (with --campaign or --import-sav)')
+                        help='Directory for pure-native campaign JSON saves (with default campaign launch or --import-sav)')
     parser.add_argument('--import-sav', type=Path, default=None,
                         help='Import an original 1998 No-CD .sav/.vas campaign save into a pure-native JSON slot '
                              '(standalone, or combine with --campaign to import and launch)')
@@ -363,7 +377,7 @@ def main(argv=None, root=ROOT):
     parser.add_argument('--battle-species', default=None,
                         help='Summon species roster for --battle-realm (e.g. all or 1,5,19,21)')
     parser.add_argument('--no-battle-audio', action='store_true',
-                        help='Disable native WAV sound effects in --pure-native / --native-battle')
+                        help='Disable native WAV sound effects in pure-native mode')
     parser.add_argument('--battle-seed', type=int, default=None,
                         help='Random seed for --pure-native / --native-battle (default: 17)')
     parser.add_argument('--battle-commander', action='store_true',
@@ -371,7 +385,7 @@ def main(argv=None, root=ROOT):
     parser.add_argument('--battle-save', type=Path, default=None,
                         help='Saved .mnw battle checkpoint to load in --pure-native / --native-battle')
     parser.add_argument('arguments', nargs=argparse.REMAINDER,
-                        help='Native presentation options after --, e.g. -- --skip-movies --no-native-music')
+                        help='Additional presentation options after --, e.g. -- --fullscreen')
     args = parser.parse_args(argv)
     extra = args.arguments[1:] if args.arguments[:1] == ['--'] else args.arguments
     try:
@@ -381,7 +395,7 @@ def main(argv=None, root=ROOT):
                 print(json.dumps(report, indent=2))
             else:
                 status = 'READY' if report['pure_native_ready'] else 'MISSING PREREQUISITES'
-                print(f"Magic & Mayhem pure-native doctor: {status}")
+                print(f"Magic & Mayhem pure-native doctor: {status} (default mode: pure-native, Wine not required)")
                 print(f"  Assets ({report['assets_root']}): "
                       + ', '.join(f"{k}={'ok' if v else 'missing'}" for k, v in report['assets'].items()))
                 mc = report['music_catalog']
@@ -389,6 +403,7 @@ def main(argv=None, root=ROOT):
                       + (f"ok ({mc['track_wavs']} Track*.wav)" if mc['present'] else 'absent (silent fallback)'))
                 print("  Tools: "
                       + ', '.join(f"{k}={'ok' if v else 'missing'}" for k, v in report['tools'].items()))
+                print(f"  Binary: mnm-native={'built' if report['mnm_native_prebuilt'] else 'builds on first launch'}")
                 print(f"  Campaign saves ({report['campaign_saves']['path']}): "
                       f"{report['campaign_saves']['slots']} slot(s)")
                 for note in report['remediation']:
@@ -400,10 +415,24 @@ def main(argv=None, root=ROOT):
                 raise ValueError('--spellbook conflicts with --native-battle ' + args.native_battle)
             args.native_battle = 'spellbook'
 
+        has_wine_only_flags = (
+            args.prefix is not None or args.prefix_template is not None
+            or args.output_owner is not None or args.scene_session is not None
+            or args.world_delivery != 'auto'
+        )
+        has_single_battle_flags = (
+            args.pure_native or args.native_battle is not None or args.battle_realm is not None
+        )
+        has_battle_detail_flags = (
+            args.battle_seed is not None or args.battle_commander
+            or args.battle_save is not None or args.battle_species is not None
+        )
+
         if args.import_sav is not None:
-            if (args.pure_native or args.native_battle is not None or args.battle_realm is not None
-                    or args.native_replay is not None):
-                raise ValueError('--import-sav cannot be combined with single-battle or replay flags')
+            if args.wine_hosted or has_single_battle_flags or args.native_replay is not None:
+                raise ValueError('--import-sav cannot be combined with --wine-hosted, single-battle, or replay flags')
+            if has_wine_only_flags or has_battle_detail_flags:
+                raise ValueError('--import-sav cannot be combined with Wine or single-battle options')
             importer = _load_save_importer(root)
             save_dest = (args.campaign_saves.resolve() if args.campaign_saves is not None
                          else (root / 'working/native-player/campaign-saves'))
@@ -442,28 +471,44 @@ def main(argv=None, root=ROOT):
 
         validated_music_dir = validate_music_dir(args.music_dir) if args.music_dir is not None else None
 
-        if args.pure_native_campaign:
-            if (args.pure_native or args.native_battle is not None or args.battle_realm is not None
-                    or args.native_replay is not None or args.battle_seed is not None or args.battle_commander
-                    or args.battle_save is not None or args.battle_species is not None):
-                raise ValueError('--pure-native-campaign cannot be combined with single-battle or replay flags '
-                                 '(--pure-native, --native-battle, --native-replay, --battle-realm, --battle-seed, '
-                                 '--battle-save, --battle-species, --battle-commander)')
-            if (args.prefix is not None or args.prefix_template is not None
-                    or args.output_owner is not None or args.scene_session is not None
-                    or args.world_delivery != 'auto'):
-                raise ValueError('--pure-native-campaign runs without Wine and cannot be combined '
-                                 'with --prefix, --prefix-template, --output-owner, --scene-session, or --world-delivery')
+        if args.wine_hosted:
+            if (args.pure_native_campaign or has_single_battle_flags
+                    or args.native_replay is not None or args.campaign_saves is not None
+                    or has_battle_detail_flags or args.no_battle_audio):
+                raise ValueError('--wine-hosted cannot be combined with pure-native mode or battle/campaign flags')
+        else:
+            if has_wine_only_flags:
+                raise ValueError('Wine-hosted options (--prefix, --prefix-template, --output-owner, '
+                                 '--scene-session, --world-delivery) require --wine-hosted')
+
+        # Default mode (when not --wine-hosted, not --native-replay, and not single-battle)
+        # is the Wine-free pure-native campaign shell in mnm-native.
+        launch_pure_native_campaign = (
+            not args.wine_hosted and (
+                args.pure_native_campaign
+                or (not has_single_battle_flags and args.native_replay is None)
+            )
+        )
+
+        def require_pure_native_assets():
             if shutil.which('cmake') is None:
                 raise ValueError('Missing required programs: cmake')
-            source_game = Path(os.environ.get('MNM_MENU_GAME_SOURCE', root / 'working/game-nocd')).resolve()
+            source_game = resolve_pure_native_assets_root(root, os.environ)
             if not source_game.is_relative_to(root / 'working'):
                 from check_inputs import paths
                 if paths(root).get('game') != source_game:
                     raise ValueError('Native game source must be owned or a verified shared input')
             if not (source_game / 'Realms/Celtic/Plains/Terrain.spr').is_file():
-                raise ValueError('Prepare the working installation with tools/prepare-working.sh --player '
-                                 '(or tools/prepare-working.sh) first')
+                raise ValueError('Prepare game assets with ./tools/prepare-working.sh --player '
+                                 '(or ./tools/prepare-working.sh) first')
+            return source_game
+
+        if launch_pure_native_campaign:
+            if (has_single_battle_flags or args.native_replay is not None or has_battle_detail_flags):
+                raise ValueError('--pure-native-campaign cannot be combined with single-battle or replay flags '
+                                 '(--pure-native, --native-battle, --native-replay, --battle-realm, --battle-seed, '
+                                 '--battle-save, --battle-species, --battle-commander)')
+            source_game = require_pure_native_assets()
             campaign_cmd = [
                 str(root / 'tools/run-qt-shell.sh'),
                 '--native-campaign',
@@ -477,32 +522,16 @@ def main(argv=None, root=ROOT):
             campaign_env = dict(os.environ)
             if validated_music_dir is not None:
                 campaign_env['MNM_MUSIC_CATALOG'] = str(validated_music_dir)
-            print('Pure-native campaign shell (zero Wine, zero intro video: '
-                  'Main Menu -> Realm Viewer -> Region Entry -> Pure-Native Battle -> Results).\n'
+            print('Magic & Mayhem pure-native shell (mnm-native, zero Wine: '
+                  'Campaign, Quick Battle, Multiplayer, Grimoire, Replay Viewer).\n'
                   'Assets: ' + str(source_game), flush=True)
             return subprocess.run(campaign_cmd, env=campaign_env).returncode
         if args.campaign_saves is not None:
-            raise ValueError('--campaign-saves requires --pure-native-campaign or --import-sav')
+            raise ValueError('--campaign-saves requires the pure-native campaign shell or --import-sav')
         if args.native_replay is not None:
-            if (args.pure_native or args.native_battle is not None or args.battle_realm is not None
-                    or args.battle_seed is not None or args.battle_commander
-                    or args.battle_save is not None or args.battle_species is not None):
+            if has_single_battle_flags or has_battle_detail_flags:
                 raise ValueError('--native-replay cannot be combined with single-battle flags')
-            if (args.prefix is not None or args.prefix_template is not None
-                    or args.output_owner is not None or args.scene_session is not None
-                    or args.world_delivery != 'auto'):
-                raise ValueError('--native-replay runs without Wine and cannot be combined '
-                                 'with --prefix, --prefix-template, --output-owner, --scene-session, or --world-delivery')
-            if shutil.which('cmake') is None:
-                raise ValueError('Missing required programs: cmake')
-            source_game = Path(os.environ.get('MNM_MENU_GAME_SOURCE', root / 'working/game-nocd')).resolve()
-            if not source_game.is_relative_to(root / 'working'):
-                from check_inputs import paths
-                if paths(root).get('game') != source_game:
-                    raise ValueError('Native game source must be owned or a verified shared input')
-            if not (source_game / 'Realms/Celtic/Plains/Terrain.spr').is_file():
-                raise ValueError('Prepare the working installation with tools/prepare-working.sh --player '
-                                 '(or tools/prepare-working.sh) first')
+            source_game = require_pure_native_assets()
             replay_cmd = [
                 str(root / 'tools/run-qt-shell.sh'),
                 '--native-replay', str(args.native_replay.resolve()),
@@ -517,25 +546,11 @@ def main(argv=None, root=ROOT):
             print('Pure-native battle replay (mnm-native, zero Wine).\n'
                   'Replay: ' + str(args.native_replay.resolve()), flush=True)
             return subprocess.run(replay_cmd, env=replay_env).returncode
-        if args.pure_native or args.native_battle is not None or args.battle_realm is not None:
-            if (args.prefix is not None or args.prefix_template is not None
-                    or args.output_owner is not None or args.scene_session is not None
-                    or args.world_delivery != 'auto'):
-                raise ValueError('--pure-native / --native-battle / --battle-realm runs without Wine and cannot be combined '
-                                 'with --prefix, --prefix-template, --output-owner, --scene-session, or --world-delivery')
+        if has_single_battle_flags:
             mode = args.native_battle or ('realm' if args.battle_realm is not None else 'roster')
             if args.battle_seed is not None and (args.battle_seed < 0 or args.battle_seed > 0xFFFFFFFF):
                 raise ValueError('--battle-seed must be an unsigned 32-bit integer')
-            if shutil.which('cmake') is None:
-                raise ValueError('Missing required programs: cmake')
-            source_game = Path(os.environ.get('MNM_MENU_GAME_SOURCE', root / 'working/game-nocd')).resolve()
-            if not source_game.is_relative_to(root / 'working'):
-                from check_inputs import paths
-                if paths(root).get('game') != source_game:
-                    raise ValueError('Native game source must be owned or a verified shared input')
-            if not (source_game / 'Realms/Celtic/Plains/Terrain.spr').is_file():
-                raise ValueError('Prepare the working installation with tools/prepare-working.sh --player '
-                                 '(or tools/prepare-working.sh) first')
+            source_game = require_pure_native_assets()
             battle_cmd = [
                 str(root / 'tools/run-qt-shell.sh'),
                 '--native-battle', mode,
@@ -562,10 +577,6 @@ def main(argv=None, root=ROOT):
                   ' (zero Wine, zero intro video, direct EncounterScene -> SceneSession -> GlViewport).\n'
                   'Assets: ' + str(source_game), flush=True)
             return subprocess.run(battle_cmd, env=battle_env).returncode
-        if (args.battle_seed is not None or args.battle_commander or args.battle_save is not None
-                or args.battle_species is not None or args.no_battle_audio):
-            raise ValueError('--battle-seed, --battle-commander, --battle-save, --battle-species, '
-                             'and --no-battle-audio require --pure-native, --native-battle, or --battle-realm')
         if validated_music_dir is not None and not any(
             arg == '--music-assets' or arg.startswith('--music-assets=') for arg in extra
         ):

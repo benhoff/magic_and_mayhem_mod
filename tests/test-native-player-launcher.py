@@ -20,6 +20,10 @@ spec.loader.exec_module(player)
 
 
 class PlayerLaunch(unittest.TestCase):
+    @staticmethod
+    def wine_main(argv=None):
+        return player.main(["--wine-hosted", *(argv or [])])
+
     @contextlib.contextmanager
     def launch(self, existing=False, environment=None):
         with contextlib.ExitStack() as stack:
@@ -45,7 +49,7 @@ class PlayerLaunch(unittest.TestCase):
 
     def test_default_requires_native_renderer_and_dedicated_prefix(self):
         with self.launch() as (prepare, _, run):
-            self.assertEqual(player.main([]), 0)
+            self.assertEqual(self.wine_main([]), 0)
             command = run.call_args.args[0]
             self.assertEqual(command[-4:], ['--native-only', '--prefix', str(ROOT / 'working/native-player/wineprefix'), '--'])
             environment = run.call_args.kwargs['env']
@@ -80,19 +84,19 @@ class PlayerLaunch(unittest.TestCase):
     def test_control_limit_overrides_are_preserved(self):
         for mode in ('0', '1'):
             with self.subTest(mode=mode), self.launch(environment={'MNM_CONTROL_LIMIT_HOST': mode}) as (_, _, run):
-                self.assertEqual(player.main([]), 0)
+                self.assertEqual(self.wine_main([]), 0)
                 self.assertEqual(run.call_args.kwargs['env']['MNM_CONTROL_LIMIT_HOST'], mode)
 
     def test_redcap_body_overrides_are_preserved(self):
         for mode in ('0', '1'):
             with self.subTest(mode=mode), self.launch(environment={'MNM_REDCAP_BODY': mode}) as (_, _, run):
-                self.assertEqual(player.main([]), 0)
+                self.assertEqual(self.wine_main([]), 0)
                 self.assertEqual(run.call_args.kwargs['env']['MNM_REDCAP_BODY'], mode)
 
     def test_required_redcap_cache_refuses_disabled_terrain_handoff(self):
         with self.launch(environment={'MNM_REDCAP_BODY': '1',
                                       'MNM_LIVE_TERRAIN_HANDOFF': '0'}) as (prepare, _, run):
-            self.assertEqual(player.main([]), 1)
+            self.assertEqual(self.wine_main([]), 1)
             prepare.assert_not_called()
             run.assert_not_called()
 
@@ -100,19 +104,19 @@ class PlayerLaunch(unittest.TestCase):
         for mode in ('shadow', 'sort'):
             selection={'MNM_LIVE_TERRAIN_QUEUE':mode}
             with self.subTest(mode=mode), self.launch(environment=selection) as (prepare, _, run):
-                self.assertEqual(player.main([]), 1)
+                self.assertEqual(self.wine_main([]), 1)
                 prepare.assert_not_called()
                 run.assert_not_called()
             selection.update(MNM_LIVE_TERRAIN_HANDOFF='1',MNM_LIVE_TERRAIN_WORLD_CAPTURE='1',
                              MNM_LIVE_TERRAIN_WORLD_ASSEMBLY_SHADOW='1')
             with self.subTest(mode=mode), self.launch(environment=selection) as (_, _, run):
-                self.assertEqual(player.main([]), 0)
+                self.assertEqual(self.wine_main([]), 0)
                 self.assertEqual(run.call_args.kwargs['env']['MNM_LIVE_TERRAIN_QUEUE'],mode)
 
     def test_live_queue_auto_keeps_normal_direct_terrain(self):
         from live_terrain_handoff import mode, one_way_options, plan_options
         with self.launch(environment={'MNM_LIVE_TERRAIN_QUEUE': 'auto'}) as (_, _, run):
-            self.assertEqual(player.main([]), 0)
+            self.assertEqual(self.wine_main([]), 0)
             env=run.call_args.kwargs['env']
             self.assertEqual(env['MNM_LIVE_TERRAIN_QUEUE'], 'auto')
             self.assertEqual(mode(env), 'auto')
@@ -125,7 +129,7 @@ class PlayerLaunch(unittest.TestCase):
         from live_terrain_handoff import mode, one_way_options, plan_options
         selection={'MNM_LIVE_TERRAIN_QUEUE':'0','MNM_LIVE_TERRAIN_QUEUE_PROFILE':'1'}
         with self.launch(environment=selection) as (_, _, run):
-            self.assertEqual(player.main([]),0)
+            self.assertEqual(self.wine_main([]),0)
             env=run.call_args.kwargs['env']
             self.assertEqual(env['MNM_LIVE_TERRAIN_QUEUE'],'0')
             self.assertEqual(env['MNM_LIVE_TERRAIN_QUEUE_PROFILE'],'1')
@@ -137,7 +141,7 @@ class PlayerLaunch(unittest.TestCase):
     def test_live_queue_auto_sort_requires_automatic_terrain(self):
         from live_terrain_handoff import mode, one_way_options, plan_options
         with self.launch(environment={'MNM_LIVE_TERRAIN_QUEUE': 'auto-sort'}) as (_, _, run):
-            self.assertEqual(player.main([]), 0)
+            self.assertEqual(self.wine_main([]), 0)
             env=run.call_args.kwargs['env']
             self.assertEqual(env['MNM_LIVE_TERRAIN_QUEUE'], 'auto-sort')
             self.assertEqual(mode(env), 'auto')
@@ -149,7 +153,7 @@ class PlayerLaunch(unittest.TestCase):
         from live_terrain_handoff import one_way_options, optional_plan
         selection = {'MNM_NATIVE_TERRAIN_ASSEMBLY': '1', 'MNM_NATIVE_TERRAIN_PLAN_WAIT': 'insertion'}
         with self.launch(environment=selection) as (_, _, run):
-            self.assertEqual(player.main([]), 0)
+            self.assertEqual(self.wine_main([]), 0)
             env = run.call_args.kwargs['env']
             self.assertEqual(env['MNM_NATIVE_TERRAIN_ASSEMBLY'], '1')
             self.assertFalse(one_way_options(env, True))
@@ -157,7 +161,7 @@ class PlayerLaunch(unittest.TestCase):
         for conflict in ({'MNM_NATIVE_TERRAIN_ONE_WAY': '1'}, {'MNM_LIVE_TERRAIN_QUEUE': 'auto-sort'},
                          {'MNM_NATIVE_TERRAIN_DIRECT': '0'}):
             with self.subTest(conflict=conflict), self.launch(environment=selection | conflict) as (prepare, _, run):
-                self.assertEqual(player.main([]), 1)
+                self.assertEqual(self.wine_main([]), 1)
                 prepare.assert_not_called()
                 run.assert_not_called()
 
@@ -166,14 +170,14 @@ class PlayerLaunch(unittest.TestCase):
         option = {'MNM_NATIVE_TERRAIN_ONE_WAY_PLAN': '1', 'MNM_NATIVE_TERRAIN_DRAW_BYPASS': '1'}
         self.assertFalse(ready_plan_options({}, True))
         with self.launch(environment=option) as (_, _, run):
-            self.assertEqual(player.main([]), 0)
+            self.assertEqual(self.wine_main([]), 0)
             env = run.call_args.kwargs['env']
             one_way = one_way_options(env, plan_options(env, True)[2])
             self.assertTrue(ready_plan_options(env, one_way))
             self.assertFalse(optional_plan(env))
         for conflict in ({'MNM_NATIVE_TERRAIN_ONE_WAY': '0'}, {'MNM_LIVE_TERRAIN_QUEUE': 'auto'}):
             with self.subTest(conflict=conflict), self.launch(environment=option | conflict) as (prepare, _, run):
-                self.assertEqual(player.main([]), 1)
+                self.assertEqual(self.wine_main([]), 1)
                 prepare.assert_not_called()
                 run.assert_not_called()
 
@@ -182,11 +186,11 @@ class PlayerLaunch(unittest.TestCase):
         for selection in ('auto-assemble', 'auto-forward', 'auto-ready'):
             queue = {'MNM_LIVE_TERRAIN_QUEUE': selection, 'MNM_LIVE_TERRAIN_QUEUE_PROFILE': '1'}
             with self.subTest(selection=selection), self.launch(environment=queue) as (prepare, _, run):
-                self.assertEqual(player.main([]), 1)
+                self.assertEqual(self.wine_main([]), 1)
                 prepare.assert_not_called()
                 run.assert_not_called()
             with self.launch(environment=queue | {'MNM_NATIVE_TERRAIN_ASSEMBLY': '1'}) as (_, _, run):
-                self.assertEqual(player.main([]), 0)
+                self.assertEqual(self.wine_main([]), 0)
                 env = run.call_args.kwargs['env']
                 self.assertEqual(env['MNM_LIVE_TERRAIN_QUEUE'], selection)
                 self.assertFalse(one_way_options(env, True))
@@ -198,10 +202,10 @@ class PlayerLaunch(unittest.TestCase):
         for arm in ('1', '2', '3', '4'):
             setting = {'MNM_NATIVE_TERRAIN_APPEND': arm}
             with self.subTest(arm=arm), self.launch(environment=guarded | setting) as (_, _, run):
-                self.assertEqual(player.main([]), 0)
+                self.assertEqual(self.wine_main([]), 0)
                 self.assertEqual(run.call_args.kwargs['env']['MNM_NATIVE_TERRAIN_APPEND'], arm)
             with self.subTest(arm=arm), self.launch(environment=setting) as (prepare, _, run):
-                self.assertEqual(player.main([]), 1)
+                self.assertEqual(self.wine_main([]), 1)
                 prepare.assert_not_called()
                 run.assert_not_called()
 
@@ -215,35 +219,35 @@ class PlayerLaunch(unittest.TestCase):
                         {'MNM_TERRAIN_APPEND_TICK': '000'},
                         {'MNM_TERRAIN_APPEND_VISIBILITY_FIXTURE': '1'}):
             with self.subTest(setting=setting), self.launch(environment=visits | setting) as (prepare, _, run):
-                self.assertEqual(player.main([]), 1)
+                self.assertEqual(self.wine_main([]), 1)
                 prepare.assert_not_called()
                 run.assert_not_called()
 
         witness = {'MNM_TERRAIN_APPEND_TICK': '55', 'MNM_TERRAIN_APPEND_VISIBILITY_FIXTURE': '1'}
         with self.launch(environment=visits | witness) as (_, _, run):
-            self.assertEqual(player.main([]), 0)
+            self.assertEqual(self.wine_main([]), 0)
             self.assertEqual(run.call_args.kwargs['env']['MNM_TERRAIN_APPEND_TICK'], '55')
 
     def test_ordinary_terrain_draw_bypass_admits_shipping_one_way(self):
         bypass = {'MNM_NATIVE_TERRAIN_DRAW_BYPASS': '1'}
         with self.launch(environment=bypass) as (_, _, run):
-            self.assertEqual(player.main([]), 0)
+            self.assertEqual(self.wine_main([]), 0)
             self.assertEqual(run.call_args.kwargs['env']['MNM_NATIVE_TERRAIN_DRAW_BYPASS'], '1')
         for conflict in ({'MNM_NATIVE_TERRAIN_ONE_WAY': '0'}, {'MNM_NATIVE_TERRAIN_DIRECT': '0'}):
             with self.subTest(conflict=conflict), self.launch(environment=bypass | conflict) as (prepare, _, run):
-                self.assertEqual(player.main([]), 1)
+                self.assertEqual(self.wine_main([]), 1)
                 prepare.assert_not_called()
                 run.assert_not_called()
 
     def test_ordinary_terrain_draw_bypass_requires_compatible_assembly(self):
         bypass = {'MNM_NATIVE_TERRAIN_DRAW_BYPASS': '1', 'MNM_NATIVE_TERRAIN_ASSEMBLY': '1'}
         with self.launch(environment=bypass) as (prepare, _, run):
-            self.assertEqual(player.main([]), 1)
+            self.assertEqual(self.wine_main([]), 1)
             prepare.assert_not_called()
             run.assert_not_called()
         for queue in ('auto-forward', 'auto-ready'):
             with self.subTest(queue=queue), self.launch(environment=bypass | {'MNM_LIVE_TERRAIN_QUEUE': queue}) as (_, _, run):
-                self.assertEqual(player.main([]), 0)
+                self.assertEqual(self.wine_main([]), 0)
                 self.assertEqual(run.call_args.kwargs['env']['MNM_NATIVE_TERRAIN_DRAW_BYPASS'], '1')
 
     def test_live_queue_auto_can_run_without_shared_light(self):
@@ -258,26 +262,26 @@ class PlayerLaunch(unittest.TestCase):
 
     def test_manual_shell_override_is_preserved(self):
         with self.launch(environment={'MNM_AUTO_LAUNCH':'0'}) as (_, _, run):
-            self.assertEqual(player.main([]), 0)
+            self.assertEqual(self.wine_main([]), 0)
             self.assertEqual(run.call_args.kwargs['env']['MNM_AUTO_LAUNCH'], '0')
 
     def test_performance_recording_override_is_preserved(self):
         with self.launch(environment={'MNM_PERFORMANCE_RECORDING':'0'}) as (_, _, run):
-            self.assertEqual(player.main([]), 0)
+            self.assertEqual(self.wine_main([]), 0)
             self.assertEqual(run.call_args.kwargs['env']['MNM_PERFORMANCE_RECORDING'], '0')
 
     def test_selection_defaults_preserve_explicit_controls_modes(self):
         for mode in ('0','1','selection'):
             with self.subTest(mode=mode), self.launch(environment={'MNM_RTS_CONTROLS':mode}) as (_, _, run):
-                self.assertEqual(player.main([]),0)
+                self.assertEqual(self.wine_main([]),0)
                 self.assertEqual(run.call_args.kwargs['env']['MNM_RTS_CONTROLS'],mode)
         with self.launch(environment={'MNM_RTS_CONTROLS':'invalid'}) as (prepare, _, run):
-            self.assertEqual(player.main([]),1)
+            self.assertEqual(self.wine_main([]),1)
             prepare.assert_not_called();run.assert_not_called()
 
     def test_linux_arm_defaults_to_independent_world(self):
         with self.launch() as (prepare, _, run), patch.object(player.platform, 'machine', return_value='aarch64'), patch.object(player.sys, 'platform', 'linux'):
-            self.assertEqual(player.main([]), 0)
+            self.assertEqual(self.wine_main([]), 0)
             self.assertEqual(run.call_args.args[0][-2:], ['--', '--independent-world'])
             self.assertNotIn('MNM_WORLD_SNAPSHOT', prepare.call_args.args[-1])
             self.assertEqual(prepare.call_args.args[-1]['MNM_WORLD_IMAGE_REUSE'], '1')
@@ -295,7 +299,7 @@ class PlayerLaunch(unittest.TestCase):
             with (self.subTest(value=value),
                   self.launch(environment={'MNM_PRIMARY_AI_NATIVE': value}) as (_, _, run),
                   patch.object(player.platform, 'machine', return_value='aarch64')):
-                self.assertEqual(player.main([]), 0)
+                self.assertEqual(self.wine_main([]), 0)
                 self.assertEqual(run.call_args.kwargs['env']['MNM_PRIMARY_AI_NATIVE'], value)
 
     def test_pacer_default_follows_host_and_effective_world_delivery(self):
@@ -310,7 +314,7 @@ class PlayerLaunch(unittest.TestCase):
                   self.launch() as (_, _, run),
                   patch.object(player.platform, 'machine', return_value=machine),
                   patch.object(player.sys, 'platform', system)):
-                self.assertEqual(player.main(options), 0)
+                self.assertEqual(self.wine_main(options), 0)
                 self.assertEqual(run.call_args.kwargs['env'].get('MNM_CAMPAIGN_PACER_DEADLINE'), expected)
 
     def test_pacer_override_is_preserved_on_linux_arm(self):
@@ -318,7 +322,7 @@ class PlayerLaunch(unittest.TestCase):
             with (self.subTest(value=value),
                   self.launch(environment={'MNM_CAMPAIGN_PACER_DEADLINE': value}) as (_, _, run),
                   patch.object(player.platform, 'machine', return_value='aarch64')):
-                self.assertEqual(player.main([]), 0)
+                self.assertEqual(self.wine_main([]), 0)
                 self.assertEqual(run.call_args.kwargs['env']['MNM_CAMPAIGN_PACER_DEADLINE'], value)
 
     def test_terrain_handoff_overrides_are_preserved_on_supported_architectures(self):
@@ -327,7 +331,7 @@ class PlayerLaunch(unittest.TestCase):
                 with self.subTest(machine=machine, value=value), \
                      self.launch(environment={'MNM_LIVE_TERRAIN_HANDOFF':value}) as (_, _, run), \
                      patch.object(player.platform,'machine',return_value=machine):
-                    self.assertEqual(player.main([]),0)
+                    self.assertEqual(self.wine_main([]),0)
                     self.assertEqual(run.call_args.kwargs['env']['MNM_LIVE_TERRAIN_HANDOFF'],value)
 
     def test_direct_terrain_default_and_overrides(self):
@@ -348,7 +352,7 @@ class PlayerLaunch(unittest.TestCase):
         ]
         for overrides, expected in cases:
             with self.subTest(overrides=overrides), self.launch(environment=overrides) as (_, _, run):
-                self.assertEqual(player.main([]),0)
+                self.assertEqual(self.wine_main([]),0)
                 environment=run.call_args.kwargs['env']
                 self.assertEqual(plan_options(environment,True),expected)
                 reference = overrides.get('MNM_NATIVE_TERRAIN_PLAN_MAP', 'cache')
@@ -456,28 +460,28 @@ class PlayerLaunch(unittest.TestCase):
         ]
         for environment, expected in cases:
             with self.subTest(environment=environment), self.launch(environment=environment) as (_, _, run):
-                self.assertEqual(player.main([]), 0)
+                self.assertEqual(self.wine_main([]), 0)
                 self.assertEqual(run.call_args.kwargs['env'].get('MNM_MINIMAP_HOST'), expected)
 
     def test_minimap_default_has_no_cpu_architecture_condition(self):
         for machine in ('aarch64', 'x86_64', 'i686', 'riscv64'):
             with (self.subTest(machine=machine), self.launch() as (_, _, run),
                   patch.object(player.platform, 'machine', return_value=machine)):
-                self.assertEqual(player.main([]), 0)
+                self.assertEqual(self.wine_main([]), 0)
                 self.assertEqual(run.call_args.kwargs['env']['MNM_MINIMAP_HOST'], 'compose')
 
     def test_minimap_default_requires_little_endian_linux(self):
         for system, byteorder in (('darwin', 'little'), ('linux', 'big')):
             with (self.subTest(system=system, byteorder=byteorder), self.launch() as (_, _, run),
                   patch.object(player.sys, 'platform', system), patch.object(player.sys, 'byteorder', byteorder)):
-                self.assertEqual(player.main([]), 0)
+                self.assertEqual(self.wine_main([]), 0)
                 self.assertNotIn('MNM_MINIMAP_HOST', run.call_args.kwargs['env'])
 
     def test_local_player_defaults_reuse_configured_prefix_and_saves(self):
         settings = {'schema': 1, 'prefix': 'working/my player/prefix',
                     'save_store': 'working/my player/saves'}
         with self.launch(existing=True) as (prepare, _, run), patch.object(player, 'player_settings', return_value=settings):
-            self.assertEqual(player.main([]), 0)
+            self.assertEqual(self.wine_main([]), 0)
             self.assertEqual(prepare.call_args.args[1], ROOT/'working/my player/prefix')
             self.assertEqual(run.call_args.kwargs['env']['MNM_MENU_SAVE_STORE'], str(ROOT/'working/my player/saves'))
             self.assertNotIn('MNM_MENU_SAVE_STORE', os.environ)
@@ -485,17 +489,17 @@ class PlayerLaunch(unittest.TestCase):
     def test_explicit_prefix_and_save_environment_override_local_defaults(self):
         settings = {'schema': 1, 'prefix': 'working/local/prefix', 'save_store': 'working/local/saves'}
         with self.launch(environment={'MNM_MENU_SAVE_STORE': str(ROOT/'working/explicit/saves')}) as (prepare, _, run), patch.object(player, 'player_settings', return_value=settings):
-            self.assertEqual(player.main(['--prefix', 'working/explicit/prefix']), 0)
+            self.assertEqual(self.wine_main(['--prefix', 'working/explicit/prefix']), 0)
             self.assertEqual(prepare.call_args.args[1], ROOT/'working/explicit/prefix')
             self.assertEqual(run.call_args.kwargs['env']['MNM_MENU_SAVE_STORE'], str(ROOT/'working/explicit/saves'))
 
     def test_local_defaults_match_the_previous_manual_arm_launch(self):
         settings={'schema':1,'prefix':'working/existing player/prefix','save_store':'working/existing player/saves'}
         with self.launch(existing=True, environment={'MNM_MENU_SAVE_STORE':str(ROOT/settings['save_store'])}) as (_, _, run), patch.object(player.platform, 'machine', return_value='aarch64'), patch.object(player.sys, 'platform', 'linux'):
-            self.assertEqual(player.main(['--prefix',settings['prefix']]), 0)
+            self.assertEqual(self.wine_main(['--prefix',settings['prefix']]), 0)
             manual=run.call_args
         with self.launch(existing=True) as (_, _, run), patch.object(player, 'player_settings', return_value=settings), patch.object(player.platform, 'machine', return_value='aarch64'), patch.object(player.sys, 'platform', 'linux'):
-            self.assertEqual(player.main([]), 0)
+            self.assertEqual(self.wine_main([]), 0)
             self.assertEqual(run.call_args, manual)
 
     def test_help_does_not_read_local_settings_or_prepare_a_prefix(self):
@@ -506,63 +510,63 @@ class PlayerLaunch(unittest.TestCase):
 
     def test_invalid_local_settings_refuse_before_prefix_preparation(self):
         with self.launch() as (prepare, _, run), patch.object(player, 'player_settings', side_effect=ValueError('bad settings')):
-            self.assertEqual(player.main([]), 1)
+            self.assertEqual(self.wine_main([]), 1)
             prepare.assert_not_called(); run.assert_not_called()
         with self.launch() as (prepare, _, run), patch.object(player, 'player_settings', return_value={'schema': 1, 'save_store': '/outside'}):
-            self.assertEqual(player.main([]), 1)
+            self.assertEqual(self.wine_main([]), 1)
             prepare.assert_not_called(); run.assert_not_called()
 
     def test_arm_image_reuse_explicit_diagnostic_override_is_preserved(self):
         for value in ('0', '1'):
             with self.subTest(value=value), self.launch(environment={'MNM_WORLD_IMAGE_REUSE': value}) as (_, _, run), patch.object(player.platform, 'machine', return_value='aarch64'), patch.object(player.sys, 'platform', 'linux'):
-                self.assertEqual(player.main([]), 0)
+                self.assertEqual(self.wine_main([]), 0)
                 self.assertEqual(run.call_args.kwargs['env']['MNM_WORLD_IMAGE_REUSE'], value)
 
     def test_arm_legacy_independent_flag_also_uses_completed_image(self):
         with self.launch() as (_, _, run), patch.object(player.platform, 'machine', return_value='aarch64'), patch.object(player.sys, 'platform', 'linux'):
-            self.assertEqual(player.main(['--', '--independent-world']), 0)
+            self.assertEqual(self.wine_main(['--', '--independent-world']), 0)
             self.assertEqual(run.call_args.args[0].count('--independent-world'), 1)
             self.assertEqual(run.call_args.kwargs['env']['MNM_WORLD_IMAGE_REUSE'], '1')
             self.assertEqual(run.call_args.kwargs['env']['MNM_WORLD_FIRST_SEAL_BASELINE'], '1')
 
     def test_arm_inherited_ui_diagnostic_override_is_preserved(self):
         with self.launch(environment={'MNM_WORLD_FIRST_SEAL_BASELINE': '0'}) as (_, _, run), patch.object(player.platform, 'machine', return_value='aarch64'), patch.object(player.sys, 'platform', 'linux'):
-            self.assertEqual(player.main([]), 0)
+            self.assertEqual(self.wine_main([]), 0)
             self.assertEqual(run.call_args.kwargs['env']['MNM_WORLD_FIRST_SEAL_BASELINE'], '0')
 
     def test_arm_synchronous_override_retains_baseline(self):
         with self.launch() as (_, _, run), patch.object(player.platform, 'machine', return_value='aarch64'):
-            self.assertEqual(player.main(['--world-delivery', 'synchronous']), 0)
+            self.assertEqual(self.wine_main(['--world-delivery', 'synchronous']), 0)
             self.assertNotIn('--independent-world', run.call_args.args[0])
             self.assertNotIn('MNM_WORLD_IMAGE_REUSE', run.call_args.kwargs['env'])
             self.assertNotIn('MNM_WORLD_FIRST_SEAL_BASELINE', run.call_args.kwargs['env'])
 
     def test_explicit_independent_mode_preserves_presentation_arguments(self):
         with self.launch() as (_, _, run):
-            self.assertEqual(player.main(['--world-delivery', 'independent', '--', '--skip-movies', '--no-native-music']), 0)
+            self.assertEqual(self.wine_main(['--world-delivery', 'independent', '--', '--skip-movies', '--no-native-music']), 0)
             self.assertEqual(run.call_args.args[0][-3:], ['--skip-movies', '--no-native-music', '--independent-world'])
             self.assertNotIn('MNM_WORLD_IMAGE_REUSE', run.call_args.kwargs['env'])
 
     def test_independent_world_option_is_not_duplicated(self):
         with self.launch() as (_, _, run), patch.object(player.platform, 'machine', return_value='aarch64'):
-            self.assertEqual(player.main(['--world-delivery', 'independent', '--', '--independent-world']), 0)
+            self.assertEqual(self.wine_main(['--world-delivery', 'independent', '--', '--independent-world']), 0)
             self.assertEqual(run.call_args.args[0].count('--independent-world'), 1)
 
     def test_synchronous_conflict_refuses_before_preparation(self):
         with self.launch() as (prepare, _, run):
-            self.assertEqual(player.main(['--world-delivery', 'synchronous', '--', '--independent-world']), 1)
+            self.assertEqual(self.wine_main(['--world-delivery', 'synchronous', '--', '--independent-world']), 1)
             prepare.assert_not_called()
             run.assert_not_called()
 
     def test_non_linux_arm_keeps_baseline(self):
         with self.launch() as (_, _, run), patch.object(player.platform, 'machine', return_value='aarch64'), patch.object(player.sys, 'platform', 'darwin'):
-            self.assertEqual(player.main([]), 0)
+            self.assertEqual(self.wine_main([]), 0)
             self.assertNotIn('--independent-world', run.call_args.args[0])
 
     def test_explicit_owner_directory_is_forwarded_before_qt_arguments(self):
         owner=ROOT/'working/pilot/owned-case/owner'
         with self.launch() as (prepare, _, run):
-            self.assertEqual(player.main(['--output-owner',str(owner),'--','--skip-movies']),0)
+            self.assertEqual(self.wine_main(['--output-owner',str(owner),'--','--skip-movies']),0)
             command=run.call_args.args[0];index=command.index('--output')
             self.assertEqual(command[index:index+4],['--output',str(owner),'--','--skip-movies'])
             prepare.assert_called_once()
@@ -570,13 +574,13 @@ class PlayerLaunch(unittest.TestCase):
     def test_foreign_or_existing_owner_refuses_before_preparation(self):
         for owner,existing in ((Path('/tmp/foreign-owner'),False),(ROOT/'working/pilot/existing-owner',True)):
             with self.subTest(owner=owner),self.launch(existing=existing) as (prepare, _, run):
-                self.assertEqual(player.main(['--output-owner',str(owner)]),1)
+                self.assertEqual(self.wine_main(['--output-owner',str(owner)]),1)
                 prepare.assert_not_called();run.assert_not_called()
 
     def test_explicit_lighting_modes_reach_preparation_and_owner(self):
         for mode in ('original', 'observe', 'native'):
             with self.subTest(mode=mode), self.launch(environment={'MNM_TERRAIN_LIGHTING': mode}) as (prepare, _, run):
-                self.assertEqual(player.main([]), 0)
+                self.assertEqual(self.wine_main([]), 0)
                 self.assertEqual(prepare.call_args.args[-1]['MNM_TERRAIN_LIGHTING'], mode)
                 self.assertEqual(run.call_args.kwargs['env']['MNM_TERRAIN_LIGHTING'], mode)
 
@@ -592,19 +596,19 @@ class PlayerLaunch(unittest.TestCase):
         for overrides, expected in cases:
             with self.subTest(overrides=overrides), self.launch(environment=overrides) as (prepare, _, run):
                 with patch.object(player.platform, 'machine', return_value='aarch64'):
-                    self.assertEqual(player.main([]), 0)
+                    self.assertEqual(self.wine_main([]), 0)
                 self.assertEqual(prepare.call_args.args[-1].get('MNM_TERRAIN_LIGHT_DELTA'), expected)
                 self.assertEqual(run.call_args.kwargs['env'].get('MNM_TERRAIN_LIGHT_DELTA'), expected)
 
     def test_x86_native_lighting_retains_dense_default(self):
         with self.launch() as (prepare, _, run):
-            self.assertEqual(player.main([]), 0)
+            self.assertEqual(self.wine_main([]), 0)
             self.assertNotIn('MNM_TERRAIN_LIGHT_DELTA', prepare.call_args.args[-1])
             self.assertNotIn('MNM_TERRAIN_LIGHT_DELTA', run.call_args.kwargs['env'])
 
     def test_lighting_delta_reaches_preparation_and_owner(self):
         with self.launch(environment={'MNM_TERRAIN_LIGHT_DELTA': '1'}) as (prepare, _, run):
-            self.assertEqual(player.main([]), 0)
+            self.assertEqual(self.wine_main([]), 0)
             self.assertEqual(prepare.call_args.args[-1]['MNM_TERRAIN_LIGHT_DELTA'], '1')
             self.assertEqual(run.call_args.kwargs['env']['MNM_TERRAIN_LIGHT_DELTA'], '1')
 
@@ -617,7 +621,7 @@ class PlayerLaunch(unittest.TestCase):
                             {'MNM_TERRAIN_LIGHT_CAPTURE': 'first32', 'MNM_TERRAIN_LIGHT_DELTA': '1'},
                             {'MNM_TERRAIN_LIGHTING': 'original', 'MNM_TERRAIN_LIGHT_CAPTURE': 'first32'}):
             with self.subTest(environment=environment), self.launch(environment=environment) as (prepare, _, run):
-                self.assertEqual(player.main([]), 1)
+                self.assertEqual(self.wine_main([]), 1)
                 prepare.assert_not_called()
                 run.assert_not_called()
 
@@ -632,7 +636,7 @@ class PlayerLaunch(unittest.TestCase):
 
     def test_existing_prefix_waits_without_killing_and_reuses(self):
         with self.launch(existing=True) as (prepare, _, run):
-            self.assertEqual(player.main(['--', '--skip-movies', '--no-native-music']), 0)
+            self.assertEqual(self.wine_main(['--', '--skip-movies', '--no-native-music']), 0)
             self.assertEqual(run.call_args_list[0].args[0], ['wineserver', '-w'])
             self.assertEqual(run.call_args_list[0].kwargs['timeout'], 5)
             self.assertEqual(run.call_args.args[0][-2:], ['--skip-movies', '--no-native-music'])
@@ -641,21 +645,21 @@ class PlayerLaunch(unittest.TestCase):
     def test_active_prefix_refuses_before_preparation(self):
         with self.launch(existing=True) as (prepare, _, run):
             run.side_effect = subprocess.TimeoutExpired('wineserver', 5)
-            self.assertEqual(player.main([]), 1)
+            self.assertEqual(self.wine_main([]), 1)
             prepare.assert_not_called()
             self.assertEqual(run.call_count, 1)
 
     def test_concurrent_launch_refuses(self):
         with self.launch() as (prepare, flock, run):
             flock.side_effect = BlockingIOError()
-            self.assertEqual(player.main([]), 1)
+            self.assertEqual(self.wine_main([]), 1)
             prepare.assert_not_called()
             run.assert_not_called()
 
     def test_foreign_prefix_refuses_before_preparation(self):
         with self.launch(existing=True) as (prepare, _, run):
             with patch.object(player, 'owned_prefix', side_effect=ValueError('unowned')):
-                self.assertEqual(player.main([]), 1)
+                self.assertEqual(self.wine_main([]), 1)
             prepare.assert_not_called()
             run.assert_not_called()
 
@@ -666,25 +670,25 @@ class PlayerLaunch(unittest.TestCase):
                                         ([], {'MNM_NATIVE_ONLY': '0'}),
                                         ([], {'MNM_MENU_DIRECTPLAY_DX6': '0'})]:
             with self.subTest(arguments=arguments, environment=environment), self.launch(environment=environment) as (prepare, _, run):
-                self.assertEqual(player.main(arguments), 1)
+                self.assertEqual(self.wine_main(arguments), 1)
                 prepare.assert_not_called()
                 run.assert_not_called()
 
     def test_nonzero_owner_exit_is_preserved(self):
         with self.launch() as (_, _, run):
             run.return_value = subprocess.CompletedProcess([], 124)
-            self.assertEqual(player.main([]), 124)
+            self.assertEqual(self.wine_main([]), 124)
 
     def test_missing_dependencies_refuse_before_preparation(self):
         with self.launch() as (prepare, _, run):
             with patch.object(player.shutil, 'which', return_value=None):
-                self.assertEqual(player.main([]), 1)
+                self.assertEqual(self.wine_main([]), 1)
             prepare.assert_not_called()
             run.assert_not_called()
 
     def test_prefix_template_never_overwrites_existing_prefix(self):
         with self.launch(existing=True) as (prepare, _, run):
-            self.assertEqual(player.main(['--prefix-template', '/template']), 1)
+            self.assertEqual(self.wine_main(['--prefix-template', '/template']), 1)
             prepare.assert_not_called()
             run.assert_not_called()
 
@@ -800,7 +804,7 @@ class PlayerLaunch(unittest.TestCase):
     def test_missing_default_music_catalog_falls_back_to_no_native_music(self):
         with self.launch() as (_, _, run), \
                 patch.object(player, 'default_music_catalog_available', return_value=False):
-            self.assertEqual(player.main([]), 0)
+            self.assertEqual(self.wine_main([]), 0)
             self.assertEqual(run.call_args.args[0][-2:], ['--', '--no-native-music'])
 
     def test_explicit_music_options_are_preserved_when_default_catalog_is_missing(self):
@@ -812,7 +816,7 @@ class PlayerLaunch(unittest.TestCase):
         ):
             with self.subTest(args=args), self.launch() as (_, _, run), \
                     patch.object(player, 'default_music_catalog_available', return_value=False):
-                self.assertEqual(player.main(args), 0)
+                self.assertEqual(self.wine_main(args), 0)
                 self.assertEqual(run.call_args.args[0][-len(expected_tail):], expected_tail)
 
     def test_player_setup_mode_skips_full_original_manifest_bookends_unless_forced(self):
@@ -972,13 +976,13 @@ class PlayerLaunch(unittest.TestCase):
 
     def test_scene_session_profiles_and_opt_out(self):
         with self.launch() as (_, _, run):
-            self.assertEqual(player.main(['--scene-session', 'off']), 0)
+            self.assertEqual(self.wine_main(['--scene-session', 'off']), 0)
             env = run.call_args.kwargs['env']
             for key in ('MNM_LIVE_SCENE_MANIFEST', 'MNM_LIVE_SCENE_FOREST_PRESENT',
                         'MNM_LIVE_SCENE_PE32_DRAW_BYPASS', 'MNM_LIVE_SCENE_PE32_PRODUCER_BYPASS'):
                 self.assertNotIn(key, env)
         with self.launch(environment={'MNM_SCENE_SESSION': 'off'}) as (_, _, run):
-            self.assertEqual(player.main([]), 0)
+            self.assertEqual(self.wine_main([]), 0)
             self.assertNotIn('MNM_LIVE_SCENE_FOREST_PRESENT', run.call_args.kwargs['env'])
         for mode, expected_draw, expected_prod in (
             ('host', '0', '0'),
@@ -986,7 +990,7 @@ class PlayerLaunch(unittest.TestCase):
             ('full-bypass', '1', '1'),
         ):
             with self.subTest(mode=mode), self.launch() as (_, _, run):
-                self.assertEqual(player.main(['--scene-session', mode]), 0)
+                self.assertEqual(self.wine_main(['--scene-session', mode]), 0)
                 env = run.call_args.kwargs['env']
                 self.assertEqual(env['MNM_LIVE_SCENE_MANIFEST'],
                                  str((ROOT / player.DEFAULT_SCENE_MANIFEST).resolve()))
@@ -1001,16 +1005,16 @@ class PlayerLaunch(unittest.TestCase):
             'MNM_LIVE_SCENE_COMPARE_FRAMES': '16',
         }
         with self.launch(environment=manual) as (_, _, run):
-            self.assertEqual(player.main([]), 0)
+            self.assertEqual(self.wine_main([]), 0)
             env = run.call_args.kwargs['env']
             self.assertEqual(env['MNM_LIVE_SCENE_COMPARE_FRAMES'], '16')
             self.assertNotIn('MNM_LIVE_SCENE_PE32_DRAW_BYPASS', env)
             self.assertNotIn('MNM_LIVE_SCENE_PE32_PRODUCER_BYPASS', env)
         with self.launch(environment={'MNM_LIVE_TERRAIN_HANDOFF': '0'}) as (_, _, run):
-            self.assertEqual(player.main([]), 0)
+            self.assertEqual(self.wine_main([]), 0)
             self.assertNotIn('MNM_LIVE_SCENE_FOREST_PRESENT', run.call_args.kwargs['env'])
         with self.launch(environment={'MNM_NATIVE_TERRAIN_DRAW_BYPASS': '1'}) as (_, _, run):
-            self.assertEqual(player.main([]), 0)
+            self.assertEqual(self.wine_main([]), 0)
             self.assertNotIn('MNM_LIVE_SCENE_FOREST_PRESENT', run.call_args.kwargs['env'])
 
     def test_scene_session_conflicts_and_missing_manifest_refuse(self):
@@ -1025,12 +1029,12 @@ class PlayerLaunch(unittest.TestCase):
             ({'MNM_LIVE_SCENE_SHADOW': '1'}, ['--scene-session', 'host']),
         ):
             with self.subTest(env=env_override, argv=argv), self.launch(environment=env_override) as (prepare, _, run):
-                self.assertEqual(player.main(argv), 1)
+                self.assertEqual(self.wine_main(argv), 1)
                 prepare.assert_not_called()
                 run.assert_not_called()
         with self.launch() as (prepare, _, run), patch.object(Path, 'is_file', side_effect=lambda p=None: False):
             # Missing default manifest refuses explicit --scene-session full-bypass before prefix preparation.
-            self.assertEqual(player.main(['--scene-session', 'full-bypass']), 1)
+            self.assertEqual(self.wine_main(['--scene-session', 'full-bypass']), 1)
             prepare.assert_not_called()
             run.assert_not_called()
         with tempfile.TemporaryDirectory(prefix='scene-manifest-symlink-') as name:
@@ -1103,13 +1107,13 @@ class PlayerLaunch(unittest.TestCase):
                          ['--pure-native-campaign', '--prefix', 'working/custom'],
                          ['--pure-native-campaign', '--pure-native'],
                          ['--pure-native-campaign', '--battle-realm', 'CFsec01'],
-                         ['--campaign-saves', 'working/saves'],
+                         ['--wine-hosted', '--campaign-saves', 'working/saves'],
                          ['--battle-realm', 'CFsec01', '--prefix', 'working/custom'],
                          ['--native-battle', 'power', '--scene-session', 'off'],
                          ['--native-battle', 'standard', '--world-delivery', 'synchronous'],
                          ['--battle-seed', '5'],
                          ['--battle-species', 'all'],
-                         ['--no-battle-audio'],
+                         ['--wine-hosted', '--no-battle-audio'],
                          ['--battle-commander']):
             with self.subTest(conflict=conflict), self.launch() as (prepare, _, run):
                 self.assertEqual(player.main(conflict), 1)
@@ -1416,6 +1420,179 @@ class PureNativeDoctorAndSaveImport(unittest.TestCase):
                 self.assertEqual(
                     player.main(['--native-replay', str(replay), '--scene-session', 'off'], root=root), 1
                 )
+
+
+class PureNativeDefaultCutover(unittest.TestCase):
+    def _create_pure_native_assets(self, game_dir):
+        for rel in (
+            'Realms/Celtic/Plains/Terrain.spr',
+            'Sounds/Sounds.ini',
+            'CFG/music.cfg',
+            'CFG/Encrypted/spells.cfg',
+        ):
+            p = game_dir / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(b'fixture')
+
+    def test_default_launch_runs_pure_native_campaign_without_wine_or_nocd(self):
+        with tempfile.TemporaryDirectory(prefix='pure-native-default-') as tmp:
+            root = Path(tmp)
+            # Only working/game-clean exists — zero game-nocd, zero Chaos.exe, zero Wine!
+            clean = root / 'working/game-clean'
+            self._create_pure_native_assets(clean)
+            stdout = io.StringIO()
+            with patch.dict(os.environ, {}, clear=True), \
+                 patch.object(player.shutil, 'which', side_effect=lambda name: '/usr/bin/cmake' if name == 'cmake' else None), \
+                 patch.object(player, 'prepare_prefix') as prepare, \
+                 patch.object(player.fcntl, 'flock') as flock, \
+                 patch.object(player.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run, \
+                 contextlib.redirect_stdout(stdout):
+                rc = player.main([], root=root)
+            self.assertEqual(rc, 0)
+            prepare.assert_not_called()
+            flock.assert_not_called()
+            run.assert_called_once()
+            cmd = run.call_args.args[0]
+            self.assertEqual(cmd, [
+                str(root / 'tools/run-qt-shell.sh'),
+                '--native-campaign',
+                '--battle-assets', str(clean.resolve()),
+            ])
+            self.assertIn('zero Wine', stdout.getvalue())
+
+    def test_default_falls_back_to_game_nocd_when_game_clean_absent(self):
+        with tempfile.TemporaryDirectory(prefix='pure-native-fallback-') as tmp:
+            root = Path(tmp)
+            nocd = root / 'working/game-nocd'
+            self._create_pure_native_assets(nocd)
+            with patch.dict(os.environ, {}, clear=True), \
+                 patch.object(player.shutil, 'which', side_effect=lambda name: '/usr/bin/cmake' if name == 'cmake' else None), \
+                 patch.object(player.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run, \
+                 contextlib.redirect_stdout(io.StringIO()):
+                rc = player.main([], root=root)
+            self.assertEqual(rc, 0)
+            self.assertEqual(run.call_args.args[0], [
+                str(root / 'tools/run-qt-shell.sh'),
+                '--native-campaign',
+                '--battle-assets', str(nocd.resolve()),
+            ])
+
+    def test_default_accepts_campaign_saves_no_battle_audio_music_dir_and_extra_args(self):
+        with tempfile.TemporaryDirectory(prefix='pure-native-opts-') as tmp:
+            root = Path(tmp)
+            clean = root / 'working/game-clean'
+            self._create_pure_native_assets(clean)
+            saves = root / 'working/custom-saves'
+            music = root / 'music-catalog'
+            music.mkdir()
+            (music / 'manifest.json').write_text('{}')
+            with patch.dict(os.environ, {}, clear=True), \
+                 patch.object(player.shutil, 'which', side_effect=lambda name: '/usr/bin/cmake' if name == 'cmake' else None), \
+                 patch.object(player.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run, \
+                 contextlib.redirect_stdout(io.StringIO()):
+                rc = player.main([
+                    '--campaign-saves', str(saves),
+                    '--no-battle-audio',
+                    '--music-dir', str(music),
+                    '--', '--fullscreen',
+                ], root=root)
+            self.assertEqual(rc, 0)
+            self.assertEqual(run.call_args.args[0], [
+                str(root / 'tools/run-qt-shell.sh'),
+                '--native-campaign',
+                '--battle-assets', str(clean.resolve()),
+                '--campaign-saves', str(saves.resolve()),
+                '--no-battle-audio',
+                '--fullscreen',
+            ])
+            self.assertEqual(run.call_args.kwargs['env']['MNM_MUSIC_CATALOG'], str(music.resolve()))
+
+    def test_wine_only_flags_require_explicit_wine_hosted(self):
+        with tempfile.TemporaryDirectory(prefix='wine-opt-in-') as tmp:
+            root = Path(tmp)
+            self._create_pure_native_assets(root / 'working/game-clean')
+            for argv in (
+                ['--prefix', 'working/custom-prefix'],
+                ['--prefix-template', 'working/tpl'],
+                ['--output-owner', 'working/out'],
+                ['--scene-session', 'off'],
+                ['--world-delivery', 'synchronous'],
+                ['--world-delivery', 'independent'],
+            ):
+                err = io.StringIO()
+                with self.subTest(argv=argv), \
+                     patch.dict(os.environ, {}, clear=True), \
+                     patch.object(player.subprocess, 'run') as run, \
+                     contextlib.redirect_stderr(err):
+                    rc = player.main(argv, root=root)
+                self.assertEqual(rc, 1)
+                self.assertIn('--wine-hosted', err.getvalue())
+                run.assert_not_called()
+
+    def test_wine_hosted_refuses_pure_native_flags(self):
+        with tempfile.TemporaryDirectory(prefix='wine-conflicts-') as tmp:
+            root = Path(tmp)
+            self._create_pure_native_assets(root / 'working/game-clean')
+            for argv in (
+                ['--wine-hosted', '--campaign'],
+                ['--wine-hosted', '--pure-native'],
+                ['--wine-hosted', '--native-battle', 'roster'],
+                ['--wine-hosted', '--battle-realm', 'CFsec01'],
+                ['--wine-hosted', '--native-replay', 'sample.mnr'],
+                ['--wine-hosted', '--campaign-saves', 'working/saves'],
+                ['--wine-hosted', '--no-battle-audio'],
+                ['--wine-hosted', '--battle-seed', '7'],
+            ):
+                err = io.StringIO()
+                with self.subTest(argv=argv), \
+                     patch.dict(os.environ, {}, clear=True), \
+                     patch.object(player.subprocess, 'run') as run, \
+                     contextlib.redirect_stderr(err):
+                    rc = player.main(argv, root=root)
+                self.assertEqual(rc, 1)
+                run.assert_not_called()
+
+    def test_prepare_working_player_mode_without_nocd_and_doctor_ready(self):
+        with tempfile.TemporaryDirectory(prefix='prepare-pure-native-') as tmp:
+            repo = Path(tmp)
+            (repo / 'tools').mkdir()
+            (repo / 'working').mkdir()
+            script = repo / 'tools/prepare-working.sh'
+            script.write_text((ROOT / 'tools/prepare-working.sh').read_text())
+            script.chmod(0o755)
+            # Synthetic installed assets ONLY — no Chaos.exe, no Arcane_Nocd, no Dx6eng.exe!
+            installed = repo / 'installed-assets'
+            self._create_pure_native_assets(installed)
+            res = subprocess.run(
+                [str(script), 'install', '--player', '--from-installed', str(installed), '--yes'],
+                capture_output=True, text=True, check=True,
+            )
+            self.assertIn('no Wine or No-CD required', res.stdout)
+            self.assertTrue((repo / 'working/game-clean/Realms/Celtic/Plains/Terrain.spr').is_file())
+            self.assertFalse((repo / 'working/game-nocd').exists())
+            marker = json.loads((repo / 'working/manifests/player-setup.json').read_text())
+            self.assertEqual(marker, {
+                'schema': 1,
+                'mode': 'player',
+                'pure_native_only': True,
+                'nocd_installed': False,
+                'dx6_source_verified': False,
+            })
+            # verify and auto both succeed in --player mode without game-nocd or original-files.tsv!
+            subprocess.run([str(script), 'verify', '--player'], capture_output=True, text=True, check=True)
+            subprocess.run([str(script), 'auto', '--player'], capture_output=True, text=True, check=True)
+            # --doctor --json reports READY, default_mode=pure-native, wine_required=False!
+            out = io.StringIO()
+            with patch.dict(os.environ, {}, clear=True), \
+                 patch.object(player.shutil, 'which', side_effect=lambda name: '/usr/bin/' + name if name in ('cmake', 'clang++', 'python3') else None), \
+                 contextlib.redirect_stdout(out):
+                rc_doc = player.main(['--doctor', '--json'], root=repo)
+            self.assertEqual(rc_doc, 0)
+            doc = json.loads(out.getvalue())
+            self.assertTrue(doc['pure_native_ready'])
+            self.assertEqual(doc['default_mode'], 'pure-native')
+            self.assertFalse(doc['wine_required'])
+            self.assertEqual(doc['assets_root'], str((repo / 'working/game-clean').resolve()))
 
 
 original_prepare = player.prepare_prefix

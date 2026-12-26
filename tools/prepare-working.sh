@@ -18,6 +18,8 @@ EXPECTED_DX6_SHA256='a9daa6ec591514337ccfa3df83e363bfa29010ffccf654c0e14ff55dabf
 TEMPORARY_PATH=
 ASSUME_YES=0
 PLAYER_MODE=0
+EXPLICIT_NOCD_DIR=0
+NOCD_ENABLED=1
 ISO_SOURCE=
 DX6_VERIFIED=0
 
@@ -32,15 +34,18 @@ Commands:
   auto         Complete missing preparation steps, or verify an existing build
                (default).
   stage-media  Stage the CD contents into working/source-disc.
-  install      Build working/game-clean and working/game-nocd. By default this
+  install      Build working/game-clean (and working/game-nocd when No-CD
+               inputs are present or outside --player mode). By default this
                requires unshield to extract the InstallShield 4/5 data1.cab.
   verify       Verify all existing working-tree manifests.
 
 Options:
-  --player     Validate only the required player game inputs (pinned No-CD
-               Chaos.exe SHA-256, CDROMDrive.cfg, and DirectX6 Dx6eng.exe when
-               present) instead of requiring a full research/original-files.tsv
-               manifest match.
+  --player     Pure-native player setup: extract game data assets into
+               working/game-clean without requiring Wine, a No-CD Chaos.exe,
+               or a full research/original-files.tsv manifest match. When
+               --nocd-dir (or original/Arcane_Nocd) is present, also validates
+               the pinned No-CD Chaos.exe SHA-256 and builds working/game-nocd
+               for optional --wine-hosted launches.
   --from-iso FILE
                Extract a standard ISO 9660 disc image into working/source-disc
                using 7z without modifying original/. Implies --player.
@@ -48,8 +53,9 @@ Options:
                Path to an extracted CD directory (default:
                original/MagicMayhem_CD). Implies --player.
   --nocd-dir DIRECTORY
-               Path to the No-CD directory containing Chaos.exe and
-               CDROMDrive.cfg (default: original/Arcane_Nocd). Implies --player.
+               Optional path to the No-CD directory containing Chaos.exe and
+               CDROMDrive.cfg (default: original/Arcane_Nocd when present).
+               Implies --player.
   --from-installed DIRECTORY
                Use a clean, already-installed game directory instead of
                extracting data1.cab. Its complete contents are copied.
@@ -126,7 +132,8 @@ write_player_marker() {
     dx6_json=false
     (( DX6_VERIFIED )) && dx6_json=true
     temporary=$(mktemp "$MANIFEST_DIR/player-setup.json.partial.XXXXXX")
-    cat >"$temporary" <<EOF
+    if (( NOCD_ENABLED )); then
+        cat >"$temporary" <<EOF
 {
   "schema": 1,
   "mode": "player",
@@ -134,6 +141,17 @@ write_player_marker() {
   "dx6_source_verified": $dx6_json
 }
 EOF
+    else
+        cat >"$temporary" <<EOF
+{
+  "schema": 1,
+  "mode": "player",
+  "pure_native_only": true,
+  "nocd_installed": false,
+  "dx6_source_verified": $dx6_json
+}
+EOF
+    fi
     mv -f -- "$temporary" "$PLAYER_MARKER"
     chmod 0644 -- "$PLAYER_MARKER"
 }
@@ -174,7 +192,9 @@ verify_player_dx6() {
         DX6_VERIFIED=1
         return
     fi
-    printf 'Warning: %s not found; ./run-native.sh requires DirectX6/Win95/Dx6eng.exe to bootstrap DirectPlay.\n' "$dx6" >&2
+    if (( NOCD_ENABLED )); then
+        printf 'Note: %s not found; not needed for pure-native ./run-native.sh (only needed for optional --wine-hosted DirectPlay).\n' "$dx6" >&2
+    fi
 }
 
 verify_originals() {
@@ -275,8 +295,10 @@ copy_cd_resident_assets() {
 }
 
 validate_install() {
-    local game_root=$1
-    [[ -f $game_root/Chaos.exe ]] || die "Installed tree lacks Chaos.exe: $game_root"
+    local game_root=$1 require_exe=${2:-1}
+    if (( require_exe )); then
+        [[ -f $game_root/Chaos.exe ]] || die "Installed tree lacks Chaos.exe: $game_root"
+    fi
     [[ -d $game_root/CFG || -d $game_root/Cfg || -d $game_root/cfg ]] ||
         die "Installed tree lacks its CFG directory: $game_root"
     [[ -d $game_root/Realms || -d $game_root/realms ]] ||
@@ -340,8 +362,13 @@ EOF
 
 install_game() {
     local installed_source=${1:-} build_root clean_build nocd_build raw_extract log_file replace_existing=0
+    NOCD_ENABLED=1
     if (( PLAYER_MODE )); then
-        verify_player_nocd
+        if (( EXPLICIT_NOCD_DIR )) || [[ -d $NOCD_SOURCE ]]; then
+            verify_player_nocd
+        else
+            NOCD_ENABLED=0
+        fi
     fi
 
     if [[ -n $installed_source && $PLAYER_MODE -eq 1 && -z $ISO_SOURCE && ! -d $MEDIA_SOURCE ]]; then
@@ -381,19 +408,25 @@ install_game() {
     fi
 
     copy_cd_resident_assets "$clean_build"
-    validate_install "$clean_build"
+    validate_install "$clean_build" "$NOCD_ENABLED"
 
-    cp -a --reflink=auto -- "$clean_build" "$nocd_build"
-    cp -a -- "$NOCD_SOURCE/Chaos.exe" "$nocd_build/Chaos.exe"
-    cp -a -- "$NOCD_SOURCE/CDROMDrive.cfg" "$nocd_build/CDROMDrive.cfg"
-    validate_install "$nocd_build"
+    if (( NOCD_ENABLED )); then
+        cp -a --reflink=auto -- "$clean_build" "$nocd_build"
+        cp -a -- "$NOCD_SOURCE/Chaos.exe" "$nocd_build/Chaos.exe"
+        cp -a -- "$NOCD_SOURCE/CDROMDrive.cfg" "$nocd_build/CDROMDrive.cfg"
+        validate_install "$nocd_build" 1
+    fi
 
     if (( replace_existing )); then
         remove_generated_install "$CLEAN_DEST"
         remove_generated_install "$NOCD_DEST"
     fi
     mv -- "$clean_build" "$CLEAN_DEST"
-    mv -- "$nocd_build" "$NOCD_DEST"
+    if (( NOCD_ENABLED )); then
+        mv -- "$nocd_build" "$NOCD_DEST"
+    else
+        rm -f -- "$MANIFEST_DIR/game-nocd.tsv"
+    fi
     if [[ -f $log_file ]]; then
         mkdir -p -- "$MANIFEST_DIR"
         mv -- "$log_file" "$MANIFEST_DIR/unshield.log"
@@ -403,7 +436,9 @@ install_game() {
     trap - EXIT
 
     write_manifest "$CLEAN_DEST" game-clean
-    write_manifest "$NOCD_DEST" game-nocd
+    if (( NOCD_ENABLED )); then
+        write_manifest "$NOCD_DEST" game-nocd
+    fi
     if (( PLAYER_MODE )); then
         write_player_marker
     else
@@ -411,9 +446,15 @@ install_game() {
     fi
     verify_originals
     verify_tree "$CLEAN_DEST" "$MANIFEST_DIR/game-clean.tsv"
-    verify_tree "$NOCD_DEST" "$MANIFEST_DIR/game-nocd.tsv"
+    if (( NOCD_ENABLED )); then
+        verify_tree "$NOCD_DEST" "$MANIFEST_DIR/game-nocd.tsv"
+    fi
     if (( PLAYER_MODE )); then
-        printf 'Prepared clean and no-CD working installations (player mode).\n'
+        if (( NOCD_ENABLED )); then
+            printf 'Prepared clean and no-CD working installations (player mode).\n'
+        else
+            printf 'Prepared pure-native game assets at working/game-clean (player mode; no Wine or No-CD required).\n'
+        fi
     else
         printf 'Prepared clean and no-CD working installations.\n'
     fi
@@ -433,7 +474,7 @@ verify_working() {
 }
 
 auto_prepare() {
-    if [[ -d $CLEAN_DEST && -d $NOCD_DEST ]] && { [[ -d $MEDIA_DEST ]] || (( PLAYER_MODE )); }; then
+    if [[ -d $CLEAN_DEST ]] && { [[ -d $NOCD_DEST && -d $MEDIA_DEST ]] || (( PLAYER_MODE )); }; then
         verify_working
     else
         install_game "$installed_source"
@@ -476,6 +517,7 @@ while [[ $# -gt 0 ]]; do
         --nocd-dir)
             [[ $# -ge 2 ]] || { usage >&2; exit 2; }
             NOCD_SOURCE=$2
+            EXPLICIT_NOCD_DIR=1
             PLAYER_MODE=1
             shift 2
             ;;
