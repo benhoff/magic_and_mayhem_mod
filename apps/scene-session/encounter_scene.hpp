@@ -1118,6 +1118,13 @@ public:
     return bindings_.excaliburOverlayVisuals[0].has_value() &&
            !bindings_.excaliburOverlayVisuals[0]->cycleStates.empty();
   }
+  std::optional<std::pair<assets::ResourceId, std::uint32_t>> boundOrnithopterSpecial() const {
+    if (!bindings_.special[0] ||
+        bindings_.special[0]->catalogIndex >= bindings_.specialCatalog.size())
+      return std::nullopt;
+    return std::make_pair(bindings_.specialCatalog[bindings_.special[0]->catalogIndex],
+                          bindings_.special[0]->sequenceBase);
+  }
   double lastInterpolationAlpha() const { return lastInterpolationAlpha_; }
   std::uint64_t renderedFrameCount() const { return renderedFrameCount_; }
   std::uint64_t postDrawCacheHits() const { return postDrawCacheHits_; }

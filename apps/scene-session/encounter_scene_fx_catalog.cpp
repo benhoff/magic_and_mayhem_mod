@@ -756,11 +756,11 @@ void EncounterScene::bindExtendedSpellAndDeathVisuals() {
     }
   }
   // Exact Chaos.exe 0x00520020..0x0052005b (Creature::EquipWizardMode mode 3 Ornithopter):
-  // Bind [ANI_44] (0x6898d0 + 0x160, 8-byte stride -> ordinal 44) as the special wing
-  // overlay producer for all wizard species so equipping Ornithopter renders wings
-  // instead of rejecting an unclassified animationKind == 3 producer.
-  if (44u < effectAniRecipes_.size() && effectAniRecipes_[44u].registeredInSession) {
-    const auto &wingRec = effectAniRecipes_[44u];
+  // Bind [ANI_22] (0x6898d0 + 0x160, 16-byte stride 0x10 -> ordinal 22) as the special wing
+  // overlay producer for all wizard/creature species so equipping Ornithopter renders wings
+  // (NOT [ANI_44] Scythian Bow, which was a 0x160/8 stride typo).
+  if (22u < effectAniRecipes_.size() && effectAniRecipes_[22u].registeredInSession) {
+    const auto &wingRec = effectAniRecipes_[22u];
     std::uint32_t catIdx = 0u;
     auto it = std::find(bindings_.specialCatalog.begin(), bindings_.specialCatalog.end(),
                         wingRec.resource);

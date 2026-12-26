@@ -276,6 +276,13 @@ void SceneSession::ComposeContext::composeEntitiesAndEffects() {
           continue;
         offset = reconstruction::attachmentOffset(
             *body, *layer.attachment, entity.width, camera.view);
+        if (layer.addHalfSpriteHeight) {
+          if (const auto *spr = std::get_if<assets::Sprite>(&resource.image);
+              spr && frame < spr->frames.size()) {
+            offset.y = detail::narrow(std::int64_t(offset.y) +
+                                      std::int64_t(spr->frames[frame].height >> 1));
+          }
+        }
         if (layer.addChildOffset && displayed) {
           const auto child = reconstruction::spriteOffset(*displayed, 1u, camera.view);
           offset.x = detail::narrow(std::int64_t(offset.x) + child.x);

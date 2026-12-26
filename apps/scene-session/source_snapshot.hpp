@@ -109,6 +109,7 @@ struct SceneLayerSource {
   bool lit = true, livingOnly = false;
   int shadeBoost = 0;
   bool addChildOffset = false;
+  bool addHalfSpriteHeight = false;
   std::optional<int> minVisibleShade;
   render::SpriteComposite composite;
   bool emitGroundShadow = false;

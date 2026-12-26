@@ -5,6 +5,7 @@
 #include "../apps/scene-session/native_source.hpp"
 #include "../apps/native-encounter/encounter.hpp"
 #include "../apps/native-encounter/encounter_cues.hpp"
+#include "../assets/effect_animation_catalog.hpp"
 #include "../game/simulation/pe32_spell_parity.hpp"
 #include <QApplication>
 #include <QPainter>
@@ -2841,7 +2842,9 @@ int main(int argc, char **argv) try {
       scene::NativeSceneSourceBindings::EffectAniVisual exVis;
       exVis.resource = assets::ResourceId{assets::ResourceKind::effect, "effects2"};
       exVis.sequence = 40u;
-      exVis.printer = 31u;
+      // Real effectani.cfg [ANI_36] has SpritePrinter = NORMAL (0); appendExcaliburOverlayLayer
+      // must still emit kind=31 (Chaos.exe 0x004faaee push 0x1f team-color hilt gem).
+      exVis.printer = 0u;
       exVis.lit = true;
       exVis.cycleStates.push_back(reconstruction::AnimationControllerState{});
       b.excaliburOverlayVisuals[0] = exVis;
@@ -2910,6 +2913,146 @@ int main(int argc, char **argv) try {
       require(e4 != nullptr, "slot 4 selected enemy entity missing");
       for (const auto &ly : e4->layers)
         require(ly.channel != 8u, "Selected creature must hide world-space owner marker pin");
+    }
+
+    // Regression: Ornithopter mode 3 ([ANI_22] 0x6898d0+0x160, NOT [ANI_44] Scythian Bow),
+    // Chaos.exe 0x004fb150..0x004fb264 priority=5/kind=31/shadeBoost=32/addChildOffset/halfHeight,
+    // and grounded Ornithopter (flag104=1, flight809>0, ai.flying=0) must NOT falsely lift +24px.
+    {
+      const auto orniSpec = dinasScene->boundOrnithopterSpecial();
+      require(orniSpec.has_value(),
+              "Installed EncounterScene must bind [ANI_22] Ornithopter wing special view");
+      auto storeRes = assets::AssetStore::create(install);
+      require(std::holds_alternative<assets::AssetStore>(storeRes),
+              "Failed to open AssetStore for effectani.cfg verification");
+      const auto fxCat = assets::loadEffectAnimationCatalog(std::get<assets::AssetStore>(storeRes));
+      const auto &parsedRecipes = fxCat.recipes;
+      require(parsedRecipes.entries.size() > 44u, "effectani.cfg missing ANI_22/ANI_44");
+      const auto &ani22 = parsedRecipes.entries[22u];
+      const auto &ani44 = parsedRecipes.entries[44u];
+      const std::string expectedWingRes = "effects" + std::to_string(ani22.assetIndex);
+      require(orniSpec->first.name == expectedWingRes && orniSpec->second == ani22.sequence,
+              "Ornithopter mode-3 special must bind [ANI_22] wings, not [ANI_44] Scythian Bow");
+      require(orniSpec->first.name != ("effects" + std::to_string(ani44.assetIndex)) ||
+                  orniSpec->second != ani44.sequence,
+              "Ornithopter mode-3 special must not alias [ANI_44] Scythian Bow");
+
+      auto c = dinasScene->committed();
+      c.world.localOwner = 0;
+      c.native.tick = 15u;
+      c.native.wizards.reset();
+      c.native.projectiles.clear();
+      c.native.worldObjects.clear();
+      c.actions.objects = {};
+      if (c.world.creatures.size() < 2u)
+        c.world.creatures.resize(2u);
+      if (c.maintenance.size() < 2u)
+        c.maintenance.resize(2u);
+      if (c.execution.size() < 2u)
+        c.execution.resize(2u);
+      if (c.generations.size() < 2u)
+        c.generations.resize(2u, 1u);
+      if (c.native.animation.size() < 2u)
+        c.native.animation.resize(2u);
+      if (c.actions.motion.size() < 2u)
+        c.actions.motion.resize(2u);
+      for (std::size_t k = 2u; k < c.world.creatures.size(); ++k)
+        c.world.creatures[k].ai.active = false;
+      for (std::size_t k = 0u; k < 2u; ++k) {
+        c.native.animation[k].body = {};
+        c.native.animation[k].overlay = {};
+        c.execution[k].block855 = 0u;
+      }
+
+      // Slot 0: grounded width=1 wizard with Ornithopter equipped (ai.flying=0, flag104=1, flight809=200)
+      auto &w0 = c.world.creatures[0];
+      w0.ai.active = true;
+      w0.ai.slot = 0u;
+      w0.ai.type = 0u;
+      w0.ai.owner = 0;
+      w0.ai.health = 200u;
+      w0.width = 1u;
+      w0.ai.flying = 0u;
+      w0.flag104 = 1u;
+      w0.animationKind = 3u;
+      w0.ai.position = {4, 4, 0};
+      w0.finePosition = {4 * 32, 4 * 32, 0};
+      c.maintenance[0].flight809 = 200u;
+      c.maintenance[0].status819 = 0u;
+      c.execution[0].animationFacing = 2u;
+      c.generations[0] = 1u;
+      // Even if overlay is bound on mode 3, native_source must NOT double-emit channel 4.
+      c.native.animation[0].overlay.bound = true;
+      c.native.animation[0].overlay.asset = 0u;
+      c.native.animation[0].overlay.sequence = ani22.sequence + 2u;
+
+      // Slot 1: airborne width=2 creature with Ornithopter (ai.flying=1)
+      auto &w1 = c.world.creatures[1];
+      w1.ai.active = true;
+      w1.ai.slot = 1u;
+      w1.ai.type = 7u;
+      w1.ai.owner = 0;
+      w1.ai.health = 200u;
+      w1.width = 2u;
+      w1.ai.flying = 1u;
+      w1.flag104 = 1u;
+      w1.animationKind = 3u;
+      w1.ai.position = {5, 4, 0};
+      w1.finePosition = {5 * 32, 4 * 32, 0};
+      c.maintenance[1].flight809 = 200u;
+      c.maintenance[1].status819 = 0u;
+      c.execution[1].animationFacing = 3u;
+      c.generations[1] = 1u;
+
+      scene::NativeSceneSourceBindings b;
+      b.profileStamp = c.native.profileStamp;
+      b.animations.push_back(assets::ResourceId{assets::ResourceKind::creature, "body"});
+      b.visualElevationAndShadows = true;
+      b.specialCatalog.push_back(orniSpec->first);
+      for (std::size_t k = 0; k < 28u; ++k) {
+        b.overlayPoints[k] = reconstruction::AttachmentPoint::first;
+        b.special[k] = reconstruction::CreatureSpecialView{orniSpec->second, 0u};
+      }
+
+      const auto snap = scene::nativeSceneSnapshot(c, b, 1u, 1u, 0u, nullptr);
+      const scene::SceneEntitySource *e0 = nullptr;
+      const scene::SceneEntitySource *e1 = nullptr;
+      for (const auto &ent : snap.entities) {
+        if (ent.identity.family == game::Family::creature && ent.identity.slot == 0u)
+          e0 = &ent;
+        else if (ent.identity.family == game::Family::creature && ent.identity.slot == 1u)
+          e1 = &ent;
+      }
+      require(e0 != nullptr && e1 != nullptr, "Ornithopter test entities missing from snapshot");
+      require(e0->fine.z == 0,
+              "Grounded Ornithopter wizard (ai.flying=0, flag104=1, flight809>0) must stay on ground");
+      require(e1->fine.z >= 20,
+              "Airborne Ornithopter creature (ai.flying=1) must receive flight elevation lift");
+      bool sawW0Wing = false;
+      bool sawW0Chan4 = false;
+      for (const auto &ly : e0->layers) {
+        if (ly.channel == 4u)
+          sawW0Chan4 = true;
+        if (ly.channel == 1u) {
+          sawW0Wing = (ly.priority == 5 && ly.kind == 31 && ly.shadeBoost == 32 &&
+                       ly.addChildOffset && ly.addHalfSpriteHeight &&
+                       ly.attachment == reconstruction::AttachmentPoint::first &&
+                       ly.animation.resource == orniSpec->first &&
+                       ly.animation.sequence == ani22.sequence + 2u);
+        }
+      }
+      require(sawW0Wing && !sawW0Chan4,
+              "Width=1 Ornithopter must emit single channel-1 wing layer (prio=5, kind=31, shade+32, halfHeight, first)");
+      bool sawW1Wing = false;
+      for (const auto &ly : e1->layers) {
+        if (ly.channel == 1u) {
+          sawW1Wing = (ly.priority == 5 && ly.kind == 31 && ly.shadeBoost == 32 &&
+                       ly.addChildOffset && !ly.addHalfSpriteHeight &&
+                       ly.attachment == reconstruction::AttachmentPoint::second);
+        }
+      }
+      require(sawW1Wing,
+              "Width=2 Ornithopter must use AttachmentPoint::second without halfHeight offset");
     }
 
     // Verify Family::missileEffect slot-bank disjointness under heavy multi-cell hazard,

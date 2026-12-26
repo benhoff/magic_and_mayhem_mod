@@ -704,58 +704,80 @@ void restoreSavedActorsRuntimeState(
       c.execution[slot].actionCallback =
           cs::model::actionHandler(actor.ai.action);
     }
-    if (sc.primaryAnim.present() && slot < c.native.animation.size() &&
-        actor.ai.type < nativeProfile.types.size()) {
-      const unsigned asset = nativeProfile.types[actor.ai.type].bodyAsset;
-      if (asset < nativeProfile.animation.size()) {
-        const auto &ani = nativeProfile.animation[asset];
-        const unsigned seq = sc.primaryAnim.animId;
-        if (seq + 1u < ani.starts.size()) {
-          const unsigned first = ani.starts[seq];
-          const unsigned last = ani.starts[seq + 1u];
-          if (first < last && last <= ani.records.size() &&
-              ani.records[last - 1u].opcode == 6u) {
-            std::vector<assets::AnimationRecord> recs(
-                ani.records.begin() + first, ani.records.begin() + last);
-            // Exact Anim::Save (0x00465180) / Anim::Load (0x004652a0 -> 0x00465370):
-            //   field20 (+0x20) = breakFlag, field24 (+0x24) = reverse,
-            //   frameIndex (+0x18) = current record index (pc), and 0x00465370 walks
-            //   records 0..frameIndex-1 to reconstruct displayedRecord (+0x04),
-            //   delay (+0x0c), and repeats (+0x14), with elapsed (+0x10) reset to 0.
-            const bool rev = (sc.primaryAnim.field24 != 0u);
-            mnm::reconstruction::NoCdAnimationController player(recs);
-            player.start(rev);
-            auto st = player.state();
-            st.forward.breakFlag = (sc.primaryAnim.field20 != 0u) ? 1u : 0u;
-            if (!rev && sc.primaryAnim.frameIndex < recs.size()) {
-              st.forward.active = true;
-              st.forward.elapsed = 0u;
-              st.forward.delay = 0u;
-              st.forward.repeats = 0u;
-              std::optional<std::size_t> disp;
-              if (recs[0].opcode == 0u && recs[0].argument >= 0)
-                disp = 0u;
-              for (std::size_t k = 0u; k < sc.primaryAnim.frameIndex; ++k) {
-                if (recs[k].opcode == 0u && recs[k].argument >= 0) {
-                  disp = k;
-                } else if (recs[k].opcode == 1u) {
-                  st.forward.delay = static_cast<std::uint32_t>(
-                      std::max(0, recs[k].argument));
-                } else if (recs[k].opcode == 2u) {
-                  st.forward.repeats = static_cast<std::uint32_t>(
-                      std::max(0, recs[k].argument));
-                }
-              }
-              st.forward.pc = sc.primaryAnim.frameIndex;
-              st.forward.displayedRecord = disp;
-            }
-            c.native.animation[slot].body = {asset, seq, true, st};
-            if (slot < c.actions.callbacks.size()) {
-              c.actions.callbacks[slot].sequence = seq;
-              c.actions.callbacks[slot].animationBreak = (st.forward.breakFlag != 0u);
+    auto restoreSavedAnimRef = [&](unsigned asset, const assets::SavedWorldAnimRef &ref,
+                                   cs::NativeAnimationChannel &outChannel) -> bool {
+      if (!ref.present() || asset >= nativeProfile.animation.size())
+        return false;
+      const auto &ani = nativeProfile.animation[asset];
+      const unsigned seq = ref.animId;
+      if (seq + 1u >= ani.starts.size())
+        return false;
+      const unsigned first = ani.starts[seq];
+      const unsigned last = ani.starts[seq + 1u];
+      if (first >= last || last > ani.records.size() ||
+          ani.records[last - 1u].opcode != 6u)
+        return false;
+      std::vector<assets::AnimationRecord> recs(
+          ani.records.begin() + first, ani.records.begin() + last);
+      // Exact Anim::Save (0x00465180) / Anim::Load (0x004652a0 -> 0x00465370):
+      //   field20 (+0x20) = breakFlag, field24 (+0x24) = reverse,
+      //   frameIndex (+0x18) = current record index (pc), and 0x00465370 walks
+      //   records 0..frameIndex-1 to reconstruct displayedRecord (+0x04),
+      //   delay (+0x0c), and repeats (+0x14), with elapsed (+0x10) reset to 0.
+      const bool rev = (ref.field24 != 0u);
+      mnm::reconstruction::NoCdAnimationController player(recs);
+      player.start(rev);
+      auto st = player.state();
+      st.forward.breakFlag = (ref.field20 != 0u) ? 1u : 0u;
+      if (!rev && ref.frameIndex < recs.size()) {
+        st.forward.active = true;
+        st.forward.elapsed = 0u;
+        st.forward.delay = 0u;
+        st.forward.repeats = 0u;
+        std::optional<std::size_t> disp;
+        if (recs[0].opcode == 0u && recs[0].argument >= 0)
+          disp = 0u;
+        for (std::size_t k = 0u; k < ref.frameIndex; ++k) {
+          if (recs[k].opcode == 0u && recs[k].argument >= 0) {
+            disp = k;
+          } else if (recs[k].opcode == 1u) {
+            st.forward.delay = static_cast<std::uint32_t>(
+                std::max(0, recs[k].argument));
+          } else if (recs[k].opcode == 2u) {
+            st.forward.repeats = static_cast<std::uint32_t>(
+                std::max(0, recs[k].argument));
+          }
+        }
+        if (!disp) {
+          for (std::size_t k = ref.frameIndex; k < recs.size(); ++k) {
+            if (recs[k].opcode == 0u && recs[k].argument >= 0) {
+              disp = k;
+              break;
             }
           }
         }
+        st.forward.pc = ref.frameIndex;
+        st.forward.displayedRecord = disp;
+      }
+      outChannel = {asset, seq, true, st};
+      return true;
+    };
+    if (slot < c.native.animation.size() && actor.ai.type < nativeProfile.types.size()) {
+      const auto &nt = nativeProfile.types[actor.ai.type];
+      if (restoreSavedAnimRef(nt.bodyAsset, sc.primaryAnim, c.native.animation[slot].body)) {
+        if (slot < c.actions.callbacks.size()) {
+          c.actions.callbacks[slot].sequence = c.native.animation[slot].body.sequence;
+          c.actions.callbacks[slot].animationBreak =
+              (c.native.animation[slot].body.state.forward.breakFlag != 0u);
+        }
+      }
+      // Exact Chaos.exe 0x00528af3 (Creature::Load mode 1 Excalibur): restore saved
+      // Creature+0x7d5 ([ANI_36] EFFECTS2 seq 40..47 or [ANI_35] melee seq 32..39)
+      // animation phase into native.animation[slot].overlay so floating sword hover
+      // offsets match PE32 to the pixel on .sav re-anchor.
+      if (sc.modeKind == 1u && sc.modeAnim.present()) {
+        restoreSavedAnimRef(nt.regularOverlayAsset, sc.modeAnim,
+                            c.native.animation[slot].overlay);
       }
     }
     if (sc.hasVisible) {

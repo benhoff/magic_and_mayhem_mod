@@ -777,7 +777,8 @@ EncounterScene::interpolatedActorFineCenter(SceneIdentity identity) const {
     const bool hasMaint = identity.slot < state.maintenance.size();
     const bool levitating = hasMaint && state.maintenance[identity.slot].status819 > 0;
     const bool ornithopter = hasMaint && state.maintenance[identity.slot].flight809 > 0;
-    const bool flying = a.ai.flying > 0 || a.flag104 != 0 || levitating || ornithopter;
+    const bool naturalFlyer = bindings_.naturalFlyers[a.ai.type];
+    const bool flying = a.ai.flying > 0 || levitating || (naturalFlyer && a.flag104 != 0);
     if (flying) {
       const auto dimensions = state.world.dimensions;
       int surfaceFineZ = a.ai.position.z * 16;

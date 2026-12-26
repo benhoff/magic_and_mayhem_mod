@@ -247,7 +247,11 @@ int applyCreatureElevationAndShadow(const command_session::Continuation &c,
   const bool hasMaint = slot < c.maintenance.size();
   const bool levitating = hasMaint && c.maintenance[slot].status819 > 0;
   const bool ornithopter = hasMaint && c.maintenance[slot].flight809 > 0;
-  const bool flying = a.ai.flying > 0 || a.flag104 != 0 || levitating || ornithopter;
+  // Exact Chaos.exe: Creature+0x104 (flag104) and +0x809 (flight809) denote flight
+  // capability/fuel, NOT airborne altitude. Grounded Ornithopter wizards (ai.flying == 0)
+  // stand on the ground until they take off (ai.flying > 0).
+  const bool naturalFlyer = b.naturalFlyers[a.ai.type];
+  const bool flying = a.ai.flying > 0 || levitating || (naturalFlyer && a.flag104 != 0);
   creatureFlying = flying;
   if (flying) {
     const int targetLift = levitating    ? 28
@@ -490,7 +494,9 @@ void appendExcaliburOverlayLayer(const command_session::Continuation &c,
   sword.channel = 7u;
   sword.priority = 8;
   sword.attachment = b.overlayPoints.at(a.ai.type);
-  sword.kind = static_cast<int>(exVis.printer);
+  // Exact Chaos.exe 0x004faaee: Excalibur overlay pushes printer kind 0x1f (31, team color)
+  // with shade + 32, priority + 8, and child offset.
+  sword.kind = 31;
   sword.lit = exVis.lit;
   sword.shadeBoost = 32;
   sword.addChildOffset = true;
@@ -642,7 +648,7 @@ void appendCreatureEntities(const command_session::Continuation &c,
     appendLevitatePlatformLayer(c, b, i, levitateWarmupElapsed, emitShadow, shadowOffsetY, entity);
     appendBurningFlameLayer(c, b, i, entity);
 
-    if (animation.overlay.bound) {
+    if (animation.overlay.bound && a.animationKind != 3u) {
       auto overlay = layer(animation.overlay, 4, b);
       overlay.attachment = b.overlayPoints.at(a.ai.type);
       overlay.priority = a.animationKind == 1 ? 8 : 7;
@@ -653,7 +659,7 @@ void appendCreatureEntities(const command_session::Continuation &c,
       }
       overlay.livingOnly = a.animationKind == 1;
       entity.layers.push_back(std::move(overlay));
-    } else {
+    } else if (a.animationKind != 3u) {
       appendExcaliburOverlayLayer(c, b, i, entity);
     }
     appendOwnerMarkerLayer(c, b, i, entity);
@@ -674,13 +680,24 @@ void appendCreatureEntities(const command_session::Continuation &c,
       if (!special || special->catalogIndex >= b.specialCatalog.size())
         throw std::invalid_argument("Native special ANI producer is unclassified");
       view.special = special;
+      // Exact Chaos.exe 0x004fb150..0x004fb264 (mode 3 Ornithopter wings [ANI_22]):
+      // priority +5 (behind body priority +6), printer kind 0x1f (31), shade +32,
+      // child offset added; width==2 uses AttachmentPoint::second, width==1 uses
+      // AttachmentPoint::first plus half wing sprite height (shr eax, 1).
       SceneLayerSource visual;
       visual.channel = 1;
       visual.animation.resource = b.specialCatalog[special->catalogIndex];
       visual.animation.sequence = special->sequenceBase + execution.animationFacing;
-      visual.attachment = reconstruction::AttachmentPoint::first;
+      if (animation.overlay.bound && animation.overlay.sequence == visual.animation.sequence)
+        visual.animation.continuation = animation.overlay.state;
+      visual.attachment = (a.width == 2u) ? reconstruction::AttachmentPoint::second
+                                          : reconstruction::AttachmentPoint::first;
+      visual.kind = 31;
+      visual.shadeBoost = 32;
+      visual.addChildOffset = true;
+      visual.addHalfSpriteHeight = (a.width != 2u);
       visual.livingOnly = true;
-      visual.priority = 7;
+      visual.priority = 5;
       entity.layers.push_back(std::move(visual));
     }
     if (view.state.secondary) {

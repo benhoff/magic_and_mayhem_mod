@@ -5800,6 +5800,38 @@ void testPe32CfgGuardRegressionsB(const std::filesystem::path &installRoot) {
         require(midSess.continuation().world.creatures[0].animationKind == 3u &&
                     midSess.continuation().maintenance[0].flight809 > 0u,
                 "expected restored ET 30 Ornithopter to equip wizard 0 after remainingTicks+1");
+
+        // Regression: .sav modeKind == 1 (Excalibur) with saved modeAnim (+0x7d5) must restore
+        // native.animation[slot].overlay with exact Anim::Load (0x00465370) pc/displayedRecord
+        // and survive MNMMIS01 checkpoint round-trip.
+        auto exWorld = midWorld;
+        exWorld.creatures[1].modeKind = 1u;
+        exWorld.creatures[1].status821 = 0u;
+        exWorld.creatures[1].modeAnim = {41u, 0u, 0u, 6u};
+        auto exSess = loadedMid.start(11u);
+        exSess.applyOriginalSavedWorld(exWorld, midCamp);
+        const auto &exc = exSess.continuation();
+        unsigned exAllySlot = UINT32_MAX;
+        for (unsigned s = 1u; s < exc.world.creatures.size(); ++s) {
+          if (exc.world.creatures[s].ai.active && exc.world.creatures[s].ai.type == 10u) {
+            exAllySlot = s;
+            break;
+          }
+        }
+        require(exAllySlot != UINT32_MAX, "expected Excalibur ally slot restored");
+        const auto &exOv = exc.native.animation[exAllySlot].overlay;
+        require(exc.world.creatures[exAllySlot].animationKind == 1u &&
+                    exOv.bound && exOv.sequence == 41u &&
+                    exOv.state.forward.pc == 6u &&
+                    exOv.state.forward.displayedRecord == std::optional<std::size_t>{5u},
+                "expected .sav Excalibur modeAnim (+0x7d5) restored into native overlay channel");
+        const auto exCpBytes = exSess.exportCheckpointBytes();
+        const auto exRestored = loadedMid.resume(exCpBytes);
+        const auto &exRtOv = exRestored.continuation().native.animation[exAllySlot].overlay;
+        require(exRtOv.bound && exRtOv.sequence == 41u &&
+                    exRtOv.state.forward.pc == 6u &&
+                    exRtOv.state.forward.displayedRecord == std::optional<std::size_t>{5u},
+                "expected restored Excalibur modeAnim overlay state to survive MNMMIS01 round-trip");
       }
 
       // Regression: validateNativeOwnerSources must allow expandedPool + mixedSourceSplits
