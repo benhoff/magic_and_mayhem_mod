@@ -8,7 +8,7 @@ class QPushButton;
 class QuickBattleResultWidget final : public QWidget {
     Q_OBJECT
 public:
-    enum class Action { Spectate, Continue, Quit };
+    enum class Action { Spectate, Continue, Quit, WatchReplay };
     Q_ENUM(Action)
     enum class PrimaryAction { None, Spectate, Continue };
     struct Player {
@@ -26,13 +26,15 @@ public:
         std::array<Player, 4> players{};
         PrimaryAction primaryAction = PrimaryAction::None;
         bool canQuit = true;
+        QString matchStats;
+        bool canWatchReplay = false;
     };
     explicit QuickBattleResultWidget(QWidget* parent = nullptr);
     bool loadAssets(const QString& root, QString* error = nullptr);
     void setResults(const Results& results);
     void focusFirstAction();
     QRect contentRect() const;
-signals:
+Q_SIGNALS:
     void actionRequested(QuickBattleResultWidget::Action action);
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -52,4 +54,6 @@ private:
     std::array<QRect, 4> portraitRectangles_{};
     std::array<QPushButton*, 3> buttons_{};
     std::array<QRect, 3> buttonRectangles_{};
+    QLabel* matchStats_ = nullptr;
+    QPushButton* watchReplay_ = nullptr;
 };

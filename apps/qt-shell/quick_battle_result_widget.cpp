@@ -1,6 +1,7 @@
 #include "quick_battle_result_widget.hpp"
 #include "menu_assets.hpp"
 #include <QFileInfo>
+#include <QFontMetrics>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QPainter>
@@ -56,9 +57,30 @@ QuickBattleResultWidget::QuickBattleResultWidget(QWidget* parent) : QWidget(pare
         buttons_[i]->setObjectName(QString("quickResultAction%1").arg(i));
         buttons_[i]->setStyleSheet(mnm::ui::menuButtonStyle()); buttons_[i]->setCursor(Qt::PointingHandCursor);
         connect(buttons_[i],&QPushButton::clicked,this,[this,i] {
-            if (buttons_[i]->isEnabled()) emit actionRequested(static_cast<Action>(i));
+            if (buttons_[i]->isEnabled()) Q_EMIT actionRequested(static_cast<Action>(i));
         });
     }
+    matchStats_=new QLabel(this);
+    matchStats_->setObjectName(QStringLiteral("quickResultMatchStats"));
+    matchStats_->setTextFormat(Qt::PlainText);
+    matchStats_->setAlignment(Qt::AlignCenter);
+    matchStats_->setStyleSheet(QStringLiteral(
+        "color: #3a2112; background: rgba(242, 226, 186, 155); "
+        "border: 1px solid rgba(122, 86, 44, 150); border-radius: 4px; padding: 1px 8px;"));
+    matchStats_->hide();
+    watchReplay_=new QPushButton(QStringLiteral("Watch Replay"),this);
+    watchReplay_->setObjectName(QStringLiteral("quickResultWatchReplay"));
+    watchReplay_->setStyleSheet(QStringLiteral(
+        "QPushButton { color: #f6e7c1; background: rgba(48, 34, 20, 220); "
+        "border: 1px solid #c4a466; border-radius: 4px; padding: 2px 10px; font-weight: 700; }"
+        "QPushButton:hover { background: rgba(76, 54, 30, 235); border-color: #ffe086; }"
+        "QPushButton:pressed { background: rgba(34, 24, 14, 240); }"));
+    watchReplay_->setCursor(Qt::PointingHandCursor);
+    watchReplay_->setToolTip(QStringLiteral("Open the recorded MNMREP01 replay in Replay Viewer"));
+    watchReplay_->hide();
+    connect(watchReplay_,&QPushButton::clicked,this,[this] {
+        if (watchReplay_->isEnabled()) Q_EMIT actionRequested(Action::WatchReplay);
+    });
     setResults({});
 }
 bool QuickBattleResultWidget::loadAssets(const QString& root, QString* error) {
@@ -151,6 +173,12 @@ void QuickBattleResultWidget::setResults(const Results& results) {
     buttons_[0]->setVisible(spectate); buttons_[0]->setEnabled(spectate);
     buttons_[1]->setVisible(proceed); buttons_[1]->setEnabled(proceed);
     buttons_[2]->setEnabled(results.canQuit);
+    const QString trimmedStats = results.matchStats.trimmed();
+    matchStats_->setText(trimmedStats);
+    matchStats_->setVisible(!trimmedStats.isEmpty());
+    watchReplay_->setVisible(results.canWatchReplay);
+    watchReplay_->setEnabled(results.canWatchReplay);
+    arrange();
     auto* focused=focusWidget();
     if (isVisible() && (actionsChanged || !focused || !focused->isVisibleTo(this) || !focused->isEnabled())) focusFirstAction();
 }
@@ -169,6 +197,18 @@ void QuickBattleResultWidget::arrange() {
     for (int i=0;i<3;++i) { buttons_[i]->setGeometry(map(buttonRectangles_[i])); buttons_[i]->setFont(font); }
     font=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Tooltip,scale);
     for (int i=0;i<4;++i) { portraits_[i]->setGeometry(map(portraitRectangles_[i])); portraits_[i]->setFont(font); }
+    const QRect statsRect = results_.canWatchReplay ? QRect(36, 482, 532, 32) : QRect(36, 482, 728, 32);
+    matchStats_->setGeometry(map(statsRect));
+    auto statsFont = mnm::ui::menuFont(this, mnm::ui::MenuFontRole::Tooltip, scale);
+    const int availStatsW = qMax(1, matchStats_->width() - qRound(16.0 * scale));
+    const int minStatsPx = qMax(6, qRound(10.0 * scale));
+    while (!matchStats_->text().isEmpty() && statsFont.pixelSize() > minStatsPx &&
+           QFontMetrics(statsFont).horizontalAdvance(matchStats_->text()) > availStatsW) {
+        statsFont.setPixelSize(statsFont.pixelSize() - 1);
+    }
+    matchStats_->setFont(statsFont);
+    watchReplay_->setGeometry(map(QRect(578, 480, 186, 36)));
+    watchReplay_->setFont(mnm::ui::menuFont(this, mnm::ui::MenuFontRole::Body, scale));
     updatePortraitVisuals();
 }
 void QuickBattleResultWidget::resizeEvent(QResizeEvent* event) { QWidget::resizeEvent(event); arrange(); }

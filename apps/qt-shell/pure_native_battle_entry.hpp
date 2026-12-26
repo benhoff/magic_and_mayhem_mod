@@ -111,6 +111,16 @@ struct PureNativeQuickBattleWizardScore {
   bool alive = false;
 };
 
+struct PureNativeBattleMatchStats {
+  std::uint32_t elapsedTicks = 0u;
+  std::uint32_t spellsCast = 0u;
+  std::uint32_t creaturesSummoned = 0u;
+  std::uint32_t enemiesDefeated = 0u;
+  std::uint32_t friendlyUnitsLost = 0u;
+  std::uint32_t livingFriendlyCreatures = 0u;
+  std::optional<std::filesystem::path> replayPath;
+};
+
 struct PureNativeMissionOutcomeCarryover {
   bool isMission = false;
   bool exitedViaPortal = false;
@@ -204,6 +214,8 @@ void rotateEmbeddedPureNativeBattleCameraForTests(QWidget *battleWidget, bool cl
 PureNativeMissionOutcomeCarryover inspectEmbeddedPureNativeBattleCarryover(
     const QWidget *battleWidget);
 std::vector<PureNativeQuickBattleWizardScore> inspectEmbeddedPureNativeBattleQuickBattleScores(
+    const QWidget *battleWidget);
+PureNativeBattleMatchStats inspectEmbeddedPureNativeBattleMatchStats(
     const QWidget *battleWidget);
 void setEmbeddedPureNativeBattleScaling(QWidget *battleWidget, GlViewport::Scaling scaling);
 GlViewport::Scaling embeddedPureNativeBattleScaling(const QWidget *battleWidget);

@@ -184,6 +184,10 @@ public:
   void setGrimoireOverlayVisible(bool visible);
   bool isGrimoireOverlayVisible() const;
   GrimoireWidget *grimoireOverlay() const { return grimoireOverlay_; }
+  void toggleQuickAudioMute();
+  bool isAudioQuickMuted() const { return audioQuickMuted_; }
+  void showViewportToast(const QString &text, int durationMs = 2200);
+  PureNativeBattleMatchStats battleMatchStats() const;
   void rotateCamera(bool clockwise);
   void initializeForTests();
   void stepSimulationTicksForTests(int ticks);
@@ -310,6 +314,11 @@ private:
   void layoutPerformanceHud();
   void layoutControlsOverlay();
   void refreshControlsOverlayMode();
+  void refreshPausedOverlay();
+  void layoutPausedOverlay();
+  void layoutToastOverlay();
+  void resetMatchStats();
+  void updateMatchStats();
   std::optional<GrimoireWidget::Location> resolveContextGrimoireLocation() const;
   void updateMinimapAlertPings(const mnm::hud::HudSnapshot &snap);
   void resetMinimapAlertTracking();
@@ -437,11 +446,22 @@ private:
   QTimer *dialogueAnimTimer_ = nullptr;
   QTimer *statusPulseTimer_ = nullptr;
   QTimer *idleFeedbackTimer_ = nullptr;
+  QTimer *toastTimer_ = nullptr;
   QElapsedTimer statusClock_;
   mnm::scene::NativeStatusOverlayState statusOverlayState_;
   QPushButton *idleCreaturesButton_ = nullptr;
   QPushButton *grimoireButton_ = nullptr;
   QLabel *idleCreatureFeedback_ = nullptr;
+  QLabel *pausedOverlay_ = nullptr;
+  QLabel *toastOverlay_ = nullptr;
+  bool audioQuickMuted_ = false;
+  struct TrackedMatchUnit {
+    bool alive = false;
+    bool friendly = false;
+    std::uint32_t generation = 0u;
+  };
+  std::vector<TrackedMatchUnit> trackedUnitsForStats_;
+  PureNativeBattleMatchStats matchStats_{};
   QLineEdit *seed_ = nullptr;
   QComboBox *modeCombo_ = nullptr;
   QComboBox *scenarioCombo_ = nullptr;

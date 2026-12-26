@@ -59,11 +59,28 @@ BattleResultWidget::BattleResultWidget(QWidget* parent) : QWidget(parent) {
     title_=new QLabel(this); title_->setObjectName("battleResultTitle");
     title_->setTextFormat(Qt::PlainText); title_->setAlignment(Qt::AlignCenter);
     title_->setStyleSheet("color: #3e2313; background: transparent;");
+    matchStats_=new QLabel(this); matchStats_->setObjectName("battleResultMatchStats");
+    matchStats_->setTextFormat(Qt::PlainText); matchStats_->setAlignment(Qt::AlignCenter);
+    matchStats_->setStyleSheet(
+        "color: #3a2112; background: rgba(242, 226, 186, 150); "
+        "border: 1px solid rgba(122, 86, 44, 150); border-radius: 4px; padding: 1px 8px;");
+    matchStats_->hide();
     continue_=new QPushButton("OK",this);
     continue_->setObjectName("battleResultContinue");
     continue_->setStyleSheet(mnm::ui::menuButtonStyle());
     continue_->setCursor(Qt::PointingHandCursor);
     connect(continue_,&QPushButton::clicked,this,&BattleResultWidget::continueRequested);
+    watchReplay_=new QPushButton(QStringLiteral("Watch Replay"),this);
+    watchReplay_->setObjectName(QStringLiteral("battleResultWatchReplay"));
+    watchReplay_->setStyleSheet(QStringLiteral(
+        "QPushButton { color: #f6e7c1; background: rgba(48, 34, 20, 220); "
+        "border: 1px solid #c4a466; border-radius: 4px; padding: 3px 12px; font-weight: 700; }"
+        "QPushButton:hover { background: rgba(76, 54, 30, 235); border-color: #ffe086; }"
+        "QPushButton:pressed { background: rgba(34, 24, 14, 240); }"));
+    watchReplay_->setCursor(Qt::PointingHandCursor);
+    watchReplay_->setToolTip(QStringLiteral("Open the recorded MNMREP01 replay in Replay Viewer"));
+    watchReplay_->hide();
+    connect(watchReplay_,&QPushButton::clicked,this,&BattleResultWidget::watchReplayRequested);
     setResults({});
 }
 bool BattleResultWidget::loadAssets(const QString& root, Outcome outcome, QString* error) {
@@ -123,10 +140,17 @@ void BattleResultWidget::setResults(const Results& results) {
             ? trimmedRating
             : (ratingLabel_.isEmpty() ? trimmedRating : (ratingLabel_+QLatin1Char(' ')+trimmedRating));
     labels_[20]->setText(ratingText); labels_[20]->setVisible(!trimmedRating.isEmpty());
+    const QString trimmedStats=results.matchStats.trimmed();
+    matchStats_->setText(trimmedStats);
+    matchStats_->setVisible(!trimmedStats.isEmpty());
+    watchReplay_->setVisible(results.canWatchReplay);
+    watchReplay_->setEnabled(results.canWatchReplay);
     arrange();
 }
 void BattleResultWidget::setOriginalReport(const QString& title,const std::array<QString,21>& texts) {
     title_->setText(title);title_->setVisible(!title.isEmpty());
+    matchStats_->clear(); matchStats_->hide();
+    watchReplay_->hide(); watchReplay_->setEnabled(false);
     for(int i=0;i<21;++i){labels_[i]->setText(texts[i]);labels_[i]->setVisible(!texts[i].isEmpty());}
     arrange();
 }
@@ -218,8 +242,17 @@ void BattleResultWidget::arrange() {
     title_->setGeometry(map(QRect(110,25,580,55)));
     auto titleFont=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Heading,scale);
     fitLabelFont(title_,titleFont,scale,false);
+    matchStats_->setGeometry(map(QRect(48,84,704,28)));
+    auto statsFont=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Tooltip,scale);
+    fitLabelFont(matchStats_,statsFont,scale,false,qRound(16.0*scale));
     continue_->setGeometry(map(continueRect_));
     auto font=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Heading,scale); continue_->setFont(font);
+    const QRect replayRect=(continueRect_.isValid() && continueRect_.right()<=500)
+        ? QRect(515,548,235,38)
+        : QRect(48,548,235,38);
+    watchReplay_->setGeometry(map(replayRect));
+    auto replayFont=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Body,scale);
+    watchReplay_->setFont(replayFont);
 }
 void BattleResultWidget::resizeEvent(QResizeEvent* event) { QWidget::resizeEvent(event); arrange(); }
 void BattleResultWidget::keyPressEvent(QKeyEvent* event) {

@@ -774,6 +774,12 @@ bool PureNativeCampaignWindow::launchQuickBattle(
 void PureNativeCampaignWindow::showQuickBattleResult(bool victory, std::uint32_t ticksElapsed) {
   const auto liveScores = battle_ ? inspectEmbeddedPureNativeBattleQuickBattleScores(battle_)
                                   : std::vector<PureNativeQuickBattleWizardScore>{};
+  const auto battleStats =
+      battle_ ? inspectEmbeddedPureNativeBattleMatchStats(battle_) : PureNativeBattleMatchStats{};
+  std::optional<std::filesystem::path> replayForResult = battleStats.replayPath;
+  if (replayForResult && !std::filesystem::is_regular_file(*replayForResult))
+    replayForResult.reset();
+  lastResultReplayPath_ = replayForResult;
   teardownActiveBattle();
   if (!quickBattleResult_) {
     quickBattleResult_ = new QuickBattleResultWidget(stack_);
@@ -781,6 +787,20 @@ void PureNativeCampaignWindow::showQuickBattleResult(bool victory, std::uint32_t
     connect(quickBattleResult_, &QuickBattleResultWidget::actionRequested, this,
             [this](QuickBattleResultWidget::Action action) {
               playUiSfx(UiSfx::Click);
+              if (action == QuickBattleResultWidget::Action::WatchReplay) {
+                if (!lastResultReplayPath_ ||
+                    !std::filesystem::is_regular_file(*lastResultReplayPath_)) {
+                  statusBar()->showMessage(
+                      QStringLiteral("Recorded replay file is no longer available."));
+                  return;
+                }
+                QString replayErr;
+                if (!watchReplay(*lastResultReplayPath_, &replayErr)) {
+                  statusBar()->showMessage(
+                      QStringLiteral("Failed to open replay: %1").arg(replayErr));
+                }
+                return;
+              }
               if (action == QuickBattleResultWidget::Action::Continue) {
                 QString err;
                 if (!openQuickBattleSetup(&err))
@@ -863,6 +883,23 @@ void PureNativeCampaignWindow::showQuickBattleResult(bool victory, std::uint32_t
           wonSlot ? (int(hc) + (i == localIdx ? (100 + diffBonus + speedBonus) : 100)) : int(hc));
     }
   }
+
+  const std::uint32_t effectiveTicks =
+      battleStats.elapsedTicks > 0u ? battleStats.elapsedTicks : ticksElapsed;
+  if (effectiveTicks > 0u || battleStats.spellsCast > 0u || battleStats.enemiesDefeated > 0u) {
+    const unsigned totalSec = effectiveTicks / 20u;
+    QStringList statParts;
+    statParts.push_back(QStringLiteral("Duration %1:%2")
+                            .arg(totalSec / 60u)
+                            .arg(totalSec % 60u, 2, 10, QLatin1Char('0')));
+    statParts.push_back(QStringLiteral("Spells %1").arg(battleStats.spellsCast));
+    statParts.push_back(QStringLiteral("Summons %1").arg(battleStats.creaturesSummoned));
+    statParts.push_back(QStringLiteral("Foes %1").arg(battleStats.enemiesDefeated));
+    statParts.push_back(QStringLiteral("Lost %1").arg(battleStats.friendlyUnitsLost));
+    display.matchStats = statParts.join(QStringLiteral("  •  "));
+  }
+  display.canWatchReplay =
+      lastResultReplayPath_.has_value() && std::filesystem::is_regular_file(*lastResultReplayPath_);
 
   quickBattleResult_->setResults(display);
   if (music_) {

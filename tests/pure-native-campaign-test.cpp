@@ -1869,6 +1869,52 @@ void testCampaignReplayBrowserAndWatchFlow(const std::filesystem::path &assetsRo
           "saveEmbeddedPureNativeBattleReplay must write valid .mnr file");
   require(std::filesystem::is_regular_file(savedPath), "saved campaign replay file missing");
 
+  // Verify live-battle PAUSED banner and Ctrl+M quick audio mute toast before finishing battle.
+  {
+    auto *pausedLbl =
+        window.battleWindow()->findChild<QLabel *>(QStringLiteral("battlePausedOverlay"));
+    auto *toastLbl =
+        window.battleWindow()->findChild<QLabel *>(QStringLiteral("battleToastOverlay"));
+    require(pausedLbl != nullptr && !pausedLbl->isHidden() &&
+                pausedLbl->text().contains(QStringLiteral("PAUSED")),
+            "live paused battle must show non-blocking PAUSED viewport banner");
+    QKeyEvent ctrlM1(QEvent::KeyPress, Qt::Key_M, Qt::ControlModifier);
+    QApplication::sendEvent(window.battleWindow(), &ctrlM1);
+    QApplication::processEvents();
+    require(toastLbl != nullptr && !toastLbl->isHidden() &&
+                toastLbl->text().contains(QStringLiteral("Muted")),
+            "Ctrl+M must mute audio and show Audio Muted viewport toast");
+    QKeyEvent ctrlM2(QEvent::KeyPress, Qt::Key_M, Qt::ControlModifier);
+    QApplication::sendEvent(window.battleWindow(), &ctrlM2);
+    QApplication::processEvents();
+    require(toastLbl->text().contains(QStringLiteral("Unmuted")),
+            "second Ctrl+M must unmute audio and update toast");
+  }
+
+  // Finish the Quick Battle and verify Match Stats + one-click Watch Replay on QuickBattleResultWidget!
+  window.finishActiveBattle(true, 120u);
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::QuickBattleResult &&
+              window.quickBattleResultWidget() != nullptr,
+          "finishing Quick Battle must show QuickBattleResult screen");
+  {
+    auto *statsLbl = window.quickBattleResultWidget()->findChild<QLabel *>(
+        QStringLiteral("quickResultMatchStats"));
+    auto *qbWatchBtn = window.quickBattleResultWidget()->findChild<QPushButton *>(
+        QStringLiteral("quickResultWatchReplay"));
+    require(statsLbl != nullptr && !statsLbl->isHidden() &&
+                statsLbl->text().contains(QStringLiteral("Duration")) &&
+                statsLbl->text().contains(QStringLiteral("Spells")),
+            "QuickBattleResult must display match stats breakdown");
+    require(qbWatchBtn != nullptr && !qbWatchBtn->isHidden() && qbWatchBtn->isEnabled(),
+            "QuickBattleResult must enable one-click Watch Replay when replay was recorded");
+    qbWatchBtn->click();
+    QApplication::processEvents();
+    require(window.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
+                window.battleWindow() != nullptr,
+            "clicking Watch Replay on QuickBattleResult must launch embedded Replay Viewer");
+  }
+
   // Navigate back to MainMenu, click Replays, watch the saved replay, seek, and return.
   window.showMainMenu();
   auto *replaysBtn = window.findChild<QPushButton *>(QStringLiteral("campaignReplaysButton"));

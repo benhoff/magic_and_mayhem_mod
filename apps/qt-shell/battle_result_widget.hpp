@@ -19,6 +19,8 @@ public:
         QString maximumPoints;
         QString summary;
         QString rating;
+        QString matchStats;
+        bool canWatchReplay = false;
     };
     explicit BattleResultWidget(QWidget* parent = nullptr);
     bool loadAssets(const QString& root, Outcome outcome, QString* error = nullptr);
@@ -27,8 +29,9 @@ public:
     Outcome outcome() const { return outcome_; }
     QRect contentRect() const;
     void focusContinue();
-signals:
+Q_SIGNALS:
     void continueRequested();
+    void watchReplayRequested();
 protected:
     void paintEvent(QPaintEvent*) override;
     void resizeEvent(QResizeEvent*) override;
@@ -43,7 +46,9 @@ private:
     std::array<int, 21> alignments_{};
     std::array<int, 21> fontSizes_{};
     QLabel* title_ = nullptr;
+    QLabel* matchStats_ = nullptr;
     QString ratingLabel_;
     QPushButton* continue_ = nullptr;
+    QPushButton* watchReplay_ = nullptr;
     QRect continueRect_;
 };

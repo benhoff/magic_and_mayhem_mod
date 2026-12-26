@@ -4,8 +4,10 @@
 #include <QComboBox>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLayout>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QShowEvent>
 #include <QTimer>
 #include <algorithm>
@@ -89,6 +91,12 @@ void PureNativeBattleWindow::keyPressEvent(QKeyEvent *event) {
     const bool textInputFocused =
         fw != nullptr && (qobject_cast<QLineEdit *>(fw) != nullptr ||
                           qobject_cast<QComboBox *>(fw) != nullptr);
+    if (!textInputFocused && event->modifiers() == Qt::ControlModifier &&
+        event->key() == Qt::Key_M) {
+      event->accept();
+      toggleQuickAudioMute();
+      return;
+    }
     if (isReplayMode() && !textInputFocused &&
         event->modifiers() == Qt::ShiftModifier && event->key() == Qt::Key_Home) {
       event->accept();
@@ -212,6 +220,8 @@ bool PureNativeBattleWindow::eventFilter(QObject *watched, QEvent *event) {
     layoutPerformanceHud();
     layoutControlsOverlay();
     layoutIdleCreaturesOverlay();
+    layoutPausedOverlay();
+    layoutToastOverlay();
     if (loadingOverlay_ && loadingOverlay_->isVisible()) {
       loadingOverlay_->adjustSize();
       loadingOverlay_->move(
@@ -242,6 +252,12 @@ bool PureNativeBattleWindow::eventFilter(QObject *watched, QEvent *event) {
         (keyEvent->key() == Qt::Key_F1 || keyEvent->key() == Qt::Key_Escape)) {
       keyEvent->accept();
       setControlsOverlayVisible(false);
+      return true;
+    }
+    if (!keyEvent->isAutoRepeat() && keyEvent->modifiers() == Qt::ControlModifier &&
+        keyEvent->key() == Qt::Key_M) {
+      keyEvent->accept();
+      toggleQuickAudioMute();
       return true;
     }
     if (!keyEvent->isAutoRepeat() && keyEvent->modifiers() == Qt::NoModifier &&
@@ -493,14 +509,191 @@ void PureNativeBattleWindow::refreshControlsOverlayMode() {
 void PureNativeBattleWindow::layoutControlsOverlay() {
   if (!controlsOverlay_ || !viewport_)
     return;
+  if (auto *outer = controlsOverlay_->layout()) {
+    const bool tight = viewport_->width() < 760 || viewport_->height() < 460;
+    outer->setContentsMargins(tight ? 9 : 14, tight ? 8 : 12, tight ? 9 : 14, tight ? 8 : 12);
+    outer->setSpacing(tight ? 5 : 8);
+  }
   const QSize hint = controlsOverlay_->sizeHint();
-  const int maxW = std::max(300, viewport_->width() - 24);
-  const int maxH = std::max(200, viewport_->height() - 24);
-  const int w = std::min(hint.width(), maxW);
-  const int h = std::min(hint.height(), maxH);
+  int desiredW = hint.width();
+  int desiredH = hint.height();
+  if (auto *scroll = controlsOverlay_->findChild<QScrollArea *>()) {
+    if (auto *body = scroll->widget()) {
+      const QSize bodyHint = body->sizeHint();
+      desiredW = std::max(desiredW, bodyHint.width() + 36);
+      desiredH = std::max(desiredH, bodyHint.height() + 74);
+    }
+  }
+  const int margin = viewport_->width() < 760 ? 12 : 24;
+  const int maxW = std::max(300, viewport_->width() - margin);
+  const int maxH = std::max(200, viewport_->height() - margin);
+  const int w = std::min(desiredW, maxW);
+  const int h = std::min(desiredH, maxH);
   controlsOverlay_->resize(w, h);
   controlsOverlay_->move(std::max(0, (viewport_->width() - w) / 2),
                          std::max(0, (viewport_->height() - h) / 2));
+}
+
+void PureNativeBattleWindow::toggleQuickAudioMute() {
+  audioQuickMuted_ = !audioQuickMuted_;
+  const bool enabled = !audioQuickMuted_;
+  if (audio_)
+    audio_->setMuted(audioQuickMuted_);
+  if (music_)
+    music_->setMuted(audioQuickMuted_);
+  if (audioToggle_) {
+    QSignalBlocker block(audioToggle_);
+    audioToggle_->setChecked(enabled);
+    audioToggle_->setText(enabled ? QStringLiteral("SFX On") : QStringLiteral("SFX Off"));
+  }
+  if (musicToggle_) {
+    QSignalBlocker block(musicToggle_);
+    musicToggle_->setChecked(enabled);
+    musicToggle_->setText(enabled ? QStringLiteral("Music On") : QStringLiteral("Music Off"));
+  }
+  showViewportToast(audioQuickMuted_ ? QStringLiteral("Audio Muted  (Ctrl+M)")
+                                     : QStringLiteral("Audio Unmuted  (Ctrl+M)"));
+}
+
+void PureNativeBattleWindow::showViewportToast(const QString &text, int durationMs) {
+  if (!toastOverlay_ || !viewport_)
+    return;
+  if (text.trimmed().isEmpty()) {
+    toastOverlay_->hide();
+    if (toastTimer_)
+      toastTimer_->stop();
+    return;
+  }
+  toastOverlay_->setText(text);
+  toastOverlay_->adjustSize();
+  toastOverlay_->show();
+  layoutToastOverlay();
+  toastOverlay_->raise();
+  if (toastTimer_)
+    toastTimer_->start(std::max(400, durationMs));
+}
+
+void PureNativeBattleWindow::layoutToastOverlay() {
+  if (!toastOverlay_ || !viewport_ || toastOverlay_->isHidden())
+    return;
+  const QRect image = viewport_->imageRect().toRect();
+  const QRect bounds = image.isEmpty() ? viewport_->rect() : image;
+  toastOverlay_->adjustSize();
+  const int x = bounds.left() + std::max(0, (bounds.width() - toastOverlay_->width()) / 2);
+  const int y = std::max(bounds.top() + 8, bounds.bottom() - toastOverlay_->height() - 14);
+  toastOverlay_->move(x, y);
+}
+
+void PureNativeBattleWindow::refreshPausedOverlay() {
+  if (!pausedOverlay_ || !viewport_)
+    return;
+  const bool modalOpen =
+      (miniMenu_ && miniMenu_->isVisible()) ||
+      (preferencesOverlay_ && preferencesOverlay_->isVisible()) ||
+      (grimoireOverlay_ && grimoireOverlay_->isVisible()) ||
+      (confirmModal_ && confirmModal_->isVisible()) ||
+      (scrollViewer_ && scrollViewer_->isVisible()) ||
+      (dialogueCard_ && dialogueCard_->isVisible()) ||
+      (controlsOverlay_ && controlsOverlay_->isVisible()) ||
+      (loadingOverlay_ && loadingOverlay_->isVisible()) ||
+      activeMissionNativeDialogue().has_value();
+  const bool showPaused =
+      session_ && !isReplayMode() && !options_.smokeTest && !options_.benchmarkReport &&
+      !modalOpen && !isBattleRunning() &&
+      lastHudSnapshot_.outcome == hud::BattleOutcome::playing;
+  if (pausedOverlay_->isVisible() != showPaused)
+    pausedOverlay_->setVisible(showPaused);
+  if (showPaused) {
+    layoutPausedOverlay();
+    pausedOverlay_->raise();
+  }
+}
+
+void PureNativeBattleWindow::layoutPausedOverlay() {
+  if (!pausedOverlay_ || !viewport_ || pausedOverlay_->isHidden())
+    return;
+  const QRect image = viewport_->imageRect().toRect();
+  const QRect bounds = image.isEmpty() ? viewport_->rect() : image;
+  pausedOverlay_->adjustSize();
+  int x = bounds.left() + std::max(0, (bounds.width() - pausedOverlay_->width()) / 2);
+  int y = bounds.top() + 12;
+  const QRect candidate(x, y, pausedOverlay_->width(), pausedOverlay_->height());
+  const bool overlapsRightChrome =
+      (grimoireButton_ && grimoireButton_->isVisible() &&
+       candidate.intersects(grimoireButton_->geometry().adjusted(-6, -2, 6, 2))) ||
+      (idleCreaturesButton_ && idleCreaturesButton_->isVisible() &&
+       candidate.intersects(idleCreaturesButton_->geometry().adjusted(-6, -2, 6, 2))) ||
+      (perfOverlay_ && perfOverlay_->isVisible() &&
+       candidate.intersects(perfOverlay_->geometry().adjusted(-6, -2, 6, 2)));
+  if (overlapsRightChrome) {
+    int belowY = y;
+    if (grimoireButton_ && grimoireButton_->isVisible())
+      belowY = std::max(belowY, grimoireButton_->geometry().bottom() + 6);
+    if (idleCreaturesButton_ && idleCreaturesButton_->isVisible())
+      belowY = std::max(belowY, idleCreaturesButton_->geometry().bottom() + 6);
+    if (perfOverlay_ && perfOverlay_->isVisible())
+      belowY = std::max(belowY, perfOverlay_->geometry().bottom() + 6);
+    y = belowY;
+  }
+  pausedOverlay_->move(x, y);
+}
+
+void PureNativeBattleWindow::resetMatchStats() {
+  matchStats_ = {};
+  trackedUnitsForStats_.clear();
+}
+
+void PureNativeBattleWindow::updateMatchStats() {
+  if (!session_ || isReplayMode())
+    return;
+  matchStats_.elapsedTicks = session_->tick();
+  const auto &creatures = session_->committed().world.creatures;
+  const auto &gens = session_->committed().generations;
+  const auto status = session_->battle();
+  const int localOwner = session_->localOwner();
+  const auto isOwnerAllied = [&](int owner) -> bool {
+    if (owner == localOwner)
+      return true;
+    if (status && localOwner >= 0 && std::size_t(localOwner) < status->wizards.size() &&
+        owner >= 0 && std::size_t(owner) < status->wizards.size()) {
+      return status->wizards[std::size_t(owner)].team ==
+             status->wizards[std::size_t(localOwner)].team;
+    }
+    return false;
+  };
+  if (trackedUnitsForStats_.size() != creatures.size())
+    trackedUnitsForStats_.assign(creatures.size(), {});
+  std::uint32_t livingFriendly = 0u;
+  for (std::size_t slot = 0u; slot < creatures.size(); ++slot) {
+    const auto &ai = creatures[slot].ai;
+    const std::uint32_t gen = slot < gens.size() ? gens[slot] : 0u;
+    const bool aliveNow = ai.active && ai.health > 0;
+    const bool alliedNow = isOwnerAllied(ai.owner);
+    auto &prev = trackedUnitsForStats_[slot];
+    if (prev.alive && (!aliveNow || prev.generation != gen)) {
+      if (prev.friendly)
+        ++matchStats_.friendlyUnitsLost;
+      else
+        ++matchStats_.enemiesDefeated;
+    }
+    prev.alive = aliveNow;
+    prev.friendly = alliedNow;
+    prev.generation = gen;
+    if (aliveNow && ai.owner == localOwner && encounter::isCombatCreature(ai.type))
+      ++livingFriendly;
+  }
+  matchStats_.livingFriendlyCreatures = livingFriendly;
+  if (lastAutoSavedReplayPath_.has_value())
+    matchStats_.replayPath = lastAutoSavedReplayPath_;
+}
+
+PureNativeBattleMatchStats PureNativeBattleWindow::battleMatchStats() const {
+  PureNativeBattleMatchStats out = matchStats_;
+  if (session_)
+    out.elapsedTicks = session_->tick();
+  if (lastAutoSavedReplayPath_.has_value())
+    out.replayPath = lastAutoSavedReplayPath_;
+  return out;
 }
 
 void PureNativeBattleWindow::setControlsOverlayVisible(bool visible) {
@@ -744,6 +937,7 @@ void PureNativeBattleWindow::refreshIdleCreaturesOverlay() {
       idleCreatureFeedback_->hide();
     if (grimoireVisChanged)
       layoutIdleCreaturesOverlay();
+    refreshPausedOverlay();
     return;
   }
   const unsigned count = lastHudSnapshot_.idleCreatureCount;
@@ -758,6 +952,7 @@ void PureNativeBattleWindow::refreshIdleCreaturesOverlay() {
     idleCreaturesButton_->show();
   if (wasHidden || textChanged || grimoireVisChanged)
     layoutIdleCreaturesOverlay();
+  refreshPausedOverlay();
 }
 
 void PureNativeBattleWindow::layoutIdleCreaturesOverlay() {

@@ -374,6 +374,7 @@ private:
   std::vector<std::size_t> saveLibraryVisibleIndices_;
   std::vector<SavedReplaySummary> savedReplays_;
   std::optional<std::filesystem::path> lastSavedReplayPath_;
+  std::optional<std::filesystem::path> lastResultReplayPath_;
   std::optional<std::filesystem::path> lastSavedCheckpointPath_;
   bool replayViewerActive_ = false;
   NativeConfirmModal *confirmModal_ = nullptr;

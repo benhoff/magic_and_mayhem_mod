@@ -974,6 +974,9 @@ bool PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
       session_->setHoveredGroundTarget(std::nullopt);
   }
   recordMissionTutorialAction("SPELL_CAST", static_cast<std::int32_t>(spell));
+  ++matchStats_.spellsCast;
+  if (summoning)
+    ++matchStats_.creaturesSummoned;
   if (replay_.isRecording()) {
     mnm::shell::BattleReplayCommand cmd;
     cmd.wizard = status.wizard;

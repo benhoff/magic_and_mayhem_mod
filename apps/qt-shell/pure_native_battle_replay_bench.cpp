@@ -186,6 +186,7 @@ bool PureNativeBattleWindow::saveReplayTo(const std::filesystem::path &path, QSt
     feedback_ = QStringLiteral("Saved replay (%1 ticks, %2 cmds)")
                     .arg(session_->tick())
                     .arg(replay_.recordedInputCount());
+    matchStats_.replayPath = path;
     Q_EMIT replaySaved(QString::fromStdString(path.string()));
     refreshHudOnly();
     return true;

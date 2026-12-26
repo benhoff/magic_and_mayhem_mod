@@ -254,6 +254,12 @@ std::vector<PureNativeQuickBattleWizardScore> inspectEmbeddedPureNativeBattleQui
   return w ? w->quickBattleWizardScores() : std::vector<PureNativeQuickBattleWizardScore>{};
 }
 
+PureNativeBattleMatchStats inspectEmbeddedPureNativeBattleMatchStats(
+    const QWidget *battleWidget) {
+  const auto *w = qobject_cast<const PureNativeBattleWindow *>(battleWidget);
+  return w ? w->battleMatchStats() : PureNativeBattleMatchStats{};
+}
+
 void setEmbeddedPureNativeBattleScaling(QWidget *battleWidget, GlViewport::Scaling scaling) {
   if (auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget))
     w->setViewportScaling(scaling);

@@ -10,6 +10,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QRegularExpressionValidator>
+#include <QScrollArea>
 #include <QShortcut>
 #include <QSlider>
 #include <QTimer>
@@ -59,7 +60,8 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
       benchmarkTimer_(new QTimer(this)),
       dialogueAnimTimer_(new QTimer(this)),
       statusPulseTimer_(new QTimer(this)),
-      idleFeedbackTimer_(new QTimer(this)) {
+      idleFeedbackTimer_(new QTimer(this)),
+      toastTimer_(new QTimer(this)) {
   auto *layout = new QVBoxLayout(this);
   layout->setContentsMargins(0, 0, 0, 0);
   layout->setSpacing(0);
@@ -103,6 +105,14 @@ void PureNativeBattleWindow::setupViewportAndOverlays(QVBoxLayout *layout) {
     if (idleCreatureFeedback_) {
       idleCreatureFeedback_->clear();
       idleCreatureFeedback_->hide();
+    }
+  });
+  toastTimer_->setSingleShot(true);
+  toastTimer_->setInterval(2200);
+  connect(toastTimer_, &QTimer::timeout, this, [this] {
+    if (toastOverlay_) {
+      toastOverlay_->clear();
+      toastOverlay_->hide();
     }
   });
 
@@ -212,6 +222,41 @@ void PureNativeBattleWindow::setupViewportAndOverlays(QVBoxLayout *layout) {
       "  border-radius: 3px;"
       "}"));
   idleCreatureFeedback_->hide();
+
+  pausedOverlay_ = new QLabel(QStringLiteral("PAUSED  •  Press Space to resume"), viewport_);
+  pausedOverlay_->setObjectName(QStringLiteral("battlePausedOverlay"));
+  pausedOverlay_->setTextFormat(Qt::PlainText);
+  pausedOverlay_->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+  pausedOverlay_->setAlignment(Qt::AlignCenter);
+  pausedOverlay_->setStyleSheet(QStringLiteral(
+      "QLabel#battlePausedOverlay {"
+      "  background: rgba(24, 18, 12, 224);"
+      "  color: #ffe086;"
+      "  border: 1px solid #c4a466;"
+      "  border-radius: 5px;"
+      "  padding: 4px 14px;"
+      "  font-size: 12px;"
+      "  font-weight: 700;"
+      "  letter-spacing: 0.4px;"
+      "}"));
+  pausedOverlay_->hide();
+
+  toastOverlay_ = new QLabel(viewport_);
+  toastOverlay_->setObjectName(QStringLiteral("battleToastOverlay"));
+  toastOverlay_->setTextFormat(Qt::PlainText);
+  toastOverlay_->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+  toastOverlay_->setAlignment(Qt::AlignCenter);
+  toastOverlay_->setStyleSheet(QStringLiteral(
+      "QLabel#battleToastOverlay {"
+      "  background: rgba(16, 20, 28, 226);"
+      "  color: #f6e7c1;"
+      "  border: 1px solid rgba(196, 164, 102, 200);"
+      "  border-radius: 4px;"
+      "  padding: 4px 12px;"
+      "  font-size: 11px;"
+      "  font-weight: 600;"
+      "}"));
+  toastOverlay_->hide();
 
   loadingOverlay_ = new QLabel(QStringLiteral("Loading battlefield..."), viewport_);
   loadingOverlay_->setObjectName(QStringLiteral("battleLoadingOverlay"));
@@ -349,6 +394,7 @@ void PureNativeBattleWindow::setupControlsOverlay() {
       {QStringLiteral("F4"), QStringLiteral("Open Grimoire (creature & spell reference)")},
       {QStringLiteral("F5 / F8"), QStringLiteral("Quick-Save / Quick-Load checkpoint")},
       {QStringLiteral("F9"), QStringLiteral("Toggle Fullscreen")},
+      {QStringLiteral("Ctrl + M"), QStringLiteral("Mute / unmute audio (SFX & Music)")},
       {QStringLiteral("F12"), QStringLiteral("Skip active dialogue sequence")},
       {QStringLiteral("Esc"), QStringLiteral("Cancel aim / open Pause Menu")},
   });
@@ -366,7 +412,23 @@ void PureNativeBattleWindow::setupControlsOverlay() {
 
   cols->addLayout(leftGrid, 1);
   cols->addLayout(rightGrid, 1);
-  outer->addLayout(cols);
+
+  auto *bodyHost = new QWidget(controlsOverlay_);
+  bodyHost->setStyleSheet(QStringLiteral("background: transparent;"));
+  bodyHost->setLayout(cols);
+
+  auto *bodyScroll = new QScrollArea(controlsOverlay_);
+  bodyScroll->setFrameShape(QFrame::NoFrame);
+  bodyScroll->setWidgetResizable(true);
+  bodyScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  bodyScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+  bodyScroll->setStyleSheet(QStringLiteral(
+      "QScrollArea { background: transparent; }"
+      "QScrollBar:vertical { width: 6px; background: rgba(20, 16, 11, 160); border: none; }"
+      "QScrollBar::handle:vertical { background: #8f7446; border-radius: 3px; min-height: 20px; }"
+      "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }"));
+  bodyScroll->setWidget(bodyHost);
+  outer->addWidget(bodyScroll, 1);
   controlsOverlay_->hide();
 }
 

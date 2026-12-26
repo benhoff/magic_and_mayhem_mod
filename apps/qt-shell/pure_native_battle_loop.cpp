@@ -30,6 +30,7 @@ void PureNativeBattleWindow::startRenderLoop() {
   frameClock_.reset();
   frameWallClock_.restart();
   timer_->start(renderTimerIntervalMs(frameClock_.targetRenderHz()));
+  refreshPausedOverlay();
 }
 
 void PureNativeBattleWindow::setTargetRenderHz(double hz) {
@@ -987,6 +988,7 @@ void PureNativeBattleWindow::pause() {
   timer_->stop();
   syncDialogueAnimTimer();
   refreshReplayBar();
+  refreshPausedOverlay();
 }
 
 void PureNativeBattleWindow::togglePlayPause() {
@@ -1281,7 +1283,12 @@ void PureNativeBattleWindow::bindAudioAndResetSessionUi(
     grimoireOverlay_->hide();
   if (controlsOverlay_)
     controlsOverlay_->hide();
+  if (pausedOverlay_)
+    pausedOverlay_->hide();
+  if (toastOverlay_)
+    toastOverlay_->hide();
   resetMinimapAlertTracking();
+  resetMatchStats();
   lastCollectedScrollCount_ = session_
                                   ? encounter::collectedScrollEvents(session_->committed()).size()
                                   : 0u;
@@ -1762,6 +1769,7 @@ void PureNativeBattleWindow::refreshHudOnly(bool applyWidgetsNow) {
     }
   }
   updateMinimapAlertPings(snap);
+  updateMatchStats();
   if (awaitingDeathFinale_) {
     snap.outcome = hud::BattleOutcome::playing;
     snap.outcomeDetail.clear();

@@ -792,6 +792,13 @@ void PureNativeCampaignWindow::finishActiveBattle(
   else
     pendingRealmCutscene_.reset();
 
+  const auto battleStats =
+      battle_ ? inspectEmbeddedPureNativeBattleMatchStats(battle_) : PureNativeBattleMatchStats{};
+  std::optional<std::filesystem::path> replayForResult = battleStats.replayPath;
+  if (replayForResult && !std::filesystem::is_regular_file(*replayForResult))
+    replayForResult.reset();
+  lastResultReplayPath_ = replayForResult;
+
   teardownActiveBattle();
 
   if (!battleResult_) {
@@ -813,6 +820,17 @@ void PureNativeCampaignWindow::finishActiveBattle(
       }
       QString err;
       openRealmViewer(&err);
+    });
+    connect(battleResult_, &BattleResultWidget::watchReplayRequested, this, [this] {
+      playUiSfx(UiSfx::Click);
+      if (!lastResultReplayPath_ || !std::filesystem::is_regular_file(*lastResultReplayPath_)) {
+        statusBar()->showMessage(QStringLiteral("Recorded replay file is no longer available."));
+        return;
+      }
+      QString replayErr;
+      if (!watchReplay(*lastResultReplayPath_, &replayErr)) {
+        statusBar()->showMessage(QStringLiteral("Failed to open replay: %1").arg(replayErr));
+      }
     });
   }
 
@@ -948,6 +966,23 @@ void PureNativeCampaignWindow::finishActiveBattle(
     if (!victory)
       display.rating = state_.wizardRating();
   }
+
+  const std::uint32_t effectiveTicks =
+      battleStats.elapsedTicks > 0u ? battleStats.elapsedTicks : ticksElapsed;
+  if (effectiveTicks > 0u || battleStats.spellsCast > 0u || battleStats.enemiesDefeated > 0u) {
+    const unsigned totalSec = effectiveTicks / 20u;
+    QStringList statParts;
+    statParts.push_back(QStringLiteral("Duration %1:%2")
+                            .arg(totalSec / 60u)
+                            .arg(totalSec % 60u, 2, 10, QLatin1Char('0')));
+    statParts.push_back(QStringLiteral("Spells %1").arg(battleStats.spellsCast));
+    statParts.push_back(QStringLiteral("Summons %1").arg(battleStats.creaturesSummoned));
+    statParts.push_back(QStringLiteral("Foes Defeated %1").arg(battleStats.enemiesDefeated));
+    statParts.push_back(QStringLiteral("Allies Lost %1").arg(battleStats.friendlyUnitsLost));
+    display.matchStats = statParts.join(QStringLiteral("  •  "));
+  }
+  display.canWatchReplay =
+      lastResultReplayPath_.has_value() && std::filesystem::is_regular_file(*lastResultReplayPath_);
 
   battleResult_->setResults(display);
   if (music_) {
