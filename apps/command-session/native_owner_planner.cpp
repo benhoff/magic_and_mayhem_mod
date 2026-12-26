@@ -55,12 +55,20 @@ model::OwnerPlannerActor nativeOwnerPlannerActor(const Continuation &c,
 void validateNativeOwnerPlanner(const Continuation &c, bool advancing) {
   if (!c.native.ownerPlanner)
     return;
+  const bool stageS6 = c.native.wizards && !c.native.wizards->spellMeta.empty();
+  need(c.native.ownerVisibility && c.native.ownerKnowledge &&
+           c.native.regionalDanger && c.world.creatures.size() >= 2 &&
+           c.world.creatures.size() <= 125u,
+       "owner planner roots");
+  for (const auto &a : c.world.creatures) {
+    if (stageS6) {
+      need(a.ai.type < 28u && (a.ai.kind == 0 || a.ai.kind == 1),
+           "owner planner stage-S6 actor domain");
+    } else if (!c.native.wizards || a.ai.type != 0 || a.ai.kind != 0) {
+      actorDomain(a);
+    }
+  }
   auto state = [&](const NativeOwnerPlanner &s, bool summon = false) {
-    const bool stageS6 = c.native.wizards && !c.native.wizards->spellMeta.empty();
-    need(c.native.ownerVisibility && c.native.ownerKnowledge &&
-             c.native.regionalDanger && c.world.creatures.size() >= 2 &&
-             c.world.creatures.size() <= 125u,
-         "owner planner roots");
     need(s.owner < 8 && s.actor < c.world.creatures.size() &&
              (stageS6
                   ? (c.world.creatures[s.actor].ai.owner >= 0 &&
@@ -68,14 +76,6 @@ void validateNativeOwnerPlanner(const Continuation &c, bool advancing) {
                   : (c.world.creatures[s.actor].ai.owner == int(s.owner))) &&
              !c.world.human[s.owner],
          "owner planner actor identity");
-    for (const auto &a : c.world.creatures) {
-      if (stageS6) {
-        need(a.ai.type < 28u && (a.ai.kind == 0 || a.ai.kind == 1),
-             "owner planner stage-S6 actor domain");
-      } else if (!c.native.wizards || a.ai.type != 0 || a.ai.kind != 0) {
-        actorDomain(a);
-      }
-    }
     if (!summon) {
       need(s.model.key == 6 && s.model.dimension == 72 &&
                s.model.layers.size() == 3,
@@ -119,12 +119,14 @@ void validateNativeOwnerPlanner(const Continuation &c, bool advancing) {
          "owner planner candidate identity");
     if (s.active)
       need(s.active->memoryKey >= 0, "owner planner active memory key");
-    std::set<unsigned> members;
-    for (auto actor : s.members)
+    std::array<std::uint8_t, 128> seenMembers{};
+    for (auto actor : s.members) {
       need(actor < c.world.creatures.size() &&
                c.world.creatures[actor].ai.owner == int(s.owner) &&
-               members.insert(actor).second,
+               !seenMembers[actor],
            "owner source member identity");
+      seenMembers[actor] = 1u;
+    }
     need(s.members.empty() || (s.grouped && s.actor == s.members.front()),
          "owner source leader identity");
     validateNativeOwnerGroupPlanner(c, &s);

@@ -51,9 +51,13 @@ void bridge(RouteContextPrefix& context, ObjectPrefix& object, std::uint32_t unk
 } // namespace
 
 std::int32_t distance_metric(std::int32_t dx, std::int32_t dy, std::int32_t dz) {
-    std::array<std::int32_t, 3> magnitudes{absolute(dx), absolute(dy), absolute(dz)};
-    std::sort(magnitudes.begin(), magnitudes.end());
-    return add(add(multiply(magnitudes[2], 2), magnitudes[1]), magnitudes[0]);
+    std::int32_t a = absolute(dx);
+    std::int32_t b = absolute(dy);
+    std::int32_t c = absolute(dz);
+    if (a > b) std::swap(a, b);
+    if (b > c) std::swap(b, c);
+    if (a > b) std::swap(a, b);
+    return add(add(multiply(c, 2), b), a);
 }
 
 std::int32_t wrapped_difference(std::int32_t a, std::int32_t b, std::int32_t dimension) {
@@ -115,8 +119,9 @@ SearchResult route_search(RouteContextPrefix& context, const ObjectPrefix& objec
     const auto start = world.node_at(start_position);
     const auto destination = world.node_at(target);
     if (!start || !destination) throw std::invalid_argument("node tokens must be nonzero");
+    const auto destination_coords = world.coordinates(destination);
     const auto heuristic = [&](NodeId node) {
-        return route_heuristic(world.coordinates(node), world.coordinates(destination), world.dimensions);
+        return route_heuristic(world.coordinates(node), destination_coords, world.dimensions);
     };
     std::memcpy(&context.route, &object.route, sizeof(RouteSnapshot));
     if (context.unknown_route_flag) {
@@ -132,11 +137,12 @@ SearchResult route_search(RouteContextPrefix& context, const ObjectPrefix& objec
 
     SearchResult result{SearchStop::queue_empty, 0, {}};
     bool budget_exit = false;
+    const NodeRecord* dest_record = state.open.empty() ? nullptr : &state.records[destination];
     while (!state.open.empty()) {
         const auto front = state.open.begin();
         const auto priority = front->first;
         const auto current = front->second;
-        if (priority >= state.records[destination].priority) {
+        if (priority >= dest_record->priority) {
             result.stop = SearchStop::target_bound;
             break;
         }
@@ -176,9 +182,9 @@ SearchResult route_search(RouteContextPrefix& context, const ObjectPrefix& objec
 
     // The engine appends best-to-start records, then walks the vector backwards.
     // Include start for initialization, but never emit it as a waypoint.
-    std::set<NodeId> seen;
+    const std::size_t max_steps = state.records.size();
     for (auto node = state.best_node;; node = state.records.at(node).predecessor) {
-        if (!node || !seen.insert(node).second)
+        if (!node || result.path.size() >= max_steps)
             throw std::runtime_error("invalid/cyclic predecessor chain in host model");
         result.path.push_back(node);
         if (node == start) break;

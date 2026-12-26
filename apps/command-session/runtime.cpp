@@ -271,7 +271,15 @@ std::vector<game::CreatureRuleEvent> Runtime::stepLive(
   auto *typed = dynamic_cast<LiveContinuation *>(&live);
   need(typed != nullptr, "native command live continuation type mismatch");
   auto &c = typed->continuation;
-  auto h = hooks_(c);
+  if (typed->cachedHooksRuntime != this ||
+      typed->cachedHooksAuxSessionId != c.auxSessionId ||
+      (c.native.present && !c.native.randomSeeded)) {
+    typed->cachedHooksRuntime = nullptr;
+    typed->cachedHooks = hooks_(c);
+    typed->cachedHooksRuntime = this;
+    typed->cachedHooksAuxSessionId = c.auxSessionId;
+  }
+  const auto &h = typed->cachedHooks;
   auto events = stepContinuation(c, h, input);
   command_session::validate(c);
   if (validateBackend_)
@@ -284,7 +292,15 @@ void Runtime::commandLive(
   auto *typed = dynamic_cast<LiveContinuation *>(&live);
   need(typed != nullptr, "native command live continuation type mismatch");
   auto &c = typed->continuation;
-  auto h = hooks_(c);
+  if (typed->cachedHooksRuntime != this ||
+      typed->cachedHooksAuxSessionId != c.auxSessionId ||
+      (c.native.present && !c.native.randomSeeded)) {
+    typed->cachedHooksRuntime = nullptr;
+    typed->cachedHooks = hooks_(c);
+    typed->cachedHooksRuntime = this;
+    typed->cachedHooksAuxSessionId = c.auxSessionId;
+  }
+  const auto &h = typed->cachedHooks;
   commandContinuation(c, h, intent);
   command_session::validate(c);
   if (validateBackend_)

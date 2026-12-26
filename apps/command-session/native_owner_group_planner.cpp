@@ -812,7 +812,8 @@ void validateNativeOwnerGroupPlanner(const Continuation &c,
              !g.paths.danger && !g.paths.risk)),
        "group member path continuation");
   need(g.observations.size() <= 125, "group planner snapshot bound");
-  std::set<int> snapshots;
+  std::array<int, 125> snapshotKeys{};
+  std::size_t snapshotCount = 0;
   for (const auto &r : g.observations) {
     const auto position = r.memory.actor.position;
     need(position.x >= 0 && position.x < c.world.dimensions.x &&
@@ -826,11 +827,18 @@ void validateNativeOwnerGroupPlanner(const Continuation &c,
              (r.memory.actor.region < 0 ||
               unsigned(r.memory.actor.region) < c.native.regions.size()),
          "group planner observation reference");
-    need(r.memory.key >= 0 && snapshots.insert(r.memory.key).second &&
+    need(r.memory.key >= 0 &&
              r.planning.has_value() &&
              r.planning->position == r.memory.actor.position,
          "group planner snapshot identity");
+    snapshotKeys[snapshotCount++] = r.memory.key;
     model::validateOwnerPlannerActor(*r.planning);
+  }
+  if (snapshotCount > 1) {
+    std::sort(snapshotKeys.begin(), snapshotKeys.begin() + std::ptrdiff_t(snapshotCount));
+    for (std::size_t i = 1; i < snapshotCount; ++i)
+      need(snapshotKeys[i] != snapshotKeys[i - 1],
+           "group planner snapshot identity");
   }
   const auto count = c.native.regions.size();
   auto region = [&](int id) { return id >= 0 && unsigned(id) < count; };
@@ -849,20 +857,29 @@ void validateNativeOwnerGroupPlanner(const Continuation &c,
     need(region(p.start) && region(p.destination) && region(p.best) &&
              p.start == g.from && p.destination == g.to,
          "group planner search identity");
-  std::set<int> records;
-  for (const auto &r : p.records)
-    need(region(r.node) && (r.predecessor == -1 || region(r.predecessor)) &&
-             records.insert(r.node).second,
-         "group planner search records");
-  for (auto r : p.open)
-    need(records.count(r.node), "group planner search queue");
-  std::set<int> path;
-  for (auto id : g.probe.path)
-    need(region(id) && records.count(id) && path.insert(id).second,
-         "group planner search path");
-  if (p.initialized)
-    need(records.count(p.start) && records.count(p.best),
-         "group planner search roots");
+  if (p.initialized || !p.records.empty() || !p.open.empty() || !g.probe.path.empty()) {
+    std::vector<std::uint8_t> seenRecords(count, 0u);
+    for (const auto &r : p.records) {
+      need(region(r.node) && (r.predecessor == -1 || region(r.predecessor)) &&
+               !seenRecords[unsigned(r.node)],
+           "group planner search records");
+      seenRecords[unsigned(r.node)] = 1u;
+    }
+    for (auto r : p.open)
+      need(region(r.node) && seenRecords[unsigned(r.node)],
+           "group planner search queue");
+    if (!g.probe.path.empty()) {
+      std::vector<std::uint8_t> seenPath(count, 0u);
+      for (auto id : g.probe.path) {
+        need(region(id) && seenRecords[unsigned(id)] && !seenPath[unsigned(id)],
+             "group planner search path");
+        seenPath[unsigned(id)] = 1u;
+      }
+    }
+    if (p.initialized)
+      need(seenRecords[unsigned(p.start)] && seenRecords[unsigned(p.best)],
+           "group planner search roots");
+  }
   for (const auto *task : {&g.candidate, &g.best, &g.active})
     if (*task) {
       model::validateOwnerMemoryGroups((*task)->groups, c.world.dimensions);

@@ -56,11 +56,39 @@ using HookFactory = std::function<Hooks(Continuation &)>;
 game::Bytes encode(const Continuation &, unsigned version = 0);
 Continuation decode(const game::Bytes &);
 void validate(const Continuation &);
+class Runtime;
 struct LiveContinuation final : game::LiveRuleState {
   Continuation continuation;
+  const Runtime *cachedHooksRuntime = nullptr;
+  std::uint64_t cachedHooksAuxSessionId = 0u;
+  Hooks cachedHooks;
   explicit LiveContinuation(Continuation c) : continuation(std::move(c)) {}
   std::unique_ptr<game::LiveRuleState> clone() const override {
-    return std::make_unique<LiveContinuation>(continuation);
+    // Detach the transient geometry cache during copy so cloning never bumps
+    // its refcount and triggers 40,000-cell rebuilds in reserve().
+    auto savedCache = std::move(continuation.native.geometryCache);
+    auto copy = std::make_unique<LiveContinuation>(continuation);
+    continuation.native.geometryCache = std::move(savedCache);
+    return copy;
+  }
+  bool copyFrom(const game::LiveRuleState &source) override {
+    const auto *typed = dynamic_cast<const LiveContinuation *>(&source);
+    if (!typed)
+      return false;
+    auto dstCache = std::move(continuation.native.geometryCache);
+    auto srcCache = std::move(typed->continuation.native.geometryCache);
+    continuation = typed->continuation;
+    typed->continuation.native.geometryCache = std::move(srcCache);
+    continuation.native.geometryCache = std::move(dstCache);
+    return true;
+  }
+  void transferTransientCachesTo(game::LiveRuleState &target) const override {
+    if (auto *typed = dynamic_cast<LiveContinuation *>(&target)) {
+      if (continuation.native.geometryCache) {
+        typed->continuation.native.geometryCache =
+            std::move(continuation.native.geometryCache);
+      }
+    }
   }
 };
 const Continuation *liveContinuation(const game::CreatureRuleSession &);

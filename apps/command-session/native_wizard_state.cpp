@@ -126,12 +126,23 @@ void validateWizardHostAndMixedGraph(const Continuation &c, const NativeWizardSt
     if (sources)
       needWizard(!driver.clock && !driver.phase && driver.execution.empty() && pending.empty(),
                  "mixed source graph has a second scheduler");
-    else
+    else {
+      bool pendingUnique = pending.size() <= n;
+      if (pendingUnique) {
+        std::array<std::uint8_t, 128> seenPending{};
+        for (auto root : pending) {
+          if (root >= 128u || seenPending[root]) {
+            pendingUnique = false;
+            break;
+          }
+          seenPending[root] = 1u;
+        }
+      }
       needWizard(driver.clock == int(s.tick) && (driver.phase == 0 || driver.phase == MNM_OWNER_QUEUE_ROOT) &&
                      (!driver.current || (!pending.empty() && pending.back() == *driver.current)) &&
-                     pending.size() <= n &&
-                     std::set<unsigned>(pending.begin(), pending.end()).size() == pending.size(),
+                     pendingUnique,
                  "mixed planner source continuation");
+    }
     for (auto serial : driver.execution)
       needWizard(serial && serial < c.native.ownerPlanner->nextSerial,
                  "mixed planner execution serial");
@@ -169,11 +180,20 @@ void validateWizardStorageAndSpells(const Continuation &c, const NativeWizardSta
     needWizard(direction < 8, "native wizard facing");
 }
 
+bool insertUniqueSerial(std::vector<unsigned> &serials, unsigned value) {
+  for (unsigned existing : serials)
+    if (existing == value)
+      return false;
+  serials.push_back(value);
+  return true;
+}
+
 void validateWizardController(const Continuation &c, const NativeWizardState &s,
                               const NativeWizardController &v, unsigned nextSerial,
-                              std::set<unsigned> &actors, std::set<unsigned> &serials) {
+                              std::array<std::uint8_t, 128> &actors,
+                              std::vector<unsigned> &serials) {
   const auto n = c.world.creatures.size();
-  needWizard(v.actor < n && actors.insert(v.actor).second &&
+  needWizard(v.actor < n && !actors[v.actor] &&
                  c.world.creatures[v.actor].ai.type == 0 &&
                  c.world.creatures[v.actor].ai.kind == 0 &&
                  !c.world.creatures[v.actor].form &&
@@ -181,6 +201,7 @@ void validateWizardController(const Continuation &c, const NativeWizardState &s,
                  s.admission.resource[v.actor] <= v.maximumMana * 256u &&
                  v.cursor <= n && v.nextThink <= INT32_MAX,
              "native wizard actor/mana identity");
+  actors[v.actor] = 1u;
   model::validateOwnerTaskSelection(v.selection,
                                     s.mixed ? unsigned(MixedEvaluatorCount) : 4u);
   needWizard(!v.executionComplete || (s.mixed && v.active), "wizard completion identity");
@@ -200,7 +221,7 @@ void validateWizardController(const Continuation &c, const NativeWizardState &s,
       needWizard(p->serial &&
                      p->serial < nextSerial &&
                      (!s.mixed || p->serial != c.native.ownerPlanner->activeSerial) &&
-                     serials.insert(p->serial).second && p->started <= s.tick &&
+                     insertUniqueSerial(serials, p->serial) && p->started <= s.tick &&
                      p->expires <= INT32_MAX && p->expires >= p->started &&
                      p->expires - p->started <= 1000000,
                  "native wizard active task identity");
@@ -295,8 +316,8 @@ void validateWizardExtendedMetadataAndStrategic(const Continuation &c,
 
 void validateMixedSummonAndSerialConservation(const Continuation &c,
                                               const NativeWizardState &s,
-                                              std::set<unsigned> &actors,
-                                              std::set<unsigned> &serials) {
+                                              std::array<std::uint8_t, 128> &actors,
+                                              std::vector<unsigned> &serials) {
   const auto &summons = c.native.mixedSummonSources;
   const auto &generations = c.native.worldSummonGenerations;
   const auto &mixedBase = c.native.mixedGroupBase;
@@ -306,9 +327,9 @@ void validateMixedSummonAndSerialConservation(const Continuation &c,
              "native wizard task conservation");
   if (s.mixed) {
     const auto &primary = *c.native.ownerPlanner;
-    actors.insert(primary.actor);
+    actors[primary.actor] = 1u;
     if (primary.activeSerial)
-      serials.insert(primary.activeSerial);
+      (void)insertUniqueSerial(serials, primary.activeSerial);
     if (summons) {
       needWizard(mixedBase || !s.usedSummonSlots[primary.actor], "ordinary root cannot be a summon");
       auto grouped = [&](unsigned slot) {
@@ -318,10 +339,11 @@ void validateMixedSummonAndSerialConservation(const Continuation &c,
       std::optional<unsigned> previous;
       for (const auto &source : *summons) {
         needWizard(source.actor < n && s.usedSummonSlots[source.actor] &&
-                       actors.insert(source.actor).second &&
+                       !actors[source.actor] &&
                        !grouped(source.actor) &&
                        (!previous || *previous < source.actor),
                    "mixed summon source identity");
+        actors[source.actor] = 1u;
         if (generations) {
           const auto &actor = c.world.creatures[source.actor].ai;
           needWizard((*generations)[source.actor] && actor.active && actor.health,
@@ -329,7 +351,7 @@ void validateMixedSummonAndSerialConservation(const Continuation &c,
         }
         previous = source.actor;
         if (source.activeSerial)
-          needWizard(serials.insert(source.activeSerial).second,
+          needWizard(insertUniqueSerial(serials, source.activeSerial),
                      "mixed summon task serial collision");
       }
       for (unsigned slot = 0; slot < n; ++slot) {
@@ -346,21 +368,21 @@ void validateMixedSummonAndSerialConservation(const Continuation &c,
         if (!sources && s.usedSummonSlots[slot] && a.active && a.health &&
             !a.flag704 && (s.spellMeta.empty() || ownerHasLivingWizard) &&
             a.owner >= 0 && a.owner < 8 && !c.world.human[a.owner])
-          needWizard(grouped(slot) || actors.count(slot), "mixed summon without planner source");
+          needWizard(grouped(slot) || actors[slot] != 0u, "mixed summon without planner source");
       }
     }
     for (auto source : s.mixed->pendingRoots)
-      needWizard(actors.count(source) &&
+      needWizard(source < 128u && actors[source] != 0u &&
                      (!mixedBase || source != primary.actor || !primary.members.empty()),
                  "mixed planner pending source identity");
   }
   if (sources)
     for (const auto &row : sources->planners)
       if (row.planner && row.planner->activeSerial)
-        needWizard(serials.insert(row.planner->activeSerial).second,
+        needWizard(insertUniqueSerial(serials, row.planner->activeSerial),
                    "mixed source graph task serial collision");
   if (sources && sources->defence && sources->defence->active)
-    needWizard(serials.insert(sources->defence->active->serial).second,
+    needWizard(insertUniqueSerial(serials, sources->defence->active->serial),
                "mixed defence task serial collision");
 }
 
@@ -473,7 +495,9 @@ void validateNativeWizards(const Continuation &c) {
   const auto &s = *c.native.wizards;
   validateWizardHostAndMixedGraph(c, s);
   validateWizardStorageAndSpells(c, s);
-  std::set<unsigned> actors, serials;
+  std::array<std::uint8_t, 128> actors{};
+  std::vector<unsigned> serials;
+  serials.reserve(32);
   const unsigned nextSerial = sources ? sources->nextSerial :
       s.mixed ? c.native.ownerPlanner->nextSerial : s.nextSerial;
   for (const auto &v : s.controllers)

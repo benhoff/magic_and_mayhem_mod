@@ -1,6 +1,7 @@
 #include "brain_inference.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <stdexcept>
 namespace mnm::reconstruction::combat {
 namespace {
@@ -36,16 +37,28 @@ void validateBrainInference(const BrainInferenceModel &m) {
         l.matrix.size() != m.dimension * m.dimension ||
         !std::isfinite(l.observations) || !std::isfinite(l.outside))
       throw std::invalid_argument("owner brain layer dimensions");
+    std::uint32_t nonFiniteNode = 0u;
+    std::uint32_t badScale = 0u;
     for (const auto &n : l.nodes) {
-      for (float f : n)
-        if (!std::isfinite(f))
-          throw std::invalid_argument("owner brain nonfinite node");
-      if (n[1] <= 0)
-        throw std::invalid_argument("owner brain node scale");
+      for (float f : n) {
+        std::uint32_t bits = 0u;
+        std::memcpy(&bits, &f, sizeof(bits));
+        nonFiniteNode |= static_cast<std::uint32_t>((bits & 0x7f800000u) == 0x7f800000u);
+      }
+      badScale |= static_cast<std::uint32_t>(n[1] <= 0.0f);
     }
-    for (float f : l.matrix)
-      if (!std::isfinite(f))
-        throw std::invalid_argument("owner brain nonfinite matrix");
+    if (nonFiniteNode != 0u)
+      throw std::invalid_argument("owner brain nonfinite node");
+    if (badScale != 0u)
+      throw std::invalid_argument("owner brain node scale");
+    std::uint32_t nonFinite = 0u;
+    for (float f : l.matrix) {
+      std::uint32_t bits = 0u;
+      std::memcpy(&bits, &f, sizeof(bits));
+      nonFinite |= static_cast<std::uint32_t>((bits & 0x7f800000u) == 0x7f800000u);
+    }
+    if (nonFinite != 0u)
+      throw std::invalid_argument("owner brain nonfinite matrix");
   }
 }
 CompiledBrainInference compileBrainInference(const BrainInferenceModel &m) {

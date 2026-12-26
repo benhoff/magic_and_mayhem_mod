@@ -1,5 +1,6 @@
 #pragma once
 #include "world.hpp"
+#include <array>
 #include <memory>
 namespace mnm::game {
 enum class CreatureOrderKind { move, attack, coordinateAttack, follow, clear, cast, useItem };
@@ -23,6 +24,12 @@ struct CreatureRuleEvent {
 struct LiveRuleState {
   virtual ~LiveRuleState() = default;
   virtual std::unique_ptr<LiveRuleState> clone() const = 0;
+  // Copies state from `source` into `*this`, reusing existing heap buffers
+  // where possible. Returning false falls back to `source.clone()`.
+  virtual bool copyFrom(const LiveRuleState &) { return false; }
+  // Moves transient derived caches (never observable through const state or
+  // serialization) to `target` before stepping `target`.
+  virtual void transferTransientCachesTo(LiveRuleState &) const {}
 };
 // Rules own a versioned, portable State.systems continuation. The game service
 // owns admission, entity generations and atomic publication, independently of
@@ -45,8 +52,12 @@ public:
 class CreatureRuleSession {
   mutable World world_;
   std::shared_ptr<const CreatureRuleRuntime> rules_;
-  std::shared_ptr<const LiveRuleState> live_;
+  std::shared_ptr<LiveRuleState> live_;
+  std::array<std::shared_ptr<LiveRuleState>, 2> scratchPool_;
   mutable bool systemsMaterialized_ = true;
+
+  std::shared_ptr<LiveRuleState> acquireStagingLive();
+  void recyclePreviousLive(std::shared_ptr<LiveRuleState> &&previous);
 
 public:
   CreatureRuleSession(std::shared_ptr<const CreatureRuleRuntime>, Bytes profile,

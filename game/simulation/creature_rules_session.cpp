@@ -70,6 +70,38 @@ const World &CreatureRuleSession::world() const {
   }
   return world_;
 }
+std::shared_ptr<LiveRuleState> CreatureRuleSession::acquireStagingLive() {
+  for (auto &slot : scratchPool_) {
+    if (slot && slot.use_count() == 1 && slot->copyFrom(*live_)) {
+      auto reused = std::move(slot);
+      live_->transferTransientCachesTo(*reused);
+      return reused;
+    }
+  }
+  std::shared_ptr<LiveRuleState> fresh = live_->clone();
+  live_->transferTransientCachesTo(*fresh);
+  return fresh;
+}
+void CreatureRuleSession::recyclePreviousLive(std::shared_ptr<LiveRuleState> &&previous) {
+  if (!previous)
+    return;
+  for (auto &slot : scratchPool_) {
+    if (!slot) {
+      slot = std::move(previous);
+      return;
+    }
+  }
+  // Prefer keeping a slot that is currently unreferenced externally so it can
+  // be reused immediately, or replace the oldest slot whose external holder
+  // will drop it before the next tick.
+  for (auto &slot : scratchPool_) {
+    if (slot.use_count() > 1) {
+      slot = std::move(previous);
+      return;
+    }
+  }
+  scratchPool_[0] = std::move(previous);
+}
 std::vector<CreatureRuleEvent> CreatureRuleSession::step(TickInput input) {
   if (!input.admitted)
     return {};
@@ -93,12 +125,13 @@ std::vector<CreatureRuleEvent> CreatureRuleSession::step(TickInput input) {
 
     auto candidate = world_;
     candidate.step(input);
-    auto nextLive = live_->clone();
+    auto nextLive = acquireStagingLive();
     auto events = rules_->stepLive(candidate.state_, *nextLive, input);
     candidate.state_.campaign = std::move(savedCampaign);
     World::validate(candidate.state_, candidate.limits_);
     guard.active = false;
     world_ = std::move(candidate);
+    recyclePreviousLive(std::move(live_));
     live_ = std::move(nextLive);
     systemsMaterialized_ = false;
     return events;
@@ -131,12 +164,13 @@ void CreatureRuleSession::command(const CreatureIntent &intent) {
     } guard{world_, savedCampaign, savedSystems, true};
 
     auto candidate = world_;
-    auto nextLive = live_->clone();
+    auto nextLive = acquireStagingLive();
     rules_->commandLive(candidate.state_, *nextLive, intent);
     candidate.state_.campaign = std::move(savedCampaign);
     World::validate(candidate.state_, candidate.limits_);
     guard.active = false;
     world_ = std::move(candidate);
+    recyclePreviousLive(std::move(live_));
     live_ = std::move(nextLive);
     systemsMaterialized_ = false;
     return;

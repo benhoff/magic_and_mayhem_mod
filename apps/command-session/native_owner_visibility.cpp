@@ -35,7 +35,8 @@ model::VisibilityActor projection(const Continuation &c, unsigned i) {
 }
 model::SightSampler sampler(const Continuation &c,
                             const NativeCreatureProfile &profile) {
-  return [&c, &profile](model::Cell p, unsigned x, unsigned y, unsigned z) {
+  const bool hasMist = nativeMagicMistSightAttenuation(c) > 0u;
+  return [&c, &profile, hasMist](model::Cell p, unsigned x, unsigned y, unsigned z) {
     const auto d = c.world.dimensions;
     if (p.x < 0 || p.x >= d.x || p.y < 0 || p.y >= d.y)
       throw std::invalid_argument("native sight sample outside admitted map");
@@ -49,7 +50,7 @@ model::SightSampler sampler(const Continuation &c,
     const auto *bits = reinterpret_cast<const unsigned char *>(&terrain);
     return model::SightSample{cell.kind != 0 || cell.occupant != 65535,
                               (bits[z * 8 + y] & (128u >> x)) != 0,
-                              nativeCellHasMagicMist(c, p)};
+                              hasMist && nativeCellHasMagicMist(c, p)};
   };
 }
 int findGlassesOfVisionWizardSlot(const Continuation &c, unsigned owner) {

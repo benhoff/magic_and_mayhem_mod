@@ -63,15 +63,12 @@ reconstruction::CreatureAcceptanceState NativeCreatureGeometry::actor(unsigned s
   return {int(slot+1),int(a.ai.type),int(a.flag104),int(a.ai.behavior),std::uint8_t(a.block723),t.width,t.height,t.movementKind};
 }
 reconstruction::MovementHelpers NativeCreatureGeometry::movement(){
-  auto v=view();auto d=state_.world.dimensions;reconstruction::MovementHelpers h;h.dimensions={d.x,d.y,d.z};h.boundary=[this]{return profile_.boundary;};h.layer_count=[d]{return d.z;};
-  reconstruction::RecordQueryHelpers q;q.dimensions=h.dimensions;q.boundary=h.boundary;
-  h=reconstruction::with_clearance_tests(h,v);h=reconstruction::with_record_query(h,reconstruction::with_cell_support(q,v));
-  reconstruction::ValidityHelpers valid;valid.dimensions=h.dimensions;h=reconstruction::with_validity_test(h,reconstruction::with_cell_validity_test(valid,v));return reconstruction::with_boundary_test(h);
+  ensureHelpers();
+  return *cachedMovement_;
 }
 reconstruction::CreatureAcceptanceHelpers NativeCreatureGeometry::acceptance(){
-  auto v=view();auto h=movement();reconstruction::CreatureAcceptanceHelpers a;a.dimensions=h.dimensions;
-  a.object_state=[this](unsigned token){if(!token)throw std::invalid_argument("native actor token");return actor(token-1);};
-  a=reconstruction::with_movement_test(a,h);reconstruction::CellHelpers c;c.dimensions=a.dimensions;return reconstruction::with_cell_test(a,reconstruction::with_occupancy_test(c,v.map));
+  ensureHelpers();
+  return *cachedAcceptance_;
 }
 void NativeCreatureGeometry::invalidateHelpers() noexcept{
   cachedCachePtr_=nullptr;
@@ -105,7 +102,8 @@ void NativeCreatureGeometry::ensureHelpers(){
       profile_.terrain.data(),profile_.terrain.size()};
   reconstruction::MovementHelpers h;
   h.dimensions={d.x,d.y,d.z};
-  h.boundary=[this]{return profile_.boundary;};
+  const auto boundary=profile_.boundary;
+  h.boundary=[boundary]{return boundary;};
   h.layer_count=[d]{return d.z;};
   reconstruction::RecordQueryHelpers q;
   q.dimensions=h.dimensions;
@@ -193,9 +191,11 @@ bool NativeCreatureGeometry::reach(const model::AutonomousCreature &a,const mode
   auto attacker=projection(a);attacker.position=source;auto target=projection(b);
   // 0x50c03d..0x50c05e builds a one-cell probe, independently of the
   // attacker's footprint and movement flags, before calling 0x4f4ba0.
-  return model::meleeReach(attacker,target,state_.world.dimensions,[&](auto from,auto to){
-    auto h=movement();const reconstruction::CreatureMovementParameters p{1,1,1,3,0,0,0};
-    return reconstruction::test_creature_line(coordinates(from),coordinates(to),p,{h.dimensions,[h](auto x,auto y,const auto &parameters,int &category,int original){return reconstruction::test_movement(x,y,parameters,category,original,h);}});
+  ensureHelpers();
+  const auto &h=*cachedMovement_;
+  return model::meleeReach(attacker,target,state_.world.dimensions,[&h](auto from,auto to){
+    const reconstruction::CreatureMovementParameters p{1,1,1,3,0,0,0};
+    return reconstruction::test_creature_line(coordinates(from),coordinates(to),p,{h.dimensions,[&h](auto x,auto y,const auto &parameters,int &category,int original){return reconstruction::test_movement(x,y,parameters,category,original,h);}});
   }).admitted;
 }
 void NativeCreatureGeometry::reserve(const model::AutonomousCreature &a,model::Cell p,bool add){
@@ -356,7 +356,6 @@ reconstruction::NeighborHelpers NativeCreatureGeometry::neighbors(const model::A
   const auto objectToken=static_cast<std::uint32_t>(a.ai.slot+1);
   const auto &t=profile_.types.at(a.ai.type);
   const auto acceptState=actor(a.ai.slot);
-  const auto boundary=profile_.boundary;
   const auto routeCostFactor=t.routeCostFactor;
   const bool routeFlagPenalty=t.routeFlagPenalty!=0;
   reconstruction::CreatureScalarState scalarState{};
@@ -389,20 +388,8 @@ reconstruction::NeighborHelpers NativeCreatureGeometry::neighbors(const model::A
       cache.rows.data(),cache.rows.size(),
       cache.layers.data(),cache.layers.size(),
       plane,dims.z};
-  const reconstruction::CellValidityMapView v{map,profile_.terrain.data(),profile_.terrain.size()};
-  reconstruction::MovementHelpers m;
-  m.dimensions=dims;
-  m.boundary=[boundary]{return boundary;};
-  m.layer_count=[layers=dims.z]{return layers;};
-  reconstruction::RecordQueryHelpers q;
-  q.dimensions=dims;
-  q.boundary=m.boundary;
-  m=reconstruction::with_clearance_tests(m,v);
-  m=reconstruction::with_record_query(m,reconstruction::with_cell_support(q,v));
-  reconstruction::ValidityHelpers valid;
-  valid.dimensions=dims;
-  m=reconstruction::with_validity_test(m,reconstruction::with_cell_validity_test(valid,v));
-  m=reconstruction::with_boundary_test(m);
+  ensureHelpers();
+  const auto &m=*cachedMovement_;
   reconstruction::CreatureAcceptanceHelpers acc;
   acc.dimensions=dims;
   acc.object_state=[objectToken,acceptState](std::uint32_t token){

@@ -52,22 +52,48 @@ CreatureMovementParameters movement(const RegionalDangerActor &a) {
           std::uint8_t(a.block723 || a.behavior14)};
 }
 const RegionalDangerActor *actor(const RegionalDangerInputs &in, int slot) {
+  if (slot >= 0 && unsigned(slot) < in.actors.size() &&
+      in.actors[unsigned(slot)].slot == slot)
+    return &in.actors[unsigned(slot)];
   auto it = std::find_if(in.actors.begin(), in.actors.end(),
                          [&](auto &a) { return a.slot == slot; });
   return it == in.actors.end() ? nullptr : &*it;
 }
-std::set<int> vicinity(const std::vector<NavigationRegion> &g, int start,
-                       const CreatureMovementParameters &p, unsigned depth) {
-  std::set<int> out{start}, front{start};
+std::vector<int> vicinity(const std::vector<NavigationRegion> &g, int start,
+                          const CreatureMovementParameters &p, unsigned depth) {
+  std::vector<int> out;
+  out.reserve(32);
+  std::vector<int> front;
+  front.reserve(16);
+  std::vector<int> next;
+  next.reserve(32);
+  std::array<std::uint8_t, 512> stackVisited{};
+  std::vector<std::uint8_t> heapVisited;
+  std::uint8_t *visited = stackVisited.data();
+  if (g.size() > stackVisited.size()) {
+    heapVisited.assign(g.size(), 0u);
+    visited = heapVisited.data();
+  }
+  if (start >= 0 && unsigned(start) < g.size()) {
+    visited[unsigned(start)] = 1u;
+    out.push_back(start);
+    front.push_back(start);
+  }
   for (unsigned n = 0; n < depth; ++n) {
-    std::set<int> next;
+    next.clear();
     for (int id : front)
       for (auto &e : g.at(unsigned(id)).connections)
         if (regionConnectionAdmitted(e, p)) {
-          out.insert(e.destination);
-          next.insert(e.destination);
+          const int dst = e.destination;
+          if (dst >= 0 && unsigned(dst) < g.size() && !visited[unsigned(dst)]) {
+            visited[unsigned(dst)] = 1u;
+            out.push_back(dst);
+            next.push_back(dst);
+          }
         }
-    front = std::move(next);
+    front.swap(next);
+    if (front.empty())
+      break;
   }
   return out;
 }
@@ -243,9 +269,14 @@ void friendly(const std::vector<NavigationRegion> &g, RegionalDangerState &s,
       support /= 2;
     support = product(support, 10);
   }
-  auto at = std::find_if(in.actors.begin(), in.actors.end(),
-                         [&](auto &v) { return v.slot == a.slot; });
-  s.actorSupport.at(unsigned(at - in.actors.begin())) = support;
+  if (a.slot >= 0 && unsigned(a.slot) < in.actors.size() &&
+      in.actors[unsigned(a.slot)].slot == a.slot) {
+    s.actorSupport.at(unsigned(a.slot)) = support;
+  } else {
+    auto at = std::find_if(in.actors.begin(), in.actors.end(),
+                           [&](auto &v) { return v.slot == a.slot; });
+    s.actorSupport.at(unsigned(at - in.actors.begin())) = support;
+  }
   s.deductionTotal = add(s.deductionTotal, support);
 }
 } // namespace
@@ -425,16 +456,20 @@ void validateRegionalDanger(const std::vector<NavigationRegion> &g,
         a.movementKind > 3 || a.type >= 28)
       throw std::invalid_argument("regional danger actor domain");
   };
-  std::set<int> slots;
+  std::array<std::uint8_t, 125> seenSlots{};
   for (auto &a : in.actors) {
     check(a);
-    if (!slots.insert(a.slot).second)
+    if (seenSlots[unsigned(a.slot)])
       throw std::invalid_argument("danger duplicate actor");
+    seenSlots[unsigned(a.slot)] = 1u;
   }
-  if (s.commander != -1 && !slots.count(s.commander))
+  auto hasSlot = [&](int slot) {
+    return slot >= 0 && slot < 125 && seenSlots[unsigned(slot)] != 0u;
+  };
+  if (s.commander != -1 && !hasSlot(s.commander))
     throw std::invalid_argument("danger pending commander reference");
   for (unsigned i = 0; i < 8; ++i) {
-    if (in.commander[i] != -1 && !slots.count(in.commander[i]))
+    if (in.commander[i] != -1 && !hasSlot(in.commander[i]))
       throw std::invalid_argument("danger commander reference");
     if (in.enabled[i] && in.commander[i] < 0)
       throw std::invalid_argument("danger enabled owner has no commander");

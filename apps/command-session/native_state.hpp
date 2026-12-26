@@ -264,6 +264,6 @@ struct NativeProviderState {
     bool valid = false;
     bool terrainValid = false;
   };
-  std::shared_ptr<NativeOccupancyCache> geometryCache;
+  mutable std::shared_ptr<NativeOccupancyCache> geometryCache;
 };
 } // namespace mnm::command_session

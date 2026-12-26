@@ -817,7 +817,26 @@ void validate(const Continuation &c){
     need(a.objects.dimensions.x==d.x&&a.objects.dimensions.y==d.y&&a.objects.dimensions.z==d.z&&
          a.objects.heads.size()==std::uint64_t(d.x)*d.y*d.z&&a.objects.heads.size()<=524288&&a.objects.objects.size()<=1024,
          "native command object action world differs");
-    for(auto h:a.objects.heads)need(h==0xffff||h<a.objects.objects.size(),"native command object head differs");
+    const std::uint16_t objCount16=static_cast<std::uint16_t>(a.objects.objects.size());
+    if(objCount16==0u){
+      const std::size_t hCount=a.objects.heads.size();
+      const auto *hp=a.objects.heads.data();
+      std::uint64_t acc=~std::uint64_t(0u);
+      std::size_t i=0;
+      for(;i+4u<=hCount;i+=4u){
+        std::uint64_t w;
+        std::memcpy(&w,hp+i,sizeof(w));
+        acc&=w;
+      }
+      std::uint16_t tail=0xffffu;
+      for(;i<hCount;++i)tail&=hp[i];
+      need(acc==~std::uint64_t(0u)&&tail==0xffffu,"native command object head differs");
+    }else{
+      std::uint16_t badHead=0u;
+      for(const std::uint16_t h:a.objects.heads)
+        badHead|=static_cast<std::uint16_t>((h!=0xffffu)&(h>=objCount16));
+      need(badHead==0u,"native command object head differs");
+    }
     for(const auto &o:a.objects.objects)need(o.next==0xffff||o.next<a.objects.objects.size(),"native command object link differs");
     for(const auto &s:a.segments)need(s.count<=s.route.size()&&s.cursor<=s.count&&s.regionCursor<s.regionPath.size(),"native command segment cursor differs");
   }
@@ -836,7 +855,16 @@ void validate(const Continuation &c){
     for(const auto &region:native.regions){const auto p=region.position;need(p.x>=0&&p.x<d.x&&p.y>=0&&p.y<d.y&&p.z>=0&&p.z<d.z,"native regional position/index differs");for(const auto &edge:region.connections)need(!edge.cost||(edge.cost>0&&validRegion(edge.destination)),"native regional edge differs");}
     for(const auto &route:a.segments)if(route.regionPending){need(native.route.useRegions&&route.regionCursor<50,"native regional continuation disabled");for(int id:route.regionPath)need(id==-1||validRegion(id),"native regional path reference differs");}
     const auto &search=native.regionalSearch;
-    if(search.initialized){need(validRegion(search.start)&&validRegion(search.destination)&&validRegion(search.best),"native regional search roots differ");std::set<int> ids;for(const auto &node:search.records){need(validRegion(node.node)&&ids.insert(node.node).second&&(node.predecessor==-1||validRegion(node.predecessor)),"native regional search record differs");}need(ids.count(search.start)&&ids.count(search.best),"native regional search records absent");for(const auto &node:search.open)need(ids.count(node.node),"native regional open reference differs");}
+    if(search.initialized){
+      need(validRegion(search.start)&&validRegion(search.destination)&&validRegion(search.best),"native regional search roots differ");
+      std::vector<std::uint8_t> seen(native.regions.size(),0u);
+      for(const auto &node:search.records){
+        need(validRegion(node.node)&&!seen[unsigned(node.node)]&&(node.predecessor==-1||validRegion(node.predecessor)),"native regional search record differs");
+        seen[unsigned(node.node)]=1u;
+      }
+      need(seen[unsigned(search.start)]&&seen[unsigned(search.best)],"native regional search records absent");
+      for(const auto &node:search.open)need(validRegion(node.node)&&seen[unsigned(node.node)],"native regional open reference differs");
+    }
     else need(search.open.empty()&&search.records.empty(),"native absent regional search differs");
     if(native.regionalMaintenance){
       const auto &m=native.regionalMaintenance->state;
@@ -847,7 +875,15 @@ void validate(const Continuation &c){
       for(const auto &edge:{m.working,m.previous})need(edge.cost>=0&&(!edge.cost||validRegion(edge.destination)),"native graph maintenance descriptor");
       const auto &probe=m.probe;need(probe.open.size()<=65536&&probe.records.size()<=65536,"native graph maintenance search bound");
       const auto validNode=[&](unsigned node){return node>=1&&node<=native.cells.size();};
-      if(probe.initialized){std::set<unsigned> ids;for(const auto &v:probe.records)need(validNode(v.node)&&ids.insert(v.node).second&&(!v.record.predecessor||validNode(v.record.predecessor)),"native graph maintenance search record");need(ids.count(probe.best),"native graph maintenance search best");for(const auto &v:probe.open)need(ids.count(v.node),"native graph maintenance open reference");for(const auto &v:probe.records)need(!v.record.predecessor||ids.count(v.record.predecessor),"native graph maintenance predecessor");}
+      if(probe.initialized){
+        std::vector<std::uint64_t> bits((native.cells.size()+63u)/64u,0u);
+        auto hasBit=[&](unsigned node){const unsigned idx=node-1u;return (bits[idx>>6]&(std::uint64_t(1u)<<(idx&63u)))!=0u;};
+        auto setBit=[&](unsigned node){const unsigned idx=node-1u;const std::uint64_t mask=std::uint64_t(1u)<<(idx&63u);const bool fresh=(bits[idx>>6]&mask)==0u;bits[idx>>6]|=mask;return fresh;};
+        for(const auto &v:probe.records)need(validNode(v.node)&&setBit(v.node)&&(!v.record.predecessor||validNode(v.record.predecessor)),"native graph maintenance search record");
+        need(validNode(probe.best)&&hasBit(probe.best),"native graph maintenance search best");
+        for(const auto &v:probe.open)need(validNode(v.node)&&hasBit(v.node),"native graph maintenance open reference");
+        for(const auto &v:probe.records)need(!v.record.predecessor||hasBit(v.record.predecessor),"native graph maintenance predecessor");
+      }
       else need(probe.open.empty()&&probe.records.empty(),"native graph maintenance absent search");
     }
     if(native.regionalDanger){
@@ -879,14 +915,51 @@ void validate(const Continuation &c){
         const auto &records=knowledge.records[owner];
         need(rows.size()==records.size(),"owner knowledge danger memory count");
         for(unsigned i=0;i<rows.size();++i){
-          auto a=rows[i],b=records[i].memory;
-          Writer wa,wb;wa.value(a);wb.value(b);
-          need(wa.bytes==wb.bytes,"owner knowledge danger memory alias");
+          const auto &a=rows[i], &b=records[i].memory;
+          const auto &aa=a.actor, &ba=b.actor;
+          const bool same =
+              a.key==b.key && a.observedTick==b.observedTick &&
+              aa.slot==ba.slot && aa.owner==ba.owner && aa.region==ba.region &&
+              aa.position==ba.position && aa.type==ba.type && aa.typeClass==ba.typeClass &&
+              aa.height==ba.height && aa.width==ba.width && aa.movementKind==ba.movementKind &&
+              aa.health==ba.health && aa.resource==ba.resource &&
+              aa.maximumResource==ba.maximumResource &&
+              aa.inventoryResource==ba.inventoryResource &&
+              aa.threat==ba.threat && aa.aging==ba.aging && aa.attackRange==ba.attackRange &&
+              aa.animationKind==ba.animationKind && aa.active==ba.active &&
+              aa.ranged==ba.ranged && aa.flying==ba.flying && aa.flag104==ba.flag104 &&
+              aa.status114==ba.status114 && aa.block7c==ba.block7c &&
+              aa.block723==ba.block723 && aa.behavior14==ba.behavior14 &&
+              aa.estimatedResource==ba.estimatedResource;
+          need(same,"owner knowledge danger memory alias");
         }
       }
     }
     need((native.route.active!=0)==c.scheduler.continuation,"native shared request continuation alias differs");
-    for(const auto &cell:native.cells)need(cell.occupant==0xffff||(cell.occupant>=1&&cell.occupant<=n),"native provider occupant differs");
+    {
+      const std::uint16_t n16=static_cast<std::uint16_t>(n);
+      const auto *cp=native.cells.data();
+      const std::size_t cCount=native.cells.size();
+      std::uint16_t badOcc=0u;
+      std::size_t i=0;
+      for(;i+4u<=cCount;i+=4u){
+        const std::uint16_t o0=cp[i].occupant;
+        const std::uint16_t o1=cp[i+1].occupant;
+        const std::uint16_t o2=cp[i+2].occupant;
+        const std::uint16_t o3=cp[i+3].occupant;
+        if((o0&o1&o2&o3)!=0xffffu){
+          badOcc|=static_cast<std::uint16_t>((o0!=0xffffu)&(static_cast<std::uint16_t>(o0-1u)>=n16));
+          badOcc|=static_cast<std::uint16_t>((o1!=0xffffu)&(static_cast<std::uint16_t>(o1-1u)>=n16));
+          badOcc|=static_cast<std::uint16_t>((o2!=0xffffu)&(static_cast<std::uint16_t>(o2-1u)>=n16));
+          badOcc|=static_cast<std::uint16_t>((o3!=0xffffu)&(static_cast<std::uint16_t>(o3-1u)>=n16));
+        }
+      }
+      for(;i<cCount;++i){
+        const std::uint16_t o=cp[i].occupant;
+        badOcc|=static_cast<std::uint16_t>((o!=0xffffu)&(static_cast<std::uint16_t>(o-1u)>=n16));
+      }
+      need(badOcc==0u,"native provider occupant differs");
+    }
     auto channel=[](const NativeAnimationChannel &ch){const auto &s=ch.state;need(s.forward.pc<=65536&&s.forward.elapsed<=s.forward.delay&&s.forward.breakFlag<=1&&s.reverseCursor<=s.reverseLength&&s.reverseLength<=65536,"native ANI continuation differs");};
     for(const auto &ani:native.animation){channel(ani.body);channel(ani.overlay);for(const auto &aux:ani.auxiliary)channel(aux);}
     for(const auto &ch:native.worldAnimation)channel(ch);
@@ -940,13 +1013,22 @@ void validate(const Continuation &c){
     need(a.ai.position.x>=0&&a.ai.position.x<d.x&&a.ai.position.y>=0&&a.ai.position.y<d.y&&a.ai.position.z>=0&&a.ai.position.z<d.z,"native command actor position out of bounds");
     reference(a.ai.target);reference(a.alternateTarget);reference(a.castSource);reference(a.castTarget);reference(e.follow);
     need(e.orders.size()<=15&&e.queuedCount==e.orders.size(),"native command queue count differs");
-    std::set<unsigned>serials;
+    std::array<unsigned,15> serials{};
+    std::size_t serialCount=0;
+    unsigned maxSerial=0;
+    bool cursorFound=false;
     for(const auto &o:e.orders){
-      need(o.serial!=0&&serials.insert(o.serial).second,"native command queue serial differs");reference(o.target);
+      need(o.serial!=0,"native command queue serial differs");
+      for(std::size_t k=0;k<serialCount;++k)
+        need(serials[k]!=o.serial,"native command queue serial differs");
+      serials[serialCount++]=o.serial;
+      if(o.serial>maxSerial)maxSerial=o.serial;
+      if(e.orderCursor && *e.orderCursor==o.serial)cursorFound=true;
+      reference(o.target);
       if(o.kind==3)need(o.target>=0,"native command target order is missing its actor");
     }
-    need(e.nextOrderSerial!=0&&(serials.empty()||e.nextOrderSerial>*serials.rbegin()),"native command next serial is exhausted");
-    if(!e.orders.empty())need((e.orderCursor&&serials.count(*e.orderCursor))||(!e.orderCursor&&e.queuedFlag),"unsafe native command queue continuation");
+    need(e.nextOrderSerial!=0&&(serialCount==0||e.nextOrderSerial>maxSerial),"native command next serial is exhausted");
+    if(!e.orders.empty())need((e.orderCursor&&cursorFound)||(!e.orderCursor&&e.queuedFlag),"unsafe native command queue continuation");
   }
 }
 game::Bytes encode(const Continuation &input, unsigned version){

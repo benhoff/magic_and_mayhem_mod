@@ -23,13 +23,33 @@ void observe(Continuation &c, const NativeCreatureProfile &p) {
     c.native.regionalRiskPowers[1] =
         unsigned(std::max(0, c.native.wizards->spellMeta[92].strength));
   }
-  std::vector<model::RegionalDangerActor> live;
-  for (const auto &a : c.world.creatures) {
-    const auto old =
-        std::find_if(in.actors.begin(), in.actors.end(),
-                     [&](auto &v) { return v.slot == int(a.ai.slot); });
-    model::RegionalDangerActor out =
-        old == in.actors.end() ? model::RegionalDangerActor{} : *old;
+  const auto creatureCount = c.world.creatures.size();
+  bool canonical = (in.actors.size() == creatureCount);
+  if (canonical) {
+    for (std::size_t i = 0; i < creatureCount; ++i) {
+      if (in.actors[i].slot != int(c.world.creatures[i].ai.slot)) {
+        canonical = false;
+        break;
+      }
+    }
+  }
+  std::vector<model::RegionalDangerActor> rebuilt;
+  if (!canonical)
+    rebuilt.reserve(creatureCount);
+  for (std::size_t i = 0; i < creatureCount; ++i) {
+    const auto &a = c.world.creatures[i];
+    model::RegionalDangerActor *dst = nullptr;
+    if (canonical) {
+      dst = &in.actors[i];
+    } else {
+      const auto old =
+          std::find_if(in.actors.begin(), in.actors.end(),
+                       [&](auto &v) { return v.slot == int(a.ai.slot); });
+      rebuilt.push_back(old == in.actors.end() ? model::RegionalDangerActor{}
+                                               : *old);
+      dst = &rebuilt.back();
+    }
+    auto &out = *dst;
     out.slot = int(a.ai.slot);
     out.owner = a.ai.owner;
     out.region = a.region;
@@ -72,9 +92,9 @@ void observe(Continuation &c, const NativeCreatureProfile &p) {
     std::memcpy(&out.aging, &age, 4);
     if (c.maintenance.at(a.ai.slot).status77c)
       out.aging /= 2;
-    live.push_back(out);
   }
-  in.actors = std::move(live);
+  if (!canonical)
+    in.actors = std::move(rebuilt);
   // GAP-512B-24 (0x0041f6a0 / 0x004202e0 / 0x00420e20): sync active spell
   // effects (0x41 Pestilence, 0x45 Totem of Life, 0x46 Guardian, 0x5b Totem
   // of Fear, 0x5c Lorelei), world hazards (75 Tornado +10, 34 Meteor Shower
@@ -182,6 +202,7 @@ void updateNativeRegionalDanger(Continuation &c,
   model::updateRegionalDeduction(c.native.regions, d.state, in);
   if (c.native.ownerKnowledge) {
     std::vector<model::OwnerObservation> observations;
+    observations.reserve(in.actors.size());
     for (const auto &actor : in.actors) {
       const auto &live = c.world.creatures.at(unsigned(actor.slot));
       if (c.native.ownerPlanner && c.native.wizards && live.ai.type == 0)
