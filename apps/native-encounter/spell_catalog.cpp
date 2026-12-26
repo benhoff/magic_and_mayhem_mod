@@ -596,6 +596,7 @@ void tickTerrainEditEffect(cs::Continuation &c, const Profile &profile,
                   c, {0u, c.native.tick, SimulationCueKind::effectCue, 1023u,
                       victim.ai.slot, 81u, victim.ai.position});
             }
+            const unsigned savedMode = victim.mode;
             fx.maintenance.health(victim, -int(victim.ai.health), -1, true);
             if (!living(victim)) {
               victim.ai.corpseA = 0u;
@@ -609,6 +610,11 @@ void tickTerrainEditEffect(cs::Continuation &c, const Profile &profile,
                 victim.ai.motion = false;
                 victim.ai.active = false;
               }
+              // Exact Chaos.exe 0x00520100 -> 0x00506d30 (Creature::Release):
+              // Judgement banish releases the slot without clearing Creature.mode (+0xa0),
+              // so a subsequent Chain Lightning targeting the stale frozen/petrified slot
+              // still enters Creature::Shatter (0x00513e40, SFX 1024).
+              victim.mode = savedMode;
             }
             increment(s.impacts);
           }
@@ -826,6 +832,8 @@ void advanceExtendedWizardEffects(
           break;
       }
       tickBombardmentEffect(c, profile, fx, s, desc, i, e);
+      if (i < alreadyTicked.size())
+        alreadyTicked[i] = true;
       break;
     case cs::NativeExtendedEffectKind::persistentZone:
       if (s.economy.originalRules && (e.spell == 62u || e.spell == 89u) &&
@@ -861,9 +869,29 @@ void advanceExtendedWizardEffects(
       tickPersistentZoneEffect(
           c, profile, commands, fx, s, desc, i, e, &alreadyTicked,
           stepProjectilesAtSlot ? &stepProjectilesAtSlot : nullptr);
+      if (i < alreadyTicked.size())
+        alreadyTicked[i] = true;
       break;
     case cs::NativeExtendedEffectKind::totem:
+      if (s.economy.originalRules &&
+          e.placement.parameters[kPe32FireClusterOrdParam] > 0u) {
+        bool deferToLaterFireCluster = false;
+        for (unsigned j = i + 1u; j < s.effects.size(); ++j) {
+          const auto &fe = s.effects[j];
+          if (fe.active && fe.extended && fe.spell == 58u &&
+              fe.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+              fe.extended->hopsRemaining == 64u && fe.extended->damage > 0 &&
+              !fe.extended->trailCells.empty()) {
+            deferToLaterFireCluster = true;
+            break;
+          }
+        }
+        if (deferToLaterFireCluster)
+          break;
+      }
       tickTotemEffect(c, profile, commands, fx, s, desc, i, e);
+      if (i < alreadyTicked.size())
+        alreadyTicked[i] = true;
       break;
     case cs::NativeExtendedEffectKind::terrainEdit:
       tickTerrainEditEffect(c, profile, commands, fx, desc, i);
@@ -878,6 +906,8 @@ void advanceExtendedWizardEffects(
         break;
       }
       tickCastDeliveryEffect(c, profile, commands, fx, s, desc, i, e);
+      if (i < alreadyTicked.size())
+        alreadyTicked[i] = true;
       break;
     default:
       e.active = false;

@@ -542,7 +542,7 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
         (hostile ? (s.economy.originalRules || recipient.owner != 0) : isAllied);
     const bool allowDeadOrDestroyedTarget =
         s.economy.originalRules &&
-        (spell == 60u || spell == 80u || spell == 85u ||
+        (spell == 60u || spell == 80u || spell == 85u || spell == 87u ||
          (spell == 89u && recipient.active));
     need((recipient.active || allowDeadOrDestroyedTarget) &&
              (recipient.health || allowDeadOrDestroyedTarget) &&

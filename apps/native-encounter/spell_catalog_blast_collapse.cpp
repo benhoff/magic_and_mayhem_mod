@@ -149,13 +149,17 @@ void applyAreaDamage(cs::Continuation &c, const cs::NativeConsequences &fx,
 void pushFleeMove(cs::Continuation &c, const Profile &profile,
                   m::OwnedCreatureCommands &commands, m::AutonomousCreature &a,
                   m::Cell awayFrom) {
-  if (!living(a) || a.ai.motion || a.block7c || a.block723 || a.block71c)
+  const bool originalRules =
+      c.native.wizards && c.native.wizards->economy.originalRules;
+  // Exact Chaos.exe 0x00522970 (Creature::TimedForcedMove): calls MoveTo (0x0050fae0)
+  // directly without guarding on a.ai.motion/block7c/block723/block71c; if the creature
+  // is mid-step (a.ai.motion != 0), MoveTo defers the flee destination into route renewal.
+  if (!living(a) ||
+      (!originalRules && (a.ai.motion || a.block7c || a.block723 || a.block71c)))
     return;
   const auto dims = c.world.dimensions;
   const int dx = game::pe32TorusSignedDelta(a.ai.position.x, awayFrom.x, dims.x);
   const int dy = game::pe32TorusSignedDelta(a.ai.position.y, awayFrom.y, dims.y);
-  const bool originalRules =
-      c.native.wizards && c.native.wizards->economy.originalRules;
   if (originalRules) {
     // Exact Chaos.exe 0x00490bc4..0x00490d08 -> 0x00522970 (Creature::StartFleeMove):
     // Step away by (SPELL[91].Duration >> 1) tiles (3) along signed dx/dy while

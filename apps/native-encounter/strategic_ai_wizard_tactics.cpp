@@ -448,9 +448,9 @@ void WizardTacticalContext::consider(unsigned spell, unsigned target,
              spell == 44u || spell == 46u || spell == 50u || spell == 54u ||
              spell == 58u || spell == 60u || spell == 62u || spell == 65u ||
              spell == 69u || spell == 70u || spell == 71u || spell == 72u ||
-             spell == 75u || spell == 76u || spell == 77u || spell == 80u ||
-             spell == 81u || spell == 87u || spell == 88u || spell == 89u ||
-             spell == 91u || spell == 92u) {
+             spell == 75u || spell == 76u || spell == 77u || spell == 78u ||
+             spell == 80u || spell == 81u || spell == 87u || spell == 88u ||
+             spell == 89u || spell == 91u || spell == 92u) {
     brainCostUnits += 1;
   }
   const int manaW = spell < 104u ? std::max(0, spellWaitOf(spell)) : 0;

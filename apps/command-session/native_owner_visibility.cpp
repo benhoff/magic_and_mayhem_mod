@@ -332,6 +332,7 @@ void updateNativeOwnerVisibility(Continuation &c,
     v.prevLocalVisible.resize(c.world.creatures.size(), 0u);
   v.sightedEnemySlots.clear();
   v.lostEnemySlots.clear();
+  v.spotterVoiceCues.clear();
   for (unsigned i = 0; i < c.world.creatures.size(); ++i) {
     auto proj = projection(c, i);
     proj.prevLocalVisible = (v.prevLocalVisible[i] != 0u);
@@ -349,6 +350,9 @@ void updateNativeOwnerVisibility(Continuation &c,
   model::VisibilityNotifyCallbacks notify;
   notify.onEnemySighted = [&](int slot) { v.sightedEnemySlots.push_back(slot); };
   notify.onEnemyLost = [&](int slot) { v.lostEnemySlots.push_back(slot); };
+  notify.onSpotterVoice = [&](int spotterSlot, unsigned soundId) {
+    v.spotterVoiceCues.push_back({spotterSlot, soundId});
+  };
   const auto sample = sampler(c, profile);
   const unsigned mistAttenuation = nativeMagicMistSightAttenuation(c);
   model::updateOwnerVisibility(v.scan, actors, c.world.relation, v.sharing,

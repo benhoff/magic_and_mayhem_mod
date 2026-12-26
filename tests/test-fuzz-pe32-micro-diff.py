@@ -124,6 +124,7 @@ def main() -> int:
         "greek1_multi_wizard_duel",
         "greek12_labyrinth_boss_trio",
         "medieval1_castle_wizard_duel",
+        "medieval16_overlord_finale_clash",
         "medieval16_overlord_multi_wizard_boss_duel",
         "medieval16_overlord_finale_clash",
     }, f"unexpected ai_duel arenas: {ai_duel_arenas}"
@@ -343,6 +344,39 @@ def main() -> int:
     assert d_ok["exactMatch"], f"expected identical inventory match, got {d_ok['firstDivergence']}"
     d_bad = verify_mod.diff_micro_traces(w_inv, n_inv_bad, compare_inventory=True)
     assert not d_bad["exactMatch"] and d_bad["firstInventoryDivergence"] is not None
+
+    # 5. Verify compare_evt normalizes 1-2 tick Wine DIALOGUE (eventType=2) UI-pan lag
+    #    when trigger tick matches, while still flagging mismatched trigger ticks.
+    evt_snaps = [{"tick": t, "creatures": []} for t in (1, 2, 3, 4)]
+    w_evt = {
+        "simSnapshots": evt_snaps,
+        "prngDraws": [],
+        "commandsInjected": [],
+        "evtTransitions": [
+            {"tick": 2, "index": 1, "eventType": 2, "state": 1},
+            {"tick": 3, "index": 1, "eventType": 2, "state": 2},
+        ],
+    }
+    n_evt_ok = {
+        "simSnapshots": evt_snaps,
+        "prngDraws": [],
+        "commandsInjected": [],
+        "evtTransitions": [
+            {"tick": 2, "index": 1, "eventType": 2, "state": 2},
+        ],
+    }
+    n_evt_late = {
+        "simSnapshots": evt_snaps,
+        "prngDraws": [],
+        "commandsInjected": [],
+        "evtTransitions": [
+            {"tick": 3, "index": 1, "eventType": 2, "state": 2},
+        ],
+    }
+    de_ok = verify_mod.diff_micro_traces(w_evt, n_evt_ok, compare_evt=True)
+    assert de_ok["exactMatch"], f"expected DIALOGUE UI-pan normalization match, got {de_ok['firstDivergence']}"
+    de_late = verify_mod.diff_micro_traces(w_evt, n_evt_late, compare_evt=True)
+    assert not de_late["exactMatch"] and de_late["firstEvtDivergence"] is not None
 
     print("test-fuzz-pe32-micro-diff: all checks passed")
     return 0

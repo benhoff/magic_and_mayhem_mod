@@ -104,7 +104,32 @@ void applyDisenchantImpl(cs::Continuation &c, const Profile &profile,
       }
       const int d3 = reconstruction::distance_metric(dx, dy, dz >> 1);
       const unsigned ringIdx = unsigned(d3 >> 1);
-      if (ringIdx != *waveRing)
+      // Exact Chaos.exe 0x004a0455: ET 45 cells execute in MSVC6 qsort BlastWave
+      // allocation order (pe32BlastOrderMsvcOffsets), and the first freeSlotsBefore
+      // positive cells recycle EffectManager slots < ET 6's slot, delaying their
+      // ET 44 -> ET 45 arrival by +1 tick.
+      const auto &offs = game::pe32BlastOrderMsvcOffsets();
+      const unsigned freeSlotsBefore =
+          (currentEffectSlot < s.effects.size())
+              ? s.effects[currentEffectSlot].placement.parameters[54]
+              : 0u;
+      bfsOrder = offs.size();
+      unsigned blastSlot = 0u;
+      unsigned targetBlastSlot = 0u;
+      for (std::size_t oi = 0u; oi < offs.size(); ++oi) {
+        if (!disBlastWave.has_value() ||
+            disBlastWave->atOffset(offs[oi].x, offs[oi].y, offs[oi].z) > 0) {
+          ++blastSlot;
+        }
+        if (offs[oi].x == sdx && offs[oi].y == sdy && offs[oi].z == sdz) {
+          bfsOrder = oi;
+          targetBlastSlot = blastSlot;
+          break;
+        }
+      }
+      const unsigned slotDelay =
+          (targetBlastSlot > 0u && targetBlastSlot <= freeSlotsBefore) ? 1u : 0u;
+      if (ringIdx + slotDelay != *waveRing)
         continue;
       if (visitedActors &&
           std::find(visitedActors->begin(), visitedActors->end(), a.ai.slot) !=
@@ -113,17 +138,6 @@ void applyDisenchantImpl(cs::Continuation &c, const Profile &profile,
       }
       if (visitedActors)
         visitedActors->push_back(a.ai.slot);
-      // Exact Chaos.exe 0x004a0455: ET 45 cells execute in MSVC6 qsort BlastWave
-      // allocation order (pe32BlastOrderMsvcOffsets), so creatures in earlier BFS
-      // shells consume 0x0048ba9c PRNG draws first.
-      const auto &offs = game::pe32BlastOrderMsvcOffsets();
-      bfsOrder = offs.size();
-      for (std::size_t oi = 0u; oi < offs.size(); ++oi) {
-        if (offs[oi].x == sdx && offs[oi].y == sdy && offs[oi].z == sdz) {
-          bfsOrder = oi;
-          break;
-        }
-      }
     }
     orderedTargets.push_back({bfsOrder, a.ai.slot, effectiveStrength});
   }
@@ -531,12 +545,27 @@ void executeChainLightning(cs::Continuation &c, const Profile &profile,
   //   - G06 (0x0048f3a3): select nearest unvisited buffered candidate with dist < 100.
   //   - G07 (0x0048f3e0): subtract SPELL[87].DamageDecay (10) and stop when nextDamage <= 2.
   const unsigned current = ex.target;
-  if (current >= c.world.creatures.size() || !living(c.world.creatures.at(current))) {
+  if (current >= c.world.creatures.size()) {
     ex.hopsRemaining = 0u;
     ex.resolved = true;
     return;
   }
   auto &victim = c.world.creatures.at(current);
+  if (!living(victim)) {
+    // Exact Chaos.exe 0x0048dd6f -> 0x00514860 -> 0x00513e40: Chain Lightning
+    // does not guard on victim->health/active before TakeDamage, so hitting a
+    // banished/dead slot that still retains mode == 1 (petrified) or mode == 2
+    // (frozen) triggers Creature::Shatter (SFX 0x400 / 1024) before stopping.
+    if (s.economy.originalRules && (victim.mode == 1u || victim.mode == 2u) &&
+        !isTargetMagicImmune(c, victim.ai.slot)) {
+      const unsigned retaliateSource =
+          !ex.visitedActors.empty() ? ex.visitedActors.front() : ex.source;
+      fx.damage(victim, std::max(1, ex.damage), int(ex.owner), retaliateSource);
+    }
+    ex.hopsRemaining = 0u;
+    ex.resolved = true;
+    return;
+  }
   // Exact Chaos.exe 0x0048ddb8 / 0x0048f159: Effect+0x64 (visited[0]) is seeded
   // with casterId (ex.source) at cast init so Chain Lightning never bounces back
   // onto its original caster.
@@ -911,7 +940,7 @@ void executeDisenchantEffect(cs::Continuation &c, const Profile &profile,
   auto &ex = *s.effects[effectIdx].extended;
   if (s.economy.originalRules) {
     const unsigned ring = ex.appliedCount;
-    const unsigned maxRings = 10u;
+    const unsigned maxRings = 11u;
     applyDisenchantImpl(c, profile, fx, s, ex.owner, ex.aim, ex.radius, effectIdx,
                         ring, &ex.visitedActors, ex.origin, ex.damage);
     ++ex.appliedCount;

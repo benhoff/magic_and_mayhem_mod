@@ -1071,46 +1071,52 @@ void Combat::advanceCreatureProjectilesAtEffectSlot(unsigned effSlot) {
     if (!hitObj && (code == 3 || code == 0) &&
         (pr.spell == 93u || pr.spell == 94u || pr.spell == 96u ||
          pr.spell == 98u || pr.spell == 99u || pr.spell == 102u) &&
-        c.native.wizards && c.native.wizards->economy.originalRules &&
-        pe32DynamicEffectPoolUsed(*c.native.wizards, c.native.tick) < 1875u) {
-      auto &ws = *c.native.wizards;
-      unsigned trailSlot = UINT32_MAX;
-      for (unsigned j = 0u; j < ws.effects.size(); ++j) {
-        if (!ws.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
-          trailSlot = j;
-          break;
+        c.native.wizards && c.native.wizards->economy.originalRules) {
+      if (pe32DynamicEffectPoolUsed(*c.native.wizards, c.native.tick) >= 1875u) {
+        // Exact Chaos.exe 0x00497666 -> 0x0049cdb0 -> 0x0049ce4e:
+        // ET 19 trail allocation failing on a saturated 1875-slot dynamic pool
+        // triggers pool-full eviction (morphing active ET 26 Gooey Blobs to ET 27).
+        evictPe32EffectsOnPoolFull(c, *p, *c.native.wizards);
+      } else {
+        auto &ws = *c.native.wizards;
+        unsigned trailSlot = UINT32_MAX;
+        for (unsigned j = 0u; j < ws.effects.size(); ++j) {
+          if (!ws.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
+            trailSlot = j;
+            break;
+          }
         }
-      }
-      if (trailSlot != UINT32_MAX) {
-        auto &te = ws.effects[trailSlot];
-        const unsigned gen = te.generation;
-        te = {};
-        te.generation = gen + 1u;
-        if (te.generation == 0u)
-          te.generation = 1u;
-        te.active = true;
-        te.spell = 50u;
-        te.placement.type = 19u;
-        const unsigned trailFireOrd1 =
-            allocatePe32FireClusterOrdForSlot(c, trailSlot, nullptr, trailSlot);
-        if (trailFireOrd1 > 1u)
-          te.placement.parameters[58] = trailFireOrd1 - 1u;
-        cs::NativeExtendedEffect tex;
-        tex.kind = cs::NativeExtendedEffectKind::terrainEdit;
-        tex.resolved = true;
-        tex.source = pr.attacker < c.world.creatures.size() ? pr.attacker : UINT32_MAX;
-        tex.target = UINT32_MAX;
-        tex.owner = 0u;
-        tex.origin = {0, 0, 0};
-        tex.aim = {0, 0, 0};
-        tex.pulseInterval = 1u;
-        tex.hopsRemaining = 19u;
-        // Exact Chaos.exe 0x0049534f -> 0x004983de (ET 19 projectile trail):
-        // ANI_76 / ANI_40 trail puff plays 7 ticks after spawn when spawned into the
-        // projectile's own freed slot (trailSlot == effSlot skips tick t and frees on
-        // t+7 with 7u; slots > effSlot tick once on t and free on t+7 with 8u).
-        tex.remainingTicks = (trailSlot == effSlot) ? 7u : 8u;
-        te.extended = std::move(tex);
+        if (trailSlot != UINT32_MAX) {
+          auto &te = ws.effects[trailSlot];
+          const unsigned gen = te.generation;
+          te = {};
+          te.generation = gen + 1u;
+          if (te.generation == 0u)
+            te.generation = 1u;
+          te.active = true;
+          te.spell = 50u;
+          te.placement.type = 19u;
+          const unsigned trailFireOrd1 =
+              allocatePe32FireClusterOrdForSlot(c, trailSlot, nullptr, trailSlot);
+          if (trailFireOrd1 > 1u)
+            te.placement.parameters[58] = trailFireOrd1 - 1u;
+          cs::NativeExtendedEffect tex;
+          tex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+          tex.resolved = true;
+          tex.source = pr.attacker < c.world.creatures.size() ? pr.attacker : UINT32_MAX;
+          tex.target = UINT32_MAX;
+          tex.owner = 0u;
+          tex.origin = {0, 0, 0};
+          tex.aim = {0, 0, 0};
+          tex.pulseInterval = 1u;
+          tex.hopsRemaining = 19u;
+          // Exact Chaos.exe 0x0049534f -> 0x004983de (ET 19 projectile trail):
+          // ANI_76 / ANI_40 trail puff plays 7 ticks after spawn when spawned into the
+          // projectile's own freed slot (trailSlot == effSlot skips tick t and frees on
+          // t+7 with 7u; slots > effSlot tick once on t and free on t+7 with 8u).
+          tex.remainingTicks = (trailSlot == effSlot) ? 7u : 8u;
+          te.extended = std::move(tex);
+        }
       }
     }
   }

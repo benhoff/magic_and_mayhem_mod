@@ -1037,9 +1037,9 @@ void WizardFrame::advanceSummonThrows() {
           }
         }
         if (materialized) {
-          // Morph ET 6 in-place to ET 8 summon puff (active spawnTick..spawnTick+7 = 8 ticks,
-          // freed on spawnTick+8, matching Chaos.exe EffectManager slot hold) using a
-          // resolved terrainEdit carrier so summonThrow stays strictly in-flight.
+          // Morph ET 6 in-place to ET 8 summon puff (active spawnTick..spawnTick+8 = 9 ticks,
+          // freed on spawnTick+9, matching Chaos.exe EffectManager slot hold and
+          // campaign_mission_deployments.cpp) using a resolved terrainEdit carrier.
           e.spell = 38u;
           e.placement.active = false;
           e.placement.type = 8u;
@@ -1048,7 +1048,7 @@ void WizardFrame::advanceSummonThrows() {
           ex.radius = 0u;
           ex.pulseInterval = 1u;
           ex.hopsRemaining = 8u;
-          ex.remainingTicks = 8u;
+          ex.remainingTicks = 9u;
           ex.appliedCount = c.native.tick + 1u;
         } else {
           e.active = false;

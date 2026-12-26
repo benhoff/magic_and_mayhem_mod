@@ -975,11 +975,12 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
         }
       }
     }
-    // Exact Chaos.exe EVT mid-battle DEPLOYMENT spawns an ET 8 spawn-puff effect
-    // in the lowest free EffectManager slot for 9 ticks (active spawnTick..spawnTick+8),
-    // matching wizards_summons.cpp so subsequent mid-battle spells (e.g. Chain Lightning
-    // ET 48) observe exact EffectManager slot occupancy and lower-slot recycle timing.
-    if (c.native.tick > 1u && c.native.wizards &&
+    // Exact Chaos.exe EVT DEPLOYMENT (both initial tick-1 and mid-battle) spawns an
+    // ET 8 spawn-puff effect in the lowest free EffectManager slot for 9 ticks
+    // (active spawnTick..spawnTick+8), matching wizards_summons.cpp so subsequent
+    // spells (e.g. Chain Lightning ET 48, Tangle Vine ET 56) observe exact
+    // EffectManager slot occupancy and lower-slot recycle timing.
+    if (c.native.tick >= 1u && c.native.wizards &&
         c.native.wizards->economy.originalRules) {
       auto &s = *c.native.wizards;
       unsigned puffSlot = UINT32_MAX;

@@ -702,31 +702,10 @@ void activateTangleVineDelivery(cs::Continuation &c, const Profile &profile,
     e.extended.reset();
     return;
   }
-  unsigned rootSlot = slotIdx;
-  if (s.economy.originalRules) {
-    // Exact Chaos.exe 0x0048e49b -> EffectManager::Alloc(0x38): allocate ET 56
-    // Tangle Vine root in the lowest free EffectManager slot before freeing ET 6,
-    // so if ET 6 sat above freed slots (e.g. post-t=10 EVT expiry), the root
-    // recycles slot 0 and its heightStep=1 wings allocate above it (> rootSlot)
-    // and tick on the same tick.
-    unsigned newSlot = UINT32_MAX;
-    for (unsigned j = 0u; j < s.effects.size(); ++j) {
-      if (j != slotIdx && !s.effects[j].active) {
-        newSlot = j;
-        break;
-      }
-    }
-    if (newSlot != UINT32_MAX && newSlot != slotIdx) {
-      auto moved = std::move(s.effects[slotIdx]);
-      s.effects[slotIdx].active = false;
-      s.effects[slotIdx].extended.reset();
-      const unsigned gen = s.effects[newSlot].generation;
-      s.effects[newSlot] = std::move(moved);
-      s.effects[newSlot].generation = gen;
-      increment(s.effects[newSlot].generation);
-      rootSlot = newSlot;
-    }
-  }
+  // Exact Chaos.exe 0x0048e58e..0x0048e598: ET 6 morphs IN-PLACE via 0x00494ab0
+  // into ET 56 (TANGLE_VINE) without reallocating its EffectManager slot, so its
+  // heightStep==1 wing children observe exact slot ordering relative to ET 6's slot.
+  const unsigned rootSlot = slotIdx;
   auto &ex2 = *s.effects[rootSlot].extended;
   const int chainLen = spellData1(profile, 35u, desc.defaultData1 > 0 ? desc.defaultData1 : 5);
   ex2.hopsRemaining = unsigned(std::max(0, chainLen - 2));
@@ -1057,7 +1036,7 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     const unsigned et45Life =
         desc.kind == Pe32SpellHandlerKind::magicMist
             ? 17u
-            : (desc.kind == Pe32SpellHandlerKind::bury ? 16u : 10u);
+            : (desc.kind == Pe32SpellHandlerKind::bury ? 16u : 14u);
     // Exact Chaos.exe 0x0049ff6f..0x0049ff74: BlastWave mode != 0 (Disenchant mode=2,
     // Bury mode=3, Magic Mist mode=4) sets ignoreResistance=true so solid terrain blocks
     // wave propagation instead of capping absorption by blastResistance.
@@ -1068,6 +1047,14 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     // admitted MSVC-order prefix.
     e.placement.parameters[kPe32BlastLeaseAvailParam] =
         admitted < UINT32_MAX ? (admitted + 1u) : 0u;
+    if (desc.kind == Pe32SpellHandlerKind::disenchant) {
+      unsigned freeSlotsBefore = 0u;
+      for (unsigned j = 0u; j < slotIdx && j < s.effects.size(); ++j) {
+        if (!s.effects[j].active && !isPe32EffectSlotBusy(c, j))
+          ++freeSlotsBefore;
+      }
+      e.placement.parameters[54] = freeSlotsBefore;
+    }
     // Exact Chaos.exe 0x0048bcab / 0x0048d461 / 0x0048d679: after BlastWave spawns
     // ET 44/45 children into the 1875-slot dynamic pool, the parent ET 6 orb frees its slot.
     e.placement.parameters[kPe32BlastLeaseParentFreedParam] = 1u;

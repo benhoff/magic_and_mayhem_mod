@@ -2447,8 +2447,8 @@ void testCampaignVisionSharingMatchesPe32(const std::filesystem::path &installRo
     }
   }
 
-  // 2. Explicit DIPLOMACY ViewArmy + CanView = True / False (PE32 0x55378f -> 0x460c90):
-  //    enables directional sharing[viewed][viewer] and clears it on CanView = False.
+  // 2. Explicit DIPLOMACY ViewArmy + CanView = True / False (PE32 0x55378f -> 0x4655e0):
+  //    Army::SetCanView writes +0x20 symmetrically on both armies and clears both on False.
   {
     const std::string scriptText =
         "[EVENT_1]\n"
@@ -2510,11 +2510,11 @@ void testCampaignVisionSharingMatchesPe32(const std::filesystem::path &installRo
       require(ally != nullptr, "AllyRedcap deployed");
       require(c.world.relation[unsigned(wOwner)][0] == 1, "Wandering friendly to Cornelius");
       require(c.native.ownerVisibility->sharing[unsigned(wOwner)][0] == 1 &&
-                  c.native.ownerVisibility->sharing[0][unsigned(wOwner)] == 0,
-              "DIPLOMACY CanView=True enables directional sharing[viewed][viewer]");
+                  c.native.ownerVisibility->sharing[0][unsigned(wOwner)] == 1,
+              "DIPLOMACY CanView=True enables symmetric sharing (Chaos.exe 0x004655e0)");
       require(c.native.regionalDanger->inputs.shared[unsigned(wOwner)][0] == 1 &&
-                  c.native.regionalDanger->inputs.shared[0][unsigned(wOwner)] == 0,
-              "DIPLOMACY CanView=True mirrors into regionalDanger.inputs.shared");
+                  c.native.regionalDanger->inputs.shared[0][unsigned(wOwner)] == 1,
+              "DIPLOMACY CanView=True mirrors symmetric sharing into regionalDanger.inputs.shared");
       require(c.world.creatures[ally->slot].ai.visible[0] == 30u,
               "DIPLOMACY CanView=True immediately reveals viewed army's living actors");
     }
@@ -2525,8 +2525,10 @@ void testCampaignVisionSharingMatchesPe32(const std::filesystem::path &installRo
       require(c.world.relation[unsigned(wOwner)][0] == 1,
               "CanView=False preserves friendly alliance relation");
       require(c.native.ownerVisibility->sharing[unsigned(wOwner)][0] == 0 &&
-                  c.native.regionalDanger->inputs.shared[unsigned(wOwner)][0] == 0,
-              "CanView=False disables vision sharing");
+                  c.native.ownerVisibility->sharing[0][unsigned(wOwner)] == 0 &&
+                  c.native.regionalDanger->inputs.shared[unsigned(wOwner)][0] == 0 &&
+                  c.native.regionalDanger->inputs.shared[0][unsigned(wOwner)] == 0,
+              "CanView=False disables symmetric vision sharing");
     }
   }
 }

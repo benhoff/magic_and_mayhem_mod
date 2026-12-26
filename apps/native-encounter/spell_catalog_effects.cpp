@@ -428,45 +428,10 @@ bool handleLevitate(TargetedApplyContext &ctx) {
     const auto dims = ctx.c.world.dimensions;
     const m::Cell pos = ctx.target.ai.position;
     const int topZ = std::min(dims.z - 1, pos.z + std::max(1, liftDelta));
-    cs::NativeCreatureGeometry geometry(ctx.c, ctx.profile.native);
-    std::optional<m::Cell> liftDest;
-    for (int z = topZ; z > pos.z; --z) {
-      const m::Cell candidate{pos.x, pos.y, z};
-      if (geometry.legal(ctx.target, candidate)) {
-        liftDest = candidate;
-        break;
-      }
-    }
-    if (!liftDest) {
-      // Exact Chaos.exe 0x00520df5 -> 0x004f5230 Map::FindNearestValidPlacement:
-      // search nearby airborne cells around (pos.x, pos.y, topZ) without gravity-drop.
-      const bool wrapEdges = ctx.profile.navigationSeal.empty();
-      const int maxX = std::max(1, dims.x - int(ctx.target.width));
-      const int maxY = std::max(1, dims.y - int(ctx.target.width));
-      for (int radius = 1; radius <= 3 && !liftDest; ++radius) {
-        for (int dy = -radius; dy <= radius && !liftDest; ++dy) {
-          for (int dx = -radius; dx <= radius && !liftDest; ++dx) {
-            if (std::max(std::abs(dx), std::abs(dy)) != radius)
-              continue;
-            int nx = pos.x + dx;
-            int ny = pos.y + dy;
-            if (wrapEdges) {
-              nx = wrapCoord(nx, dims.x);
-              ny = wrapCoord(ny, dims.y);
-            } else if (nx < 1 || nx > maxX || ny < 1 || ny > maxY) {
-              continue;
-            }
-            for (int z = topZ; z > pos.z; --z) {
-              const m::Cell cand{nx, ny, z};
-              if (geometry.legal(ctx.target, cand)) {
-                liftDest = cand;
-                break;
-              }
-            }
-          }
-        }
-      }
-    }
+    // Exact Chaos.exe 0x00520d2e..0x00520df5: resolve (pos.x, pos.y, topZ) via
+    // Map::FindNearestValidPlacement (0x004f5230) with flag104=1 already set.
+    const std::optional<m::Cell> liftDest = resolvePe32NearestStand(
+        ctx.c, ctx.profile, ctx.target.ai.slot, m::Cell{pos.x, pos.y, topZ}, false);
     // Exact Chaos.exe 0x00520e38 -> 0x00520e58: issue MoveTo BEFORE setting
     // status819 (+0x798) so formActive/isLevitateBlocked does not reject the lift order!
     if (liftDest && !(*liftDest == pos))

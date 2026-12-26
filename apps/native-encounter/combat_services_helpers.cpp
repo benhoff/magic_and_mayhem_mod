@@ -500,7 +500,8 @@ void Combat::expireCreatureStatus(m::AutonomousCreature &a) {
         if (occ == 0xffffu || occ == 0u)
           continue;
         const unsigned otherSlot = unsigned(occ - 1u);
-        if (otherSlot >= c.world.creatures.size() || otherSlot == a.ai.slot)
+        if (otherSlot >= c.world.creatures.size() ||
+            (!strictPest && otherSlot == a.ai.slot))
           continue;
         const bool alreadyInf = c.maintenance.at(otherSlot).status114 != 0u;
         const auto otherType = c.world.creatures.at(otherSlot).ai.type;

@@ -339,13 +339,23 @@ bool refineStraightCastTravelAndCollision(const cs::Continuation &c,
     rz = std::clamp(src.finePosition.z + aimZ + off.z, 0, maxFz);
   }
   std::int32_t tx = endFine[0], ty = endFine[1], tz = endFine[2];
-  const bool useTargetAim =
-      ex.target < c.world.creatures.size() &&
-      (living(c.world.creatures.at(ex.target)) ||
-       (e.spell == 89u && c.world.creatures.at(ex.target).ai.active));
+  const bool targetLiving =
+      ex.target < c.world.creatures.size() && living(c.world.creatures.at(ex.target));
+  const bool targetDeadCorpseSuperFireball =
+      e.spell == 89u && ex.target < c.world.creatures.size() && !targetLiving &&
+      c.world.creatures.at(ex.target).ai.active;
+  const bool useTargetAim = targetLiving;
   if (e.spell == 89u && !useTargetAim) {
-    // Exact Chaos.exe 0x0057ba26: ground-targeted ET 2 aims at tile center z*16 + 8.
-    tz = std::clamp(ex.aim.z * 16 + 8, 0, maxFz);
+    // Exact Chaos.exe 0x0057ba26: ground-targeted (or dead-corpse-targeted) ET 2
+    // aims at tile center (x*32 + 16, y*32 + 16, z*16 + 8).
+    if (targetDeadCorpseSuperFireball) {
+      const auto &tgt = c.world.creatures.at(ex.target);
+      tx = wrapCoord(tgt.ai.position.x * 32 + 16, spanFx);
+      ty = wrapCoord(tgt.ai.position.y * 32 + 16, spanFy);
+      tz = std::clamp(tgt.ai.position.z * 16 + 8, 0, maxFz);
+    } else {
+      tz = std::clamp(ex.aim.z * 16 + 8, 0, maxFz);
+    }
   }
   if (useTargetAim) {
     const auto &tgt = c.world.creatures.at(ex.target);

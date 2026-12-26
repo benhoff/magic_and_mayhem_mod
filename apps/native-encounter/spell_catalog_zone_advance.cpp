@@ -1004,7 +1004,8 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
 
 namespace mnm::encounter {
 
-unsigned pe32DynamicEffectPoolUsed(cs::NativeWizardState &s, unsigned tick) {
+unsigned pe32DynamicEffectPoolUsed(cs::NativeWizardState &s, unsigned tick,
+                                   const cs::Continuation *c) {
   unsigned used = 0u;
   for (const auto &ef : s.effects) {
     if (!ef.active)
@@ -1015,6 +1016,12 @@ unsigned pe32DynamicEffectPoolUsed(cs::NativeWizardState &s, unsigned tick) {
       continue;
     else
       ++used;
+  }
+  if (c) {
+    for (const auto &pr : c->native.projectiles) {
+      if (pr.active)
+        ++used;
+    }
   }
   std::size_t write = 0u;
   for (std::size_t i = 0u; i < s.blastPoolLeases.size(); ++i) {

@@ -1089,9 +1089,11 @@ void pulseJudgementZone(ZoneTickContext &ctx) {
   auto allocateSkyBoltSlot = [&]() -> cs::NativeWizardEffect * {
     // Search existing inactive slots without reallocating ctx.s.effects (which would
     // invalidate caller references e / ctx.ex during the effect-tick loop).
-    for (auto &slot : ctx.s.effects) {
-      if (!slot.active)
-        return &slot;
+    // Exact Chaos.exe 0x0049cdb0: also skip slots occupied by active creature projectiles
+    // (ET 4/5/34) in the shared EffectManager pool.
+    for (unsigned j = 0u; j < ctx.s.effects.size(); ++j) {
+      if (!ctx.s.effects[j].active && !isPe32EffectSlotBusy(ctx.c, j))
+        return &ctx.s.effects[j];
     }
     return nullptr;
   };

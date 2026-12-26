@@ -532,12 +532,17 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
     }
 
     // Exact Chaos.exe 0x0044fbb0 (TaskKind42 Excalibur 83):
-    // admits all allies including wizards, excluding existing overlay (0x51fef0 != 0)
-    // and Lucifer's Farewell (+0x78c != 0).
-    if (!ctx.enemies.empty() && ctx.readyNow(83) && overlayMode == 0u &&
+    // iterates strictly owned allies (0x0040f951: a.owner == caster.owner),
+    // excluding existing overlay (0x51fef0 != 0) and Lucifer's Farewell (+0x78c != 0).
+    // When enemies are absent, Chaos.exe still evaluates each eligible owned ally
+    // (consuming 1 Brain 1 budget unit) with a neutral 0.0 score that loses to
+    // Kind 9/11/etc. strategic tasks.
+    if (a.ai.owner == ctx.owner && ctx.readyNow(83) && overlayMode == 0u &&
         am.status78c == 0u && !hasPendingTargetedSpell(s, 83, aid)) {
-      if (const auto st = ctx.resolveSpellStand(83u, aid, a.ai.position, false, true, 0u, 50);
-          st.found) {
+      if (ctx.enemies.empty()) {
+        ctx.brainCostUnits += 1;
+      } else if (const auto st = ctx.resolveSpellStand(83u, aid, a.ai.position, false, true, 0u, 50);
+                 st.found) {
         const auto ev = game::pe32AiScoreExcalibur(
             makeAllyBuffInput(83u, cellChebyshev(st.stand, a.ai.position),
                               st.travelTicks, allyAreaAllies, allyAreaEnemies),
@@ -550,12 +555,16 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
     }
 
     // Exact Chaos.exe 0x004502b0 (TaskKind43 Scythian Bow 78):
+    // iterates strictly owned allies (0x0040f951: a.owner == caster.owner),
     // excludes overlay (0x51fef0 != 0) and +0x78c, and uses max(r93, r94, r95, r78)
-    // without global fallback when local opponents are empty.
-    if (!ctx.enemies.empty() && ctx.readyNow(78) && overlayMode == 0u &&
+    // without global fallback when local opponents are empty; still consumes 1 Brain 1
+    // budget unit per eligible owned ally when enemies are absent (0x004506ec..0x00450710).
+    if (a.ai.owner == ctx.owner && ctx.readyNow(78) && overlayMode == 0u &&
         am.status78c == 0u && !hasPendingTargetedSpell(s, 78, aid)) {
-      if (const auto st = ctx.resolveSpellStand(78u, aid, a.ai.position, false, true, 0u, 50);
-          st.found) {
+      if (ctx.enemies.empty()) {
+        ctx.brainCostUnits += 1;
+      } else if (const auto st = ctx.resolveSpellStand(78u, aid, a.ai.position, false, true, 0u, 50);
+                 st.found) {
         const auto area78Allies =
             obsRange78 == obsRange
                 ? allyAreaAllies

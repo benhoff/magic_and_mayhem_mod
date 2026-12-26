@@ -2740,23 +2740,29 @@ def diff_micro_traces(
     n_sounds3d_by_tick: dict[int, list[int]] = {}
     # Compare ALL 3D SFX IDs (both <700 creature strikes/impacts/flinches/taunts/deaths/
     # wing-beats/ranged casts AND >=700 spells/effects/totems/artifacts/portals).
-    # Exclude only 1029 ('Mana recharge' EffectType 0x11 at 0x00496228/0x0049907d),
-    # which retries PlaySound3D every tick in headless Wine whenever DirectSound
-    # returns handle 0 due to FOW/camera distance cutoff.
-    _FOW_LOOP_RETRY_3D_CALLERS = {"0x00496228", "0x0049907d"}
+    # Exclude FOW/off-screen loop-retry 3D sounds that retry PlaySound3D every tick
+    # in headless Wine whenever DirectSound returns handle 0 due to camera cutoff:
+    #   - 1029 ('Mana recharge' EffectType 0x11 at 0x00496228/0x0049907d)
+    #   - 710  ('Magic Sphere' looping hum EffectType 0x03 at 0x00497601)
+    _FOW_LOOP_RETRY_3D_CALLERS = {
+        (1029, "0x00496228"),
+        (1029, "0x0049907d"),
+        (710, "0x00497601"),
+    }
     if compare_sounds_3d:
         for ev in wine_trace.get("sounds3d") or []:
             snd = int(ev.get("soundId", 0))
             caller = str(ev.get("callerVa", "")).lower()
             if snd <= 0:
                 continue
-            if snd == 1029 and caller in _FOW_LOOP_RETRY_3D_CALLERS:
+            if (snd, caller) in _FOW_LOOP_RETRY_3D_CALLERS:
                 continue
             w_sounds3d_by_tick.setdefault(int(ev.get("tick", 0)), []).append(snd)
         for ev in native_trace.get("sounds3d") or []:
             snd = int(ev.get("soundId", 0))
-            if snd > 0:
-                n_sounds3d_by_tick.setdefault(int(ev.get("tick", 0)), []).append(snd)
+            if snd <= 0 or snd == 1029:
+                continue
+            n_sounds3d_by_tick.setdefault(int(ev.get("tick", 0)), []).append(snd)
 
     w_effects_by_tick: dict[int, set[int]] = {}
     n_effects_by_tick: dict[int, set[int]] = {}
@@ -2860,6 +2866,28 @@ def diff_micro_traces(
             n_evt_by_tick.setdefault(t, []).append(
                 [int(ev.get("index", -1)), int(ev.get("eventType", -1)), int(ev.get("state", -1))]
             )
+        # In Wine with g_auto_dismiss_dialogue, non-tutorial DIALOGUE (eventType==2)
+        # pauses the UI for SpeechBox camera pan/advance so oracle_observer.c logs
+        # [idx, 2, 1] on trigger tick T and [idx, 2, 2] on T+1..T+2 (after the
+        # g_last_evt_scan_tick gate), whereas headless Native auto-completes [idx, 2, 2]
+        # on exact trigger tick T. Normalize only when trigger tick T and completion match.
+        for t in sorted(list(w_evt_by_tick.keys())):
+            w_list = w_evt_by_tick.get(t, [])
+            n_list = n_evt_by_tick.get(t, [])
+            for idx, etype, st in list(w_list):
+                if etype != 2 or st != 1:
+                    continue
+                if [idx, 2, 2] not in n_list:
+                    continue
+                for dt in (1, 2):
+                    later = w_evt_by_tick.get(t + dt, [])
+                    if [idx, 2, 2] in later:
+                        later.remove([idx, 2, 2])
+                        if not later:
+                            w_evt_by_tick.pop(t + dt, None)
+                        w_list.remove([idx, 2, 1])
+                        w_list.append([idx, 2, 2])
+                        break
 
     actor_fields = list(EXACT_ACTOR_FIELDS) + (["fine"] if compare_fine else [])
 

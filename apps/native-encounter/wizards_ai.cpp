@@ -83,14 +83,16 @@ void WizardFrame::competeWithStrategicDefense(
         manaStarved = true;
     }
   }
-  // Allow mana-starved AI wizards (cannot afford any known spell) to evaluate
-  // passive strategic movement (OccupyPowerPoint / CollectMana / Scout) after
-  // the 2-tick opening startup cadence so out-of-mana bosses with creatures
-  // never freeze in place while preserving exact opening ticks 1..2.
+  // Allow idle/mana-starved AI wizards to evaluate passive strategic movement
+  // (OccupyPowerPoint / CollectMana / Scout) only after the 2-tick opening startup
+  // cadence so out-of-mana bosses never freeze in place while preserving exact
+  // opening ticks 1..2 (0x0046b598).
   const bool allowManaStarvedPassive = manaStarved && s.tick > 2u;
+  const bool allowSoloPassive =
+      !hasOwnedSquad && (!s.economy.originalRules || s.tick > 2u);
   const auto bestDefense = evaluateBestWizardStrategicDefense(
       c, profile, v.actor,
-      !chosen.has_value() && (!hasOwnedSquad || allowManaStarvedPassive));
+      !chosen.has_value() && (allowSoloPassive || allowManaStarvedPassive));
   unsigned activeDefKind = 0u;
   float activeDefScore = -1.0f;
   const bool hasActiveDef = hasActiveWizardStrategicDefense(

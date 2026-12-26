@@ -365,7 +365,8 @@ void Combat::checkStepTileFireAndCrush(m::AutonomousCreature &a) {
 bool Combat::hasAdjacentHostileForRenewal(const m::AutonomousCreature &a) {
   // Exact Chaos.exe 0x00516fd0 (Creature::HasAdjacentHostileForRenewal):
   // returns true when a visible active living hostile is within melee reach (0x0050bd60)
-  // and actor is not already block723 or Levitating (+0x798 -> status819).
+  // and actor is not already block723 or Levitating (+0x798 = status819, temporarily
+  // cleared across movementBehavior renewal at 0x00510045..0x0051011b).
   if (!a.ai.active || !a.ai.health || a.block723 != 0u)
     return false;
   if (a.ai.slot < c.maintenance.size() && c.maintenance[a.ai.slot].status819 != 0u)

@@ -644,7 +644,7 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
   cast::CastAdmissionServices lower;
   lower.pool = [&]() -> std::optional<unsigned> {
     const unsigned poolUsed =
-        s.economy.originalRules ? pe32DynamicEffectPoolUsed(s, c.native.tick) : 0u;
+        s.economy.originalRules ? pe32DynamicEffectPoolUsed(s, c.native.tick, &c) : 0u;
     if (s.economy.originalRules && poolUsed >= 1875u) {
       evictPe32EffectsOnPoolFull(c, profile, s);
       return std::nullopt;
@@ -729,6 +729,12 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
                                   isSpecialSummon, slot, type, effect);
   };
   lower.adjust = [&](unsigned slot, const auto &, auto &dest) {
+    // Exact Chaos.exe 0x0048ea10 (SPELL_55 Teleport): store the raw clicked destination
+    // at cast admission and resolve Map::FindNearestValidPlacement (0x004f5230) when
+    // ET 0x17 executes arrival (performTeleport), rather than mutating dest via
+    // findLegalStandNear at cast start.
+    if (s.economy.originalRules && spell == 55u)
+      return true;
     return adjustTeleportDestination(c, profile, slot, dest);
   };
   lower.relocate = [&](auto &a, auto dest, bool) {

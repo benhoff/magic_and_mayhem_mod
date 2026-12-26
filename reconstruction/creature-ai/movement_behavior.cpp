@@ -13,13 +13,19 @@ void movementBehavior(AutonomousCreature &a, CreatureExecution &e,
   if (e.routeChanged) {
     e.routeChanged = 0;
     e.markerB73 = 1;
+    // Exact Chaos.exe 0x00510045..0x0051011b: temporarily clear +0x798 (Levitate
+    // status819 / form), +0xde3 (blockDE3), and +0x71c (block71c) across route
+    // renewal so MoveTo (0x0050fae0) / Push (0x0051f270) run unimpeded.
     unsigned savedForm = a.form, savedBlock = a.blockDE3, saved71c = a.block71c;
+    unsigned savedLev819 = m.status819;
     a.form = a.blockDE3 = a.block71c = 0;
+    m.status819 = 0;
     if (a.block723) {
       a.block723 = 0;
       s.renew(a, v.renewedOrder);
       a.block71c = saved71c;
       a.form = savedForm;
+      m.status819 = savedLev819;
       a.blockDE3 = savedBlock;
       if (a.block723)
         return;
@@ -28,6 +34,7 @@ void movementBehavior(AutonomousCreature &a, CreatureExecution &e,
       else s.move(a, a.destination);
       a.block71c = saved71c;
       a.form = savedForm;
+      m.status819 = savedLev819;
       a.blockDE3 = savedBlock;
       return;
     }

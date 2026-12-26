@@ -25,6 +25,10 @@ struct VisibilityState {
 struct VisibilityNotifyCallbacks {
   std::function<void(int slot)> onEnemySighted; // 0x004d9890(creature, 0)
   std::function<void(int slot)> onEnemyLost;    // 0x004d9ac0(creature)
+  // Exact 0x00508da1..0x00508e0a (Creature::SetVisible): when a newly spotted
+  // creature transitions visible[owner] 0 -> 30 for localPlayer or shared ally,
+  // spotter species {2->75, 21->193, 19->264} plays a 3D sighting callout.
+  std::function<void(int spotterSlot, unsigned soundId)> onSpotterVoice;
 };
 using VisionRelations = std::array<std::array<std::uint8_t, 8>, 8>;
 struct SightSample {

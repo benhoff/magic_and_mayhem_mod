@@ -193,6 +193,20 @@ void updateOwnerVisibility(
           (a.engaged || a.incoming || a.readiness) && a.target == b.slot;
       if (!locked && !sight(a, b))
         continue;
+      if (hasLocalPlayer && b.visible[unsigned(a.owner)] == 0u &&
+          (a.owner == state.localPlayer ||
+           shared(relations, sharing, a.owner, unsigned(state.localPlayer))) &&
+          notify.onSpotterVoice) {
+        unsigned voiceSound = 0u;
+        if (a.type == 2)
+          voiceSound = 75u;
+        else if (a.type == 21)
+          voiceSound = 193u;
+        else if (a.type == 19)
+          voiceSound = 264u;
+        if (voiceSound != 0u)
+          notify.onSpotterVoice(a.slot, voiceSound);
+      }
       b.visible[unsigned(a.owner)] = 30;
       b.observer[unsigned(a.owner)] = -1;
       for (unsigned owner = 0; owner < 8; ++owner)

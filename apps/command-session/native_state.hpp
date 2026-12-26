@@ -73,6 +73,11 @@ struct NativeOwnerVisibility {
   std::vector<std::uint8_t> prevLocalVisible;
   std::vector<int> sightedEnemySlots;
   std::vector<int> lostEnemySlots;
+  struct SpotterVoiceCue {
+    int spotterSlot = -1;
+    unsigned soundId = 0u;
+  };
+  std::vector<SpotterVoiceCue> spotterVoiceCues;
 };
 struct NativeOwnerReplanning {
   reconstruction::combat::OwnerTask6Admission admission;

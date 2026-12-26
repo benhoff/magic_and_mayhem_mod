@@ -337,13 +337,13 @@ class NativeContext {
     s.tileKind=[this](model::Cell p){const auto d=c_.world.dimensions;return c_.native.cells.at((std::size_t(p.z)*d.y+p.y)*d.x+p.x).kind;};
     s.tileHeight=[this](unsigned kind){return p_->terrain.at(kind).classification_94;};
     s.animation=[this,&selectedSamples](auto &actor,unsigned sequence,unsigned reverse){selectedSamples=true;play(actor,sequence,reverse);};
-    s.sample=[this,&initial](const auto &actor,unsigned bank,unsigned index){if(bank==0x71e)return initial.inlineSample;need(bank>=0xd8&&bank<0xd8+48*4,"native motion profile bank unavailable");return int(scalar(actor).type_d8.at((bank-0xd8)/4+index));};
+    s.sample=[this,&initial](const auto &actor,unsigned bank,unsigned index){if(bank==0x71e)return initial.inlineSample;need(bank>=0xd8&&bank<0xd8+48*4,"native motion profile bank unavailable");return int(p_->types.at(actor.ai.type).scalar.type_d8.at((bank-0xd8)/4+index));};
     s.attack=[this](auto &actor,const auto &target){facing(actor,target.ai.position);play(actor,24+c_.execution.at(actor.ai.slot).animationFacing,0);};
     s.action=[&commands](auto &actor,unsigned kind){commands.action(actor,kind);};
     model::initializeMotionSegment(a,c_.execution.at(slot),motion,initial,c_.actions.segments.at(slot),c_.world,{p_->cameraTurn,p_->defaultScalar},s);
     if(!selectedSamples)return;
     if(initial.sampleBank==0x71e)motion.samples.fill(initial.inlineSample);
-    else {need(initial.sampleBank>=0xd8&&initial.sampleBank<0xd8+48*4,"native sample bank unavailable");const auto base=(initial.sampleBank-0xd8)/4;auto values=scalar(a).type_d8;for(unsigned i=0;i<48;++i)motion.samples[i]=int(values[i]);
+    else {need(initial.sampleBank>=0xd8&&initial.sampleBank<0xd8+48*4,"native sample bank unavailable");const auto base=(initial.sampleBank-0xd8)/4;const auto &values=p_->types.at(a.ai.type).scalar.type_d8;for(unsigned i=0;i<48;++i)motion.samples[i]=int(values[i]);
       unsigned span=0;for(unsigned i=0;i<12;++i)span+=values[i];
       const auto &markers=p_->types.at(a.ai.type).markerOffsets;
       const bool hasMarkers=std::any_of(markers.begin(),markers.end(),[](int v){return v!=0;});

@@ -966,12 +966,12 @@ void CampaignMissionSession::syncDiplomacyToSession(bool refreshActorVisibility)
         if (ownerB < 0 || ownerB >= 8 || ownerA == ownerB)
           continue;
         const bool friendly = dip.areFriendly(names[i], names[j]);
-        // Exact Chaos.exe (0x460b30 / 0x4616f4 / 0x460c90 / 0x55378f):
+        // Exact Chaos.exe (0x460b30 / 0x4616f4 / 0x460c90 / 0x55378f / 0x4655e0):
         // Army_N F/E relations set +0x18 only; vision sharing (+0x20) defaults
         // to 0 and is enabled only by explicit DIPLOMACY ViewArmy/CanView events.
-        // sharing[sourceOwner][viewerOwner] means viewerOwner sees through
-        // sourceOwner's eyes, matching dip.canView(viewer=names[j], viewed=names[i]).
-        const bool shareVision = dip.canView(names[j], names[i]);
+        // Army::SetCanView (0x004655e0) writes +0x20 symmetrically on both armies.
+        const bool shareVision =
+            dip.canView(names[j], names[i]) || dip.canView(names[i], names[j]);
         c.world.relation[static_cast<std::size_t>(ownerA)][static_cast<std::size_t>(ownerB)] =
             friendly ? 1u : 0u;
         if (c.native.ownerVisibility) {

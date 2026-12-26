@@ -155,7 +155,8 @@ bool adjustTeleportDestination(const cs::Continuation &c, const Profile &profile
 // Exact Chaos.exe 0x0049cdb0 (EffectManager::Alloc, 1875 dynamic slots [125..1999]):
 // live dynamic slot occupancy (including active BlastWave ET 44/45 leases) and
 // pool-full eviction (0x0049ce4e morphing ET 26 Gooey Blobs to ET 27).
-unsigned pe32DynamicEffectPoolUsed(cs::NativeWizardState &s, unsigned tick);
+unsigned pe32DynamicEffectPoolUsed(cs::NativeWizardState &s, unsigned tick,
+                                   const cs::Continuation *c = nullptr);
 unsigned pe32DynamicEffectPoolContiguousPrefix(const cs::NativeWizardState &s,
                                                unsigned tick);
 void evictPe32EffectsOnPoolFull(cs::Continuation &c, const Profile &profile,

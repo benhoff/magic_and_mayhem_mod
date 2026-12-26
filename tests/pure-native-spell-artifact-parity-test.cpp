@@ -11103,6 +11103,84 @@ void testBossProgressionPe32Parity(const std::filesystem::path &install) {
   }
 }
 
+void testFuzzFrontier627To642Parity(const std::filesystem::path &install) {
+  // 1. Seed 636 (0x0057b7cc): pe32DynamicEffectPoolUsed counts active ET 5 projectiles
+  //    alongside wizard effects when given Continuation*.
+  {
+    auto prof = makeTestProfile(install, {10u}, {{10u, 1}}, {});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 6271);
+    live.mutate([&](cs::Continuation &c) {
+      auto &ws = *c.native.wizards;
+      const unsigned baseNoProj = encounter::pe32DynamicEffectPoolUsed(ws, c.native.tick, &c);
+      cs::NativeCreatureProjectile proj{};
+      proj.active = true;
+      proj.owner = 0u;
+      c.native.projectiles.push_back(proj);
+      const unsigned withProj = encounter::pe32DynamicEffectPoolUsed(ws, c.native.tick, &c);
+      c.native.projectiles.pop_back();
+      require(withProj == baseNoProj + 1u,
+              "pe32DynamicEffectPoolUsed must include active ET 5 projectiles");
+    });
+  }
+
+  // 2. Seed 629 (0x0050344a): Non-inherent flyers with Ornithopter (flag104=1) still
+  //    keep raw CreatureType type_d8[24..47]==0 during diagonal ground walk.
+  {
+    auto prof = makeTestProfile(install, {10u}, {{10u, 1}}, {});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 6291);
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      auto &wiz = c.world.creatures[0];
+      wiz.flag104 = 1u;
+      wiz.animationKind = 3u;
+      c.maintenance[0].flight809 = 80u;
+      const m::Cell dest{wiz.ai.position.x + 1, wiz.ai.position.y + 1, wiz.ai.position.z};
+      commands.move(wiz, dest);
+    });
+    for (int t = 0; t < 4; ++t)
+      (void)live.step();
+    const auto &c = live.continuation();
+    if (!prof.native.types.at(c.world.creatures[0].ai.type).canFly) {
+      require(c.actions.motion[0].samples[24] == 0,
+              "non-inherent flyer with Ornithopter must keep raw CreatureType type_d8[24]==0");
+    }
+  }
+
+  // 3. Seed 637 (0x0048dd6f / 0x00520100): Chain Lightning (spell 87) cast at a dead/inactive
+  //    petrified target slot still passes through command/wizard admission under originalRules.
+  {
+    auto prof = makeTestProfile(install, {10u}, {{10u, 1}}, {87u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 6371);
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[1].ai.active = false;
+      auto &victim = c.world.creatures[2];
+      const auto w0 = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 2u, {w0.x + 2, w0.y, w0.z});
+      victim.mode = 1u; // petrified
+      victim.ai.active = false;
+      victim.ai.health = 0u;
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeActorCast(live, 0, 87, 2));
+    bool sawChain = false;
+    for (int t = 0; t < 12; ++t) {
+      live.step();
+      for (const auto &ef : live.continuation().native.wizards->effects) {
+        if (ef.active && ef.spell == 87u) {
+          sawChain = true;
+          break;
+        }
+      }
+      if (sawChain)
+        break;
+    }
+    require(sawChain,
+            "Chain Lightning (87) must accept dead-slot petrified target handle under originalRules");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -11167,7 +11245,8 @@ int main(int argc, char **argv) try {
   run("SpellsTotemsSummonsPe32Parity", testSpellsTotemsSummonsPe32Parity);
   run("BossProgressionXpPe32Parity", testBossProgressionXpPe32Parity);
   run("BossProgressionPe32Parity", testBossProgressionPe32Parity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 51 parity suites passed\n";
+  run("FuzzFrontier627To642Parity", testFuzzFrontier627To642Parity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 52 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

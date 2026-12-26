@@ -1776,6 +1776,19 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
   //    spells, and Phase 24 EVT Script VM.
   session_.mutate([&](cs::Continuation &cont) {
     cs::updateNativeOwnerVisibility(cont, profile_.native);
+    if (cont.native.ownerVisibility && cont.native.wizards &&
+        cont.native.wizards->economy.originalRules) {
+      for (const auto &cue : cont.native.ownerVisibility->spotterVoiceCues) {
+        if (cue.spotterSlot >= 0 &&
+            unsigned(cue.spotterSlot) < cont.world.creatures.size()) {
+          const auto &spotter = cont.world.creatures[unsigned(cue.spotterSlot)];
+          recordSimulationCue(
+              cont, {0u, cont.native.tick, SimulationCueKind::effectCue,
+                     cue.soundId, unsigned(cue.spotterSlot), 0u,
+                     spotter.ai.position});
+        }
+      }
+    }
   });
 
   syncItemsAndPortals();

@@ -979,7 +979,10 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
       const bool isBombard =
           other.extended->kind == cs::NativeExtendedEffectKind::bombardment &&
           other.placement.parameters[kPe32FireClusterOrdParam] > 0u;
-      if (isGooey || isBombard) {
+      const bool isTotem =
+          other.extended->kind == cs::NativeExtendedEffectKind::totem &&
+          other.placement.parameters[kPe32FireClusterOrdParam] > 0u;
+      if (isGooey || isBombard || isTotem) {
         const unsigned ord = other.placement.parameters[kPe32FireClusterOrdParam];
         interleavedHigherBlobs.emplace_back(j, ord > 0u ? ord : (ex.radius + 1u));
       }
@@ -1002,6 +1005,8 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
         const auto &bDesc = pe32SpellDescriptor(s.effects[j].spell);
         if (s.effects[j].extended->kind == cs::NativeExtendedEffectKind::bombardment)
           tickBombardmentEffect(c, profile, fx, s, bDesc, j, s.effects[j]);
+        else if (s.effects[j].extended->kind == cs::NativeExtendedEffectKind::totem)
+          tickTotemEffect(c, profile, commands, fx, s, bDesc, j, s.effects[j]);
         else
           tickPersistentZoneEffect(c, profile, commands, fx, s, bDesc, j, s.effects[j], nullptr);
       }
