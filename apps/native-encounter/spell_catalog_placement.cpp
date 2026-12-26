@@ -1078,13 +1078,14 @@ bool activateExtendedSpellPayload(const cs::NativeWizardState &s,
     ex.remainingTicks = unsigned(std::clamp(
         rawDur * int(desc.durationScale), int(desc.minDuration), int(desc.maxDuration)));
     if (desc.warmupTicks > 0u) {
-      // Exact Chaos.exe 0x00493b75: ET 69 Judgement frees on its final warmup tick
-      // immediately after spawning ET 34 sky bolts (t + 20), before Phase 24 EVT runs.
-      const unsigned minWarmupLife =
-          (s.economy.originalRules && desc.kind == Pe32SpellHandlerKind::judgement)
-              ? desc.warmupTicks
-              : (desc.warmupTicks + 2u);
-      ex.remainingTicks = std::max(ex.remainingTicks, minWarmupLife);
+      // Exact Chaos.exe 0x00494ab0 case 0x45 (ET 69 Judgement, ANI_58 = Effects10.ani seq 1):
+      // 43 ANI records total — fires event 2 (0x00493a20 sky bolts) at record 19 (t+20)
+      // and plays 22 trailing frames before opcode 6 frees the EffectManager slot at t+43.
+      if (s.economy.originalRules && desc.kind == Pe32SpellHandlerKind::judgement) {
+        ex.remainingTicks = 43u;
+      } else {
+        ex.remainingTicks = std::max(ex.remainingTicks, desc.warmupTicks + 2u);
+      }
     }
     ex.pulseInterval = desc.pulseInterval;
     // Delivery tick is tick 0 of the warmup animation, so decrementing

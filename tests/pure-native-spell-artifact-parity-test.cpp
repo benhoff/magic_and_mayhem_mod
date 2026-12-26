@@ -2031,6 +2031,9 @@ void testGroupAEffectSubHandlersParity(const std::filesystem::path &install) {
     auto prof = makeTestProfile(install, {1, 5, 21}, {{1, 0}, {21, 1}}, {81});
     auto live = encounter::createLive(prof, 1304);
     live.mutate([&](cs::Continuation &c) {
+      // Non-originalRules Judgement retains persistent 3-tick cadence; under originalRules
+      // ET 69 (Effects10.ani seq 1) fires event 2 (0x00493a20) once at t+20 and holds 43t.
+      c.native.wizards->economy.originalRules = false;
       const auto p0 = c.world.creatures[0].ai.position;
       placeActorAt(c, prof, 3, {p0.x + 2, p0.y, p0.z});
       auto &ef = c.native.wizards->effects.at(0);
@@ -11853,6 +11856,121 @@ void testFuzzFrontier643To660Parity(const std::filesystem::path &install) {
   }
 }
 
+// 57. All-channel audio/effect parity sweep part 2 regressions:
+//     - Shifting Sands (0x00466d70) emits no spurious 731 cue
+//     - ET 8 summon puff (0x00489200): Law/Chaos 1x1 = 9 ticks vs Neutral/2x2 = 8 ticks
+//     - ET 69 Judgement (ANI_58 = Effects10.ani seq 1): 43-tick lifecycle, single bolt volley at t+20
+void testAudioEffectSuitesPart2ParityFixes(const std::filesystem::path &install) {
+  // (a) Shifting Sands (object 9 / 0x00466d70): must not emit spurious 731 sound cue.
+  {
+    auto prof = makeTestProfile(install, {1u}, {}, {});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 9601);
+    live.mutate([&](cs::Continuation &c) {
+      auto &inv = c.world.creatures[0].inventory;
+      for (auto &it : inv)
+        it = {};
+      inv[0].available = 1;
+      inv[0].kind = 9u; // Shifting Sands
+      inv[0].count = 1u;
+      inv[0].magnitude = 0u;
+    });
+    require(encounter::activateInventoryArtifact(live, prof, 0u, 0u),
+            "0x00466d70: activateInventoryArtifact failed on Shifting Sands (object 9)");
+    bool saw731 = false;
+    for (int t = 0; t < 15; ++t) {
+      live.step();
+      for (const auto &cue : encounter::simulationCues(live.continuation())) {
+        if (cue.spellOrCueId == 731u)
+          saw731 = true;
+      }
+    }
+    require(!saw731,
+            "0x00466d70: Shifting Sands artifact must not emit spurious 731 cue");
+  }
+
+  // (b) ET 8 CREATESPELL puff duration (0x00489200 + 0x00494ab0):
+  //     Standard Law (spell 1 Brownie, ANI_15 = 8 frames) holds ET 8 for 9 ticks,
+  //     while 2x2/special (spell 2, ANI_17..19 = 7 frames) holds ET 8 for 8 ticks.
+  auto measureSummonPuffTicks = [&](unsigned summonSpellId) -> int {
+    auto prof = makeTestProfile(install, {summonSpellId}, {}, {});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 9610 + int(summonSpellId));
+    live.mutate([&](cs::Continuation &c) {
+      c.native.wizards->admission.resource[0] = 500u * 256u;
+    });
+    ensureWizardReady(live, 0);
+    const auto p0 = live.continuation().world.creatures[0].ai.position;
+    const m::Cell dst{p0.x + 2, p0.y, p0.z};
+    live.command(makeGroundCast(live, 0, summonSpellId, dst));
+    int puffTicks = 0;
+    bool seenPuff = false;
+    for (int t = 0; t < 40; ++t) {
+      live.step();
+      bool activeEt8 = false;
+      for (const auto &ef : live.continuation().native.wizards->effects) {
+        if (ef.active && ef.placement.type == 8u) {
+          activeEt8 = true;
+          break;
+        }
+      }
+      if (activeEt8) {
+        seenPuff = true;
+        ++puffTicks;
+      } else if (seenPuff) {
+        break;
+      }
+    }
+    return puffTicks;
+  };
+  const int browniePuff = measureSummonPuffTicks(1u); // Law 1x1 -> ANI_15 (9t)
+  const int specialPuff = measureSummonPuffTicks(2u); // 2x2/special -> ANI_17..19 (8t)
+  require(browniePuff == 9 && specialPuff == 8,
+          "0x00489200: Law/Chaos 1x1 ET 8 puff (9t) must outlive 2x2/special ET 8 puff (8t) by 1 tick");
+
+  // (c) ET 69 Judgement (ANI_58 = Effects10.ani seq 1): stays active 43 ticks total and
+  //     only pulses sky bolts once (at t+20), not repeatedly during the 23 trailing frames.
+  {
+    auto prof = makeTestProfile(install, {1u}, {}, {81u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 9620);
+    live.mutate([&](cs::Continuation &c) {
+      c.native.wizards->admission.resource[0] = 500u * 256u;
+    });
+    ensureWizardReady(live, 0);
+    const auto p0 = live.continuation().world.creatures[0].ai.position;
+    live.command(makeGroundCast(live, 0, 81u, {p0.x + 2, p0.y, p0.z}));
+    int active81Ticks = 0;
+    int boltWaves = 0;
+    bool saw81 = false;
+    for (int t = 0; t < 80; ++t) {
+      live.step();
+      bool has81Zone = false;
+      bool has81Bolt = false;
+      for (const auto &ef : live.continuation().native.wizards->effects) {
+        if (!ef.active || ef.spell != 81u)
+          continue;
+        if (ef.placement.type == 0x22u)
+          has81Bolt = true;
+        else if (ef.extended && ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone)
+          has81Zone = true;
+      }
+      if (has81Bolt)
+        ++boltWaves;
+      if (has81Zone) {
+        saw81 = true;
+        ++active81Ticks;
+      } else if (saw81) {
+        break;
+      }
+    }
+    require(active81Ticks == 43,
+            "0x00494ab0 case 0x45: ET 69 Judgement (ANI_58 = 43 recs) must remain active 43 ticks");
+    require(boltWaves <= 1,
+            "0x004970e0 case 0x45: ET 69 Judgement must emit sky bolts only once (event 2)");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -11922,7 +12040,8 @@ int main(int argc, char **argv) try {
   run("AiDuelsParityFixes", testAiDuelsParityFixes);
   run("AudioEffectSuitesParityFixes", testAudioEffectSuitesParityFixes);
   run("FuzzFrontier643To660Parity", testFuzzFrontier643To660Parity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 56 parity suites passed\n";
+  run("AudioEffectSuitesPart2ParityFixes", testAudioEffectSuitesPart2ParityFixes);
+  std::cout << "pure-native-spell-artifact-parity-test: all 57 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

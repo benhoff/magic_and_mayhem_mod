@@ -1552,12 +1552,12 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
     e.placement.units[2] = unsigned(std::max(0, ex.strength));
     e.placement.position[2] = unsigned(std::clamp(ex.aim.z, 0, std::max(0, dims.z - 1)));
   }
-  // Exact Chaos.exe 0x00498146..0x0049819d (ET 35 meteor impact):
-  // - Hit creature or non-water terrain ((terrain[kind].flags_b0 & 1) == 0):
-  //   morph to ET 36 (0x24, 8-tick explosion).
-  // - Hit water terrain ((terrain[kind].flags_b0 & 1) != 0):
-  //   morph to ET 37 (0x25, 15-tick water splash).
-  bool isWaterTile = false;
+  // Exact Chaos.exe 0x00498146..0x0049825b + 0x00494ab0 (case 0x24/0x25):
+  // - Hit creature or (terrain[kind].flags_b0 & 1) == 0: morph to ET 36 (0x24,
+  //   ANI_56 = EFFECTS3 seq 7, 7 frames -> frees on t+8, remainingTicks = 9u).
+  // - Hit terrain with (terrain[kind].flags_b0 & 1) != 0: morph to ET 37 (0x25,
+  //   ANI_57 = EFFECTS3 seq 6, 13 frames -> frees on t+14, remainingTicks = 15u).
+  bool isEt37Terrain = false;
   if (!(liveHitCreature < c.world.creatures.size() &&
         living(c.world.creatures.at(liveHitCreature)))) {
     const auto d = c.world.dimensions;
@@ -1572,16 +1572,12 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
         const unsigned k = c.native.cells[idx].kind;
         if (k < profile.native.terrain.size() &&
             (profile.native.terrain[k].flags_b0 & 1u) != 0u)
-          isWaterTile = true;
+          isEt37Terrain = true;
       }
     }
   }
-  // Exact Chaos.exe 0x00498146..0x0049819d (ET 36 = 8 ticks, ET 37 = 14 ticks):
-  // advanceExtendedEffects decrements remainingTicks at the end of this impact tick,
-  // so initialize to 9u / 15u so ET 36 frees on impact+8 and ET 37 frees on impact+14.
-  ex.remainingTicks = isWaterTile ? 15u : 9u;
-  if (e.placement.active)
-    e.placement.type = isWaterTile ? 37u : 36u;
+  e.placement.type = isEt37Terrain ? 37u : 36u;
+  ex.remainingTicks = isEt37Terrain ? 15u : 9u;
   if (liveHitCreature < c.world.creatures.size() &&
       living(c.world.creatures.at(liveHitCreature))) {
     auto &tgt = c.world.creatures.at(liveHitCreature);

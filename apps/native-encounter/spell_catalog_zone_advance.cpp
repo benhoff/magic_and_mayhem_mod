@@ -133,7 +133,7 @@ unsigned registerPe32BlastPoolLease(cs::Continuation &c, const Profile &profile,
     return UINT32_MAX;
   constexpr unsigned kPe32DynamicPoolCap = 1875u;
   const auto dims = c.world.dimensions;
-  const unsigned used = pe32DynamicEffectPoolUsed(s, c.native.tick);
+  const unsigned used = pe32DynamicEffectPoolUsed(s, c.native.tick, &c);
   const unsigned avail = used < kPe32DynamicPoolCap ? (kPe32DynamicPoolCap - used) : 0u;
   cs::NativeWizardState::Pe32BlastPoolLease lease{};
   lease.startTick = c.native.tick;
@@ -518,14 +518,13 @@ void prepareSuperFireballDetonation(cs::Continuation &c, const Profile &profile,
       std::max(1, ex.strength), false);
   if (s.economy.originalRules) {
     // Exact Chaos.exe 0x004a03c7..0x004a03d2 -> 0x004a0594:
-    // Mark parent ET 6 slot freed BEFORE counting pool occupancy so BlastWave
-    // admits the exact remaining slots (e.g. 1870 + 5 = 1875) without off-by-one.
-    e.placement.parameters[spell_detail::kPe32BlastLeaseParentFreedParam] = 1u;
-    // Cells admitted within the 1875-slot EffectManager pool spawn delayed ET 44/45;
-    // overflow cells past pool saturation execute MapCell::ApplyBlastDamage (0x004eb040)
+    // BlastWave::Create runs while the parent ET 2/5/6 projectile slot is still
+    // allocated, admitting (1875 - used) cells before the parent frees itself
+    // (kPe32BlastLeaseParentFreedParam = 1u after registerPe32BlastPoolLease).
+    // Overflow cells past pool saturation execute MapCell::ApplyBlastDamage
     // immediately on the detonation tick (in MSVC6 qsort blast order).
     constexpr unsigned kPe32DynamicPoolCap = 1875u;
-    const unsigned used = pe32DynamicEffectPoolUsed(s, c.native.tick);
+    const unsigned used = pe32DynamicEffectPoolUsed(s, c.native.tick, &c);
     const unsigned avail = used < kPe32DynamicPoolCap ? (kPe32DynamicPoolCap - used) : 0u;
     game::Pe32BlastWaveGrid overflowWave{};
     overflowWave.center = detWave.center;
@@ -689,6 +688,54 @@ void prepareSuperFireballDetonation(cs::Continuation &c, const Profile &profile,
       c, {0u, c.native.tick, SimulationCueKind::effectCue,
           game::kPe32SoundBlastExplode, ex.source, e.spell,
           s.economy.originalRules ? ex.aim : impCell});
+  // Exact Chaos.exe 0x0049f68f: after Super Fireball spawns its ET 44 BlastWave
+  // children, the parent ET 2/5/6 slot frees immediately (matching Magic Mist
+  // relocation at spell_catalog_delivery_tick.cpp:1129). Relocate our internal
+  // ring-tracker to a high slot (>= 24) so subsequent spawns (e.g. Meteor ET 35)
+  // recycle the freed low slot in exact EffectManager order.
+  if (s.economy.originalRules && slotIdx < 24u) {
+    const unsigned minHi = std::min<unsigned>(
+        s.effects.size() > 4u ? unsigned(s.effects.size() - 4u) : 0u, 24u);
+    unsigned hiSlot = UINT32_MAX;
+    for (unsigned j = minHi; j < s.effects.size(); ++j) {
+      if (j != slotIdx && !s.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
+        hiSlot = j;
+        break;
+      }
+    }
+    if (hiSlot != UINT32_MAX && hiSlot != slotIdx) {
+      auto movedEx = std::move(s.effects[slotIdx].extended);
+      const unsigned movedSpell = s.effects[slotIdx].spell;
+      const auto movedPlacement = s.effects[slotIdx].placement;
+      auto waveIt = s.cachedSuperFireballWaves.find(waveKey);
+      std::vector<int> movedWave;
+      if (waveIt != s.cachedSuperFireballWaves.end()) {
+        movedWave = std::move(waveIt->second);
+        s.cachedSuperFireballWaves.erase(waveIt);
+      }
+      s.effects[slotIdx].active = false;
+      s.effects[slotIdx].extended.reset();
+      auto &dst = s.effects[hiSlot];
+      const unsigned prevGen = dst.generation;
+      dst = {};
+      dst.generation = prevGen + 1u;
+      if (dst.generation == 0u)
+        dst.generation = 1u;
+      dst.active = true;
+      dst.spell = movedSpell;
+      dst.placement = movedPlacement;
+      dst.extended = std::move(movedEx);
+      if (hiSlot > slotIdx && dst.extended) {
+        ++dst.extended->pulseCounter;
+        ++dst.extended->remainingTicks;
+      }
+      if (!movedWave.empty()) {
+        const std::uint64_t newWaveKey =
+            (std::uint64_t(hiSlot) << 32u) | std::uint64_t(dst.generation);
+        s.cachedSuperFireballWaves[newWaveKey] = std::move(movedWave);
+      }
+    }
+  }
 }
 
 namespace {
@@ -973,10 +1020,15 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
       ++ex.appliedCount;
     }
   } else if (ex.pulseCounter == 0) {
-    if (const auto pulseFn = persistentZonePulseTable()[kindIdx(desc.kind)])
-      pulseFn(zctx);
+    if (!(s.economy.originalRules && desc.kind == Pe32SpellHandlerKind::judgement &&
+          ex.appliedCount > 0u)) {
+      if (const auto pulseFn = persistentZonePulseTable()[kindIdx(desc.kind)])
+        pulseFn(zctx);
+    }
     ++ex.appliedCount;
-    ex.pulseCounter = ex.pulseInterval;
+    ex.pulseCounter = (s.economy.originalRules && desc.kind == Pe32SpellHandlerKind::judgement)
+                          ? ex.remainingTicks
+                          : ex.pulseInterval;
   } else {
     if (desc.isStickyHazard)
       immobilizeStickyHazardTargets(zctx, false);

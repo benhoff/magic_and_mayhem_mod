@@ -528,7 +528,10 @@ void tickAreaProjectileEffect(cs::Continuation &c, const Profile &profile,
       tex.aim = {0, 0, 0};
       tex.pulseInterval = 1u;
       tex.hopsRemaining = 19u;
-      tex.remainingTicks = (trailSlot < slotIdx) ? 7u : 8u;
+      // Exact Chaos.exe 0x00494ab0 case 0x13 (default Fireball 71 ET 19 trail):
+      // ANI_29 (EFFECTS2 seq 48) has 9 animation frames -> frees on t+9
+      // (9u when trailSlot < slotIdx skipping spawn tick, 10u when > slotIdx).
+      tex.remainingTicks = (trailSlot < slotIdx) ? 9u : 10u;
       te.extended = std::move(tex);
     }
   }

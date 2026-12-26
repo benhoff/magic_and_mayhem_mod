@@ -1787,6 +1787,9 @@ int runMicroDiff(const fs::path &install,
                      fx.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
                      (fx.extended->hopsRemaining != 64u || !fx.extended->trailCells.empty())) {
             reportedEffectType = 14u; // ET 14 (0x0e) active SPELL_58 ground Fire tile(s)
+          } else if (fx.extended && fx.spell == 34u &&
+                     fx.extended->kind == cs::NativeExtendedEffectKind::lightning) {
+            reportedEffectType = fx.extended->resolved ? 36u : 35u; // ET 35 falling / ET 36 explode
           }
         }
         if (!firstEffectPos) effectPosJson << ",\n";

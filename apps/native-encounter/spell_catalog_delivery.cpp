@@ -286,9 +286,10 @@ bool spawnHolyWaterBlastWave(cs::Continuation &c, const Profile &profile,
         const int ady = std::abs(dy);
         const int adz = std::abs(dz) >> 1;
         const int dist = int(std::hypot(std::hypot(double(adx), double(ady)), double(adz)));
-        // Phase-1 c.native.tick is (execTick - 1), so execTick = baseTick + 1, plus
-        // (dist >> 1) + 1 BlastWave propagation + 16-tick ET 0x2d animation (total +17).
-        const unsigned fireTick = unsigned(baseTick + (dist >> 1) + 1 + 17);
+        // Phase-1 c.native.tick is (execTick - 1), so ET 44 spawns at execTick = baseTick + 1,
+        // plus (dist >> 1) + 1 BlastWave propagation + 17-tick ET 0x2d animation (matching
+        // spell_catalog_delivery_tick.cpp:1110 where baseTick == execTick).
+        const unsigned fireTick = unsigned(baseTick + 1 + (dist >> 1) + 1 + 17);
         s.holyWaterNodes.push_back({fireTick, m::Cell{wx, wy, wz}, p, casterSlot});
       }
     }

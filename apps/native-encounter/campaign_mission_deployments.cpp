@@ -1015,7 +1015,17 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
         pex.radius = 0u;
         pex.pulseInterval = 1u;
         pex.hopsRemaining = 8u;
-        pex.remainingTicks = 9u;
+        // Exact Chaos.exe 0x00489200 + 0x00494ab0 (ET 8 CREATESPELL animation length):
+        // 2x2/special species {2, 4, 6, 7, 8, 9, 17, 18} select ANI_17..19 (8 ticks);
+        // standard species select ANI_14 (Chaos, 9t), ANI_15 (Law, 9t), or ANI_16 (Neutral, 8t).
+        const unsigned sp = c.world.creatures.at(chosenSlot).ai.type;
+        const bool isLargeOrSpecialCreateAnim =
+            sp == 2u || sp == 4u || sp == 6u || sp == 7u ||
+            sp == 8u || sp == 9u || sp == 17u || sp == 18u;
+        const unsigned align =
+            (sp >= 1u && sp < s.spellMeta.size()) ? s.spellMeta[sp].alignment : 1u;
+        pex.remainingTicks =
+            (!isLargeOrSpecialCreateAnim && (align == 0u || align == 2u)) ? 9u : 8u;
         pex.appliedCount = c.native.tick + 1u;
         pe.extended = std::move(pex);
       }

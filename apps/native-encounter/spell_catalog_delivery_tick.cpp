@@ -1127,7 +1127,7 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
                             : (desc.kind == Pe32SpellHandlerKind::bury ? 3 : 5);
     const unsigned et45Life =
         desc.kind == Pe32SpellHandlerKind::magicMist
-            ? 17u
+            ? 18u
             : (desc.kind == Pe32SpellHandlerKind::bury ? 16u : 14u);
     // Exact Chaos.exe 0x0049ff6f..0x0049ff74: BlastWave mode != 0 (Disenchant mode=2,
     // Bury mode=3, Magic Mist mode=4) sets ignoreResistance=true so solid terrain blocks

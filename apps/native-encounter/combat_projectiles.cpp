@@ -1124,10 +1124,12 @@ void Combat::advanceCreatureProjectilesAtEffectSlot(unsigned effSlot) {
           tex.aim = {0, 0, 0};
           tex.pulseInterval = 1u;
           tex.hopsRemaining = 19u;
-          // Exact Chaos.exe 0x0049534f -> 0x004983de (ET 19 projectile trail):
-          // ANI_76 / ANI_40 trail puff plays 7 ticks after spawn when spawned into the
-          // projectile's own freed slot (trailSlot == effSlot skips tick t and frees on
-          // t+7 with 7u; slots > effSlot tick once on t and free on t+7 with 8u).
+          // Exact Chaos.exe 0x0049534f -> 0x004983de -> 0x00464ec0 (ET 19 trail):
+          // ANI_40 / ANI_76 / ANI_77 have 7 frames + terminal stop -> 8 ticks total.
+          // When trailSlot == effSlot (projectile deleted itself and recycled its own slot),
+          // spell_catalog.cpp skips ticking slot i on tick t so 7u frees on t+7; for
+          // trailSlot < effSlot (skips t -> frees t+8) and trailSlot > effSlot (ticks t ->
+          // frees t+7), 8u matches Chaos.exe exactly.
           tex.remainingTicks = (trailSlot == effSlot) ? 7u : 8u;
           te.extended = std::move(tex);
         }

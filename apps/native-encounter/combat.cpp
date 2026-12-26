@@ -322,7 +322,7 @@ void Combat::bindMaintenanceServices(const std::shared_ptr<Combat> &self,
       ex.origin = a.ai.position;
       ex.aim = a.ai.position;
       ex.resolved = true;
-      ex.remainingTicks = 24u;
+      ex.remainingTicks = 19u; // Exact 18 active ticks of ET 0x2f Bury sink animation
       ef.extended = std::move(ex);
       break;
     }

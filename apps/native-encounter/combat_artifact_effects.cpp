@@ -485,11 +485,8 @@ Combat::ArtifactUseOutcome Combat::executeShiftingSandsArtifact(
       return ArtifactUseOutcome::notTriggered;
     // Phase-1 activation runs before tick t's advanceExtendedWizardEffects decrement,
     // so 10u yields exact 9-tick fade landing on tick (t + 9) matching Chaos.exe 0x0051e850.
+    // Note: Chaos.exe 0x00466d70 (Shifting Sands) does not play PlaySound3D(731).
     scheduleDelayedTeleport(c, a.ai.slot, *resolved, 10u, false);
-    // Exact Chaos.exe 0x0049505b: PlaySound3D(0x2db = 731) on Shifting Sands activation.
-    recordSimulationCue(
-        c, {0u, c.native.tick, SimulationCueKind::artifactAudio, 731u,
-            a.ai.slot, 0u, a.ai.position});
     return ArtifactUseOutcome::triggered;
   }
   const int minX = std::max(1, a.ai.position.x - radius);

@@ -1122,7 +1122,16 @@ void WizardFrame::advanceSummonThrows() {
           ex.radius = 0u;
           ex.pulseInterval = 1u;
           ex.hopsRemaining = 8u;
-          ex.remainingTicks = 9u;
+          // Exact Chaos.exe 0x00489200 + 0x00494ab0 (ET 8 CREATESPELL animation length):
+          // 2x2/special species {2, 4, 6, 7, 8, 9, 17, 18} select ANI_17..19 (8 ticks);
+          // standard species select ANI_14 (Chaos, 9t), ANI_15 (Law, 9t), or ANI_16 (Neutral, 8t).
+          const bool isLargeOrSpecialCreateAnim =
+              spell == 2u || spell == 4u || spell == 6u || spell == 7u ||
+              spell == 8u || spell == 9u || spell == 17u || spell == 18u;
+          const unsigned align =
+              (spell >= 1u && spell < s.spellMeta.size()) ? s.spellMeta[spell].alignment : 1u;
+          ex.remainingTicks =
+              (!isLargeOrSpecialCreateAnim && (align == 0u || align == 2u)) ? 9u : 8u;
           ex.appliedCount = c.native.tick + 1u;
         } else {
           e.active = false;
