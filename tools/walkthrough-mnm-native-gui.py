@@ -637,12 +637,20 @@ def run_live_walkthrough_mode(
         return mae
 
     def skip_intro_fmvs(rect: tuple[int, int, int, int]) -> None:
-        """Skip Intro0.avi + Intro1.avi if playing, waiting briefly for Main Menu."""
-        time.sleep(0.8)
-        x11.key("space")
-        time.sleep(0.45)
-        x11.key("space")
-        time.sleep(0.6)
+        """Focus the campaign window and skip Intro0.avi + Intro1.avi until Main Menu is active."""
+        time.sleep(0.5)
+        deadline = time.monotonic() + 12.0
+        while time.monotonic() < deadline:
+            cur_t = get_mnm_window_title(display)
+            if "Pure Native Campaign" in cur_t:
+                return
+            x11.click(*win_pt(rect, 0.5, 0.5))
+            time.sleep(0.35)
+            cur_t = get_mnm_window_title(display)
+            if "Pure Native Campaign" in cur_t:
+                return
+            x11.key("Escape")
+            time.sleep(0.45)
 
     def stop_proc(proc: subprocess.Popen[str], label: str) -> dict[str, Any]:
         if proc.poll() is None:
@@ -693,17 +701,19 @@ def run_live_walkthrough_mode(
     def launch_mnm(
         extra_args: list[str],
         log_path: Path,
-        saves_root: Path,
+        saves_root: Path | None = None,
     ) -> tuple[subprocess.Popen[str], Any]:
         lf = open(log_path, "w", encoding="utf-8")
+        cmd = [
+            str(mnm_bin),
+            *extra_args,
+            "--battle-assets", str(assets_dir),
+            "--silent-audio",
+        ]
+        if saves_root is not None:
+            cmd += ["--campaign-saves", str(saves_root)]
         p = subprocess.Popen(
-            [
-                str(mnm_bin),
-                *extra_args,
-                "--battle-assets", str(assets_dir),
-                "--campaign-saves", str(saves_root),
-                "--silent-audio",
-            ],
+            cmd,
             stdout=lf,
             stderr=subprocess.STDOUT,
             text=True,
@@ -745,6 +755,7 @@ def run_live_walkthrough_mode(
     run_part4 = args.part in ("all", "4")
     run_part5 = args.part in ("all", "5")
     run_part6 = args.part in ("all", "6")
+    run_part7 = args.part in ("all", "7")
 
     # ==================================================================
     # PART 1: Campaign UI, Live Battle Controls & Tutorial Island
@@ -3053,6 +3064,338 @@ def run_live_walkthrough_mode(
             report["p6CompleteExit"] = stop_proc(p6_cc_proc, "mnm-native-p6-complete")
             p6_cc_lf.close()
 
+    # ==================================================================
+    # PART 7: Unified Pure-Native UX Polish Lock-In
+    #   7A: Live Battle PAUSED Banner, Ctrl+M Mute Toast, F1 Controls
+    #       (1280x920 + 800x600 scrollable), F4 Grimoire Context-Jump,
+    #       Minimap Order Ping & Control-Group Health Pill
+    #   7B: Live Quick Battle -> Match Stats & One-Click Watch Replay
+    #   7C: Direct `--replay <file.mnr>` & Positional `.mnr` Launch +
+    #       Replay Observer Mode F1 Overlay
+    # ==================================================================
+    if run_part7:
+        # --------------------------------------------------------------
+        # PART 7A: Standalone Live Battle Tactical QoL & Overlays
+        # --------------------------------------------------------------
+        p7_battle_saves = out_dir / "part7_battle_saves"
+        if p7_battle_saves.exists():
+            shutil.rmtree(p7_battle_saves)
+        p7_battle_saves.mkdir(parents=True, exist_ok=True)
+        p7a_log = out_dir / "mnm_native_p7a_battle.log"
+        audited_logs.append(p7a_log)
+        p7a_proc, p7a_lf = launch_mnm(
+            ["--native-battle", "spellbook", "--battle-commander"],
+            p7a_log,
+            None,
+        )
+        try:
+            wid, rect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=25.0)
+            x0, y0, x1, y1 = rect
+            wait_for_battle_loaded(rect, "p7a_live_battle", timeout_s=25.0)
+            time.sleep(0.6)
+            p7_base = record("p7_01_battle_base", "p7_01_battle_base", rect)
+
+            # 1) Space -> Pause -> non-blocking PAUSED viewport banner at top-center
+            x11.key("space")
+            time.sleep(0.4)
+            p7_paused = record("p7_02_paused_banner", "p7_02_paused_banner", rect)
+            paused_top_mae = region_mae(p7_base, p7_paused, (0.35, 0.08, 0.65, 0.20))
+            check(
+                "p7_paused_banner_visible",
+                paused_top_mae > 1.5,
+                f"pausedTopMAE={paused_top_mae}",
+            )
+
+            # 2) Ctrl+M -> instant audio mute + bottom-center viewport toast, then unmute
+            x11.key_combo("Control_L", "m")
+            time.sleep(0.3)
+            p7_muted = record("p7_03_ctrl_m_muted_toast", "p7_03_ctrl_m_muted_toast", rect)
+            toast_mae = region_mae(p7_paused, p7_muted, (0.38, 0.70, 0.62, 0.80))
+            x11.key_combo("Control_L", "m")
+            time.sleep(0.25)
+            check(
+                "p7_ctrl_m_mute_toast",
+                toast_mae > 0.8,
+                f"toastMAE={toast_mae}",
+            )
+
+            # 3) F1 -> Controls & Hotkeys overlay (1280x920) -> Esc dismisses cleanly
+            x11.key("F1")
+            time.sleep(0.45)
+            p7_f1 = record("p7_04_f1_controls_1280", "p7_04_f1_controls_1280", rect)
+            f1_open_mae = image_mae(p7_paused, p7_f1)
+            x11.key("Escape")
+            time.sleep(0.45)
+            p7_f1_closed = record("p7_04b_f1_closed", "p7_04b_f1_closed", rect)
+            f1_close_mae = image_mae(p7_f1, p7_f1_closed)
+            f1_rt_mae = image_mae(p7_paused, p7_f1_closed)
+            check(
+                "p7_f1_controls_overlay_1280",
+                f1_open_mae > 3.0 and f1_close_mae > 3.0 and f1_rt_mae < 12.0,
+                f"openMAE={f1_open_mae} closeMAE={f1_close_mae} roundtripMAE={f1_rt_mae}",
+            )
+
+            # 4) Arm [1] (Summon Brownie) + F4 -> In-battle Grimoire context-smart jump -> F4 closes
+            x11.key("1")
+            time.sleep(0.3)
+            x11.key("F4")
+            time.sleep(0.6)
+            p7_grim = record("p7_05_f4_grimoire_context_jump", "p7_05_f4_grimoire_context_jump", rect)
+            grim_open_mae = image_mae(p7_paused, p7_grim)
+            x11.key("F4")
+            time.sleep(0.5)
+            p7_grim_closed = record("p7_05b_grimoire_closed", "p7_05b_grimoire_closed", rect)
+            grim_close_mae = image_mae(p7_grim, p7_grim_closed)
+            x11.key("Escape")  # Cancel armed spell
+            time.sleep(0.25)
+            check(
+                "p7_f4_grimoire_context_jump",
+                grim_open_mae > 15.0 and grim_close_mae > 15.0,
+                f"openMAE={grim_open_mae} closeMAE={grim_close_mae}",
+            )
+
+            # 5) Resume live sim -> Select all + Ctrl+1 control group + Minimap right-click order ping
+            x11.key("space")
+            time.sleep(0.35)
+            x11.click(x0 + 205, y1 - 188)  # 'Select all' button in Commander bar
+            time.sleep(0.25)
+            x11.key_combo("Control_L", "1")
+            time.sleep(0.25)
+            x11.click(x0 + 82, y1 - 110, button=3)  # Right-click minimap -> cyan order ping
+            time.sleep(0.22)
+            p7_mm = record("p7_06_minimap_ping_and_group", "p7_06_minimap_ping_and_group", rect)
+            mm_group_mae = region_mae(p7_base, p7_mm, (0.0, 0.78, 0.35, 0.98))
+            check(
+                "p7_minimap_order_ping_and_group_pill",
+                mm_group_mae > 0.6,
+                f"minimapAndGroupMAE={mm_group_mae}",
+            )
+
+            # 6) Pause & resize window to tight 800x600 -> verify PAUSED tuck & scrollable F1 overlay
+            x11.key("space")
+            time.sleep(0.3)
+            x11.move_resize_window(wid, 0, 0, 800, 600)
+            time.sleep(0.5)
+            _, rect800 = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=8.0, min_w=700, min_h=500)
+            p7_800_paused = record("p7_07_800x600_paused", "p7_07_800x600_paused", rect800)
+            x11.key("F1")
+            time.sleep(0.45)
+            p7_800_f1 = record("p7_08_800x600_f1_scrollable", "p7_08_800x600_f1_scrollable", rect800)
+            f1_800_mae = image_mae(p7_800_paused, p7_800_f1)
+            x11.key("Escape")
+            time.sleep(0.25)
+            check(
+                "p7_800x600_overlays_responsive",
+                (rect800[2] - rect800[0]) <= 820
+                and (rect800[3] - rect800[1]) <= 620
+                and f1_800_mae > 4.0,
+                f"rect800={rect800} f1_800_MAE={f1_800_mae}",
+            )
+        finally:
+            report["p7aBattleExit"] = stop_proc(p7a_proc, "mnm-native-p7a-battle")
+            p7a_lf.close()
+
+        # --------------------------------------------------------------
+        # PART 7B: Live Quick Battle -> Match Stats & One-Click Watch Replay
+        # --------------------------------------------------------------
+        p7_qb_saves = out_dir / "part7_qb_saves"
+        if p7_qb_saves.exists():
+            shutil.rmtree(p7_qb_saves)
+        p7_qb_saves.mkdir(parents=True, exist_ok=True)
+        p7b_log = out_dir / "mnm_native_p7b_quickbattle.log"
+        audited_logs.append(p7b_log)
+        p7b_proc, p7b_lf = launch_mnm(["--native-campaign"], p7b_log, p7_qb_saves)
+        p7_saved_mnr: Path | None = None
+        try:
+            qwid, qrect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=25.0)
+            skip_intro_fmvs(qrect)
+            wait_for_title(display, qwid, "Pure Native Campaign", timeout_s=10.0)
+            time.sleep(0.4)
+
+            # Main Menu -> Quick Battle -> Create Single Player Game
+            x11.click(*menu_pt(qrect, 400, 430))
+            wait_for_title(display, qwid, "Quick Battle", timeout_s=10.0)
+            time.sleep(0.35)
+            x11.click(*menu_pt(qrect, 400, 375))
+            wait_for_title(display, qwid, "Quick Battle Setup", timeout_s=10.0)
+            time.sleep(0.5)
+            _, qrect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=10.0)
+            qx0, qy0, qx1, qy1 = qrect
+
+            # Select Celtic Plains — Standing Stones + Wizard 1v3 50-HP for fast real combat outcome
+            x11.click(*sb_menu_pt(qrect, 430, 117, top_bar_h=102))
+            wait_for_title(display, qwid, "Map Selection", timeout_s=8.0)
+            time.sleep(0.4)
+            x11.click(qx0 + 160, qy0 + 18)
+            time.sleep(0.2)
+            x11.key("Down")
+            time.sleep(0.1)
+            x11.key("Return")
+            time.sleep(0.3)
+            x11.click(*sb_menu_pt(qrect, 400, 220, top_bar_h=34))
+            time.sleep(0.15)
+            x11.key("Down")
+            time.sleep(0.2)
+            x11.click(*sb_menu_pt(qrect, 145, 555, top_bar_h=34))
+            wait_for_title(display, qwid, "Quick Battle Setup", timeout_s=8.0)
+            time.sleep(0.4)
+
+            x11.click(qx0 + 890, qy0 + 18)
+            time.sleep(0.2)
+            for _ in range(2):
+                x11.key("Down")
+                time.sleep(0.08)
+            x11.key("Return")
+            time.sleep(0.2)
+            x11.click(qx0 + 150, qy0 + 82)
+            time.sleep(0.15)
+            x11.key("Up")
+            time.sleep(0.08)
+            x11.key("Up")
+            time.sleep(0.15)
+            x11.click(qx0 + 500, qy0 + 82)
+            time.sleep(0.2)
+            for _ in range(2):
+                x11.key("Down")
+                time.sleep(0.08)
+            x11.key("Return")
+            time.sleep(0.2)
+            x11.click(*sb_menu_pt(qrect, 687, 187, top_bar_h=102))
+            time.sleep(0.15)
+            x11.key("Home")
+            time.sleep(0.15)
+            x11.click(*sb_menu_pt(qrect, 225, 62, top_bar_h=102))
+            time.sleep(0.15)
+            x11.key("End")
+            time.sleep(0.25)
+
+            # Start -> Portmanteau -> slot 3 ingredients -> Start battle
+            x11.click(*sb_menu_pt(qrect, 687, 507, top_bar_h=102))
+            wait_for_title(display, qwid, "Quick Battle Spell Box", timeout_s=10.0)
+            time.sleep(0.4)
+            for item_idx, tal_pos in [(0, (240, 50)), (1, (146, 50)), (2, (52, 50))]:
+                x11.click(*menu_pt(qrect, 332 + item_idx * 83, 136))
+                time.sleep(0.18)
+                x11.click(*menu_pt(qrect, *tal_pos))
+                time.sleep(0.2)
+            x11.click(*menu_pt(qrect, 636, 76))
+            wait_for_title(display, qwid, "Quick Battle —", timeout_s=15.0)
+            _, qrect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=10.0)
+            qx0, qy0, qx1, qy1 = qrect
+            wait_for_battle_loaded(qrect, "p7b_qb_live", timeout_s=20.0)
+            time.sleep(0.5)
+
+            # Cast spell [1], enable 2x speed, march to center via minimap for fast combat outcome
+            x11.key("1")
+            time.sleep(0.25)
+            x11.click(*win_pt(qrect, 0.55, 0.48), button=3)
+            time.sleep(0.4)
+            x11.key("Escape")
+            time.sleep(0.2)
+            x11.click(qx0 + 479, qy0 + 14)  # 2x speed
+            time.sleep(0.25)
+            x11.click(qx0 + 84, qy0 + 616, button=3)  # minimap center
+
+            qb_replays = p7_qb_saves / "replays"
+            outcome_reached = False
+            deadline = time.monotonic() + 85.0
+            while time.monotonic() < deadline:
+                if qb_replays.is_dir():
+                    mnrs = sorted(qb_replays.glob("*.mnr"))
+                    if mnrs:
+                        p7_saved_mnr = mnrs[-1]
+                        outcome_reached = True
+                        break
+                cur_t = get_mnm_window_title(display)
+                if "Quick Battle Victory" in cur_t or "Quick Battle Defeat" in cur_t:
+                    outcome_reached = True
+                    break
+                time.sleep(0.8)
+            check("p7_qb_outcome_and_autosaved_replay", outcome_reached and p7_saved_mnr is not None, f"mnr={p7_saved_mnr}")
+            time.sleep(2.2)
+
+            cur_t = get_mnm_window_title(display)
+            if "Quick Battle Victory" not in cur_t and "Quick Battle Defeat" not in cur_t:
+                for cx_frac, cy_frac in [(0.38, 0.34), (0.39, 0.36), (0.40, 0.38), (0.42, 0.44)]:
+                    x11.click(*win_pt(qrect, cx_frac, cy_frac))
+                    time.sleep(0.45)
+                    cur_t = get_mnm_window_title(display)
+                    if "Quick Battle Victory" in cur_t or "Quick Battle Defeat" in cur_t:
+                        break
+            t_res = wait_for_title(display, qwid, ("Quick Battle Victory", "Quick Battle Defeat"), timeout_s=10.0)
+            time.sleep(0.5)
+            p7_qb_res = record("p7_09_qb_result_stats_replay", "p7_09_qb_result_stats_replay", qrect)
+
+            # Click one-click 'Watch Replay' button (800x600 rect 578..764, 480..516 -> center 671, 498)
+            x11.click(*menu_pt(qrect, 671, 498))
+            t_rep = wait_for_title(display, qwid, "Replay", timeout_s=15.0)
+            wait_for_battle_loaded(qrect, "p7b_watch_replay", timeout_s=20.0)
+            time.sleep(0.5)
+            p7_watch = record("p7_10_watch_replay_from_result", "p7_10_watch_replay_from_result", qrect)
+            check(
+                "p7_one_click_watch_replay_from_result",
+                ("Quick Battle Victory" in t_res or "Quick Battle Defeat" in t_res)
+                and "Replay" in t_rep
+                and image_mae(p7_qb_res, p7_watch) > 15.0,
+                f"resTitle={t_res!r} replayTitle={t_rep!r}",
+            )
+        finally:
+            report["p7bQuickBattleExit"] = stop_proc(p7b_proc, "mnm-native-p7b-qb")
+            p7b_lf.close()
+
+        # --------------------------------------------------------------
+        # PART 7C: Direct `--replay <file.mnr>` & Positional `.mnr` Launch
+        #          + Replay Observer Mode F1 Overlay
+        # --------------------------------------------------------------
+        if p7_saved_mnr and p7_saved_mnr.is_file():
+            p7c_flag_log = out_dir / "mnm_native_p7c_direct_replay.log"
+            audited_logs.append(p7c_flag_log)
+            p7c_proc, p7c_lf = launch_mnm(["--replay", str(p7_saved_mnr)], p7c_flag_log, None)
+            try:
+                rwid, rrect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=20.0)
+                t_direct = wait_for_title(display, rwid, "Replay", timeout_s=15.0)
+                wait_for_battle_loaded(rrect, "p7c_direct_replay", timeout_s=20.0)
+                time.sleep(0.5)
+                p7_rep_base = record("p7_11_direct_replay_flag", "p7_11_direct_replay_flag", rrect)
+
+                x11.key("F1")
+                time.sleep(0.45)
+                p7_rep_f1 = record("p7_12_direct_replay_f1_observer", "p7_12_direct_replay_f1_observer", rrect)
+                rep_open_mae = image_mae(p7_rep_base, p7_rep_f1)
+                x11.key("F1")
+                time.sleep(0.45)
+                p7_rep_closed = record("p7_12b_direct_replay_f1_closed", "p7_12b_direct_replay_f1_closed", rrect)
+                rep_rt_mae = image_mae(p7_rep_base, p7_rep_closed)
+                check(
+                    "p7_direct_replay_flag_and_f1_observer",
+                    "Replay" in t_direct and rep_open_mae > 3.0 and rep_rt_mae < 2.0,
+                    f"title={t_direct!r} openMAE={rep_open_mae} roundtripMAE={rep_rt_mae}",
+                )
+            finally:
+                report["p7cDirectReplayExit"] = stop_proc(p7c_proc, "mnm-native-p7c-direct-replay")
+                p7c_lf.close()
+
+            # Positional `.mnr` file shortcut (no `--replay` flag)
+            p7c_pos_log = out_dir / "mnm_native_p7c_positional_mnr.log"
+            audited_logs.append(p7c_pos_log)
+            p7pos_proc, p7pos_lf = launch_mnm([str(p7_saved_mnr)], p7c_pos_log, None)
+            try:
+                pwid, prect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=20.0)
+                t_pos = wait_for_title(display, pwid, "Replay", timeout_s=15.0)
+                wait_for_battle_loaded(prect, "p7c_positional_mnr", timeout_s=20.0)
+                time.sleep(0.5)
+                p7_pos = record("p7_13_positional_mnr_launch", "p7_13_positional_mnr_launch", prect)
+                check(
+                    "p7_positional_mnr_launch",
+                    "Replay" in t_pos and p7_pos.is_file(),
+                    f"title={t_pos!r}",
+                )
+            finally:
+                report["p7cPositionalMnrExit"] = stop_proc(p7pos_proc, "mnm-native-p7c-positional-mnr")
+                p7pos_lf.close()
+        else:
+            check("p7_direct_replay_skipped_no_mnr", False, "Part 7B did not produce an .mnr replay")
+
     audit_logs(audited_logs)
     return 1 if report["errors"] else 0
 
@@ -3063,7 +3406,7 @@ def run_live_walkthrough_mode(
 def main() -> int:
     ap = argparse.ArgumentParser(description="Live mnm-native GUI walkthrough on real Apple M1 OpenGL")
     ap.add_argument("--mode", choices=("ui-audit", "live-walkthrough"), required=True)
-    ap.add_argument("--part", choices=("all", "1", "2", "3", "4", "5", "6"), default="all")
+    ap.add_argument("--part", choices=("all", "1", "2", "3", "4", "5", "6", "7"), default="all")
     ap.add_argument("--build-dir", required=True)
     ap.add_argument("--assets", required=True)
     ap.add_argument("--out", required=True)
