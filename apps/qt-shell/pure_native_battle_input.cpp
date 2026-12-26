@@ -1,4 +1,5 @@
 #include "pure_native_battle.hpp"
+#include "../lockstep-net/lockstep_transport.hpp"
 #include <QCursor>
 #include <algorithm>
 #include <cmath>
@@ -231,7 +232,7 @@ void PureNativeBattleWindow::setCommander(bool enabled) {
 bool PureNativeBattleWindow::friendlySelectable(SceneIdentity id) const {
   if (!session_ || !session_->selectable(id))
     return false;
-  return session_->committed().world.creatures.at(id.slot).ai.owner == 0;
+  return session_->committed().world.creatures.at(id.slot).ai.owner == session_->localOwner();
 }
 
 bool PureNativeBattleWindow::friendlyCreature(SceneIdentity id) const {
@@ -574,8 +575,29 @@ void PureNativeBattleWindow::handleOrderClick(const QPoint &widgetPos, bool queu
   const auto directive = std::exchange(directive_, hud::CommanderDirective::none);
   aiming_.reset();
   if (!selected || !session_->selectable(*selected) ||
-      session_->committed().world.creatures.at(selected->slot).ai.owner != 0) {
+      session_->committed().world.creatures.at(selected->slot).ai.owner != session_->localOwner()) {
     feedback_ = QStringLiteral("Select one of your blue units first");
+    return;
+  }
+  if (lockstepClient_) {
+    if (const auto groundCell = session_->pickGround(scenePos->x(), scenePos->y())) {
+      std::size_t queuedCount = 0;
+      for (const auto &sid : members_) {
+        if (!friendlySelectable(sid) || queuedCount >= 4u)
+          continue;
+        mnm::game::Pe32LockstepEvent ev;
+        ev.opcode = static_cast<std::uint8_t>(mnm::game::Pe32LockstepOpcode::BattleOrderMove);
+        ev.peerSlot = lockstepClient_->peerSlot();
+        ev.arg0 = sid.slot;
+        ev.arg1 = groundCell->x;
+        ev.arg2 = groundCell->y;
+        (void)lockstepClient_->queueLocalEvent(ev);
+        ++queuedCount;
+      }
+      feedback_ = QStringLiteral("Lockstep Move (%1, %2)").arg(groundCell->x).arg(groundCell->y);
+    } else {
+      feedback_ = QStringLiteral("Order unavailable here");
+    }
     return;
   }
   const std::uint32_t cmdTick = session_->tick();
@@ -857,6 +879,26 @@ bool PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
   const auto scenePos = toScenePoint(widgetPos);
   if (!scenePos)
     return false;
+  if (lockstepClient_) {
+    const auto groundCell = session_->pickGround(scenePos->x(), scenePos->y());
+    if (!groundCell) {
+      feedback_ = QStringLiteral("Right-click valid terrain to cast in multiplayer");
+      return false;
+    }
+    mnm::game::Pe32LockstepEvent ev;
+    ev.opcode = static_cast<std::uint8_t>(mnm::game::Pe32LockstepOpcode::SpellCast);
+    ev.peerSlot = lockstepClient_->peerSlot();
+    ev.arg0 = spell;
+    ev.arg1 = groundCell->x;
+    ev.arg2 = groundCell->y;
+    (void)lockstepClient_->queueLocalEvent(ev);
+    aiming_ = spell;
+    feedback_ = QStringLiteral("Lockstep Cast %1 (%2, %3)")
+                    .arg(QString::fromUtf8(spellName(spell)))
+                    .arg(groundCell->x)
+                    .arg(groundCell->y);
+    return true;
+  }
   const std::uint32_t cmdTick = session_->tick();
   std::optional<game::Point> groundCell;
   std::optional<SceneIdentity> hitActor;
@@ -891,7 +933,7 @@ bool PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
       if (hitActor && hitActor->family == game::Family::creature) {
         const auto &creatures = session_->committed().world.creatures;
         if (allowsGroundFallback && hitActor->slot < creatures.size() &&
-            creatures[hitActor->slot].ai.owner == 0) {
+            creatures[hitActor->slot].ai.owner == session_->localOwner()) {
           // Don't lock onto Cornelius/allies when free-aiming a straight Fireball past them.
           hitActor.reset();
         }
@@ -1027,8 +1069,21 @@ void PureNativeBattleWindow::handleDirectiveClick(hud::CommanderDirective direct
     return;
   const auto selected = selection();
   if (!selected || !session_->selectable(*selected) ||
-      session_->committed().world.creatures.at(selected->slot).ai.owner != 0) {
+      session_->committed().world.creatures.at(selected->slot).ai.owner != session_->localOwner()) {
     feedback_ = QStringLiteral("Select one of your blue units first");
+    return;
+  }
+  if (lockstepClient_) {
+    if (const auto groundCell = session_->pickGround(scenePos->x(), scenePos->y())) {
+      mnm::game::Pe32LockstepEvent ev;
+      ev.opcode = static_cast<std::uint8_t>(mnm::game::Pe32LockstepOpcode::BattleOrderMove);
+      ev.peerSlot = lockstepClient_->peerSlot();
+      ev.arg0 = selected->slot;
+      ev.arg1 = groundCell->x;
+      ev.arg2 = groundCell->y;
+      (void)lockstepClient_->queueLocalEvent(ev);
+      feedback_ = QStringLiteral("Lockstep Move (%1, %2)").arg(groundCell->x).arg(groundCell->y);
+    }
     return;
   }
   const std::uint32_t cmdTick = session_->tick();
@@ -1117,8 +1172,19 @@ void PureNativeBattleWindow::handleMinimapOrder(hud::CellCoord cell, bool queued
   const auto directive = std::exchange(directive_, hud::CommanderDirective::none);
   aiming_.reset();
   if (!selected || !session_->selectable(*selected) ||
-      session_->committed().world.creatures.at(selected->slot).ai.owner != 0) {
+      session_->committed().world.creatures.at(selected->slot).ai.owner != session_->localOwner()) {
     feedback_ = QStringLiteral("Select one of your blue units first");
+    return;
+  }
+  if (lockstepClient_) {
+    mnm::game::Pe32LockstepEvent ev;
+    ev.opcode = static_cast<std::uint8_t>(mnm::game::Pe32LockstepOpcode::BattleOrderMove);
+    ev.peerSlot = lockstepClient_->peerSlot();
+    ev.arg0 = selected->slot;
+    ev.arg1 = cell.x;
+    ev.arg2 = cell.y;
+    (void)lockstepClient_->queueLocalEvent(ev);
+    feedback_ = QStringLiteral("Lockstep Move (%1, %2)").arg(cell.x).arg(cell.y);
     return;
   }
   const std::uint32_t cmdTick = session_->tick();

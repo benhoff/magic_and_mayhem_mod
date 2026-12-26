@@ -44,19 +44,22 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
   };
 
   // Exact Chaos.exe 0x004f287b..0x004f28b2 (LightMap::UpdateCreatureFow):
-  // another army shares FOW vision with localPlayer (0) iff BOTH friendly (+0x18)
-  // and sharedVision/canView (+0x20, ownerVisibility->sharing[sourceOwner][0]) are set.
+  // another army shares FOW vision with localPlayer iff BOTH friendly (+0x18)
+  // and sharedVision/canView (+0x20, ownerVisibility->sharing[sourceOwner][localOwner]) are set.
+  const int localOwner =
+      (c.world.localOwner >= 0 && c.world.localOwner < 8) ? c.world.localOwner : 0;
+  const std::size_t localIdx = static_cast<std::size_t>(localOwner);
   const auto isAlliedToLocal = [&](int owner) -> bool {
-    if (owner == 0)
+    if (owner == localOwner)
       return true;
     if (owner >= 0 && owner < 8 && c.native.ownerVisibility) {
-      return c.world.relation[static_cast<std::size_t>(owner)][0] != 0 &&
-             c.native.ownerVisibility->sharing[static_cast<std::size_t>(owner)][0] != 0;
+      return c.world.relation[static_cast<std::size_t>(owner)][localIdx] != 0 &&
+             c.native.ownerVisibility->sharing[static_cast<std::size_t>(owner)][localIdx] != 0;
     }
-    if (encounterProfile_ && !encounterProfile_->wizardTeams.empty() &&
+    if (encounterProfile_ && localIdx < encounterProfile_->wizardTeams.size() &&
         owner >= 0 && std::size_t(owner) < encounterProfile_->wizardTeams.size()) {
       return encounterProfile_->wizardTeams[std::size_t(owner)] ==
-             encounterProfile_->wizardTeams[0];
+             encounterProfile_->wizardTeams[localIdx];
     }
     return false;
   };
@@ -158,9 +161,13 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
       forceTeleportRefresh = true;
     lastPe32HermesActive_ = hermesActiveNow;
     std::optional<game::Point> curPlayerCell;
-    if (!c.world.creatures.empty() && c.world.creatures[0].ai.active &&
-        c.world.creatures[0].ai.health > 0) {
-      const auto &p0 = c.world.creatures[0].ai.position;
+    const unsigned localWizSlot =
+        (c.native.wizards && localIdx < c.native.wizards->controllers.size())
+            ? c.native.wizards->controllers[localIdx].actor
+            : 0u;
+    if (localWizSlot < c.world.creatures.size() && c.world.creatures[localWizSlot].ai.active &&
+        c.world.creatures[localWizSlot].ai.health > 0) {
+      const auto &p0 = c.world.creatures[localWizSlot].ai.position;
       curPlayerCell = game::Point{p0.x, p0.y, p0.z};
       if (lastPlayerLightCell_) {
         auto wrappedAbs = [](int a, int b, int span) {

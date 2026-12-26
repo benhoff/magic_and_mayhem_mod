@@ -169,6 +169,18 @@ QHostAddress QtLockstepHostServer::listenAddress() const {
     return tcpServer_ ? tcpServer_->serverAddress() : QHostAddress{};
 }
 
+bool QtLockstepHostServer::broadcastSessionControl(std::string_view text) {
+    if (!isListening()) {
+        return false;
+    }
+    Pe32LockstepPacket pkt;
+    pkt.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientSessionControl);
+    pkt.senderSlot = 0;
+    pkt.text.assign(text.data(), text.size());
+    broadcastPacket(pkt);
+    return true;
+}
+
 void QtLockstepHostServer::onUdpReadyRead() {
     while (udpSocket_ && udpSocket_->hasPendingDatagrams()) {
         const QNetworkDatagram dg = udpSocket_->receiveDatagram();
@@ -326,6 +338,19 @@ void QtLockstepHostServer::handleIncomingPacket(const Pe32LockstepPacket& packet
 
     if (isDisconnect) {
         Q_EMIT peerDisconnected(packet.senderSlot);
+    }
+
+    if (packet.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::SessionSetup)) {
+        Q_EMIT peerSessionSetup(packet.senderSlot, QString::fromStdString(packet.text));
+    } else if (packet.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::HostLobbyReady)) {
+        QString peerName;
+        for (const auto& out : outPackets) {
+            if (out.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientLobbyState)) {
+                peerName = QString::fromStdString(out.text);
+                break;
+            }
+        }
+        Q_EMIT peerLobbyReady(packet.senderSlot, peerName);
     }
 
     if (!wasStarted && host_.sessionStarted()) {
@@ -700,7 +725,16 @@ void QtLockstepPeerClient::handleIncomingPacket(const Pe32LockstepPacket& packet
     if (!wasStarted && client_.sessionStarted()) {
         Q_EMIT sessionStarted();
     }
-    if (packet.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::LockstepFrame)) {
+    if (packet.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientSessionControl)) {
+        Q_EMIT sessionControlReceived(QString::fromStdString(packet.text));
+    } else if (packet.opcode ==
+               static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientHostDisconnect)) {
+        for (const auto& ev : packet.events) {
+            if (ev.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::PlayerDrop)) {
+                Q_EMIT peerDropped(ev.peerSlot);
+            }
+        }
+    } else if (packet.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::LockstepFrame)) {
         if (watchedFrame_.has_value() && *watchedFrame_ == packet.targetFrame) {
             stopStallResendWatcher();
         }

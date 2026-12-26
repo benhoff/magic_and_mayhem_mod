@@ -87,11 +87,15 @@ public:
     std::uint16_t listenPort() const;
     QHostAddress listenAddress() const;
 
+    bool broadcastSessionControl(std::string_view text);
+
     const mnm::game::Pe32LockstepHost& host() const { return host_; }
     const LockstepTransportStats& stats() const { return stats_; }
 
 Q_SIGNALS:
     void peerEndpointBound(quint8 peerSlot);
+    void peerSessionSetup(quint8 peerSlot, const QString& peerName);
+    void peerLobbyReady(quint8 peerSlot, const QString& peerName);
     void peerDisconnected(quint8 peerSlot);
     void sessionStarted();
     void authoritativeFrameBroadcast(quint32 targetFrame);
@@ -191,6 +195,8 @@ Q_SIGNALS:
     void connected();
     void disconnected();
     void sessionStarted();
+    void sessionControlReceived(const QString& text);
+    void peerDropped(quint8 peerSlot);
     void frameBuffered(quint32 targetFrame);
     void chatReceived(const QString& formattedLine);
     void resendRequested(quint32 targetFrame);

@@ -40,6 +40,10 @@ struct PureNativeSpellboxLoadout {
   std::optional<std::array<int, 63>> talismanAssignments;
 };
 
+namespace mnm::net {
+class QtLockstepPeerClient;
+} // namespace mnm::net
+
 struct PureNativeWizardSlot {
   std::string wizardPath;
   unsigned team = 0;
@@ -74,6 +78,8 @@ struct PureNativeEmbeddedBattleSpec {
   std::optional<unsigned> quickBattleGameTime;
   std::optional<std::array<unsigned, 8>> quickBattleHandicaps;
   bool quickBattleNoInitialGuards = false;
+  int localOwner = 0;
+  mnm::net::QtLockstepPeerClient *lockstepClient = nullptr;
   QString exitButtonText;
   bool enableAudio = true;
   bool silentAudio = false;

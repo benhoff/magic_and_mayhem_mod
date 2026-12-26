@@ -590,6 +590,15 @@ bool PureNativeCampaignWindow::openQuickBattleMapSelection(QString *error) {
 
     connect(quickBattleMapSelection_, &MapSelectionWidget::cancelled, this, [this] {
       playUiSfx(UiSfx::Click);
+      if (mpSelectingMap_) {
+        mpSelectingMap_ = false;
+        if (mpHostLobby_) {
+          setActiveScreen(Screen::MultiplayerLobby, mpHostLobby_,
+                          QStringLiteral("Magic & Mayhem • Multiplayer Lobby (Host)"));
+          mpHostLobby_->focusFirstControl();
+        }
+        return;
+      }
       syncQuickBattleControlsFromConfig();
       setActiveScreen(Screen::QuickBattleSetup, quickBattleSetupContainer_,
                       QStringLiteral("Magic & Mayhem • Pure Native Quick Battle Setup"));
@@ -603,6 +612,22 @@ bool PureNativeCampaignWindow::openQuickBattleMapSelection(QString *error) {
     connect(quickBattleMapSelection_, &MapSelectionWidget::mapSelected, this,
             [this](const QString &id) {
               playUiSfx(UiSfx::RegionSelect);
+              if (mpSelectingMap_) {
+                mpSelectingMap_ = false;
+                if (mpHostLobby_) {
+                  auto lobby = mpHostLobby_->lobby();
+                  if (const auto sc = mnm::shell::findQuickBattleMap(quickBattleMaps_, id)) {
+                    lobby.mapId = sc->id;
+                    lobby.mapName = sc->displayName;
+                    mpHostLobby_->setLobby(lobby);
+                    broadcastMultiplayerLobbyState(QStringLiteral("sync"));
+                  }
+                  setActiveScreen(Screen::MultiplayerLobby, mpHostLobby_,
+                                  QStringLiteral("Magic & Mayhem • Multiplayer Lobby (Host)"));
+                  mpHostLobby_->focusFirstControl();
+                }
+                return;
+              }
               if (quickBattleMapRealmCombo_) {
                 quickBattleConfig_.realmFilter =
                     mnm::shell::QuickBattleRealmFilter(quickBattleMapRealmCombo_->currentIndex());

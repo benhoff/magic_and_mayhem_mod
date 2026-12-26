@@ -736,7 +736,8 @@ void WizardFrame::runPreCreature() {
           ++s.economy.powerPointTicks;
       }
     }
-    if (s.mixed)
+    if (s.mixed || (a.ai.owner >= 0 && unsigned(a.ai.owner) < c.world.human.size() &&
+                    c.world.human[unsigned(a.ai.owner)]))
       continue;
     if (v.active && s.tick >= v.active->expires)
       retire(v);

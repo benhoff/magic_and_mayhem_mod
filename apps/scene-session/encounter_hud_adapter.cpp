@@ -204,10 +204,11 @@ void appendUnitStatuses(const command_session::Continuation &state, unsigned slo
 }
 
 QString formatOwnerPrefix(int owner, bool allied, const std::optional<BattleStatus> &status) {
-  QString ownerPrefix = owner == 0 ? QStringLiteral("Your")
-                        : allied   ? QStringLiteral("Allied")
-                                   : QStringLiteral("Enemy");
-  if (status && status->wizards.size() > 2u && owner > 0 &&
+  const int localOwner = status ? status->localOwner : 0;
+  QString ownerPrefix = owner == localOwner ? QStringLiteral("Your")
+                        : allied            ? QStringLiteral("Allied")
+                                            : QStringLiteral("Enemy");
+  if (status && status->wizards.size() > 2u && owner != localOwner && owner >= 0 &&
       std::size_t(owner) < status->wizards.size()) {
     const auto &ws = status->wizards[std::size_t(owner)];
     if (!ws.name.empty()) {
@@ -230,16 +231,17 @@ FriendlyControlCounts populateUnitsAndSelection(const EncounterScene &scene,
       snap.selection.push_back(toHudUnitId(sel));
   }
 
+  const int localOwner = status ? status->localOwner : 0;
   const auto &art = scene.artAtlas();
   FriendlyControlCounts counts;
   for (unsigned slot = 0; slot < state.world.creatures.size(); ++slot) {
     const auto &ai = state.world.creatures[slot].ai;
     const SceneIdentity sid{game::Family::creature, slot, state.generations.at(slot)};
-    if (ai.owner == 0 && encounter::isCombatCreature(ai.type))
+    if (ai.owner == localOwner && encounter::isCombatCreature(ai.type))
       ++counts.capacity;
     if (!scene.selectable(sid))
       continue;
-    if (ai.owner == 0 && encounter::isCombatCreature(ai.type))
+    if (ai.owner == localOwner && encounter::isCombatCreature(ai.type))
       ++counts.living;
     // Respect fog-of-war, LOS, and stealth for non-local units on the HUD & minimap.
     const bool allied = detail::ownerIsAlliedToLocal(ai.owner, status);
@@ -269,7 +271,7 @@ FriendlyControlCounts populateUnitsAndSelection(const EncounterScene &scene,
         }
       }
       if (!wizName.isEmpty() && wizName.compare(u.name, Qt::CaseInsensitive) != 0) {
-        u.title = ai.owner == 0
+        u.title = ai.owner == localOwner
                       ? QStringLiteral("Your Wizard • %1").arg(wizName)
                       : allied ? QStringLiteral("Allied Wizard • %1").arg(wizName)
                                : QStringLiteral("Enemy Wizard • %1").arg(wizName);
@@ -326,19 +328,25 @@ void populateWizardVitalsAndRivals(const EncounterScene &scene,
                                    const std::optional<EncounterMissionStatus> &mission,
                                    const FriendlyControlCounts &counts,
                                    hud::HudSnapshot &snap) {
+  const std::size_t localIdx =
+      (status.localOwner >= 0 && std::size_t(status.localOwner) < status.wizards.size())
+          ? std::size_t(status.localOwner)
+          : 0u;
   snap.wizard.id = toHudUnitId(status.wizard);
   snap.wizard.name =
-      (!status.wizards.empty() && !status.wizards[0].name.empty())
-          ? QString::fromStdString(status.wizards[0].name)
+      (!status.wizards.empty() && !status.wizards[localIdx].name.empty())
+          ? QString::fromStdString(status.wizards[localIdx].name)
           : QStringLiteral("Wizard");
-  if (!view.wizardPortraitIndices.empty() && view.wizardPortraitIndices[0] >= 0)
-    snap.wizard.portrait = scene.artAtlas().quickBattleWizardPortrait(view.wizardPortraitIndices[0]);
+  if (localIdx < view.wizardPortraitIndices.size() && view.wizardPortraitIndices[localIdx] >= 0)
+    snap.wizard.portrait =
+        scene.artAtlas().quickBattleWizardPortrait(view.wizardPortraitIndices[localIdx]);
   else
     snap.wizard.portrait = scene.artAtlas().unitPortrait(0);
   snap.wizard.health = status.health;
-  snap.wizard.maxHealth = std::max(1u, unsigned(state.world.creatures.at(0).ai.maximumHealth));
+  snap.wizard.maxHealth =
+      std::max(1u, unsigned(state.world.creatures.at(status.wizard.slot).ai.maximumHealth));
   if (!mission && status.quickBattleLives > 1u && !status.wizards.empty()) {
-    snap.wizard.remainingLives = status.wizards[0].remainingLives;
+    snap.wizard.remainingLives = status.wizards[localIdx].remainingLives;
     snap.wizard.maxLives = status.quickBattleLives;
   }
   snap.wizard.mana = status.mana;
@@ -351,9 +359,11 @@ void populateWizardVitalsAndRivals(const EncounterScene &scene,
       hasLiveOrSpawnedEnemy ? std::max(1u, unsigned(enemyAi.maximumHealth)) : 0u;
 
   if (status.wizards.size() > 1u) {
-    const unsigned localTeam = status.wizards[0].team;
+    const unsigned localTeam = status.wizards[localIdx].team;
     snap.wizard.rivals.reserve(status.wizards.size() - 1u);
-    for (std::size_t i = 1; i < status.wizards.size(); ++i) {
+    for (std::size_t i = 0; i < status.wizards.size(); ++i) {
+      if (i == localIdx)
+        continue;
       const auto &w = status.wizards[i];
       if (w.slot >= state.world.creatures.size())
         continue;

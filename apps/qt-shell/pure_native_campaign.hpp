@@ -8,9 +8,12 @@
 #include "main_menu_widget.hpp"
 #include "map_selection_widget.hpp"
 #include "mini_menu_widget.hpp"
+#include "multiplayer_lobby_widget.hpp"
+#include "multiplayer_setup_widget.hpp"
 #include "native_confirm_modal.hpp"
 #include "native_dialogue_card.hpp"
 #include "preferences_widget.hpp"
+#include "quick_battle_menu_widget.hpp"
 #include "pure_native_battle_entry.hpp"
 #include "pure_native_campaign_state.hpp"
 #include "pure_native_fmv_widget.hpp"
@@ -34,6 +37,11 @@
 #include <functional>
 #include <optional>
 #include <vector>
+
+namespace mnm::net {
+class QtLockstepHostServer;
+class QtLockstepPeerClient;
+} // namespace mnm::net
 
 class QCheckBox;
 class QComboBox;
@@ -78,10 +86,13 @@ public:
     LoadGame,
     Preferences,
     MiniMenu,
+    QuickBattleMenu,
     QuickBattleSetup,
     QuickBattleMapSelection,
     QuickBattleSpellbox,
     QuickBattleResult,
+    MultiplayerSetup,
+    MultiplayerLobby,
     Cutscene,
     Replays,
     SaveLibrary,
@@ -148,6 +159,9 @@ public:
   bool openRealmViewer(QString *error = nullptr);
   bool openRegionEntry(const QString &regionId, QString *error = nullptr);
   bool launchRegionBattle(const QString &regionId, int difficulty, QString *error = nullptr);
+  bool openQuickBattleMenu(QString *error = nullptr);
+  bool openMultiplayerCreate(QString *error = nullptr);
+  bool openMultiplayerJoin(QString *error = nullptr);
   bool openQuickBattleSetup(QString *error = nullptr);
   bool openQuickBattleMapSelection(QString *error = nullptr);
   bool openQuickBattleSpellbox(QString *error = nullptr);
@@ -229,6 +243,10 @@ private:
                                   QString *error = nullptr);
   void updateQuickBattleStatusMessage();
   void showQuickBattleResult(bool victory, std::uint32_t ticksElapsed);
+  void teardownMultiplayerSession();
+  void broadcastMultiplayerLobbyState(const QString &kind);
+  void applyMultiplayerLobbyControl(const QString &jsonText);
+  void launchMultiplayerBattleFromLobby();
   void teardownActiveBattle();
   void refreshReplayBrowserList();
   void refreshSaveLibraryList();
@@ -259,6 +277,11 @@ private:
   std::optional<mnm::shell::CampaignRegionRecord> activeBattleRegion_;
   int activeBattleDifficulty_ = 0;
   bool quickBattleActive_ = false;
+  bool multiplayerActive_ = false;
+  bool mpIsHost_ = false;
+  bool mpSelectingMap_ = false;
+  bool mpGuestReady_ = false;
+  std::uint32_t mpBattleSeed_ = 2026u;
   bool spellboxQuickBattleMode_ = false;
   bool tutorialActive_ = false;
   bool battleWasRunningBeforeMenu_ = false;
@@ -280,6 +303,19 @@ private:
   LoadGameWidget *loadGame_ = nullptr;
   PreferencesWidget *preferencesWidget_ = nullptr;
   MiniMenuWidget *miniMenu_ = nullptr;
+  QuickBattleMenuWidget *quickBattleMenu_ = nullptr;
+  QWidget *mpCreateContainer_ = nullptr;
+  MultiplayerSetupWidget *mpCreateSetup_ = nullptr;
+  QSpinBox *mpCreatePortSpin_ = nullptr;
+  QWidget *mpJoinContainer_ = nullptr;
+  MultiplayerSetupWidget *mpJoinSetup_ = nullptr;
+  QLineEdit *mpJoinHostEdit_ = nullptr;
+  QSpinBox *mpJoinPortSpin_ = nullptr;
+  MultiplayerLobbyWidget *mpHostLobby_ = nullptr;
+  MultiplayerLobbyWidget *mpJoinLobby_ = nullptr;
+  std::unique_ptr<mnm::net::QtLockstepHostServer> mpHostServer_;
+  std::unique_ptr<mnm::net::QtLockstepPeerClient> mpPeerClient_;
+  MultiplayerLobbyWidget::Lobby mpStartLobby_;
   QWidget *quickBattleSetupContainer_ = nullptr;
   SinglePlayerBattleWidget *quickBattleSetup_ = nullptr;
   QComboBox *quickBattleRealmCombo_ = nullptr;

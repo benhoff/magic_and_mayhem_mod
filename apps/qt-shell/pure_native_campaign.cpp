@@ -5,6 +5,7 @@
 #pragma pop_macro("slots")
 #include "pure_native_campaign_internal.hpp"
 #include "pure_native_campaign_entry.hpp"
+#include "../lockstep-net/lockstep_transport.hpp"
 #include <QApplication>
 #include <QCoreApplication>
 #include <QDir>
@@ -131,8 +132,8 @@ PureNativeCampaignWindow::PureNativeCampaignWindow(PureNativeCampaignOptions opt
                 statusBar()->showMessage(QStringLiteral("Load Game failed: %1").arg(err));
               break;
             case MainMenuWidget::Action::QuickBattle:
-              if (!openQuickBattleSetup(&err))
-                statusBar()->showMessage(QStringLiteral("Quick Battle setup failed: %1").arg(err));
+              if (!openQuickBattleMenu(&err))
+                statusBar()->showMessage(QStringLiteral("Quick Battle menu failed: %1").arg(err));
               break;
             case MainMenuWidget::Action::Preferences:
               auxiliaryReturnScreen_ = Screen::MainMenu;
@@ -180,6 +181,7 @@ PureNativeCampaignWindow::~PureNativeCampaignWindow() {
   if (uiAudio_)
     uiAudio_->stop();
   teardownActiveBattle();
+  teardownMultiplayerSession();
 }
 
 void PureNativeCampaignWindow::resizeEvent(QResizeEvent *event) {
@@ -583,6 +585,7 @@ void PureNativeCampaignWindow::performSaveCampaign(const QString &targetName) {
 void PureNativeCampaignWindow::showMainMenu() {
   stopActiveCutscene();
   teardownActiveBattle();
+  teardownMultiplayerSession();
   if (music_)
     music_->enterMainMenu(0);
   auxiliaryReturnScreen_ = Screen::MainMenu;

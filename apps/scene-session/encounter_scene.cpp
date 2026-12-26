@@ -955,17 +955,29 @@ void validateHumanVsAiBattle(const command_session::Continuation &c,
                              bool realmBattle,
                              unsigned defaultEnemyWizard) {
   const unsigned wizardCount = unsigned(w.controllers.size());
+  const bool hasAnyAiWizard = [&] {
+    for (unsigned i = 0; i < wizardCount && i < c.world.human.size(); ++i) {
+      if (!c.world.human[i])
+        return true;
+    }
+    return false;
+  }();
   const bool plannerOwnerValid =
-      c.native.ownerPlanner &&
-      c.native.ownerPlanner->owner < wizardCount &&
-      c.native.ownerPlanner->owner < c.world.human.size() &&
-      !c.world.human[c.native.ownerPlanner->owner];
-  if (!w.mixed || !plannerOwnerValid ||
-      !c.native.worldSummonGenerations || (c.native.ownerSources && !w.strategic.enabled) ||
-      c.world.localOwner != 0 || wizardCount < 2u || wizardCount > 8u ||
+      !hasAnyAiWizard ||
+      (c.native.ownerPlanner &&
+       c.native.ownerPlanner->owner < wizardCount &&
+       c.native.ownerPlanner->owner < c.world.human.size() &&
+       !c.world.human[c.native.ownerPlanner->owner]);
+  const bool localOwnerValid =
+      c.world.localOwner >= 0 && unsigned(c.world.localOwner) < wizardCount &&
+      unsigned(c.world.localOwner) < c.world.human.size() &&
+      c.world.human[unsigned(c.world.localOwner)];
+  if ((hasAnyAiWizard && (!w.mixed || !c.native.worldSummonGenerations)) ||
+      !plannerOwnerValid || (c.native.ownerSources && !w.strategic.enabled) ||
+      !localOwnerValid || wizardCount < 2u || wizardCount > 8u ||
       w.controllers.at(0).actor != 0 ||
       (!realmBattle && w.controllers.at(1).actor != defaultEnemyWizard) ||
-      w.controllers[0].active) {
+      w.controllers[unsigned(c.world.localOwner)].active) {
     throw std::invalid_argument("Expected a human versus AI battle");
   }
 }
@@ -974,15 +986,18 @@ unsigned resolvePrimaryEnemyWizardSlot(const command_session::Continuation &c,
                                        const command_session::NativeWizardState &w,
                                        const std::shared_ptr<const encounter::Profile> &profile,
                                        bool realmBattle,
-                                       unsigned defaultEnemyWizard) {
+                                       unsigned defaultEnemyWizard,
+                                       unsigned localIdx) {
   unsigned enemyWizard = defaultEnemyWizard;
   if (!realmBattle)
     return enemyWizard;
 
-  const unsigned localTeam = wizardTeamOf(c, profile, 0u);
+  const unsigned localTeam = wizardTeamOf(c, profile, localIdx);
   const unsigned wizardCount = unsigned(w.controllers.size());
   bool foundAnyEnemy = false;
-  for (unsigned idx = 1u; idx < wizardCount; ++idx) {
+  for (unsigned idx = 0u; idx < wizardCount; ++idx) {
+    if (idx == localIdx)
+      continue;
     const unsigned actorSlot = w.controllers[idx].actor;
     if (actorSlot >= c.world.creatures.size())
       continue;
@@ -1075,22 +1090,24 @@ void populateRealmSpellsAndPowerSites(const command_session::Continuation &c,
                                       const encounter::Profile &profile,
                                       unsigned regenRate,
                                       unsigned regenPeriod,
+                                      unsigned localIdx,
                                       BattleStatus &status) {
-  const auto &ctrl0 = w.controllers[0];
+  const auto &ctrlLocal = w.controllers[localIdx];
+  const unsigned localActor = ctrlLocal.actor;
   status.roster = true;
   status.faunCost = w.admission.spells.at(19).cost;
   status.bloodLustCost = w.admission.spells.at(42).cost;
   status.realmLabel = profile.realmLabel;
 
   for (unsigned sp : encounter::allCreatureSpecies()) {
-    if (ctrl0.learned[sp]) {
+    if (ctrlLocal.learned[sp]) {
       status.summonSpells.push_back(
           {sp, w.admission.spells.at(sp).cost, encounter::creatureName(sp)});
     }
   }
   if (status.spellbookEnabled) {
-    for (unsigned sp = 1; sp < ctrl0.learned.size(); ++sp) {
-      if (!ctrl0.learned[sp] || !command_session::isWizardSpell(sp))
+    for (unsigned sp = 1; sp < ctrlLocal.learned.size(); ++sp) {
+      if (!ctrlLocal.learned[sp] || !command_session::isWizardSpell(sp))
         continue;
       BattleSpellEntry entry;
       entry.spellId = sp;
@@ -1113,7 +1130,7 @@ void populateRealmSpellsAndPowerSites(const command_session::Continuation &c,
   }
 
   const unsigned nextPulse = regenPeriod - w.tick % regenPeriod;
-  const auto wizPos = c.world.creatures.at(0).ai.position;
+  const auto wizPos = c.world.creatures.at(localActor).ai.position;
   const auto dims = c.world.dimensions;
   auto wrappedAbs = [](int a, int b, int span) -> int {
     int diff = std::abs(a - b);
@@ -1141,28 +1158,36 @@ void populateRealmSpellsAndPowerSites(const command_session::Continuation &c,
 
 std::optional<BattleStatus> EncounterScene::battle() const {
   const auto &c = committed();
-  if (!c.native.wizards || !c.world.human[0])
+  if (!c.native.wizards)
     return {};
   const auto &w = *c.native.wizards;
+  const unsigned wizardCount = unsigned(w.controllers.size());
+  const unsigned localIdx =
+      (c.world.localOwner >= 0 && unsigned(c.world.localOwner) < wizardCount)
+          ? unsigned(c.world.localOwner)
+          : 0u;
+  if (localIdx >= c.world.human.size() || !c.world.human[localIdx])
+    return {};
   const auto &campaign = simulation_.worldView().state().campaign;
   const bool realmBattle = encounter::isRealmBattle(campaign);
-  const unsigned defaultEnemyWizard = realmBattle ? 1u : 3u;
+  const unsigned defaultEnemyWizard = realmBattle ? (localIdx == 0u ? 1u : 0u) : 3u;
   validateHumanVsAiBattle(c, w, realmBattle, defaultEnemyWizard);
 
-  const unsigned wizardCount = unsigned(w.controllers.size());
-  const unsigned enemyWizard =
-      resolvePrimaryEnemyWizardSlot(c, w, encounterProfile_, realmBattle, defaultEnemyWizard);
-  const auto outcome = encounter::evaluateBattleOutcome(c, 0);
+  const unsigned localActor = w.controllers[localIdx].actor;
+  const unsigned enemyWizard = resolvePrimaryEnemyWizardSlot(
+      c, w, encounterProfile_, realmBattle, defaultEnemyWizard, localIdx);
+  const auto outcome = encounter::evaluateBattleOutcome(c, int(localIdx));
 
   BattleStatus status{};
+  status.localOwner = int(localIdx);
   status.talismanAssignments.fill(-1);
   status.result = resolveBattleResult(
       c, mission_.get(), realmBattle, wizardCount, enemyWizard, outcome.result);
-  status.wizard = {game::Family::creature, 0, c.generations.at(0)};
-  status.health = creatureHealthOrZero(c, 0u);
+  status.wizard = {game::Family::creature, localActor, c.generations.at(localActor)};
+  status.health = creatureHealthOrZero(c, localActor);
   status.enemyHealth = creatureHealthOrZero(c, enemyWizard);
-  status.mana = w.admission.resource.at(0) / 256u;
-  status.maximumMana = w.controllers[0].maximumMana;
+  status.mana = w.admission.resource.at(localIdx) / 256u;
+  status.maximumMana = w.controllers[localIdx].maximumMana;
   status.summonCost = w.admission.spells.at(17).cost;
   status.cureCost = w.admission.spells.at(41).cost;
   status.sphereCost = w.admission.spells.at(73).cost;
@@ -1180,15 +1205,15 @@ std::optional<BattleStatus> EncounterScene::battle() const {
   status.dispels = w.dispels;
   status.itemsCollected = w.strategic.itemsCollected;
 
-  const auto &ctrl0 = w.controllers[0];
-  status.spellbookEnabled = ctrl0.spellbook.enabled || !w.spellMeta.empty();
-  status.alignmentBalance = ctrl0.spellbook.alignmentBalance;
-  status.controlLimit = ctrl0.spellbook.enabled ? ctrl0.spellbook.controlLimit : 0u;
-  status.talismanCounts = ctrl0.spellbook.talismanCounts;
-  status.ingredients = ctrl0.spellbook.ingredients;
-  status.talismanAssignments = ctrl0.spellbook.assignments;
-  if (ctrl0.pendingCast) {
-    const auto &pc = *ctrl0.pendingCast;
+  const auto &ctrlLocal = w.controllers[localIdx];
+  status.spellbookEnabled = ctrlLocal.spellbook.enabled || !w.spellMeta.empty();
+  status.alignmentBalance = ctrlLocal.spellbook.alignmentBalance;
+  status.controlLimit = ctrlLocal.spellbook.enabled ? ctrlLocal.spellbook.controlLimit : 0u;
+  status.talismanCounts = ctrlLocal.spellbook.talismanCounts;
+  status.ingredients = ctrlLocal.spellbook.ingredients;
+  status.talismanAssignments = ctrlLocal.spellbook.assignments;
+  if (ctrlLocal.pendingCast) {
+    const auto &pc = *ctrlLocal.pendingCast;
     status.pendingCast = BattlePendingCast{
         pc.spell, pc.remainingTicks, pc.totalTicks, spellName(pc.spell)};
   }
@@ -1198,7 +1223,8 @@ std::optional<BattleStatus> EncounterScene::battle() const {
   const unsigned regenPeriod = std::max(
       1u, w.economy.originalRules ? w.economy.manaRecoveryDelay : w.regenerationPeriod);
   if (realmBattle && encounterProfile_) {
-    populateRealmSpellsAndPowerSites(c, w, *encounterProfile_, regenRate, regenPeriod, status);
+    populateRealmSpellsAndPowerSites(c, w, *encounterProfile_, regenRate, regenPeriod, localIdx,
+                                     status);
   } else if (encounter::isRosterBattle(campaign)) {
     status.roster = true;
     status.faunCost = w.admission.spells.at(19).cost;
@@ -1287,6 +1313,60 @@ void EncounterScene::castAtCell(SceneIdentity wizard, unsigned spell, game::Poin
   publishState(*state);
   simulation_ = std::move(candidate);
   current_ = std::move(state);
+}
+
+void EncounterScene::castAtCellForWizard(SceneIdentity wizard, unsigned spell, game::Point cell) {
+  const auto status = battle();
+  const auto simTick = mission_ ? mission_->session().tick() : simulation_.worldView().state().tick;
+  if (!status || status->result != BattleResult::playing || !selectable(wizard) ||
+      tick_ != simTick)
+    throw std::invalid_argument("Ground cast requires a live wizard");
+  game::CreatureIntent intent{{wizard.slot, wizard.generation}, game::CreatureOrderKind::cast, cell, {}};
+  intent.spell = spell;
+  auto candidate = simulation_;
+  candidate.command(intent);
+  auto state = command_session::sharedContinuation(candidate);
+  if (!state)
+    state = std::make_shared<const command_session::Continuation>(
+        command_session::decode(candidate.world().state().systems));
+  if (wizard == status->wizard)
+    triggerGroundOrderBeacon(cell);
+  publishState(*state);
+  simulation_ = std::move(candidate);
+  current_ = std::move(state);
+}
+
+int EncounterScene::localOwner() const {
+  const auto &c = committed();
+  return (c.world.localOwner >= 0 && c.world.localOwner < 8) ? c.world.localOwner : 0;
+}
+
+bool EncounterScene::setLocalOwner(int owner) {
+  if (owner < 0 || owner >= 8)
+    return false;
+  const auto &c = committed();
+  if (!c.native.wizards || unsigned(owner) >= c.native.wizards->controllers.size())
+    return false;
+  exploredVisibility_.clear();
+  currentVisibility_.clear();
+  pe32LightFow_.reset();
+  pe32LightSeeded_ = false;
+  pe32SavedShroudApplied_ = false;
+  ++visibilityRevision_;
+  const bool ok = mutateSandboxState(
+      [owner](command_session::Continuation &state) { state.world.localOwner = owner; },
+      /*resetVisualTrackers=*/false);
+  if (!ok)
+    return false;
+  const auto &updated = committed();
+  if (updated.native.wizards && unsigned(owner) < updated.native.wizards->controllers.size()) {
+    const unsigned actorSlot = updated.native.wizards->controllers[unsigned(owner)].actor;
+    if (actorSlot < updated.world.creatures.size()) {
+      const auto pos = updated.world.creatures[actorSlot].ai.position;
+      centerCameraOnCell({pos.x, pos.y, pos.z}, true);
+    }
+  }
+  return true;
 }
 
 void EncounterScene::castAtGround(SceneIdentity wizard, unsigned spell, int x, int y) {

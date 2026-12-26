@@ -691,13 +691,20 @@ void testQuickBattleSetupAndLaunchEndToEnd(const std::filesystem::path &assetsRo
   require(window.currentScreen() == PureNativeCampaignWindow::Screen::MainMenu,
           "starts on Main Menu");
 
-  // 1. Clicking Quick Battle on Main Menu opens SinglePlayerBattleWidget setup (NOT immediate battle).
+  // 1. Clicking Quick Battle on Main Menu opens QuickBattleMenuWidget (Create MP / Join MP / Single Player),
+  //    and clicking Create Single Player Game opens SinglePlayerBattleWidget setup (NOT immediate battle).
   auto *quickBtn = window.mainMenuWidget()->findChild<QPushButton *>(QStringLiteral("mainMenuAction2"));
   require(quickBtn != nullptr, "mainMenuAction2 (Quick Battle) button missing");
   quickBtn->click();
   QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::QuickBattleMenu,
+          "Quick Battle menu button should open QuickBattleMenu screen");
+  auto *spMenuBtn = window.findChild<QPushButton *>(QStringLiteral("quickBattleAction2"));
+  require(spMenuBtn != nullptr, "quickBattleAction2 (Create Single Player Game) button missing");
+  spMenuBtn->click();
+  QApplication::processEvents();
   require(window.currentScreen() == PureNativeCampaignWindow::Screen::QuickBattleSetup,
-          "Quick Battle menu button should open QuickBattleSetup screen");
+          "Create Single Player Game button should open QuickBattleSetup screen");
   require(window.battleWindow() == nullptr, "should not launch battle before Start is clicked");
   require(window.quickBattleSetupWidget() != nullptr, "SinglePlayerBattleWidget should exist");
 

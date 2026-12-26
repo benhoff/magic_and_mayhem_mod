@@ -161,8 +161,9 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
         std::find(selection.begin(), selection.end(), *id) != selection.end();
     const bool allied = detail::ownerIsAlliedToLocal(a.owner, status);
     const auto &markerArt = scene.artAtlas();
+    const int localOwner = status ? status->localOwner : 0;
     // Authentic Sprites/markers.spr owner faction icon (frames 26..33) on non-local units.
-    if (a.owner > 0 && a.owner < 8) {
+    if (a.owner != localOwner && a.owner >= 0 && a.owner < 8) {
       if (const QImage ownerBadge = markerArt.markerFrame(26u + unsigned(a.owner));
           !ownerBadge.isNull()) {
         painter.drawImage(bar.left() - ownerBadge.width() - 3,
@@ -173,7 +174,7 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
       // Authentic Sprites/markers.spr 4-corner selection brackets:
       // 0..3 = player 1x1, 8..11 = player 2x2, 34..37 = allied, 12..15 = enemy/neutral.
       const unsigned baseCorner =
-          (a.owner == 0) ? (actor.width >= 2u ? 8u : 0u) : (allied ? 34u : 12u);
+          (a.owner == localOwner) ? (actor.width >= 2u ? 8u : 0u) : (allied ? 34u : 12u);
       const QImage tl = markerArt.markerFrame(baseCorner + 0u);
       const QImage tr = markerArt.markerFrame(baseCorner + 1u);
       const QImage bl = markerArt.markerFrame(baseCorner + 2u);

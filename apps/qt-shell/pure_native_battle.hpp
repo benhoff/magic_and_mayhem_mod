@@ -24,6 +24,7 @@
 #include "../../renderer/scenes/frame_clock.hpp"
 #include <QElapsedTimer>
 #include <QPoint>
+#include <QPointer>
 #include <QRect>
 #include <QString>
 #include <QWidget>
@@ -42,6 +43,10 @@ class QShortcut;
 class QSlider;
 class QTimer;
 class QVBoxLayout;
+
+namespace mnm::game {
+struct Pe32LockstepEvent;
+} // namespace mnm::game
 
 struct PureNativeBattleOptions {
   std::filesystem::path assetsRoot;
@@ -84,6 +89,8 @@ struct PureNativeBattleOptions {
   std::optional<unsigned> quickBattleGameTime;
   std::optional<std::array<unsigned, 8>> quickBattleHandicaps;
   bool quickBattleNoInitialGuards = false;
+  int localOwner = 0;
+  mnm::net::QtLockstepPeerClient *lockstepClient = nullptr;
   QString exitButtonText;
   std::optional<std::filesystem::path> replayPath;
   std::optional<std::filesystem::path> autoSaveReplayDir;
@@ -247,6 +254,7 @@ private:
   void startRenderLoop();
   void tickPresentationFrame();
   bool advanceOneSimulationTick(bool &stopLoop);
+  void applyLockstepEvent(const mnm::game::Pe32LockstepEvent &ev);
   void presentFrameOnly();
   void stepSession();
   void syncScenarioControls();
@@ -436,6 +444,11 @@ private:
   std::size_t perfFrameCount_ = 0;
   std::size_t perfFrameCursor_ = 0;
   QElapsedTimer perfDisplayTimer_;
+
+  QPointer<mnm::net::QtLockstepPeerClient> lockstepClient_;
+  std::optional<std::uint32_t> lockstepLastSentFrame_;
+  QElapsedTimer lockstepStallTimer_;
+  bool lockstepDesyncReported_ = false;
 
   bool benchmarkStarted_ = false;
   bool benchmarkDone_ = false;

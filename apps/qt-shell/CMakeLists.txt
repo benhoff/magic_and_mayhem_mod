@@ -44,6 +44,18 @@ target_include_directories(mnm-main-menu PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(mnm-main-menu PUBLIC Qt6::Widgets mnm-ui-config-catalog PRIVATE mnm-persistence-loader mnm-assets mnm-text-loader mnm-bmp-loader mnm-jpeg-loader mnm-sprite-loader mnm-fp-loader mnm-sft-loader mnm-pcx-loader mnm-animation-loader)
 target_compile_options(mnm-main-menu PRIVATE -Wall -Wextra -Werror -pedantic)
 option(MNM_EXPERIMENTAL_MINI_MENUS "Enable unvalidated Mini Menu integration for dedicated validation builds" OFF)
+add_library(mnm-qt-lockstep-transport STATIC
+    ../lockstep-net/lockstep_transport.cpp
+    ../lockstep-net/lockstep_transport.hpp
+    ../../game/simulation/pe32_lockstep.cpp)
+set_target_properties(mnm-qt-lockstep-transport PROPERTIES AUTOMOC ON)
+target_include_directories(mnm-qt-lockstep-transport PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/../lockstep-net"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../game")
+target_compile_definitions(mnm-qt-lockstep-transport PRIVATE QT_NO_KEYWORDS)
+target_link_libraries(mnm-qt-lockstep-transport PUBLIC Qt6::Core Qt6::Network)
+target_compile_options(mnm-qt-lockstep-transport PRIVATE -Wall -Wextra -Werror -pedantic)
+
 add_library(mnm-pure-native-battle STATIC
     pure_native_battle.cpp
     pure_native_battle_wiring.cpp
@@ -65,7 +77,7 @@ add_library(mnm-pure-native-battle STATIC
     pure_native_music_host.hpp)
 set_target_properties(mnm-pure-native-battle PROPERTIES AUTOMOC ON)
 target_include_directories(mnm-pure-native-battle PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(mnm-pure-native-battle PUBLIC mnm-main-menu mnm-battle-replay mnm-save-library Qt6::Widgets Qt6::OpenGLWidgets Qt6::OpenGL Qt6::Multimedia mnm-audio-music PRIVATE mnm-battle-viewer mnm-renderer mnm-audio-output mnm-audio-loader mnm-audio-sound-catalog mnm-multiplayer-catalog)
+target_link_libraries(mnm-pure-native-battle PUBLIC mnm-main-menu mnm-battle-replay mnm-save-library mnm-qt-lockstep-transport Qt6::Widgets Qt6::OpenGLWidgets Qt6::OpenGL Qt6::Multimedia Qt6::Network mnm-audio-music PRIVATE mnm-battle-viewer mnm-renderer mnm-audio-output mnm-audio-loader mnm-audio-sound-catalog mnm-multiplayer-catalog)
 target_compile_options(mnm-pure-native-battle PRIVATE -Wall -Wextra -Werror -pedantic)
 add_library(mnm-native-playback STATIC native_playback.cpp playback_audio_devices.cpp)
 target_include_directories(mnm-native-playback PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -75,6 +87,7 @@ add_library(mnm-pure-native-campaign STATIC
     pure_native_campaign.cpp
     pure_native_campaign_battles.cpp
     pure_native_campaign_quick_battle.cpp
+    pure_native_campaign_multiplayer.cpp
     pure_native_campaign_screens.cpp
     pure_native_campaign_library.cpp
     pure_native_campaign.hpp
@@ -95,7 +108,7 @@ set_source_files_properties(
     PROPERTIES COMPILE_DEFINITIONS QT_NO_KEYWORDS)
 set_target_properties(mnm-pure-native-campaign PROPERTIES AUTOMOC ON)
 target_include_directories(mnm-pure-native-campaign PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(mnm-pure-native-campaign PUBLIC mnm-pure-native-battle mnm-main-menu mnm-renderer mnm-difficulty-artifacts mnm-grimoire-research mnm-grimoire-catalog mnm-native-playback Qt6::Widgets Qt6::Multimedia PRIVATE mnm-scenario-script-loader mnm-persistence-loader mnm-campaign mnm-assets)
+target_link_libraries(mnm-pure-native-campaign PUBLIC mnm-pure-native-battle mnm-qt-lockstep-transport mnm-main-menu mnm-renderer mnm-difficulty-artifacts mnm-grimoire-research mnm-grimoire-catalog mnm-native-playback Qt6::Widgets Qt6::Multimedia Qt6::Network PRIVATE mnm-scenario-script-loader mnm-persistence-loader mnm-campaign mnm-assets)
 target_compile_options(mnm-pure-native-campaign PRIVATE -Wall -Wextra -Werror -pedantic)
 add_executable(mnm-native native_main.cpp gl_viewport.cpp)
 add_dependencies(mnm-native mnm-render-service)

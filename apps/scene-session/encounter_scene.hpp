@@ -107,6 +107,7 @@ struct BattleStatus {
   unsigned survivingFactions = 0;
   int winningOwner = -1;
   unsigned quickBattleLives = 1u;
+  int localOwner = 0;
 };
 struct EncounterStepTiming {
   double simulationMs = 0.0;
@@ -855,7 +856,6 @@ class EncounterScene {
   void redraw(SceneFramePlan, const command_session::Continuation *stateOverride = nullptr,
               double visualTickOffset = 0.0);
   std::optional<game::Point> pickedStand(int x, int y) const;
-  std::optional<game::Point> resolveStandAtColumn(int column, int row) const;
   std::optional<game::Point> resolveInteractionStand(const command_session::Continuation &state,
                                                      unsigned actorSlot,
                                                      game::Point targetCell,
@@ -913,7 +913,11 @@ public:
   // A rejected request leaves both the displayed frame and the World unchanged.
   void cast(SceneIdentity wizard, unsigned spell, std::optional<SceneIdentity> target = {});
   void castAtCell(SceneIdentity wizard, unsigned spell, game::Point cell);
+  void castAtCellForWizard(SceneIdentity wizard, unsigned spell, game::Point cell);
   void castAtGround(SceneIdentity wizard, unsigned spell, int x, int y);
+  std::optional<game::Point> resolveStandAtColumn(int column, int row) const;
+  int localOwner() const;
+  bool setLocalOwner(int owner);
   bool activateInventoryArtifact(SceneIdentity wizard, unsigned invIndex);
   void step();
   // Decoupled fixed-timestep API: advance simulation by one 20 Hz tick without

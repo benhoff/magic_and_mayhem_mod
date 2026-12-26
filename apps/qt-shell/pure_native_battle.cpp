@@ -1,5 +1,6 @@
 #include "pure_native_battle_internal.hpp"
 #include "menu_fonts.hpp"
+#include "../lockstep-net/lockstep_transport.hpp"
 #include <QApplication>
 #include <QComboBox>
 #include <QHBoxLayout>
@@ -611,6 +612,10 @@ PureNativeBattleWindow::~PureNativeBattleWindow() {
   initTimer_->stop();
   benchmarkTimer_->stop();
   dialogueAnimTimer_->stop();
+  if (lockstepClient_ && lockstepClient_->isConnected()) {
+    lockstepClient_->sendDisconnect(session_ ? session_->tick() : 0u);
+  }
+  lockstepClient_ = nullptr;
   if (viewport_) {
     viewport_->frameOverlay = {};
     viewport_->setGpuFrame({});

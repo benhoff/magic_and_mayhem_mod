@@ -68,7 +68,7 @@ void PureNativeBattleWindow::setupInputRouter() {
     const auto sid = fromHudUnitId(id);
     if (!session_->selectable(sid))
       return false;
-    return session_->committed().world.creatures.at(sid.slot).ai.owner == 0;
+    return session_->committed().world.creatures.at(sid.slot).ai.owner == session_->localOwner();
   };
   pickAdapter.isEnemy = [this](hud::UnitId id) -> bool {
     if (!session_)
@@ -76,12 +76,12 @@ void PureNativeBattleWindow::setupInputRouter() {
     const auto sid = fromHudUnitId(id);
     if (!session_->selectable(sid))
       return false;
-    return session_->committed().world.creatures.at(sid.slot).ai.owner != 0;
+    return session_->committed().world.creatures.at(sid.slot).ai.owner != session_->localOwner();
   };
   pickAdapter.hasOrderableSelection = [this]() -> bool {
     const auto sel = selection();
     return session_ && sel && session_->selectable(*sel) &&
-           session_->committed().world.creatures.at(sel->slot).ai.owner == 0;
+           session_->committed().world.creatures.at(sel->slot).ai.owner == session_->localOwner();
   };
   pickAdapter.isPlaying = [this]() -> bool {
     return session_ && session_->battle() && session_->battle()->result == BattleResult::playing;

@@ -493,9 +493,11 @@ bool EncounterScene::stopGroup(const std::vector<SceneIdentity> &members) {
     return mission_->stopPlayerGroup(group);
   }
   const auto &state = committed();
+  const int localOwner =
+      (state.world.localOwner >= 0 && state.world.localOwner < 8) ? state.world.localOwner : 0;
   auto candidate = simulation_;
   for (auto id : members) {
-    if (!selectable(id) || state.world.creatures.at(id.slot).ai.owner != 0)
+    if (!selectable(id) || state.world.creatures.at(id.slot).ai.owner != localOwner)
       return false;
     candidate.command({{id.slot, id.generation}, game::CreatureOrderKind::clear, {}, {}});
   }

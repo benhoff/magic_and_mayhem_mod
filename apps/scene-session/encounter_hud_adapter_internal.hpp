@@ -15,11 +15,13 @@ inline QString speciesName(unsigned type) {
 }
 
 inline bool ownerIsAlliedToLocal(int owner, const std::optional<BattleStatus> &status) {
-  if (owner == 0)
+  const int localOwner = status ? status->localOwner : 0;
+  if (owner == localOwner)
     return true;
-  if (status && !status->wizards.empty() && owner > 0 &&
-      std::size_t(owner) < status->wizards.size()) {
-    return status->wizards[std::size_t(owner)].team == status->wizards[0].team;
+  if (status && localOwner >= 0 && std::size_t(localOwner) < status->wizards.size() &&
+      owner >= 0 && std::size_t(owner) < status->wizards.size()) {
+    return status->wizards[std::size_t(owner)].team ==
+           status->wizards[std::size_t(localOwner)].team;
   }
   return false;
 }

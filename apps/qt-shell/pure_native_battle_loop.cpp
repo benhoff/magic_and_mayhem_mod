@@ -1,4 +1,5 @@
 #include "pure_native_battle_internal.hpp"
+#include "../lockstep-net/lockstep_transport.hpp"
 #pragma push_macro("slots")
 #undef slots
 #include "../../game/simulation/difficulty_artifacts.hpp"
@@ -36,6 +37,52 @@ void PureNativeBattleWindow::setTargetRenderHz(double hz) {
   if (timer_ && timer_->isActive())
     timer_->start(renderTimerIntervalMs(frameClock_.targetRenderHz()));
   refreshPerformanceHud();
+}
+
+void PureNativeBattleWindow::applyLockstepEvent(const mnm::game::Pe32LockstepEvent &ev) {
+  if (!session_)
+    return;
+  const auto op = static_cast<mnm::game::Pe32LockstepOpcode>(ev.opcode);
+  const auto &c = session_->committed();
+  if (op == mnm::game::Pe32LockstepOpcode::PlayerDrop) {
+    feedback_ = QStringLiteral("Player %1 disconnected from multiplayer session").arg(ev.arg0);
+    return;
+  }
+  if (ev.peerSlot == 0u || !c.native.wizards)
+    return;
+  const unsigned ownerIdx = unsigned(ev.peerSlot - 1u);
+  if (ownerIdx >= c.native.wizards->controllers.size())
+    return;
+  const unsigned wizSlot = c.native.wizards->controllers[ownerIdx].actor;
+  if (wizSlot >= c.world.creatures.size() || wizSlot >= c.generations.size())
+    return;
+  const SceneIdentity wizId{game::Family::creature, wizSlot, c.generations[wizSlot]};
+  if (op == mnm::game::Pe32LockstepOpcode::BattleOrderMove) {
+    const auto stand = session_->resolveStandAtColumn(ev.arg1, ev.arg2);
+    if (!stand)
+      return;
+    SceneIdentity targetUnit = wizId;
+    if (ev.arg0 < c.world.creatures.size() && ev.arg0 < c.generations.size()) {
+      const SceneIdentity cand{game::Family::creature, ev.arg0, c.generations[ev.arg0]};
+      if (session_->selectable(cand) &&
+          c.world.creatures[ev.arg0].ai.owner == int(ownerIdx)) {
+        targetUnit = cand;
+      }
+    }
+    if (session_->selectable(targetUnit)) {
+      (void)session_->requestGroupAtCell({targetUnit}, *stand, encounter::Formation::line,
+                                         encounter::Directive::automatic, false);
+    }
+  } else if (op == mnm::game::Pe32LockstepOpcode::SpellCast) {
+    const auto stand = session_->resolveStandAtColumn(ev.arg1, ev.arg2);
+    if (!stand || !session_->selectable(wizId))
+      return;
+    try {
+      session_->castAtCellForWizard(wizId, ev.arg0, *stand);
+    } catch (const std::exception &) {
+      // Ignore stale/insufficient-mana casts queued before an intervening state change.
+    }
+  }
 }
 
 void PureNativeBattleWindow::presentFrameOnly() {
@@ -100,6 +147,61 @@ bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
     awaitingDeathFinale_ = false;
     stopLoop = true;
     return true;
+  }
+
+  if (lockstepClient_) {
+    const std::uint32_t frame = session_->tick();
+    if (!lockstepLastSentFrame_ || *lockstepLastSentFrame_ != frame) {
+      const auto &c = session_->committed();
+      std::uint32_t h1 = 2166136261u;
+      std::uint32_t h2 = 0x9e3779b9u;
+      auto mix = [&](std::uint32_t v) {
+        h1 ^= v;
+        h1 *= 16777619u;
+        h2 = ((h2 << 5u) | (h2 >> 27u)) ^ (v + 0x51a7beefu);
+      };
+      mix(frame);
+      if (c.native.wizards) {
+        mix(c.native.wizards->tick);
+        for (std::size_t wi = 0; wi < c.native.wizards->controllers.size(); ++wi) {
+          const unsigned slot = c.native.wizards->controllers[wi].actor;
+          if (slot < c.world.creatures.size()) {
+            const auto &ai = c.world.creatures[slot].ai;
+            mix(std::uint32_t(ai.health));
+            mix(std::uint32_t(ai.position.x));
+            mix(std::uint32_t(ai.position.y));
+            mix(std::uint32_t(ai.position.z));
+          }
+          if (wi < c.native.wizards->admission.resource.size())
+            mix(c.native.wizards->admission.resource[wi]);
+        }
+      }
+      unsigned activeCount = 0u;
+      for (const auto &cr : c.world.creatures) {
+        if (cr.ai.active && cr.ai.health > 0)
+          ++activeCount;
+      }
+      mix(activeCount);
+      const std::uint32_t prngWord = mnm::game::pe32PrngValidationWord(h1, h2);
+      (void)lockstepClient_->sendFramePacket(frame, prngWord);
+      lockstepLastSentFrame_ = frame;
+      lockstepStallTimer_.restart();
+    }
+    if (!lockstepClient_->canAdvanceFrame(frame)) {
+      const auto stallMs =
+          static_cast<std::uint32_t>(std::max<qint64>(0, lockstepStallTimer_.elapsed()));
+      (void)lockstepClient_->pollAndSendResendIfStalled(frame, stallMs);
+      return false;
+    }
+    const auto report = lockstepClient_->executeFrame(
+        frame, [this](const mnm::game::Pe32LockstepEvent &ev) { applyLockstepEvent(ev); });
+    if (report.status == mnm::game::Pe32FrameExecuteStatus::PrngDesync &&
+        !lockstepDesyncReported_) {
+      lockstepDesyncReported_ = true;
+      feedback_ = QStringLiteral("Multiplayer lockstep desync detected at tick %1").arg(frame);
+      std::fprintf(stderr, "Multiplayer lockstep PRNG desync detected at tick %u: %s\n", frame,
+                   report.diagnostic.c_str());
+    }
   }
 
   const auto before = lastAudioSnapshot_;
@@ -1301,7 +1403,31 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
     audio_->clearLoops();
   session_ = std::move(next);
   gpuDirect_ = useSharedGl;
-  bindAudioAndResetSessionUi(checkpoint, *status, missionInfo, missionFallbackNote);
+  if (options_.localOwner > 0) {
+    (void)session_->setLocalOwner(options_.localOwner);
+  }
+  lockstepClient_ = options_.lockstepClient;
+  lockstepLastSentFrame_.reset();
+  lockstepDesyncReported_ = false;
+  if (lockstepClient_) {
+    lockstepClient_->primeInitialLookahead();
+    lockstepStallTimer_.start();
+    disconnect(lockstepClient_, &mnm::net::QtLockstepPeerClient::peerDropped, this, nullptr);
+    connect(lockstepClient_, &mnm::net::QtLockstepPeerClient::peerDropped, this,
+            [this](quint8 peerSlot) {
+              feedback_ = QStringLiteral("Player %1 disconnected").arg(peerSlot);
+              refreshHudOnly();
+            });
+    disconnect(lockstepClient_, &mnm::net::QtLockstepPeerClient::chatReceived, this, nullptr);
+    connect(lockstepClient_, &mnm::net::QtLockstepPeerClient::chatReceived, this,
+            [this](const QString &line) {
+              feedback_ = line;
+              refreshHudOnly();
+            });
+  }
+  const auto refreshedStatus = session_->battle();
+  const auto &effectiveStatus = refreshedStatus ? *refreshedStatus : *status;
+  bindAudioAndResetSessionUi(checkpoint, effectiveStatus, missionInfo, missionFallbackNote);
 
   // Drain any stale key/mouse events queued during the synchronous scene load so a
   // Space/Escape tap on the loading screen never immediately pauses the fresh battle.
@@ -1439,8 +1565,13 @@ void PureNativeBattleWindow::refreshHudOnly(bool applyWidgetsNow) {
   snap.idleCreatureCount = localIdle;
   snap.activeControlGroup = resolveActiveControlGroup(snap);
   if (hudAssets_.loaded()) {
+    const std::size_t localIdx =
+        (snap.wizard.id && snap.wizard.id->slot < session_->committed().world.creatures.size())
+            ? std::size_t(std::max(0, session_->localOwner()))
+            : 0u;
     const bool hasExplicitQbPortrait =
-        !options_.wizardPortraitIndices.empty() && options_.wizardPortraitIndices[0] >= 0;
+        localIdx < options_.wizardPortraitIndices.size() &&
+        options_.wizardPortraitIndices[localIdx] >= 0;
     if (!hasExplicitQbPortrait || snap.wizard.portrait.isNull()) {
       const QImage wizPortrait = hudAssets_.wizardPortrait(0u);
       if (!wizPortrait.isNull())

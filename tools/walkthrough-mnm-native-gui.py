@@ -60,6 +60,10 @@ class X11Controller:
         self.x11.XStringToKeysym.restype = ctypes.c_ulong
         self.x11.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
         self.x11.XKeysymToKeycode.restype = ctypes.c_ubyte
+        self.x11.XMoveResizeWindow.argtypes = [
+            ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int, ctypes.c_uint, ctypes.c_uint
+        ]
+        self.x11.XRaiseWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
 
         self.xtst.XTestFakeMotionEvent.argtypes = [
             ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_ulong
@@ -104,6 +108,16 @@ class X11Controller:
         self.xtst.XTestFakeMotionEvent(self.dpy, -1, int(x), int(y), 0)
         self.x11.XSync(self.dpy, 0)
         return self.query_pointer()
+
+    def move_resize_window(self, wid_hex: str, x: int, y: int, w: int, h: int) -> None:
+        win = ctypes.c_ulong(int(wid_hex, 16))
+        self.x11.XMoveResizeWindow(self.dpy, win, int(x), int(y), ctypes.c_uint(int(w)), ctypes.c_uint(int(h)))
+        self.x11.XSync(self.dpy, 0)
+
+    def raise_window(self, wid_hex: str) -> None:
+        win = ctypes.c_ulong(int(wid_hex, 16))
+        self.x11.XRaiseWindow(self.dpy, win)
+        self.x11.XSync(self.dpy, 0)
 
     def click(self, x: int, y: int, button: int = 1, hold_s: float = 0.05) -> None:
         self.move(x, y)
@@ -311,6 +325,53 @@ def get_mnm_window_title(display: str, title_prefix: str = "Magic & Mayhem") -> 
                 if w >= 600 and h >= 440:
                     return m_title.group(1)
     return ""
+
+
+def list_mnm_windows(
+    display: str,
+    title_prefix: str = "Magic & Mayhem",
+    min_w: int = 500,
+    min_h: int = 400,
+) -> list[tuple[str, str, tuple[int, int, int, int]]]:
+    """List all top-level Magic & Mayhem windows as (wid, title, (x0, y0, x1, y1))."""
+    env = os.environ.copy()
+    env["DISPLAY"] = display
+    res = subprocess.run(["xwininfo", "-root", "-tree"], env=env, capture_output=True, text=True, timeout=10)
+    found: list[tuple[str, str, tuple[int, int, int, int]]] = []
+    for line in res.stdout.splitlines():
+        if title_prefix in line:
+            m_id = re.search(r"(0x[0-9a-fA-F]+)", line)
+            m_geo = re.search(r"(\d+)x(\d+)\+(-?\d+)\+(-?\d+)\s+\+(-?\d+)\+(-?\d+)", line)
+            m_title = re.search(r'"([^"]*)"', line)
+            if m_id and m_geo and m_title:
+                w, h = int(m_geo.group(1)), int(m_geo.group(2))
+                abs_x, abs_y = int(m_geo.group(5)), int(m_geo.group(6))
+                if w >= min_w and h >= min_h:
+                    found.append((m_id.group(1), m_title.group(1), (abs_x, abs_y, abs_x + w, abs_y + h)))
+    return found
+
+
+def wait_for_window_side_title(
+    display: str,
+    side: str,
+    substrs: str | tuple[str, ...],
+    timeout_s: float = 15.0,
+) -> tuple[str, str, tuple[int, int, int, int]]:
+    """Wait until the window on 'left' (x0 < 500) or 'right' (x0 >= 500) matches substrs."""
+    wanted = (substrs,) if isinstance(substrs, str) else substrs
+    deadline = time.monotonic() + timeout_s
+    last_seen: list[tuple[str, str, tuple[int, int, int, int]]] = []
+    while time.monotonic() < deadline:
+        last_seen = list_mnm_windows(display)
+        for wid, title, rect in last_seen:
+            is_left = rect[0] < 500
+            if (side == "left" and is_left) or (side == "right" and not is_left):
+                if any(s in title for s in wanted):
+                    return wid, title, rect
+        time.sleep(0.2)
+    raise RuntimeError(
+        f"Window on {side!r} did not match {wanted!r} within {timeout_s}s; seen={last_seen!r}"
+    )
 
 
 def get_window_wm_state(display: str, wid: str) -> str:
@@ -542,15 +603,19 @@ def run_live_walkthrough_mode(
         return int(round(cx0 + cw * (x800 / 800.0))), int(round(cy0 + ch * (y600 / 600.0)))
 
     def wait_for_battle_loaded(rect: tuple[int, int, int, int], label: str, timeout_s: float = 10.0) -> dict[str, Any]:
-        """Poll until the dark 'Loading battlefield...' screen transitions to live GL terrain."""
+        """Poll until the dark 'Loading battlefield...' viewport transitions to live GL terrain."""
         probe = shots_dir / f"_probe_{label}.png"
         deadline = time.monotonic() + timeout_s
         last_meta: dict[str, Any] = {}
         while time.monotonic() < deadline:
             last_meta = capture_root_png(display, probe, crop=rect)
-            mr = last_meta["meanRgb"]
-            # Loading overlay is near-black (~[7.8, 9.9, 12.8]); live GL terrain is brighter
-            if (mr[0] + mr[1] + mr[2]) / 3.0 > 14.5:
+            # Sample the central 3D GL viewport (excluding top toolbar & bottom HUD)
+            with Image.open(probe) as im:
+                rgb = im.convert("RGB")
+                w, h = rgb.size
+                vp = rgb.crop((int(w * 0.12), int(h * 0.24), int(w * 0.88), int(h * 0.66)))
+                vp_mean = sum(ImageStat.Stat(vp).mean) / 3.0
+            if vp_mean > 11.0:
                 break
             time.sleep(0.35)
         probe.unlink(missing_ok=True)
@@ -678,6 +743,7 @@ def run_live_walkthrough_mode(
     run_part2 = args.part in ("all", "2")
     run_part3 = args.part in ("all", "3")
     run_part4 = args.part in ("all", "4")
+    run_part5 = args.part in ("all", "5")
 
     # ==================================================================
     # PART 1: Campaign UI, Live Battle Controls & Tutorial Island
@@ -1146,8 +1212,11 @@ def run_live_walkthrough_mode(
             skip_intro_fmvs(qrect)
             wait_for_title(display, qwid, "Pure Native Campaign", timeout_s=10.0)
 
-            # Click Quick Battle on Main Menu (400, 430)
+            # Click Quick Battle on Main Menu (400, 430) -> Create Single Player Game (400, 375)
             x11.click(*menu_pt(qrect, 400, 430))
+            wait_for_title(display, qwid, "Quick Battle", timeout_s=10.0)
+            time.sleep(0.35)
+            x11.click(*menu_pt(qrect, 400, 375))
             wait_for_title(display, qwid, "Quick Battle Setup", timeout_s=10.0)
             time.sleep(0.6)
             p_qb_setup = record("p2_16_quick_battle_setup", "p2_16_quick_battle_setup", qrect)
@@ -1853,8 +1922,11 @@ def run_live_walkthrough_mode(
             skip_intro_fmvs(rect)
             wait_for_title(display, wid, "Pure Native Campaign", timeout_s=10.0)
 
-            # Main Menu -> Quick Battle Setup -> Start (opens Portmanteau on Celtic Forest)
+            # Main Menu -> Quick Battle Menu -> Single Player Setup -> Start (opens Portmanteau on Celtic Forest)
             x11.click(*menu_pt(rect, 400, 430))
+            wait_for_title(display, wid, "Quick Battle", timeout_s=10.0)
+            time.sleep(0.35)
+            x11.click(*menu_pt(rect, 400, 375))
             wait_for_title(display, wid, "Quick Battle Setup", timeout_s=10.0)
             time.sleep(0.5)
             # Open Map Selection -> Filter Celtic -> pick row 0 (Celtic Forest — Corned Woods) -> OK
@@ -2210,6 +2282,354 @@ def run_live_walkthrough_mode(
             report["p4MissionQuickSaveExit"] = stop_proc(p4m_proc, "mnm-native-p4-mission-qs")
             p4m_lf.close()
 
+    # ==================================================================
+    # PART 5: Real 2-Window TCP Multiplayer Lobby & Live Lockstep Battle
+    # + Interactive Tutorial (Celtic R9), F3 Perf HUD & In-Battle Modals
+    # ==================================================================
+    if run_part5:
+        # --------------------------------------------------------------
+        # PART 5A: Real 2-Window Side-by-Side TCP Multiplayer
+        # Host (left half) + Guest (right half) on Apple M1 OpenGL:
+        # QuickBattleMenu -> Create/Join TCP -> Live Lobby Roster Sync ->
+        # Live Bidirectional TCP Chat -> Host Map Select Sync -> Guest
+        # Ready -> Host Start -> Live 2-Player Lockstep OpenGL Battle ->
+        # Synchronized Move/Cast Orders -> Clean Guest Disconnect!
+        # --------------------------------------------------------------
+        p5_host_saves = out_dir / "part5_mp_host_saves"
+        p5_guest_saves = out_dir / "part5_mp_guest_saves"
+        for d in (p5_host_saves, p5_guest_saves):
+            if d.exists():
+                shutil.rmtree(d)
+            d.mkdir(parents=True, exist_ok=True)
+        p5_host_log = out_dir / "mnm_native_p5_mp_host.log"
+        p5_guest_log = out_dir / "mnm_native_p5_mp_guest.log"
+        audited_logs.extend([p5_host_log, p5_guest_log])
+
+        host_proc, host_lf = launch_mnm(["--native-campaign"], p5_host_log, p5_host_saves)
+        guest_proc: subprocess.Popen[str] | None = None
+        guest_lf = None
+        try:
+            def skip_intro_for_side(side: str, r: tuple[int, int, int, int]) -> None:
+                dl = time.monotonic() + 15.0
+                while time.monotonic() < dl:
+                    wins = list_mnm_windows(display)
+                    matched = [
+                        t
+                        for _, t, wr in wins
+                        if (side == "left" and wr[0] < 500) or (side == "right" and wr[0] >= 500)
+                    ]
+                    if matched and "Pure Native Campaign" in matched[0]:
+                        return
+                    x11.click(*win_pt(r, 0.04, 0.04))
+                    time.sleep(0.55)
+
+            # 1) Launch Host window, tile onto LEFT half (8, 40, 704, 580)
+            hwid, hrect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=25.0)
+            x11.move_resize_window(hwid, 8, 40, 704, 580)
+            time.sleep(0.45)
+            _, _, hrect = wait_for_window_side_title(display, "left", "Magic & Mayhem", timeout_s=10.0)
+            skip_intro_for_side("left", hrect)
+            hwid, _, hrect = wait_for_window_side_title(display, "left", "Pure Native Campaign", timeout_s=10.0)
+
+            # Open Quick Battle Menu -> Create Multiplayer Game -> OK -> Host Lobby
+            x11.click(*menu_pt(hrect, 400, 430))
+            hwid, _, hrect = wait_for_window_side_title(display, "left", "Quick Battle", timeout_s=8.0)
+            time.sleep(0.4)
+            record("p5_01_quick_battle_menu", "p5_01_quick_battle_menu", hrect)
+
+            x11.click(*menu_pt(hrect, 400, 225))  # Create Multiplayer Game
+            hwid, _, hrect = wait_for_window_side_title(display, "left", "Create Multiplayer Game", timeout_s=8.0)
+            time.sleep(0.4)
+            record("p5_02_mp_create_setup", "p5_02_mp_create_setup", hrect)
+
+            x11.click(*sb_menu_pt(hrect, 175, 542, top_bar_h=34))  # OK -> Host TCP Lobby
+            hwid, _, hrect = wait_for_window_side_title(display, "left", "Multiplayer Lobby (Host)", timeout_s=10.0)
+            time.sleep(0.55)
+            p5_host_wait = record("p5_03_mp_host_lobby_waiting", "p5_03_mp_host_lobby_waiting", hrect)
+            check("p5_mp_host_lobby_opened", True, f"rect={hrect}")
+
+            # 2) Launch Guest window, tile onto RIGHT half (728, 40, 704, 580)
+            known_wids = {w for w, _, _ in list_mnm_windows(display)}
+            guest_proc, guest_lf = launch_mnm(["--native-campaign"], p5_guest_log, p5_guest_saves)
+            gwid = ""
+            g_deadline = time.monotonic() + 25.0
+            while time.monotonic() < g_deadline:
+                for w, t, r in list_mnm_windows(display):
+                    if w not in known_wids:
+                        gwid = w
+                        break
+                if gwid:
+                    break
+                time.sleep(0.25)
+            if not gwid:
+                raise RuntimeError("Second mnm-native (Guest) window did not appear")
+            x11.move_resize_window(gwid, 728, 40, 704, 580)
+            time.sleep(0.45)
+            gwid, _, grect = wait_for_window_side_title(display, "right", "Magic & Mayhem", timeout_s=10.0)
+            skip_intro_for_side("right", grect)
+            gwid, _, grect = wait_for_window_side_title(display, "right", "Pure Native Campaign", timeout_s=10.0)
+
+            # Guest: Quick Battle Menu -> Join Multiplayer Game -> OK -> Join TCP Lobby
+            x11.click(*menu_pt(grect, 400, 430))
+            gwid, _, grect = wait_for_window_side_title(display, "right", "Quick Battle", timeout_s=8.0)
+            time.sleep(0.35)
+            x11.click(*menu_pt(grect, 400, 300))  # Join Multiplayer Game
+            gwid, _, grect = wait_for_window_side_title(display, "right", "Join Multiplayer Game", timeout_s=8.0)
+            time.sleep(0.4)
+            record("p5_04_mp_join_setup", "p5_04_mp_join_setup", grect)
+
+            x11.click(*sb_menu_pt(grect, 175, 490, top_bar_h=34))  # OK -> Connect to 127.0.0.1:27960
+            gwid, _, grect = wait_for_window_side_title(display, "right", "Multiplayer Lobby (Guest)", timeout_s=10.0)
+            time.sleep(0.85)  # allow TCP SessionSetup + ClientSessionControl sync
+
+            # Verify Guest appeared in Host Lobby roster!
+            p5_host_joined = record("p5_05a_mp_host_after_join", "p5_05a_mp_host_after_join", hrect)
+            p5_guest_joined = record("p5_05b_mp_guest_after_join", "p5_05b_mp_guest_after_join", grect)
+            record("p5_05_mp_lobbies_side_by_side", "p5_05_mp_lobbies_side_by_side", (0, 30, 1440, 640))
+            host_join_mae = image_mae(p5_host_wait, p5_host_joined)
+            check(
+                "p5_mp_guest_joined_host_tcp_lobby",
+                host_join_mae > 0.35,
+                f"hostLobbyMAE={host_join_mae}",
+            )
+
+            # 3) Live bidirectional TCP lobby chat!
+            x11.click(*menu_pt(hrect, 400, 557))  # Host chat composer
+            time.sleep(0.15)
+            x11.type_text("Hello Guest")
+            x11.key("Return")
+            time.sleep(0.35)
+
+            x11.click(*menu_pt(grect, 400, 557))  # Guest chat composer
+            time.sleep(0.15)
+            x11.type_text("Ready to duel")
+            x11.key("Return")
+            time.sleep(0.45)
+
+            p5_host_chat = record("p5_06a_mp_host_chat", "p5_06a_mp_host_chat", hrect)
+            p5_guest_chat = record("p5_06b_mp_guest_chat", "p5_06b_mp_guest_chat", grect)
+            record("p5_06_mp_lobbies_chat_synced", "p5_06_mp_lobbies_chat_synced", (0, 30, 1440, 640))
+            CHAT_BOX = (0.02, 0.50, 0.50, 0.88)
+            host_chat_mae = region_mae(p5_host_joined, p5_host_chat, CHAT_BOX)
+            guest_chat_mae = region_mae(p5_guest_joined, p5_guest_chat, CHAT_BOX)
+            check(
+                "p5_mp_bidirectional_tcp_lobby_chat",
+                host_chat_mae > 0.25 and guest_chat_mae > 0.25,
+                f"hostChatMAE={host_chat_mae} guestChatMAE={guest_chat_mae}",
+            )
+
+            # 4) Host Map Selection -> pick a different map -> verify Guest lobby syncs!
+            x11.click(*menu_pt(hrect, 430, 117))  # Host 'Map' button
+            hwid, _, hrect = wait_for_window_side_title(display, "left", "Map Selection", timeout_s=8.0)
+            time.sleep(0.35)
+            x11.key("Down")
+            time.sleep(0.15)
+            x11.click(*sb_menu_pt(hrect, 145, 555, top_bar_h=34))  # OK
+            hwid, _, hrect = wait_for_window_side_title(display, "left", "Multiplayer Lobby (Host)", timeout_s=8.0)
+            time.sleep(0.5)
+            p5_guest_map = record("p5_07b_mp_guest_map_synced", "p5_07b_mp_guest_map_synced", grect)
+            MAP_LABEL_BOX = (0.45, 0.12, 0.96, 0.26)
+            map_sync_mae = region_mae(p5_guest_chat, p5_guest_map, MAP_LABEL_BOX)
+            check(
+                "p5_mp_host_map_selection_synced_to_guest",
+                map_sync_mae > 0.1,
+                f"guestMapRegionMAE={map_sync_mae}",
+            )
+
+            # 5) Guest Ready + Host Start -> Simultaneous 2-Window Live Apple M1 OpenGL Lockstep Battle!
+            x11.click(*menu_pt(grect, 687, 507))  # Guest 'Ready' toggle
+            time.sleep(0.4)
+            x11.click(*menu_pt(hrect, 687, 507))  # Host 'Start'
+            hwid, h_bt, hrect = wait_for_window_side_title(display, "left", "Multiplayer (Host)", timeout_s=15.0)
+            gwid, g_bt, grect = wait_for_window_side_title(display, "right", "Multiplayer (Guest)", timeout_s=15.0)
+            time.sleep(0.5)
+            wait_for_battle_loaded(hrect, "p5_mp_host_loaded", timeout_s=15.0)
+            wait_for_battle_loaded(grect, "p5_mp_guest_loaded", timeout_s=15.0)
+            time.sleep(0.6)
+
+            p5_host_b1 = record("p5_08a_mp_host_battle_live", "p5_08a_mp_host_battle_live", hrect)
+            p5_guest_b1 = record("p5_08b_mp_guest_battle_live", "p5_08b_mp_guest_battle_live", grect)
+            record("p5_08_mp_battle_live_side_by_side", "p5_08_mp_battle_live_side_by_side", (0, 30, 1440, 640))
+            persp_mae = image_mae(p5_host_b1, p5_guest_b1)
+            check(
+                "p5_mp_both_windows_entered_distinct_lockstep_battle",
+                "Multiplayer (Host)" in h_bt
+                and "Multiplayer (Guest)" in g_bt
+                and persp_mae > 3.0,
+                f"hostTitle={h_bt!r} guestTitle={g_bt!r} perspectiveMAE={persp_mae}",
+            )
+
+            # 6) Issue live lockstep Move + Spell Cast orders on BOTH Host and Guest over TCP!
+            x11.click(*win_pt(hrect, 0.50, 0.44), button=3)  # Host move order
+            time.sleep(0.2)
+            x11.key("1")
+            time.sleep(0.15)
+            x11.click(*win_pt(hrect, 0.46, 0.46), button=3)  # Host summon cast
+            time.sleep(0.25)
+
+            x11.click(*win_pt(grect, 0.50, 0.44), button=3)  # Guest move order
+            time.sleep(0.2)
+            x11.key("1")
+            time.sleep(0.15)
+            x11.click(*win_pt(grect, 0.54, 0.46), button=3)  # Guest summon cast
+            time.sleep(1.5)  # ~30 synchronized 20 Hz lockstep ticks across TCP!
+
+            p5_host_b2 = record("p5_09a_mp_host_after_orders", "p5_09a_mp_host_after_orders", hrect)
+            p5_guest_b2 = record("p5_09b_mp_guest_after_orders", "p5_09b_mp_guest_after_orders", grect)
+            record("p5_09_mp_battle_after_lockstep_orders", "p5_09_mp_battle_after_lockstep_orders", (0, 30, 1440, 640))
+            h_adv_mae = image_mae(p5_host_b1, p5_host_b2)
+            g_adv_mae = image_mae(p5_guest_b1, p5_guest_b2)
+            host_log_txt = p5_host_log.read_text(encoding="utf-8", errors="replace") if p5_host_log.is_file() else ""
+            guest_log_txt = p5_guest_log.read_text(encoding="utf-8", errors="replace") if p5_guest_log.is_file() else ""
+            no_desync = ("desync" not in host_log_txt.lower()) and ("desync" not in guest_log_txt.lower())
+            check(
+                "p5_mp_lockstep_orders_advanced_zero_desync",
+                h_adv_mae > 0.5 and g_adv_mae > 0.5 and no_desync,
+                f"hostAdvMAE={h_adv_mae} guestAdvMAE={g_adv_mae} noDesync={no_desync}",
+            )
+
+            # 7) Clean Guest Disconnect via top-bar 'Leave Match' button + NativeConfirmModal 'Yes'
+            gx0, gy0, gx1, gy1 = grect
+            x11.click(gx0 + 235, gy0 + 14)  # 'Leave Match' button in battle toolbar
+            time.sleep(0.45)
+            x11.click(*modal_btn_pt(grect, 0))  # Confirm 'Yes'
+            _, g_left_t, grect = wait_for_window_side_title(display, "right", "Quick Battle", timeout_s=10.0)
+            time.sleep(0.4)
+            record("p5_10_mp_after_guest_disconnect", "p5_10_mp_after_guest_disconnect", (0, 30, 1440, 640))
+            check(
+                "p5_mp_clean_guest_disconnect",
+                "Quick Battle" in g_left_t and host_proc.poll() is None,
+                f"guestTitle={g_left_t!r} hostAlive={host_proc.poll() is None}",
+            )
+        finally:
+            if guest_proc is not None:
+                report["p5MpGuestExit"] = stop_proc(guest_proc, "mnm-native-p5-mp-guest")
+            if guest_lf is not None:
+                guest_lf.close()
+            report["p5MpHostExit"] = stop_proc(host_proc, "mnm-native-p5-mp-host")
+            host_lf.close()
+
+        # --------------------------------------------------------------
+        # PART 5B: Interactive Tutorial (Celtic Region 9), F3 Performance
+        # HUD, In-Battle MiniMenu -> Preferences -> Resume, & Exit Modal
+        # --------------------------------------------------------------
+        p5_tut_saves = out_dir / "part5_tutorial_saves"
+        if p5_tut_saves.exists():
+            shutil.rmtree(p5_tut_saves)
+        p5_tut_saves.mkdir(parents=True, exist_ok=True)
+        p5_tut_log = out_dir / "mnm_native_p5_tutorial_modals.log"
+        audited_logs.append(p5_tut_log)
+        tut_proc, tut_lf = launch_mnm(["--native-campaign"], p5_tut_log, p5_tut_saves)
+        try:
+            twid, trect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=25.0)
+            skip_intro_fmvs(trect)
+            wait_for_title(display, twid, "Pure Native Campaign", timeout_s=10.0)
+
+            # New Game -> skip Celtic.avi -> dismiss Realm Map tutorial -> click 'Tutorial' status bar button
+            x11.click(*menu_pt(trect, 400, 330))
+            time.sleep(0.8)
+            x11.key("space")
+            wait_for_title(display, twid, "Realm Viewer", timeout_s=12.0)
+            time.sleep(0.5)
+            x11.key("Escape")
+            time.sleep(0.4)
+
+            tx0, ty0, tx1, ty1 = trect
+            x11.click(tx1 - 280, ty1 - 13)  # Status bar 'Tutorial' button
+            t_tut = wait_for_title(display, twid, "Tutorial (Celtic Region 9)", timeout_s=15.0)
+            _, trect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=10.0)
+            time.sleep(0.5)
+            wait_for_battle_loaded(trect, "p5_tutorial_loaded", timeout_s=15.0)
+            time.sleep(0.7)
+            p5_tut_start = record("p5_11_tutorial_celtic_r9", "p5_11_tutorial_celtic_r9", trect)
+            check(
+                "p5_tutorial_celtic_r9_launched",
+                "Tutorial (Celtic Region 9)" in t_tut,
+                f"title={t_tut!r}",
+            )
+
+            # Advance/skip opening Hermes tutorial prompt
+            x11.key("F12")
+            time.sleep(0.55)
+            p5_tut_live = record("p5_12_tutorial_live", "p5_12_tutorial_live", trect)
+
+            # Toggle F3 Performance HUD ON and verify top-right viewport overlay renders, then OFF!
+            PERF_HUD_BOX = (0.35, 0.10, 0.99, 0.18)
+            x11.key("F3")
+            time.sleep(0.45)
+            p5_perf_on = record("p5_13_f3_perf_hud_on", "p5_13_f3_perf_hud_on", trect)
+            perf_on_mae = region_mae(p5_tut_live, p5_perf_on, PERF_HUD_BOX)
+            x11.key("F3")
+            time.sleep(0.35)
+            p5_perf_off = record("p5_14_f3_perf_hud_off", "p5_14_f3_perf_hud_off", trect)
+            perf_off_mae = region_mae(p5_perf_on, p5_perf_off, PERF_HUD_BOX)
+            check(
+                "p5_f3_performance_hud_toggle",
+                perf_on_mae > 1.0 and perf_off_mae > 1.0,
+                f"onMAE={perf_on_mae} offMAE={perf_off_mae}",
+            )
+
+            # Open Pause MiniMenu (Escape) -> Preferences -> Cancel -> MiniMenu -> Resume (Cancel)!
+            x11.key("Escape")
+            wait_for_title(display, twid, "Battle Menu", timeout_s=8.0)
+            time.sleep(0.45)
+            p5_mini = record("p5_15_inbattle_minimenu", "p5_15_inbattle_minimenu", trect)
+
+            # Click 'Preferences' on Campaign MiniMenu (with Restart Level inserted -> slot 3: y=318)
+            x11.click(*menu_pt(trect, 400, 318))
+            t_mprefs = wait_for_title(display, twid, "Preferences", timeout_s=8.0)
+            time.sleep(0.45)
+            record("p5_16_inbattle_preferences", "p5_16_inbattle_preferences", trect)
+            # Cancel Preferences -> back to MiniMenu -> Cancel MiniMenu -> Resume Battle!
+            x11.click(*menu_pt(trect, 645, 550))
+            wait_for_title(display, twid, "Battle Menu", timeout_s=8.0)
+            time.sleep(0.35)
+            x11.click(*menu_pt(trect, 400, 398))  # Cancel / Resume Battle
+            t_resumed = wait_for_title(display, twid, "Tutorial (Celtic Region 9)", timeout_s=8.0)
+            time.sleep(0.45)
+            record("p5_17_tutorial_resumed_from_minimenu", "p5_17_tutorial_resumed_from_minimenu", trect)
+            check(
+                "p5_inbattle_minimenu_preferences_resume_roundtrip",
+                "Preferences" in t_mprefs and "Tutorial (Celtic Region 9)" in t_resumed,
+                f"prefsTitle={t_mprefs!r} resumedTitle={t_resumed!r}",
+            )
+
+            # Test MiniMenu 'Restart Level' -> Confirm Modal -> Cancel ('No') -> Resume -> 'Exit Tutorial' -> 'Yes' -> Realm Viewer!
+            x11.key("Escape")
+            wait_for_title(display, twid, "Battle Menu", timeout_s=8.0)
+            time.sleep(0.35)
+            x11.click(*menu_pt(trect, 400, 278))  # Restart Level (slot 2)
+            time.sleep(0.45)
+            p5_restart_modal = record("p5_18_restart_confirm_modal", "p5_18_restart_confirm_modal", trect)
+            check(
+                "p5_restart_level_confirm_modal",
+                image_mae(p5_mini, p5_restart_modal) > 1.5,
+                f"MAE={image_mae(p5_mini, p5_restart_modal)}",
+            )
+            x11.click(*modal_btn_pt(trect, 1))  # 'No' -> stay on MiniMenu
+            time.sleep(0.35)
+            x11.key("Escape")  # Resume Tutorial
+            wait_for_title(display, twid, "Tutorial (Celtic Region 9)", timeout_s=8.0)
+            time.sleep(0.4)
+
+            # Click top-bar 'Exit Tutorial' button -> NativeConfirmModal 'Yes' -> Realm Viewer!
+            tx0, ty0, tx1, ty1 = trect
+            x11.click(tx0 + 235, ty0 + 14)  # 'Exit Tutorial'
+            time.sleep(0.45)
+            p5_exit_modal = record("p5_19_exit_tutorial_confirm_modal", "p5_19_exit_tutorial_confirm_modal", trect)
+            x11.click(*modal_btn_pt(trect, 0))  # 'Yes' -> return to Realm Viewer
+            t_back_rv = wait_for_title(display, twid, "Realm Viewer", timeout_s=10.0)
+            time.sleep(0.45)
+            record("p5_20_returned_realm_viewer", "p5_20_returned_realm_viewer", trect)
+            check(
+                "p5_exit_tutorial_returned_realm_viewer",
+                "Realm Viewer" in t_back_rv,
+                f"title={t_back_rv!r}",
+            )
+        finally:
+            report["p5TutorialExit"] = stop_proc(tut_proc, "mnm-native-p5-tutorial")
+            tut_lf.close()
+
     audit_logs(audited_logs)
     return 1 if report["errors"] else 0
 
@@ -2220,7 +2640,7 @@ def run_live_walkthrough_mode(
 def main() -> int:
     ap = argparse.ArgumentParser(description="Live mnm-native GUI walkthrough on real Apple M1 OpenGL")
     ap.add_argument("--mode", choices=("ui-audit", "live-walkthrough"), required=True)
-    ap.add_argument("--part", choices=("all", "1", "2", "3", "4"), default="all")
+    ap.add_argument("--part", choices=("all", "1", "2", "3", "4", "5"), default="all")
     ap.add_argument("--build-dir", required=True)
     ap.add_argument("--assets", required=True)
     ap.add_argument("--out", required=True)
