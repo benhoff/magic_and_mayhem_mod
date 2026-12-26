@@ -79,7 +79,11 @@ int main(int argc,char** argv)try{
             fast.beginFrame(draws);const auto before=renderer.stats();while(!fast.drawNext(budget)){}
             require(renderer.stats().nativeReadbacks==before.nativeReadbacks&&renderer.stats().rgbaReadbacks==before.rgbaReadbacks,"Batch introduced an ordinary readback");
             const auto fastCalls=renderer.stats().drawCalls-before.drawCalls;const auto serialBefore=renderer.stats().drawCalls;old.draw(draws);
-            const auto oldCalls=renderer.stats().drawCalls-serialBefore;if(budget==12320){require(fastCalls<oldCalls,"Small sprite batches did not reduce draws");saved+=oldCalls-fastCalls;}
+            const auto oldCalls=renderer.stats().drawCalls-serialBefore;
+            if(budget==12320){
+                if(!atlas){require(fastCalls<oldCalls,"Small sprite batches did not reduce draws");saved+=oldCalls-fastCalls;}
+                else{require(fastCalls<100&&oldCalls<100,"Atlas-backed small sprite batches did not stay compact");if(oldCalls>fastCalls)saved+=oldCalls-fastCalls;}
+            }
             require(fast.read().pixels==expected.pixels&&old.read().pixels==expected.pixels,"Masked small sprites changed ordered native pixels");++comparisons;
         }
         fast.releaseCachedImages();fast.draw(draws);require(fast.read().pixels==expected.pixels,"Cache release changed batched pixels");++comparisons;

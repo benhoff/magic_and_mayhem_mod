@@ -13,12 +13,15 @@ public:
     ~SpriteAtlas();
     bool ready(const ResourceUploadRequest&) const;
     bool isIndexedReady(const assets::ResourceId&,std::uint64_t revision,std::size_t frame) const;
+    bool isShadowReady(const assets::ResourceId&,std::uint64_t revision,std::size_t frame,ShadowRows) const;
     void supply(const ResourceUploadRequest&,PreparedSpriteFrame);
     bool advance(const ResourceUploadRequest&,std::size_t&);
     void draw(const ResourceUploadRequest&,SurfaceId,int,int,std::optional<Rect>,const SpriteComposite&);
     bool drawIndexedIfReady(const assets::ResourceId&,std::uint64_t revision,std::size_t frame,
                             SurfaceId,int,int,std::optional<Rect>,const SpriteColourTable*,const SpriteComposite&,
                             std::uint64_t paletteStamp=0);
+    bool drawShadowIfReady(const assets::ResourceId&,std::uint64_t revision,std::size_t frame,ShadowRows,
+                           SurfaceId,int,int,std::optional<Rect>,const SpriteComposite&);
     void drawRegion(const ResourceUploadRequest&,SurfaceId,Rect,int,int,const SpriteComposite&);
     void release(const assets::ResourceId&);
     void clear();
@@ -28,6 +31,10 @@ private:
     struct Page {SurfaceId pixels=0,mask=0;int size=0,x=0,y=0,rowHeight=0;std::uint64_t used=0;std::size_t entries=0;};
     struct Entry {Page* page=nullptr;Rect region{};int originX=0,originY=0;std::optional<SpriteColourTable> palette;std::optional<PreparedSpriteFrame> pending;int plane=0,row=0;std::uint64_t used=0;};
     struct IndexedBank {std::uint64_t revision=0;std::vector<Entry*> frames;};
+    struct ShadowBank {std::uint64_t revision=0;std::map<std::uint64_t,Entry*> entries;};
+    static std::uint64_t shadowSubKey(std::size_t frame,int first,int last) noexcept {
+        return (std::uint64_t(frame)<<24)|(std::uint64_t(std::uint32_t(first)&0xfffu)<<12)|(std::uint64_t(std::uint32_t(last)&0xfffu));
+    }
     GlBlitter& renderer_;
     std::uint64_t pixelLimit_,clock_=0;
     std::size_t frameLimit_;
@@ -36,11 +43,16 @@ private:
     std::map<Key,Entry> entries_;
     std::map<assets::ResourceId,std::uint64_t> activeRevisions_;
     std::map<assets::ResourceId,IndexedBank> indexedBanks_;
+    std::map<assets::ResourceId,ShadowBank> shadowBanks_;
     struct BankSlot {const assets::ResourceId* id=nullptr;IndexedBank* bank=nullptr;};
     mutable std::array<BankSlot,4> bankCache_{};
     mutable std::size_t bankCacheNext_=0;
+    struct ShadowBankSlot {const assets::ResourceId* id=nullptr;ShadowBank* bank=nullptr;};
+    mutable std::array<ShadowBankSlot,4> shadowBankCache_{};
+    mutable std::size_t shadowBankCacheNext_=0;
     IndexedBank* findIndexedBank(const assets::ResourceId&) const;
-    void invalidateBankCache() const {bankCache_={};bankCacheNext_=0;}
+    ShadowBank* findShadowBank(const assets::ResourceId&) const;
+    void invalidateBankCache() const {bankCache_={};bankCacheNext_=0;shadowBankCache_={};shadowBankCacheNext_=0;}
     static Key key(const ResourceUploadRequest&);
     void detachIndexed(const Key&);
     void drawEntry(Entry&,SurfaceId,int,int,std::optional<Rect>,const SpriteColourTable*,const SpriteComposite&,

@@ -113,7 +113,8 @@ void SceneRenderer::drawColourRectangle(const Image& image,Rect rect,int x,int y
 void SceneRenderer::checkThread() const{
     if(std::this_thread::get_id()!=thread_)throw std::runtime_error("SceneRenderer used from another thread");
 }
-void SceneRenderer::validate(const SceneDraw& draw,ValidateCache& vcache,bool* allIndexedReady){
+void SceneRenderer::validate(const SceneDraw& draw,ValidateCache& vcache,bool* allIndexedReady,
+                             std::size_t drawIndex,std::vector<std::size_t>* unreadyOut){
     if(!draw.visible)return;
     if(limits_.colourRgb555&&!draw.colourRectangle)
         throw std::invalid_argument("RGB555 scene admits only owned colour rectangles");
@@ -164,13 +165,30 @@ void SceneRenderer::validate(const SceneDraw& draw,ValidateCache& vcache,bool* a
     if(draw.colours && !indexed)throw std::invalid_argument("Scene colour table requires indexed input");
     if(draw.viewport){const auto r=*draw.viewport;if(!draw.clip||r.left<0||r.top<0||r.right<=r.left||r.bottom<=r.top||r.right>viewport_.right||r.bottom>viewport_.bottom)throw std::invalid_argument("Scene draw viewport outside canvas");}
     if(draw.composite.mode!=CompositeMode::copy&&draw.composite.mode!=CompositeMode::half&&draw.composite.mode!=CompositeMode::quarterSource&&draw.composite.mode!=CompositeMode::quarterDestination&&draw.composite.mode!=CompositeMode::displace&&draw.composite.mode!=CompositeMode::projectedShadow&&draw.composite.mode!=CompositeMode::additive&&draw.composite.mode!=CompositeMode::runOutline&&draw.composite.mode!=CompositeMode::tintOutline)throw std::invalid_argument("Unsupported scene composite");
-    if(allIndexedReady && *allIndexedReady &&
+    if((unreadyOut || (allIndexedReady && *allIndexedReady)) &&
        draw.composite.mode!=CompositeMode::tintOutline &&
        !(draw.rowEffect && draw.rowEffect->kind==RowEffectKind::sampleDestination) &&
        !(draw.composite.mode==CompositeMode::additive && limits_.batchAdditiveSprites)){
-        if(draw.composite.mode==CompositeMode::projectedShadow || !indexed ||
-           !cache_.isIndexedReady(draw.resource,cached->revision,draw.frame)){
-            *allIndexedReady=false;
+        bool readyNow=false;
+        if(draw.composite.mode==CompositeMode::projectedShadow){
+            if(const auto* sprite=std::get_if<assets::Sprite>(&resource.image);sprite&&draw.clip){
+                const auto& f=sprite->frames[draw.frame];
+                const auto r=draw.viewport.value_or(viewport_);
+                const auto top=y+height/2;
+                if(!f.width||!f.height||x<r.left||x+width+height/2>r.right||top>=r.bottom||top+height<=r.top){
+                    readyNow=true;
+                }else{
+                    const int first=int(std::max<std::int64_t>(0,r.top-top));
+                    const int last=int(std::min(height,std::int64_t(r.bottom)-top));
+                    readyNow=(first>=last)||cache_.isShadowReady(draw.resource,cached->revision,draw.frame,ShadowRows{first,last});
+                }
+            }
+        }else if(indexed){
+            readyNow=cache_.isIndexedReady(draw.resource,cached->revision,draw.frame);
+        }
+        if(!readyNow){
+            if(allIndexedReady)*allIndexedReady=false;
+            if(unreadyOut)unreadyOut->push_back(drawIndex);
         }
     }
     if(draw.rowEffect){
@@ -482,8 +500,10 @@ bool SceneRenderer::drawSmallSprites(std::size_t end,std::chrono::steady_clock::
     const auto flush=[&]{if(!writes.empty()){renderer_.smallSpriteRects(canvas_,writes);writes.clear();}};
     const auto append=[&](SmallColourDraw write){writes.push_back(std::move(write));if(writes.size()==4096)flush();};
     while(cursor_<end&&(cursor_==before||std::chrono::steady_clock::now()<deadline)){
-        const auto& draw=pendingDraw(cursor_);const auto mode=draw.composite.mode;
-        if(!draw.visible||draw.additive||draw.colourRectangle||draw.rowEffect||draw.wholeOpaqueRunClipping||
+        const auto& draw=pendingDraw(cursor_);
+        if(!draw.visible){++cursor_;continue;}
+        const auto mode=draw.composite.mode;
+        if(draw.additive||draw.colourRectangle||draw.rowEffect||draw.wholeOpaqueRunClipping||
            (mode!=CompositeMode::copy&&mode!=CompositeMode::half&&mode!=CompositeMode::quarterSource&&mode!=CompositeMode::quarterDestination))break;
         const auto& resource=limits_.cache.residentOnly?resources_.resident(draw.resource):resources_.load(draw.resource);
         const auto* sprite=std::get_if<assets::Sprite>(&resource.image);if(!sprite)break;
@@ -587,7 +607,7 @@ bool SceneRenderer::drawNext(const SceneBatchBudget& budget){
                draw.composite.mode!=CompositeMode::additive&&
                draw.composite.mode!=CompositeMode::projectedShadow&&
                draw.composite.mode!=CompositeMode::tintOutline&&
-               !(smallSpriteBatchActive_&&(draw.composite.mode==CompositeMode::half||draw.composite.mode==CompositeMode::quarterSource||draw.composite.mode==CompositeMode::quarterDestination))){
+               !(smallSpriteBatchActive_&&(draw.composite.mode==CompositeMode::copy||draw.composite.mode==CompositeMode::half||draw.composite.mode==CompositeMode::quarterSource||draw.composite.mode==CompositeMode::quarterDestination))){
                 std::uint64_t resRev=0;bool resIndexed=false;bool hitSlot=false;
                 for(const auto& slot:drawResCache){
                     if(slot.id&&*slot.id==draw.resource){resRev=slot.rev;resIndexed=slot.indexed;hitSlot=true;break;}
@@ -753,11 +773,13 @@ void SceneRenderer::drawSynchronous(const std::vector<const SceneDraw*>& draws,
     ValidateCache vcache;
     std::size_t smallBlendedCount=0;
     const bool checkSmallBatch=limits_.batchSmallSprites;
-    bool allIndexedReady=limits_.cache.preparedOnly&&cache_.hasIndexedAtlas()&&static_cast<bool>(prepare);
-    for(const SceneDraw* dp:draws){
+    const bool trackUnready=limits_.cache.preparedOnly&&cache_.hasIndexedAtlas()&&static_cast<bool>(prepare);
+    unreadyDrawsScratch_.clear();
+    for(std::size_t di=0;di<draws.size();++di){
+        const SceneDraw* dp=draws[di];
         if(!dp)throw std::invalid_argument("Null borrowed scene draw");
         const auto& draw=*dp;
-        validate(draw,vcache,allIndexedReady?&allIndexedReady:nullptr);
+        validate(draw,vcache,nullptr,di,trackUnready?&unreadyDrawsScratch_:nullptr);
         if(checkSmallBatch&&draw.visible&&!draw.additive&&!draw.colourRectangle&&!draw.rowEffect&&!draw.wholeOpaqueRunClipping&&
            (draw.composite.mode==CompositeMode::half||draw.composite.mode==CompositeMode::quarterSource||draw.composite.mode==CompositeMode::quarterDestination))
             ++smallBlendedCount;
@@ -777,7 +799,15 @@ void SceneRenderer::drawSynchronous(const std::vector<const SceneDraw*>& draws,
     bool completed=false;
     renderer_.batch([&]{
         if(start==SceneStart::background)renderer_.copy(background_,canvas_,viewport_,0,0);
-        if(!allIndexedReady)preuploadPending(prepare);
+        if(!unreadyDrawsScratch_.empty()){
+            for(const std::size_t di:unreadyDrawsScratch_){
+                const auto req=request(pendingDraw(di));
+                if(!req||cache_.ready(*req))continue;
+                cache_.supply(*req,prepare(*req));
+                auto unlimited=std::numeric_limits<std::size_t>::max();
+                while(!cache_.advance(*req,unlimited)){}
+            }
+        }
         for(std::size_t i=0;i<100000;++i){
             if(drawNext(budget)){
                 if(presentOut)*presentOut=renderer_.presentGpu(canvas_);

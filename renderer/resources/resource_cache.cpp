@@ -141,6 +141,7 @@ void ResourceCache::draw(const assets::ResourceId& id,std::size_t frame,SurfaceI
         const auto size=renderer_.dimensions(destination);
         validateShadowStorage(f,left,top,{first,last},size);
         SpriteComposite darken;darken.mode=CompositeMode::half;
+        if(atlas_&&atlas_->drawShadowIfReady(id,resource.revision,frame,ShadowRows{first,last},destination,int(left),int(top+first),Rect{0,0,size.width(),size.height()},darken))return;
         drawUpload(request(id,frame,nullptr,ShadowRows{first,last}),destination,int(left),int(top+first),Rect{0,0,size.width(),size.height()},darken);return;
     }
     checkThread();drawUpload(request(id,frame,colours),destination,x,y,viewport,composite);
@@ -148,6 +149,10 @@ void ResourceCache::draw(const assets::ResourceId& id,std::size_t frame,SurfaceI
 bool ResourceCache::isIndexedReady(const assets::ResourceId& id,std::uint64_t revision,std::size_t frame) const{
     checkThread();
     return atlas_&&atlas_->isIndexedReady(id,revision,frame);
+}
+bool ResourceCache::isShadowReady(const assets::ResourceId& id,std::uint64_t revision,std::size_t frame,ShadowRows rows) const{
+    checkThread();
+    return atlas_&&atlas_->isShadowReady(id,revision,frame,rows);
 }
 bool ResourceCache::drawIndexedFast(const assets::ResourceId& id,std::uint64_t revision,std::size_t frame,
                                     SurfaceId destination,int x,int y,std::optional<Rect> viewport,

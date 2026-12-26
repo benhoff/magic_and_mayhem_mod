@@ -124,6 +124,7 @@ public:
               const SpriteColourTable* colours=nullptr,const SpriteComposite& composite={});
     bool hasIndexedAtlas() const noexcept {return bool(atlas_);}
     bool isIndexedReady(const assets::ResourceId&,std::uint64_t revision,std::size_t frame) const;
+    bool isShadowReady(const assets::ResourceId&,std::uint64_t revision,std::size_t frame,ShadowRows) const;
     bool drawIndexedFast(const assets::ResourceId&,std::uint64_t revision,std::size_t frame,
                          SurfaceId destination,int anchorX,int anchorY,std::optional<Rect> viewport,
                          const SpriteColourTable* colours,const SpriteComposite& composite,

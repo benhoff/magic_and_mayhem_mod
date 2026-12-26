@@ -26,6 +26,35 @@ SpriteAtlas::IndexedBank* SpriteAtlas::findIndexedBank(const assets::ResourceId&
     bankCacheNext_=(bankCacheNext_+1u)&3u;
     return bank;
 }
+SpriteAtlas::ShadowBank* SpriteAtlas::findShadowBank(const assets::ResourceId& id) const{
+    for(const auto& slot:shadowBankCache_){
+        if(slot.id&&*slot.id==id)return slot.bank;
+    }
+    const auto bit=shadowBanks_.find(id);
+    if(bit==shadowBanks_.end())return nullptr;
+    auto* bank=const_cast<ShadowBank*>(&bit->second);
+    shadowBankCache_[shadowBankCacheNext_]={&bit->first,bank};
+    shadowBankCacheNext_=(shadowBankCacheNext_+1u)&3u;
+    return bank;
+}
+bool SpriteAtlas::isShadowReady(const assets::ResourceId& id,std::uint64_t revision,std::size_t frame,ShadowRows rows) const{
+    if(rows.first<0||rows.first>4095||rows.last<0||rows.last>4095)return false;
+    const ShadowBank* bank=findShadowBank(id);
+    if(!bank||bank->revision!=revision)return false;
+    const auto it=bank->entries.find(shadowSubKey(frame,rows.first,rows.last));
+    return it!=bank->entries.end()&&it->second&&!it->second->pending;
+}
+bool SpriteAtlas::drawShadowIfReady(const assets::ResourceId& id,std::uint64_t revision,std::size_t frame,ShadowRows rows,
+                                    SurfaceId destination,int anchorX,int anchorY,std::optional<Rect> viewport,
+                                    const SpriteComposite& composite){
+    if(rows.first<0||rows.first>4095||rows.last<0||rows.last>4095)return false;
+    ShadowBank* bank=findShadowBank(id);
+    if(!bank||bank->revision!=revision)return false;
+    const auto it=bank->entries.find(shadowSubKey(frame,rows.first,rows.last));
+    if(it==bank->entries.end()||!it->second||it->second->pending)return false;
+    drawEntry(*it->second,destination,anchorX,anchorY,viewport,nullptr,composite,0);
+    return true;
+}
 bool SpriteAtlas::isIndexedReady(const assets::ResourceId& id,std::uint64_t revision,std::size_t frame) const{
     const IndexedBank* bank=findIndexedBank(id);
     if(!bank||bank->revision!=revision||frame>=bank->frames.size())return false;
@@ -33,7 +62,17 @@ bool SpriteAtlas::isIndexedReady(const assets::ResourceId& id,std::uint64_t revi
     return ep&&!ep->pending;
 }
 void SpriteAtlas::detachIndexed(const Key& k){
-    if(!std::get<6>(k)||std::get<4>(k)!=-1)return;
+    if(std::get<4>(k)!=-1){
+        const int first=std::get<4>(k),last=std::get<5>(k);
+        if(first>=0&&first<=4095&&last>=0&&last<=4095){
+            const assets::ResourceId id{assets::ResourceKind(std::get<0>(k)),std::get<1>(k)};
+            const auto bit=shadowBanks_.find(id);
+            if(bit!=shadowBanks_.end()&&bit->second.revision==std::get<2>(k))
+                bit->second.entries.erase(shadowSubKey(std::get<3>(k),first,last));
+        }
+        return;
+    }
+    if(!std::get<6>(k))return;
     const assets::ResourceId id{assets::ResourceKind(std::get<0>(k)),std::get<1>(k)};
     const auto bit=indexedBanks_.find(id);
     if(bit!=indexedBanks_.end()&&bit->second.revision==std::get<2>(k)){
@@ -118,6 +157,10 @@ void SpriteAtlas::supply(const ResourceUploadRequest& r,PreparedSpriteFrame prep
         if(bit->second.revision!=r.revision){bit->second.revision=r.revision;bit->second.frames.clear();}
         if(r.frame>=bit->second.frames.size())bit->second.frames.resize(r.frame+1,nullptr);
         bit->second.frames[r.frame]=&insertedIt->second;
+    }else if(r.shadow&&r.shadow->first>=0&&r.shadow->first<=4095&&r.shadow->last>=0&&r.shadow->last<=4095){
+        auto [bit,created]=shadowBanks_.emplace(r.id,ShadowBank{r.revision,{}});(void)created;
+        if(bit->second.revision!=r.revision){bit->second.revision=r.revision;bit->second.entries.clear();}
+        bit->second.entries[shadowSubKey(r.frame,r.shadow->first,r.shadow->last)]=&insertedIt->second;
     }
 }
 bool SpriteAtlas::advance(const ResourceUploadRequest& r,std::size_t& bytes){
@@ -174,6 +217,7 @@ void SpriteAtlas::drawRegion(const ResourceUploadRequest& request,SurfaceId dest
 void SpriteAtlas::release(const assets::ResourceId& id){
     invalidateBankCache();
     indexedBanks_.erase(id);
+    shadowBanks_.erase(id);
     activeRevisions_.erase(id);
     const Key lo{int(id.kind),id.name,0u,0u,std::numeric_limits<int>::min(),std::numeric_limits<int>::min(),false,std::nullopt};
     for(auto it=entries_.lower_bound(lo);it!=entries_.end()&&std::get<0>(it->first)==int(id.kind)&&std::get<1>(it->first)==id.name;){
@@ -182,5 +226,5 @@ void SpriteAtlas::release(const assets::ResourceId& id){
     }
     for(auto it=pages_.begin();it!=pages_.end();){auto* page=&*it++;if(!page->entries)erasePage(page);}
 }
-void SpriteAtlas::clear(){invalidateBankCache();indexedBanks_.clear();activeRevisions_.clear();while(!pages_.empty())erasePage(&pages_.front());stats_.evictions+=entries_.size();entries_.clear();stats_.frames=0;}
+void SpriteAtlas::clear(){invalidateBankCache();indexedBanks_.clear();shadowBanks_.clear();activeRevisions_.clear();while(!pages_.empty())erasePage(&pages_.front());stats_.evictions+=entries_.size();entries_.clear();stats_.frames=0;}
 }

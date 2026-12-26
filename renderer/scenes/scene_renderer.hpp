@@ -107,6 +107,7 @@ private:
     std::vector<std::pair<int,int>> displacementChanges_;
     std::vector<DestinationSample> displacementSpans_;
     std::vector<SceneDraw> pending_;
+    std::vector<std::size_t> unreadyDrawsScratch_;
     const std::vector<const SceneDraw*>* pendingPtrs_=nullptr;
     const SceneDraw& pendingDraw(std::size_t idx) const noexcept {
         return pendingPtrs_ ? *(*pendingPtrs_)[idx] : pending_[idx];
@@ -165,7 +166,8 @@ private:
             return slot;
         }
     };
-    void validate(const SceneDraw&,ValidateCache&,bool* allIndexedReady=nullptr);
+    void validate(const SceneDraw&,ValidateCache&,bool* allIndexedReady=nullptr,
+                  std::size_t drawIndex=0,std::vector<std::size_t>* unreadyOut=nullptr);
     std::optional<ResourceUploadRequest> request(const SceneDraw&);
 };
 }
