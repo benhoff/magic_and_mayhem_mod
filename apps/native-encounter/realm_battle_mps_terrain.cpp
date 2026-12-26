@@ -135,7 +135,30 @@ void populateWizardStatsAndTypes(DecodedRealmBattleInputs &d, Profile &p) {
   p.stun[0] = matrixRow(d.hth, "Stun_Matrix", 0);
   {
     auto &wt = p.native.types[0];
-    wt.bodyAsset = wt.regularOverlayAsset = wt.meleeOverlayAsset = 0;
+    wt.bodyAsset = 0;
+    wt.regularOverlayAsset = 0;
+    wt.meleeOverlayAsset = 0;
+    // Exact Chaos.exe 0x0052008a ([ANI_36] regular Excalibur overlay, EFFECTS2 seq 40)
+    // and 0x0050e280 ([ANI_35] melee Excalibur overlay, EFFECTS2 seq 32 with event 2).
+    if (d.recipes.entries.size() > 36u) {
+      const auto &ani35 = d.recipes.entries[35u];
+      const auto &ani36 = d.recipes.entries[36u];
+      const unsigned meleeAsset = d.firstEffect + ani35.assetIndex;
+      const unsigned regAsset = d.firstEffect + ani36.assetIndex;
+      if (meleeAsset < p.native.animation.size() &&
+          regAsset < p.native.animation.size()) {
+        wt.regularOverlayAsset = regAsset;
+        wt.regularOverlayOffset = ani36.sequence;
+        wt.meleeOverlayAsset = meleeAsset;
+        wt.meleeOverlayOffset = ani35.sequence;
+        for (auto &ct : p.native.types) {
+          ct.regularOverlayAsset = regAsset;
+          ct.regularOverlayOffset = ani36.sequence;
+          ct.meleeOverlayAsset = meleeAsset;
+          ct.meleeOverlayOffset = ani35.sequence;
+        }
+      }
+    }
     wt.width = configInt(d.cfg, "CREATURE_0", "TileSizeXY", 1);
     wt.height = configInt(d.cfg, "CREATURE_0", "TileHeight", 4);
     wt.movementKind = configInt(d.cfg, "CREATURE_0", "SwimmingAbility", 1);

@@ -152,22 +152,17 @@ move_portal 3100 0
 def _build_medieval6_commands() -> str:
     lines = [
         "reseed 1 18",
-        # Wait in the north clearing until Esclados reaches [51, 8, 7] (~t=1000) and stops
-        # moving, then cast IronSkin (74) + 3x Lightning (72, zero tree blocking under
-        # authentic PE32 0x0048a3ed strictPe32CenterCellOnly) + 21x Super Fireball (89)
-        # with Cure (41) sustain and melee cleanup -> Esclados dies by ~t=1258, then walk
-        # directly west to MF57 Door Trigger [11, 8, 7] (E38..42, SFX 1046) and enter
-        # Esclados's Death Portal (E67, SFX 1040/1041).
+        # Wait in the north clearing until Esclados reaches [55, 7, 7] (~t=995), then cast
+        # IronSkin (74) + 28x Super Fireball (89, 5 dmg/mana from full 325 PoP mana pool)
+        # with one mid-burst move_owner -> Esclados dies by ~t=1220, then walk directly west
+        # to MF57 Door Trigger [11, 8, 7] (E38..42, SFX 1046) and enter Esclados's Death Portal.
         "cast_owner 995 74 0 1",
-        "cast_owner 1005 72 0 2",
-        "cast_owner 1015 72 0 2",
-        "cast_owner 1025 72 0 2",
     ]
-    t = 1035
-    for i in range(21):
-        if i in (8, 16):
-            lines.append(f"cast_owner {t} 41 0 1")
-            t += 10
+    t = 1005
+    for i in range(32):
+        if i in (10, 20):
+            lines.append(f"move_owner {t} 0 2")
+            t += 12
         lines.append(f"cast_owner {t} 89 0 2")
         t += 8
     lines.extend([
@@ -202,17 +197,17 @@ def _build_celtic2_commands() -> str:
         "move_owner 900 0 1",
         "attack_owner 920 -1 1",
     ]
-    t = 940
-    for i in range(11):
+    t = 930
+    for i in range(14):
         if i == 5:
             lines.append(f"stop {t} 0")
             lines.append(f"use_item {t+4} 0 0")
             t += 10
-        if i % 3 == 0:
+        if i % 2 == 0:
             lines.append(f"move_owner {t} 0 1")
-            t += 10
+            t += 8
         lines.append(f"cast_owner {t} 71 0 1")
-        t += 18
+        t += 12
     lines.append(f"attack_owner {t} 0 1")
     for it in range(t + 15, t + 195, 45):
         lines.append(f"move_item {it} 0 99")
@@ -273,28 +268,37 @@ def _build_greek2_commands() -> str:
         "use_item 506 0 0",
         "move_item 515 0 19",
         "move_item 1215 0 19",
-        # 2. Approach Aeolus from Sprite #3 [77,61,7] -> 3x Lightning (72), stop + consume
-        #    both banked Mana Sprites (+60 mana), 1x Lightning (72) + 5x Super Fireball (89)
-        #    + melee cleanup -> Aeolus dies -> Death Portal E37 -> Victory!
+        # 2. Approach Aeolus from Sprite #3 [77,61,7] -> once in clear LOS at t=1580, dump
+        #    11x Super Fireball (89, 5 dmg/mana while Aeolus is stationary on his PoP), stop
+        #    + consume both banked Mana Sprites (+60 mana), then finish with 6x Super Fireball
+        #    (89) + melee cleanup -> Aeolus dies -> Death Portal E37 -> Victory!
         "move_owner 1540 0 0",
-        "cast_owner 1565 72 0 0",
-        "cast_owner 1575 72 0 0",
-        "cast_owner 1585 72 0 0",
-        "stop 1595 0",
-        "use_item 1600 0 0",
-        "use_item 1612 0 0",
-        "use_item 1624 0 1",
-        "cast_owner 1638 72 0 0",
-        "cast_owner 1648 89 0 0",
-        "cast_owner 1656 89 0 0",
-        "cast_owner 1664 89 0 0",
-        "cast_owner 1672 89 0 0",
-        "cast_owner 1680 89 0 0",
-        "attack_owner 1690 0 0",
-        "attack_owner 1740 0 0",
+        "cast_owner 1580 89 0 0",
+        "cast_owner 1588 89 0 0",
+        "cast_owner 1596 89 0 0",
+        "cast_owner 1604 89 0 0",
+        "cast_owner 1612 89 0 0",
+        "cast_owner 1620 89 0 0",
+        "cast_owner 1628 89 0 0",
+        "cast_owner 1636 89 0 0",
+        "cast_owner 1644 89 0 0",
+        "cast_owner 1652 89 0 0",
+        "cast_owner 1660 89 0 0",
+        "stop 1668 0",
+        "use_item 1671 0 0",
+        "use_item 1679 0 0",
+        "use_item 1687 0 1",
+        "cast_owner 1695 89 0 0",
+        "cast_owner 1703 89 0 0",
+        "cast_owner 1711 89 0 0",
+        "cast_owner 1719 89 0 0",
+        "cast_owner 1727 89 0 0",
+        "cast_owner 1735 89 0 0",
+        "attack_owner 1745 0 0",
+        "attack_owner 1790 0 0",
+        "attack_owner 1850 0 0",
         # 3. Backup finish if Aeolus survives with low HP (ManaSpriteRegenRate=2000).
         "move_item 2008 0 19",
-        "stop 2085 0",
         "use_item 2095 0 0",
         "use_item 2100 0 1",
         "move_owner 2108 0 0",

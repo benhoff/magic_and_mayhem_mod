@@ -642,7 +642,7 @@ static void sample_camera_and_dialogue(uint32_t tick, int force) {
 }
 
 static void sample_active_effect_trajectories(uint32_t tick) {
-  if (tick == 0u || tick == g_last_effect_pos_tick || g_effect_pos_written >= 12000u)
+  if (tick == 0u || tick == g_last_effect_pos_tick || g_effect_pos_written >= 24000u)
     return;
   g_last_effect_pos_tick = tick;
 
@@ -654,16 +654,21 @@ static void sample_active_effect_trajectories(uint32_t tick) {
   uint32_t limit = effect_hi;
   if (limit > effect_cap)
     limit = effect_cap;
-  if (limit > 256u)
-    limit = 256u;
+  if (limit > 2048u)
+    limit = 2048u;
 
   uint32_t emitted_this_tick = 0u;
-  for (uint32_t slot = 0u; slot < limit && emitted_this_tick < 12u; ++slot) {
+  uint32_t et14_emitted = 0u;
+  for (uint32_t slot = 0u; slot < limit && emitted_this_tick < 24u; ++slot) {
     uint32_t eptr = effects_base + slot * 0x22eu;
     if (read_u32_safe(eptr + 4u) == 0u)
       continue;
     uint32_t etype = read_u32_safe(eptr + 0x28u);
     if (!is_trajectory_effect_type(etype))
+      continue;
+    /* Cap redundant ET 14 Fire-tile samples per tick so large Fire clusters never
+       starve concurrent projectiles/meteors occupying higher EffectManager slots. */
+    if (etype == 14u && et14_emitted >= 8u)
       continue;
     uint32_t spell_id = read_u32_safe(eptr + 0x4cu);
     uint32_t tx = read_u32_safe(eptr + 0x08u) & 0xffu;
@@ -683,6 +688,8 @@ static void sample_active_effect_trajectories(uint32_t tick) {
     rec.e = fz;
     rec.f = tx | (ty << 8) | (tz << 16);
     write_record(&rec);
+    if (etype == 14u)
+      ++et14_emitted;
     ++emitted_this_tick;
     ++g_effect_pos_written;
   }

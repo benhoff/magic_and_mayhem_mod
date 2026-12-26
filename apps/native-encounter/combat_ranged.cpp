@@ -252,6 +252,8 @@ bool Combat::findRangedOpponent(m::AutonomousCreature &a) {
   if (bestSlot < 0)
     return false;
   a.ai.target = bestSlot;
+  // Exact Chaos.exe 0x005167e0: FindRangedOpponent latches castTarget (+0x63c) alongside target (+0x64c).
+  a.castTarget = bestSlot;
   return true;
 }
 

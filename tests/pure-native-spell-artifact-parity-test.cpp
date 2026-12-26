@@ -1195,8 +1195,8 @@ void testProviderAndSpellMatrix(const std::filesystem::path &install) {
 
       const bool continued = encounter::bounceType3Projectile(c, bounceProf, eff);
       require(continued, "bounceType3Projectile (0x0048ee40/0x004f6ae0) did not continue reflected Magic Sphere");
-      require(eff.projectile.remaining == 9u,
-              "bounceType3Projectile did not decrement remaining counter (+0x50)");
+      require(eff.placement.parameters[9] == 15u && eff.projectile.remaining == 10u,
+              "bounceType3Projectile must decrement +0x50 (parameters[9]) without mutating +0x1d2 (projectile.remaining)");
       require(eff.placement.parameters[6] == 0u,
               "bounceType3Projectile (0x0048ee40) must preserve creator slot (+0x44)");
       require(eff.placement.parameters[3] < eff.placement.parameters[0],
@@ -1209,27 +1209,25 @@ void testProviderAndSpellMatrix(const std::filesystem::path &install) {
           (std::size_t(z) * std::size_t(d.y) + std::size_t(11)) * std::size_t(d.x) + 11u;
       const auto savedFlags = c.native.cells[prevCellIdx].flags;
       c.native.cells[prevCellIdx].flags |= 0x4000u;
+      desc[9] = 2u;
       encounter::initializeType3Projectile(c, desc, eff.placement, eff.movement.movement);
       eff.movement.movement.motion.previousUnits = {12u * 32u - 4u, 11u * 32u + 14u, unsigned(z * 16 + 8)};
       eff.placement.units = {12u * 32u, 11u * 32u + 16u, unsigned(z * 16 + 8)};
-      eff.projectile.remaining = 2u;
-      require(encounter::bounceType3Projectile(c, bounceProf, eff) && eff.projectile.remaining == 1u,
+      require(encounter::bounceType3Projectile(c, bounceProf, eff) && eff.placement.parameters[9] == 1u,
               "bounceType3Projectile (0x0048eec1) must reflect even when start cell has 0x4000 flag");
       c.native.cells[prevCellIdx].flags = savedFlags;
 
-      // Exhaust remaining to 1 -> exact 0x0048f0f1..0x0048f104 updates reflected trajectory BEFORE
-      // decrementing remaining to 0 and returning false (so releaseOnExpire==false keeps reflected ray).
+      // Exhaust +0x50 (parameters[9]) to 1 -> exact 0x0048f0f1..0x0048f104 updates reflected trajectory BEFORE
+      // decrementing +0x50 to 0 and returning false (so releaseOnExpire==false keeps reflected ray).
+      desc[9] = 1u;
       encounter::initializeType3Projectile(c, desc, eff.placement, eff.movement.movement);
-      eff.movement.movement.motion.previousUnits = {12u * 32u - 4u, 11u * 32u + 14u, unsigned(z * 16 + 8)};
-      eff.placement.units = {12u * 32u, 11u * 32u + 16u, unsigned(z * 16 + 8)};
-      eff.projectile.remaining = 1u;
       eff.movement.movement.motion.previousUnits = {12u * 32u - 4u, 11u * 32u + 14u, unsigned(z * 16 + 8)};
       eff.placement.units = {12u * 32u, 11u * 32u + 16u, unsigned(z * 16 + 8)};
       eff.placement.parameters[3] = 12u * 32u + 16u;
       const bool expired = encounter::bounceType3Projectile(c, bounceProf, eff);
-      require(!expired && eff.projectile.remaining == 0u &&
+      require(!expired && eff.placement.parameters[9] == 0u &&
                   eff.placement.parameters[3] < eff.placement.parameters[0],
-              "bounceType3Projectile must reflect trajectory before returning false on remaining==0");
+              "bounceType3Projectile must reflect trajectory before returning false on +0x50==0");
     });
   }
 }
@@ -11594,6 +11592,267 @@ void testAudioEffectSuitesParityFixes(const std::filesystem::path &install) {
           "0x00488b3f: out-of-range expired SPELL_89 must not refund mana");
 }
 
+void testFuzzFrontier643To660Parity(const std::filesystem::path &install) {
+  // 1. Disenchant (43) removing Lure (status780) triggers 0x00508b00 peer repair
+  //    (clearing lured follower's block784 and ai.target = -1).
+  {
+    auto prof = makeTestProfile(install, {5u, 17u}, {{5u, 0}, {17u, 1}}, {43u, 50u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 64801);
+    live.mutate([&](cs::Continuation &c) {
+      const auto w0 = c.world.creatures[0].ai.position;
+      c.world.creatures[1].ai.active = false;
+      placeActorAt(c, prof, 2u, {w0.x + 2, w0.y, w0.z}); // Elf/Goblin lured by slot 3
+      placeActorAt(c, prof, 3u, {w0.x + 3, w0.y, w0.z}); // Giant carrying Lure
+      c.maintenance[3].status780 = 80u;
+      c.maintenance[3].statusEffect = 50u;
+      c.execution[3].power84 = 0u; // guarantee Disenchant MR pass
+      c.world.creatures[2].ai.target = 3;
+      c.world.creatures[2].block784 = 1u;
+      c.world.creatures[2].ai.behavior = 3u;
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeActorCast(live, 0, 43, 3));
+    bool clearedLureAndPeer = false;
+    for (int t = 0; t < 40; ++t) {
+      live.step();
+      const auto &c = live.continuation();
+      if (c.maintenance[3].status780 == 0u && c.world.creatures[2].block784 == 0u &&
+          c.world.creatures[2].ai.target != 3) {
+        clearedLureAndPeer = true;
+        break;
+      }
+    }
+    require(clearedLureAndPeer,
+            "Disenchant clearing status780 must invoke 0x00508b00 peer repair on lured followers");
+  }
+
+  // 2. Subversion (54) hitting a same-owner creature (0x0051ec88):
+  //    cast Subversion as a ground-targeted ET 7 ray directly through friendly Troll slot 2
+  //    (matching s644); arrival must play cue 737 on friendly slot 2 and NOT call
+  //    resetBehavior when target.ai.owner == caster owner.
+  {
+    auto prof = makeTestProfile(install, {21u}, {{21u, 0}, {21u, 1}}, {54u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 64401);
+    m::Cell rayAim{};
+    live.mutate([&](cs::Continuation &c) {
+      const auto d = c.world.dimensions;
+      const auto w0 = c.world.creatures[0].ai.position;
+      c.world.creatures[1].ai.active = false;
+      const int dirX = (w0.x + 8 < d.x - 2) ? 1 : -1;
+      for (int step = 1; step <= 7; ++step) {
+        for (int dy = -1; dy <= 1; ++dy) {
+          const std::size_t idx =
+              (std::size_t(w0.z) * std::size_t(d.y) + std::size_t(w0.y + dy)) * std::size_t(d.x) +
+              std::size_t(w0.x + dirX * step);
+          if (idx < c.native.cells.size())
+            c.native.cells[idx].kind = 0u;
+        }
+      }
+      placeActorAt(c, prof, 2u, {w0.x + dirX * 3, w0.y, w0.z}); // friendly 2x2 Troll
+      const auto fPos = c.world.creatures[2].ai.position;
+      placeActorAt(c, prof, 3u, {fPos.x + dirX * 2, fPos.y, fPos.z}); // adjacent enemy Troll
+      c.execution[2].power84 = 0u;                                    // guarantee Subversion MR pass
+      c.world.creatures[2].ai.behavior = 3u;
+      c.world.creatures[2].ai.target = 3;
+      c.world.creatures[3].ai.visible[0] = 30;
+      rayAim = fPos;
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeGroundCast(live, 0, 54, rayAim));
+    bool sawSubversionCue = false;
+    for (int t = 0; t < 45; ++t) {
+      live.step();
+      for (const auto &cue : encounter::simulationCues(live.continuation())) {
+        if (cue.kind == encounter::SimulationCueKind::effectCue &&
+            cue.spellOrCueId == 737u && cue.actorSlot == 2u) {
+          sawSubversionCue = true;
+        }
+      }
+      if (sawSubversionCue)
+        break;
+    }
+    const auto &friendly = live.continuation().world.creatures[2];
+    require(sawSubversionCue, "Subversion (54) ET 7 ray must emit cue 737 on same-owner target");
+    require(friendly.ai.owner == 0 && friendly.ai.behavior == 3u && friendly.ai.target == 3,
+            "Subversion hitting same-owner unit must preserve behavior=3 and target (0x0051ec88)");
+  }
+
+  // 3. Excalibur (83) binds [ANI_35]/[ANI_36] EFFECTS2.ani overlay (seqs 32 and 40)
+  //    on wizard/creature types and immediately starts the overlay channel on equip.
+  {
+    auto prof = makeTestProfile(install, {5u}, {{5u, 0}, {5u, 1}}, {83u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    require(prof.native.types[0].meleeOverlayAsset != 0u &&
+                prof.native.types[0].meleeOverlayOffset == 32u &&
+                prof.native.types[0].regularOverlayAsset != 0u &&
+                prof.native.types[0].regularOverlayOffset == 40u,
+            "Realm battle profile must bind [ANI_35]/[ANI_36] EFFECTS2 Excalibur overlays");
+    auto live = encounter::createLive(prof, 64601);
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[1].ai.active = false;
+      c.world.creatures[3].ai.active = false;
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeActorCast(live, 0, 83, 0));
+    bool equippedOverlay = false;
+    for (int t = 0; t < 45; ++t) {
+      live.step();
+      const auto &c = live.continuation();
+      if (c.world.creatures[0].animationKind == 1u && c.native.animation[0].overlay.bound &&
+          c.native.animation[0].overlay.asset == prof.native.types[0].regularOverlayAsset) {
+        equippedOverlay = true;
+        break;
+      }
+    }
+    require(equippedOverlay,
+            "Excalibur equip (0x0052008a) must bind and start [ANI_36] overlay channel");
+  }
+
+  // 4. Magic Sphere (73) bounce decrements parameters[9] (speed) without double-decrementing
+  //    projectile.remaining (+0x1d2), and signed wrap passes state validation.
+  {
+    auto prof = makeTestProfile(install, {5u}, {{5u, 0}, {5u, 1}}, {73u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 64602);
+    live.mutate([&](cs::Continuation &c) {
+      const auto d = c.world.dimensions;
+      const auto w0 = c.world.creatures[0].ai.position;
+      const int bx = std::clamp(w0.x, 4, d.x - 5);
+      const int by = std::clamp(w0.y, 4, d.y - 5);
+      const int bz = std::clamp(w0.z, 1, d.z - 2);
+      std::uint16_t solidKind = 1u;
+      for (std::uint16_t k = 1u; k < prof.native.terrain.size(); ++k) {
+        if (prof.native.terrain[k].classification_94 == 0x10) {
+          solidKind = k;
+          break;
+        }
+      }
+      // Clear open cell at (bx+1, by, bz) and stamp a wall at (bx+2, by, bz).
+      for (int dx = 0; dx <= 1; ++dx) {
+        for (int dy = -1; dy <= 1; ++dy) {
+          const std::size_t openIdx =
+              (std::size_t(bz) * std::size_t(d.y) + std::size_t(by + dy)) * std::size_t(d.x) +
+              std::size_t(bx + dx);
+          c.native.cells[openIdx].kind = 0u;
+        }
+      }
+      for (int dy = -1; dy <= 1; ++dy) {
+        const std::size_t wallIdx =
+            (std::size_t(bz) * std::size_t(d.y) + std::size_t(by + dy)) * std::size_t(d.x) +
+            std::size_t(bx + 2);
+        c.native.cells[wallIdx].kind = solidKind;
+      }
+      auto &ef = c.native.wizards->effects.at(0);
+      ef = {};
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 73u;
+      ef.animationAsset = c.native.wizards->projectileAsset;
+      ef.animationSequence = c.native.wizards->projectileSequence;
+      ef.projectile.type = 3u;
+      ef.projectile.spell = 73u;
+      ef.projectile.source = 0u;
+      ef.projectile.attacker = 0u;
+      ef.projectile.target = UINT32_MAX;
+      ef.projectile.remaining = 0xffffffffu; // signed -1 wrap during continuous bounce
+      std::array<std::uint32_t, 63> in{};
+      in[0] = unsigned(bx) * 32u + 16u;
+      in[1] = unsigned(by) * 32u + 16u;
+      in[2] = unsigned(bz) * 16u + 8u;
+      in[3] = unsigned(bx + 2) * 32u + 16u;
+      in[4] = unsigned(by) * 32u + 16u;
+      in[5] = unsigned(bz) * 16u + 8u;
+      in[6] = 0u;
+      in[7] = UINT32_MAX;
+      in[8] = 73u;
+      in[9] = 20u;
+      encounter::initializeType3Projectile(c, in, ef.placement, ef.movement.movement);
+      ef.movement.movement.motion.previousUnits = {
+          unsigned(bx + 2) * 32u - 4u, unsigned(by) * 32u + 16u, unsigned(bz) * 16u + 8u};
+      ef.placement.units = {
+          unsigned(bx + 2) * 32u, unsigned(by) * 32u + 16u, unsigned(bz) * 16u + 8u};
+      const unsigned remBefore = ef.projectile.remaining;
+      const bool alive = encounter::bounceType3Projectile(c, prof, ef, true);
+      require(alive && ef.placement.parameters[9] == 19u &&
+                  ef.projectile.remaining == remBefore,
+              "ET 3 bounce (0x0048f0f1) must decrement parameters[9] only, leaving remaining intact");
+    });
+    // Export + validate must accept signed negative remaining during wall bounce.
+    (void)live.exportState();
+  }
+
+  // 5. Sloth (68) uses SPELL[68].Duration (500 sub-units) as cone range under originalRules,
+  //    pulses once, and expires within 8 ticks.
+  {
+    auto prof = makeTestProfile(install, {21u}, {{21u, 0}, {21u, 1}}, {68u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 64301);
+    m::Cell aimCell{};
+    live.mutate([&](cs::Continuation &c) {
+      const auto d = c.world.dimensions;
+      const auto w0 = c.world.creatures[0].ai.position;
+      c.world.creatures[1].ai.active = false;
+      c.world.creatures[2].ai.active = false;
+      const int dirX = (w0.x + 14 < d.x - 2) ? 1 : -1;
+      std::uint16_t floorKind = 1u;
+      for (std::uint16_t k = 1u; k < prof.native.terrain.size(); ++k) {
+        if (prof.native.terrain[k].classification_94 == 0x10) {
+          floorKind = k;
+          break;
+        }
+      }
+      // Guarantee flat walkable corridor at w0.z (floor at w0.z - 1, open at w0.z..w0.z + 1).
+      for (int step = 1; step <= 13; ++step) {
+        const int cx = w0.x + dirX * step;
+        for (int dy = -1; dy <= 1; ++dy) {
+          const int cy = std::clamp(w0.y + dy, 1, d.y - 2);
+          if (w0.z > 0) {
+            const std::size_t fIdx =
+                (std::size_t(w0.z - 1) * std::size_t(d.y) + std::size_t(cy)) * std::size_t(d.x) +
+                std::size_t(cx);
+            c.native.cells[fIdx].kind = floorKind;
+          }
+          for (int dz = 0; dz <= 1 && w0.z + dz < d.z; ++dz) {
+            const std::size_t oIdx =
+                (std::size_t(w0.z + dz) * std::size_t(d.y) + std::size_t(cy)) * std::size_t(d.x) +
+                std::size_t(cx);
+            c.native.cells[oIdx].kind = 0u;
+          }
+        }
+      }
+      // Aim 1 tile ahead; place hostile Troll 11 tiles past aim (352 sub-units: > 300, <= 500).
+      placeActorAt(c, prof, 3u, {w0.x + dirX * 12, w0.y, w0.z});
+      c.execution[3].power84 = 0u;
+      aimCell = {w0.x + dirX * 1, w0.y, w0.z};
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeGroundCast(live, 0, 68, aimCell));
+    bool slowedBeyond300 = false;
+    bool sawActiveSloth = false;
+    unsigned slothActiveTicks = 0u;
+    for (int t = 0; t < 60; ++t) {
+      live.step();
+      const auto &c = live.continuation();
+      if (c.maintenance[3].status77c > 0u)
+        slowedBeyond300 = true;
+      for (const auto &ef : c.native.wizards->effects) {
+        if (ef.active && ef.extended && ef.spell == 68u &&
+            ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone) {
+          sawActiveSloth = true;
+          ++slothActiveTicks;
+        }
+      }
+    }
+    require(sawActiveSloth, "Sloth (68) persistentZone must activate");
+    require(slowedBeyond300,
+            "Sloth (68) must hit hostile beyond 300 sub-units using Duration=500 range");
+    require(slothActiveTicks <= 35u,
+            "Sloth (68) ET 79 must expire after 22-tick warmup + 8-tick wave (not 500 ticks)");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -11662,7 +11921,8 @@ int main(int argc, char **argv) try {
   run("SavContinueFuzzParity", testSavContinueFuzzParity);
   run("AiDuelsParityFixes", testAiDuelsParityFixes);
   run("AudioEffectSuitesParityFixes", testAudioEffectSuitesParityFixes);
-  std::cout << "pure-native-spell-artifact-parity-test: all 55 parity suites passed\n";
+  run("FuzzFrontier643To660Parity", testFuzzFrontier643To660Parity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 56 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

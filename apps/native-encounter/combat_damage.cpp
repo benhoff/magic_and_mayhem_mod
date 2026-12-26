@@ -1012,6 +1012,18 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
       mt.status8cd = -2;
     return;
   }
+  // Exact Chaos.exe 0x00514a8b -> 0x0056c290 (0x0056c32a scriptStatus == 4) -> 0x00514af1:
+  // An actor already captured inside a Death Portal (mode == 3, behavior == 8,
+  // action == 14, status8cd > 0) returns 1 from OnActorDeath before Creature::Die,
+  // preserving pre-fatal HP and skipping death sound / beh=5 transition, while
+  // still jumping to 0x00514af1 (granting death mana economy to the attacker).
+  if (c.native.wizards && c.native.wizards->economy.originalRules &&
+      before > 0u && r.state.health == 0u &&
+      a.mode == 3u && a.ai.behavior == 8u && a.ai.action == 14u &&
+      a.ai.slot < c.maintenance.size() && c.maintenance[a.ai.slot].status8cd > 0) {
+    applyCreatureDeathManaEconomy(a, source, sourceSlot);
+    return;
+  }
   const int preDeathTarget = a.ai.target;
   r.state.rank = r.state.health > 0u ? savedRank : 0u;
   store(a, r.state);

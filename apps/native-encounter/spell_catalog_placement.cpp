@@ -367,7 +367,7 @@ bool refineStraightCastTravelAndCollision(const cs::Continuation &c,
     ty = wrapCoord(tgt.finePosition.y + aimXY, spanFy);
     tz = std::clamp(tgt.finePosition.z + aimZ, 0, maxFz);
   }
-  if (e.spell == 89u || e.spell == 86u) {
+  if (e.spell == 89u || e.spell == 86u || e.spell == 54u) {
     // Preserve exact launch-tick ET 2/7 muzzle origin and target aim in
     // e.placement.parameters[0..5] so live straight-ray stepping follows the
     // exact launch ray (including aimZ for height-1 targets).
@@ -1411,9 +1411,46 @@ bool validateTotemPlacementAndClearHazards(cs::Continuation &c, const Profile &p
     return idx < c.native.cells.size() ? &c.native.cells[idx] : nullptr;
   };
   const auto *baseCell = cellAt(ex.aim.x, ex.aim.y, ex.aim.z);
-  const auto *belowCell = cellAt(ex.aim.x, ex.aim.y, ex.aim.z - 1);
   if (!baseCell)
     return false;
+  // Exact Chaos.exe 0x0048d8cb -> 0x00489f90 (Effect::StepUpOffSolidBlock):
+  // If the orb impacted a full solid block (kind != 0 && classification_94 == 0x10),
+  // step up 1 Z layer; fail (1011 + refund) if out of Z bounds or the cell above is
+  // also a solid block.
+  bool stepUpBlocked = false;
+  if (baseCell->kind != 0u && baseCell->kind < profile.native.terrain.size() &&
+      profile.native.terrain[baseCell->kind].classification_94 == 0x10) {
+    ++ex.aim.z;
+    if (e.placement.active)
+      e.placement.position[2] = unsigned(std::max(0, ex.aim.z));
+    const auto *aboveCell = cellAt(ex.aim.x, ex.aim.y, ex.aim.z);
+    if (!aboveCell ||
+        (aboveCell->kind != 0u && aboveCell->kind < profile.native.terrain.size() &&
+         profile.native.terrain[aboveCell->kind].classification_94 == 0x10)) {
+      stepUpBlocked = true;
+    } else {
+      baseCell = aboveCell;
+    }
+  }
+  const auto *belowCell = cellAt(ex.aim.x, ex.aim.y, ex.aim.z - 1);
+  if (stepUpBlocked) {
+    const int cost =
+        e.spell < s.admission.spells.size() ? int(s.admission.spells[e.spell].cost) : 0;
+    const bool casterValid = ex.source < c.world.creatures.size();
+    const std::int32_t casterSpecies =
+        casterValid ? static_cast<std::int32_t>(c.world.creatures[ex.source].ai.type) : -1;
+    const std::uint32_t flag5c = (cost <= 0) ? 4u : 0u;
+    const auto failOut = game::pe32EvaluateEffect64CastFailure(
+        true, false, casterValid, flag5c, casterSpecies, cost);
+    if (failOut.playFailSound) {
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::artifactAudio, failOut.soundId,
+              ex.source, 0u, ex.aim});
+    }
+    if (failOut.manaRefundFp8 > 0u)
+      addWizardMana(s, ex.source, failOut.manaRefundFp8);
+    return false;
+  }
   bool baseHasCreature = (baseCell->occupant != 0xffffu);
   for (const auto &a : c.world.creatures) {
     if (baseHasCreature)

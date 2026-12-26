@@ -668,10 +668,14 @@ void Combat::pulseLureAura(m::AutonomousCreature &a) {
       c.native.wizards->spellMeta[50u].strength > 0) {
     strength = unsigned(c.native.wizards->spellMeta[50u].strength);
   }
-  unsigned intelligence = 50u;
-  if (const auto spIt = p->dynamicSpecies.find(a.ai.type);
-      spIt != p->dynamicSpecies.end())
-    intelligence = spIt->second.intelligence;
+  unsigned intelligence = unsigned(std::max(0, a.intelligence));
+  if (intelligence == 0u) {
+    if (const auto spIt = p->dynamicSpecies.find(a.ai.type);
+        spIt != p->dynamicSpecies.end())
+      intelligence = spIt->second.intelligence;
+    else
+      intelligence = 50u;
+  }
   const unsigned denom = std::max(1u, intelligence + strength);
   const unsigned threshold = (100u * strength) / denom;
   const m::Cell targetFine{

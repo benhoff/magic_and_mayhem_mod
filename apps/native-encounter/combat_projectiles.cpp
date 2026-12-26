@@ -122,8 +122,16 @@ void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
   unsigned targetSlot = UINT32_MAX;
   int damage = 6;
   DamageKind kind = DamageKind::physical;
+  // Exact Chaos.exe 0x0050e6a6 -> 0x0057b710(&creature+0x61c): action 8 ranged release
+  // reads castTarget (+0x63c, updated only by AttackTarget 0x0050ae8c, AttackCoord
+  // 0x0050cbf9, and FindRangedOpponent 0x005167e0), which can retain a prior Lured
+  // target even after ai.target (+0x64c) was overwritten by flee/retaliation.
   const int chosenTarget =
-      overrideTarget ? int(*overrideTarget) : a.ai.target;
+      overrideTarget
+          ? int(*overrideTarget)
+          : ((originalRules && a.ai.action == 8 && a.castTarget >= 0)
+                 ? a.castTarget
+                 : a.ai.target);
   if (chosenTarget >= 0 && unsigned(chosenTarget) < c.world.creatures.size() &&
       c.world.creatures[unsigned(chosenTarget)].ai.active &&
       c.world.creatures[unsigned(chosenTarget)].ai.health) {
@@ -677,9 +685,15 @@ bool Combat::tickScythianBowDraw(cs::NativeCreatureProjectile &pr) {
     pr.active = false;
     return true;
   }
-  if (pr.attacker >= c.world.creatures.size() || pr.target >= c.world.creatures.size() ||
+  const bool hasSavedAim =
+      pr.placement.parameters[59] != 0u || pr.placement.parameters[60] != 0u ||
+      pr.placement.parameters[61] != 0u;
+  const bool origRules = c.native.wizards && c.native.wizards->economy.originalRules;
+  if (pr.attacker >= c.world.creatures.size() ||
       !c.world.creatures[pr.attacker].ai.active || !c.world.creatures[pr.attacker].ai.health ||
-      !c.world.creatures[pr.target].ai.active || !c.world.creatures[pr.target].ai.health) {
+      (!(origRules && hasSavedAim) &&
+       (pr.target >= c.world.creatures.size() ||
+        !c.world.creatures[pr.target].ai.active || !c.world.creatures[pr.target].ai.health))) {
     pr.active = false;
     return true;
   }
@@ -694,20 +708,20 @@ bool Combat::tickScythianBowDraw(cs::NativeCreatureProjectile &pr) {
     return unsigned(std::clamp(v, 0, std::max(0, limit - 1)));
   };
   const auto &atk = c.world.creatures[pr.attacker];
-  const auto &tgt = c.world.creatures[pr.target];
-  const bool hasSavedAim =
-      pr.placement.parameters[59] != 0u || pr.placement.parameters[60] != 0u ||
-      pr.placement.parameters[61] != 0u;
   std::array<std::uint32_t, 63> input{};
   input[0] = wrapFine(atk.finePosition.x + atk.aimXY, dims.x * 32);
   input[1] = wrapFine(atk.finePosition.y + atk.aimXY, dims.y * 32);
   input[2] = clampFine(atk.finePosition.z + 64, dims.z * 16);
-  input[3] = hasSavedAim ? pr.placement.parameters[59]
-                         : wrapFine(tgt.finePosition.x + tgt.aimXY, dims.x * 32);
-  input[4] = hasSavedAim ? pr.placement.parameters[60]
-                         : wrapFine(tgt.finePosition.y + tgt.aimXY, dims.y * 32);
-  input[5] = hasSavedAim ? pr.placement.parameters[61]
-                         : clampFine(tgt.finePosition.z + tgt.aimZ, dims.z * 16);
+  if (hasSavedAim) {
+    input[3] = pr.placement.parameters[59];
+    input[4] = pr.placement.parameters[60];
+    input[5] = pr.placement.parameters[61];
+  } else {
+    const auto &tgt = c.world.creatures[pr.target];
+    input[3] = wrapFine(tgt.finePosition.x + tgt.aimXY, dims.x * 32);
+    input[4] = wrapFine(tgt.finePosition.y + tgt.aimXY, dims.y * 32);
+    input[5] = clampFine(tgt.finePosition.z + tgt.aimZ, dims.z * 16);
+  }
   input[6] = pr.attacker;
   input[7] = pr.target;
   input[8] = 73u;

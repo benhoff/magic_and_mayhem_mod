@@ -11,6 +11,7 @@ struct NativeOwnerTaskExecution;
 using NativeOwnerTaskVerifier=std::function<void(const NativeOwnerTaskExecution &)>;
 struct NativeCreatureType {
   unsigned bodyAsset=0,regularOverlayAsset=0,meleeOverlayAsset=0;
+  unsigned regularOverlayOffset=64,meleeOverlayOffset=32;
   int width=1,height=1,movementKind=0;
   unsigned periodicResistance=0;
   int routeCostFactor=1;

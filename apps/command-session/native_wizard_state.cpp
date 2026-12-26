@@ -439,7 +439,8 @@ void validateActiveWizardEffect(const Continuation &c, const NativeWizardState &
                  (p.parameters[6] == e.projectile.attacker ||
                   p.parameters[6] == e.projectile.source ||
                   p.parameters[6] == UINT32_MAX) &&
-                 e.projectile.remaining <= unsigned(s.spells[73].duration),
+                 static_cast<std::int32_t>(e.projectile.remaining) <=
+                     s.spells[73].duration,
              "native wizard projectile position/lifetime");
   validateProjectilePlacementBounds(c, e, "native wizard projectile position/lifetime");
   needWizard(e.projectile.type == 3 && e.projectile.spell == 73 &&

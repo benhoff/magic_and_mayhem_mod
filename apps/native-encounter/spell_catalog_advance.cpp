@@ -759,6 +759,17 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
           increment(ce.generation);
           ce.active = true;
           ce.spell = 34u;
+          const int spawnFineZ = std::max(0, (dims.z - 1) * 16);
+          ce.placement.active = true;
+          ce.placement.type = 35u; // Exact ET 35 METEOR
+          ce.placement.units = {
+              unsigned(wrapCoord(strike.x * 32 + 16, std::max(1, dims.x * 32))),
+              unsigned(wrapCoord(strike.y * 32 + 16, std::max(1, dims.y * 32))),
+              unsigned(spawnFineZ)};
+          ce.placement.position = {
+              unsigned(std::max(0, strike.x)),
+              unsigned(std::max(0, strike.y)),
+              unsigned(std::max(0, dims.z - 1))};
           ce.placement.parameters[kPe32FireClusterOrdParam] = childOrd;
           cs::NativeExtendedEffect cex;
           cex.kind = cs::NativeExtendedEffectKind::lightning;
@@ -769,7 +780,7 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
           cex.aim = {strike.x, strike.y, impactZ};
           cex.radius = 0u;
           cex.damage = dmg;
-          cex.strength = std::max(0, (dims.z - 1) * 16);
+          cex.strength = spawnFineZ;
           cex.pulseInterval = unsigned(std::max(0, sky.impactFineZ));
           cex.hopsRemaining = fallSpeed;
           cex.remainingTicks = 64u;

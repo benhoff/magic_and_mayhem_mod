@@ -591,7 +591,15 @@ void pulsePestilenceZone(ZoneTickContext &ctx) {
 }
 
 void pulseSlothZone(ZoneTickContext &ctx) {
-  // Exact Chaos.exe 0x00496e5e: Sloth cone activation plays 729 once at aim cell.
+  // Exact Chaos.exe 0x00496e5e / 0x004930c0: Sloth cone activation plays 729 and
+  // sweeps ApplySlothCone (0x0052b230 -> 0x0052a150) ONCE on activation (ET 84 -> 81 -> 79);
+  // ET 79 then expires after its short 8-tick wave animation rather than occupying its
+  // EffectManager slot for the 500-tick creature debuff duration.
+  if (ctx.s.economy.originalRules) {
+    if (ctx.ex.appliedCount > 0u)
+      return;
+    ctx.ex.remainingTicks = std::min(ctx.ex.remainingTicks, 8u);
+  }
   if (ctx.ex.appliedCount == 0u) {
     recordSimulationCue(
         ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue, 729u,
@@ -608,12 +616,17 @@ void pulseSlothZone(ZoneTickContext &ctx) {
       {ctx.ex.origin.x, ctx.ex.origin.y, ctx.ex.origin.z},
       {ctx.ex.aim.x, ctx.ex.aim.y, ctx.ex.aim.z},
       {dims.x, dims.y, dims.z}, wrapToroidal);
-  const std::int32_t rangeFine =
-      ctx.ex.strength > 0 ? ctx.ex.strength : game::kPe32SlothDefaultRangeFine;
   const std::int32_t slothDur =
       (ctx.desc.spellId < ctx.s.spells.size() && ctx.s.spells[ctx.desc.spellId].duration > 0)
           ? ctx.s.spells[ctx.desc.spellId].duration
           : game::kPe32SlothDefaultDuration;
+  // Exact Chaos.exe 0x004931fc -> 0x0052b24a -> 0x0052a177 -> 0x004e1400:
+  // 0x0052b230 reads arg 8 ([esp+0x30] = SPELL[68].Duration at 0x6b13c9 = 500)
+  // as the fine-unit range passed to 0x0052a150, ignoring arg 7 (SpellStrength = 300).
+  const std::int32_t rangeFine =
+      ctx.s.economy.originalRules
+          ? slothDur
+          : (ctx.ex.strength > 0 ? ctx.ex.strength : game::kPe32SlothDefaultRangeFine);
   for (auto &a : ctx.c.world.creatures) {
     if (!living(a))
       continue;

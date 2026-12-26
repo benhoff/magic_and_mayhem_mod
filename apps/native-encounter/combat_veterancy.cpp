@@ -17,6 +17,10 @@ void applyPe32CreatureRankPromotion(cs::Continuation &c, const Profile &p,
     baseMaxHp = spIt->second.maximumHealth;
   const unsigned baseMr =
       a.ai.type < p.native.types.size() ? p.native.types[a.ai.type].magicResist : 0u;
+  const unsigned baseIntel =
+      a.ai.type < p.native.types.size()
+          ? p.native.types[a.ai.type].intelligence
+          : unsigned(std::max(0, a.intelligence));
   // Exact Chaos.exe 0x00514e9a..0x00515087: promote stage by stage (0->1 Lord +50%, 1->2 King +100%).
   for (unsigned r = oldRank + 1u; r <= std::min(newRank, 2u); ++r) {
     const unsigned newMaxHp = unsigned(std::max<std::int32_t>(
@@ -25,6 +29,15 @@ void applyPe32CreatureRankPromotion(cs::Continuation &c, const Profile &p,
         1, game::pe32ApplyCreatureRankBooster(int(a.ai.health), r, p.pe32ManaSystemRules)));
     a.ai.maximumHealth = newMaxHp;
     a.ai.health = std::min(newMaxHp, boostedHp);
+    if (baseIntel > 0u || a.intelligence > 0) {
+      const unsigned newMaxIntel = unsigned(std::max<std::int32_t>(
+          0, game::pe32ApplyCreatureRankBooster(int(baseIntel), r, p.pe32ManaSystemRules)));
+      const unsigned curIntel =
+          a.intelligence > 0 ? unsigned(a.intelligence) : baseIntel;
+      const unsigned boostedIntel = unsigned(std::max<std::int32_t>(
+          0, game::pe32ApplyCreatureRankBooster(int(curIntel), r, p.pe32ManaSystemRules)));
+      a.intelligence = std::int32_t(std::min(newMaxIntel, boostedIntel));
+    }
     if (8u + (slot + 1u) * healthWords * 4u <= c.backend.size())
       put(c.backend, 8u + slot * healthWords * 4u, a.ai.health);
     if (slot < c.execution.size()) {

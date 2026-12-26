@@ -391,6 +391,7 @@ void CampaignMissionSession::configurePortalCaptureAndEffectType(
         const cs::model::Cell portalCell = mp.arenaPosition;
         const bool preservePreFatalHp = !actorAirborne && a->prevHealth > 0u;
         const unsigned savedHp = a->prevHealth;
+        const std::int32_t savedTarget = a->prevTarget;
         session_.mutate([&](cs::Continuation &c) {
           if (a->slot < c.world.creatures.size()) {
             auto &cr = c.world.creatures[a->slot];
@@ -398,10 +399,11 @@ void CampaignMissionSession::configurePortalCaptureAndEffectType(
             // When a synchronous Death Portal opens directly on a dying grounded
             // character, OnActorDeath returns 1 BEFORE Creature::Damage zeroes
             // health or runs Creature::Die, leaving the character active with
-            // pre-fatal health, Stun(-1, mode=3) (beh=8, action=14), status8cd=0x37.
+            // pre-fatal health, target, Stun(-1, mode=3) (beh=8, action=14), status8cd=0x37.
             if (preservePreFatalHp && cr.ai.health == 0u) {
               cr.ai.active = true;
               cr.ai.health = savedHp;
+              cr.ai.target = savedTarget;
               cr.ai.motion = false;
               cr.ai.action = 14u;
               cr.mode = 3u;

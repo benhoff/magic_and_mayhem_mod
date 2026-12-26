@@ -580,14 +580,6 @@ std::vector<Pe32BlastTerrainEdit> pe32ApplyBlastDamageToCell(
     if (cell.kind == 0u || cell.kind >= terrain.size())
         return edits;
 
-    // G04 (0x004EB178..0x004EB2CD): Totem-pillar tile [0x14d..0x16e] scans upward
-    // Z-column for active totem (0x21) and triggers 0x490260 collapse immediately.
-    if (cell.kind >= 0x14du && cell.kind <= 0x16eu &&
-        effectCallbacks && effectCallbacks->collapseTotemColumn &&
-        effectCallbacks->collapseTotemColumn(wx, wy, wz)) {
-        return edits;
-    }
-
     const auto& rec = terrain[cell.kind];
     if (rec.blastResistance == kPe32BlastIndestructibleResistance ||
         static_cast<std::uint32_t>(blastPower) < rec.blastResistance) {
@@ -656,8 +648,15 @@ std::vector<Pe32BlastTerrainEdit> pe32ApplyBlastDamageToCell(
         return edits;
     }
 
-    // Branch B (0x004EB0C4..0x004EB46B): Single-cell destructible morph with
-    // cascading residual-power destruction (`remainingPower = blastPower - res`).
+    // Branch B (0x004EB0C4..0x004EB46B): Totem-pillar collapse (0x004EB0CD..0x004EB203,
+    // AFTER blastResistance 0x004EB070 and chainGroup 0x004EB098 checks), then
+    // single-cell destructible morph with cascading residual-power destruction.
+    if (cell.kind >= 0x14du && cell.kind <= 0x16eu &&
+        effectCallbacks && effectCallbacks->collapseTotemColumn &&
+        effectCallbacks->collapseTotemColumn(wx, wy, wz)) {
+        return edits;
+    }
+
     std::int32_t curPower = blastPower;
     for (int depth = 0; depth < 8 && curPower > 0; ++depth) {
         auto cState = getCell(wx, wy, wz);

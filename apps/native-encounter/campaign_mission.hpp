@@ -51,6 +51,7 @@ struct MissionActorBinding {
   bool exited = false;
   bool discovered = false;
   unsigned prevHealth = 0u;
+  std::int32_t prevTarget = -1;
   std::vector<std::int32_t> artefacts;
   game::Point lastScriptPosition{};
   cs::model::Cell lastArenaPosition{};

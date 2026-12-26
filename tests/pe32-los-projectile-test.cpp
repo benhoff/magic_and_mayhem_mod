@@ -1631,8 +1631,76 @@ void testVerticalThrowFullColumnBlock4e2ee0() {
     };
     const auto blockedUp = pe32SolveBallisticThrowVelocity(
         srcLow, dstHigh, 20, 128, 128, 16, ceilingSlice, true);
-    expectTrue(!blockedUp.clear,
+    expectTrue(blockedUp.clear == false,
                "0x4e2ee0_vertical_throw_checks_all_4_voxel_slices_of_zmax_cell");
+}
+
+void testBlastTotemResistanceOrderAndZeroNormalRicochetRbf19() {
+    // 1. Chaos.exe 0x004eb070..0x004eb0cd: blastResistance must gate [0x14d..0x16e] totem collapse.
+    {
+        std::vector<Pe32BlastTerrainRecord> terrain(0x170u);
+        terrain[0x150u].blastResistance = 120u;
+        Pe32BlastMorphCellState totemCell{};
+        totemCell.kind = 0x150u;
+        bool collapsed = false;
+        Pe32BlastEffectCallbacks cb{};
+        cb.collapseTotemColumn = [&](std::int32_t, std::int32_t, std::int32_t) {
+            collapsed = true;
+            return true;
+        };
+        const auto resisted = pe32ApplyBlastDamageToCell(
+            {3, 3, 2}, 80, 16, 16, 8, terrain,
+            [&](std::int32_t, std::int32_t, std::int32_t) { return totemCell; },
+            [&](std::int32_t, std::int32_t, std::int32_t, const Pe32BlastMorphCellState&) {},
+            &cb);
+        expectTrue(!collapsed && resisted.empty(),
+                   "0x4eb070_totem_collapse_blocked_when_power_below_blast_resistance");
+
+        const auto broken = pe32ApplyBlastDamageToCell(
+            {3, 3, 2}, 150, 16, 16, 8, terrain,
+            [&](std::int32_t, std::int32_t, std::int32_t) { return totemCell; },
+            [&](std::int32_t, std::int32_t, std::int32_t, const Pe32BlastMorphCellState&) {},
+            &cb);
+        expectTrue(collapsed && broken.empty(),
+                   "0x4eb0cd_totem_collapse_fires_when_power_meets_blast_resistance");
+    }
+
+    // 2. RBF-19 (0x004f7508 -> 0x0059bee0): thin 1-voxel vertical pillar produces 2 antiparallel
+    //    surface tangents (0,0,-4) and (0,0,+4) -> nLenSq == 0.
+    //    Native default cleanly reverses velocity; strictPe32ZeroNormalNan targets {0, 0, 0}.
+    {
+        auto thinPillar = [](std::int32_t subX, std::int32_t subY, std::int32_t subZ) -> bool {
+            const std::int32_t vx = subX & ~3;
+            const std::int32_t vy = subY & ~3;
+            const std::int32_t vz = subZ & ~3;
+            return vx == 1376 && vy == 1824 && (vz == 124 || vz == 128 || vz == 132);
+        };
+        const Pe32IntVec3 prevOpen{1376, 1828, 129};
+        const Pe32IntVec3 hitSub{1376, 1827, 129};
+        const Pe32IntVec3 segOrigin{1376, 1924, 129};
+        const Pe32IntVec3 segTarget{1376, 1828, 129};
+
+        const auto refl = pe32ReflectVelocityOnVoxels(
+            prevOpen, 1.0f, 0.0f, -96.0f, 0.0f, 100, 100, 30, thinPillar, 0);
+        expectTrue(refl.reflected && refl.surfaceNeighborCount == 2 && refl.zeroNormalDegenerate,
+                   "rbf19_thin_pillar_sets_zero_normal_degenerate_flag");
+
+        const auto nativeDefault = pe32ComputeRicochetTrajectory(
+            prevOpen, hitSub, segOrigin, segTarget, 100, 100, 30, thinPillar, 1.0f, 0, false);
+        expectTrue(nativeDefault.reflected &&
+                       nativeDefault.nextTargetSub.x == 1376 &&
+                       nativeDefault.nextTargetSub.y == 1924 &&
+                       nativeDefault.nextTargetSub.z == 129,
+                   "rbf19_native_default_reverses_velocity_cleanly");
+
+        const auto pe32Strict = pe32ComputeRicochetTrajectory(
+            prevOpen, hitSub, segOrigin, segTarget, 100, 100, 30, thinPillar, 1.0f, 0, true);
+        expectTrue(pe32Strict.reflected &&
+                       pe32Strict.nextTargetSub.x == 0 &&
+                       pe32Strict.nextTargetSub.y == 0 &&
+                       pe32Strict.nextTargetSub.z == 0,
+                   "rbf19_strict_pe32_reproduces_zero_normal_nan_ftol_origin_target");
+    }
 }
 
 } // namespace
@@ -1666,6 +1734,7 @@ int main() {
     testGap15BallisticThrowApexAndCasterLead();
     testPlacementRingCase1And5AndBallisticCreatureBlocking();
     testVerticalThrowFullColumnBlock4e2ee0();
+    testBlastTotemResistanceOrderAndZeroNormalRicochetRbf19();
     if (gFailures != 0) {
         std::cerr << gFailures << " failure(s)\n";
         return EXIT_FAILURE;

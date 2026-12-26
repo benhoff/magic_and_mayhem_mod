@@ -1776,6 +1776,11 @@ int runMicroDiff(const fs::path &install,
         if (reportedEffectType == 0u) {
           if (!fx.extended && fx.spell == 41u && fx.cure.type != 0u) {
             reportedEffectType = fx.cure.type; // ET 77 (0x4d) Cure swirl
+            if (ex == 0 && ey == 0 && ez == 0) {
+              ex = fx.cure.position.x;
+              ey = fx.cure.position.y;
+              ez = fx.cure.position.z;
+            }
           } else if (!fx.extended && fx.spell == 42u && fx.cure.type != 0u) {
             reportedEffectType = 76u; // ET 76 (0x4c) Blood Lust swirl
           } else if (fx.extended && fx.spell == 58u &&

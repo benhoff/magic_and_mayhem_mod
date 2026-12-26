@@ -53,10 +53,17 @@ bool applyDisenchantToSlot(cs::Continuation &c, const Profile &profile,
   }
   clearU(maint.status778);
   clearU(maint.status77c);
+  const bool hadStatus780 = (maint.status780 != 0u);
   clearU(maint.status780);
   if (maint.statusEffect == 50u) {
     maint.statusEffect.reset();
     stripped = true;
+  }
+  if (hadStatus780 && fx.maintenance.repairReference) {
+    // Exact Chaos.exe 0x0048bbd0..0x0048bc28: clearing +0x780 (Lure) invokes
+    // Creature::RepairReference (0x00508b00) on all active peer creatures so
+    // lured followers drop +0x784 (block784) and +0x64c (ai.target).
+    fx.maintenance.repairReference(slot);
   }
   clearU(maint.status78c);
   if (maint.damageEffect.has_value()) {
@@ -830,8 +837,83 @@ void executeDirectLightning(cs::Continuation &c, const Profile &profile,
       }
       // Exact Chaos.exe 0x0048dc8c -> 0x0048dcf3 -> 0x0048ecf0: when targetId == -1
       // (ground-targeted Lightning or Storm Lightning bolt whose TraceSkyDropImpact
-      // 0x0048a270 missed all creature hitboxes), 0x0048dc89 only counters ground
-      // hazards/totems and never scans creatures by coarse tile position.
+      // 0x0048a270 missed all creature hitboxes), 0x0048dc89 counters ground hazards
+      // (Gooey Blob ET 26 above) AND shatters struck totem pillars [0x14d..0x16e]
+      // via Totem::Destroy (0x00490354 / 0x0049064b, sound 1026 at top slice).
+      if (originTileId >= 0x14du && originTileId <= 0x16eu) {
+        bool shatteredTotem = false;
+        int topClearedZ = to.z;
+        bool destroyedTotem = false;
+        for (auto &ef : s.effects) {
+          if (!ef.active || !ef.extended)
+            continue;
+          const bool isTotemSpell =
+              ef.extended->kind == cs::NativeExtendedEffectKind::totem ||
+              ef.spell == 65u || ef.spell == 69u || ef.spell == 70u ||
+              ef.spell == 91u || ef.spell == 92u;
+          if (!isTotemSpell)
+            continue;
+          if (ef.extended->aim.x == to.x && ef.extended->aim.y == to.y) {
+            const auto spec = game::pe32TotemPillarSpec(ef.spell);
+            const int height = spec.valid ? spec.pillarHeight : 8;
+            // Exact Chaos.exe 0x00490354..0x00490543 (Totem::Destroy):
+            // iterate downward from top slice (baseZ + height - 1) down to baseZ + 1;
+            // if a cell's kind is outside [baseTileId, baseTileId + height) (e.g.
+            // overwritten by Tangle Vine 0x89), 0x00490374 jumps past ebx -= layerStride,
+            // halting downward clearing at that non-totem tile.
+            for (int dz = height - 1; dz >= 1; --dz) {
+              const int z = ef.extended->aim.z + dz;
+              if (z < 0 || z >= dims.z)
+                continue;
+              const std::size_t cIdx =
+                  (std::size_t(z) * std::size_t(dims.y) + std::size_t(ef.extended->aim.y)) *
+                      std::size_t(dims.x) +
+                  std::size_t(ef.extended->aim.x);
+              if (cIdx < c.native.cells.size()) {
+                auto &cell = c.native.cells[cIdx];
+                if (!spec.valid ||
+                    (cell.kind >= spec.baseTileId &&
+                     cell.kind < static_cast<std::uint16_t>(spec.baseTileId + spec.pillarHeight))) {
+                  clearTotemPillarCell(c, profile, cIdx);
+                  topClearedZ = std::max(topClearedZ, z);
+                } else {
+                  break;
+                }
+              }
+            }
+            ef.active = false;
+            ef.extended.reset();
+            destroyedTotem = true;
+            shatteredTotem = true;
+            break;
+          }
+        }
+        if (!destroyedTotem) {
+          int totemBaseZ = -1;
+          for (int z = 0; z < dims.z; ++z) {
+            const std::size_t cIdx =
+                (std::size_t(z) * std::size_t(dims.y) + std::size_t(to.y)) *
+                    std::size_t(dims.x) +
+                std::size_t(to.x);
+            if (cIdx < c.native.cells.size() &&
+                c.native.cells[cIdx].kind >= 0x14du &&
+                c.native.cells[cIdx].kind <= 0x16eu) {
+              if (totemBaseZ < 0)
+                totemBaseZ = z;
+              if (z > totemBaseZ) {
+                shatteredTotem = true;
+                clearTotemPillarCell(c, profile, cIdx);
+                topClearedZ = std::max(topClearedZ, z);
+              }
+            }
+          }
+        }
+        if (shatteredTotem) {
+          recordSimulationCue(
+              c, {0u, c.native.tick, SimulationCueKind::actionAudio,
+                  1026u, ex.source, 0u, m::Cell{to.x, to.y, topClearedZ}});
+        }
+      }
     }
   }
   // Exact Chaos.exe 0x0048dd00..0x0048dd6a -> 0x0048eb5a: draw from world simulation
@@ -1171,10 +1253,10 @@ bool tickDirectLightningWithFireMorph(cs::Continuation &c, const Profile &profil
             unsigned(dims.x) +
         unsigned(strikeCell.x);
     if (idx < c.native.cells.size()) {
-      const unsigned kind = c.native.cells[idx].kind;
-      onWater = (c.native.cells[idx].flags & 0x10u) != 0u ||
-                (kind < profile.native.terrain.size() &&
-                 (profile.native.terrain[kind].flags_b0 & 2u) != 0u);
+      // Exact Chaos.exe 0x0048dd2c..0x0048dd3b -> 0x004906e0(cell, 0x10):
+      // Lightning -> Fire morph skips ONLY cells with cell.flags & 0x10 already set;
+      // water & burnability filtering is handled by validateAndDropFireAnchor (0x48a770).
+      onWater = (c.native.cells[idx].flags & 0x10u) != 0u;
     }
   }
   if (!onWater && (ex.target != UINT32_MAX || ex.hopsRemaining != 0u)) {
@@ -1447,15 +1529,29 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
         }
       }
     }
-    if (!liveHitTerrain && liveHitCreature == UINT32_MAX && ex.strength > 0)
+    if (!liveHitTerrain && liveHitCreature == UINT32_MAX && ex.strength > 0) {
+      if (e.placement.active) {
+        e.placement.units[2] = unsigned(std::max(0, ex.strength));
+        e.placement.position[2] = unsigned(std::clamp(ex.strength >> 4, 0, std::max(0, dims.z - 1)));
+      }
       return false;
+    }
     ex.aim.z = std::clamp(liveHitCellZ, 0, std::max(0, dims.z - 1));
   } else {
-    if (ex.strength > int(ex.pulseInterval))
+    if (ex.strength > int(ex.pulseInterval)) {
+      if (e.placement.active) {
+        e.placement.units[2] = unsigned(std::max(0, ex.strength));
+        e.placement.position[2] = unsigned(std::clamp(ex.strength >> 4, 0, std::max(0, dims.z - 1)));
+      }
       return false;
+    }
     liveHitCreature = ex.target;
   }
   ex.resolved = true;
+  if (e.placement.active) {
+    e.placement.units[2] = unsigned(std::max(0, ex.strength));
+    e.placement.position[2] = unsigned(std::clamp(ex.aim.z, 0, std::max(0, dims.z - 1)));
+  }
   // Exact Chaos.exe 0x00498146..0x0049819d (ET 35 meteor impact):
   // - Hit creature or non-water terrain ((terrain[kind].flags_b0 & 1) == 0):
   //   morph to ET 36 (0x24, 8-tick explosion).
@@ -1480,7 +1576,12 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
       }
     }
   }
-  ex.remainingTicks = isWaterTile ? 15u : 8u;
+  // Exact Chaos.exe 0x00498146..0x0049819d (ET 36 = 8 ticks, ET 37 = 14 ticks):
+  // advanceExtendedEffects decrements remainingTicks at the end of this impact tick,
+  // so initialize to 9u / 15u so ET 36 frees on impact+8 and ET 37 frees on impact+14.
+  ex.remainingTicks = isWaterTile ? 15u : 9u;
+  if (e.placement.active)
+    e.placement.type = isWaterTile ? 37u : 36u;
   if (liveHitCreature < c.world.creatures.size() &&
       living(c.world.creatures.at(liveHitCreature))) {
     auto &tgt = c.world.creatures.at(liveHitCreature);
@@ -1502,7 +1603,6 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
   // - On ground or water impact (ET 36 / ET 37), plays 0x3f5 (1013).
   bool shatteredTotem = false;
   int totemBaseZ = -1;
-  bool useEt37Splash = false;
   if (ex.aim.x >= 0 && ex.aim.x < dims.x && ex.aim.y >= 0 &&
       ex.aim.y < dims.y && ex.aim.z >= 0 && ex.aim.z < dims.z) {
     const std::size_t idx =
@@ -1511,10 +1611,6 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
         std::size_t(ex.aim.x);
     if (idx < c.native.cells.size()) {
       const std::uint16_t k = c.native.cells[idx].kind;
-      if (s.economy.originalRules && k < profile.native.terrain.size() &&
-          (profile.native.terrain[k].flags_b0 & 0x01u) != 0u) {
-        useEt37Splash = true;
-      }
       if (k >= 0x14du && k <= 0x16eu) {
         bool destroyedTotem = false;
         for (auto &ef : s.effects) {
@@ -1598,14 +1694,17 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
         ex.strength = tickEndFineZ;
         ex.resolved = false;
         ex.remainingTicks = std::max(ex.remainingTicks, 24u);
+        if (e.placement.active) {
+          e.placement.type = 35u;
+          e.placement.units[2] = unsigned(std::max(0, ex.strength));
+          e.placement.position[2] = unsigned(std::clamp(ex.strength >> 4, 0, std::max(0, dims.z - 1)));
+        }
         return false;
       }
       ex.strength = int(ex.pulseInterval);
     }
     // Meteor struck at totemBaseZ (dz == 0): fall through to emit 1013 impact sound.
   }
-  if (useEt37Splash)
-    ex.remainingTicks = 1u;
   recordSimulationCue(
       c, {0u, c.native.tick, SimulationCueKind::actionAudio,
           game::kPe32SoundBlastExplode, ex.source, 0u, ex.aim});

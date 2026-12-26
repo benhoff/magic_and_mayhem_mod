@@ -114,11 +114,24 @@ bool spawnTotemBoltEffect(ZoneTickContext &ctx, unsigned effectType,
   const double distXY = std::hypot(double(dx), double(dy));
   // Exact Chaos.exe 0x00498a9e..0x00498af9 (ET 0x2e Guardian) and 0x00498b03 (ET 0x2a
   // Totem of Life): totem lightning bolts strike on their very first update tick (1 tick)
-  // and immediately destroy themselves (no multi-tick flight).
+  // and immediately destroy themselves (no multi-tick flight). If an earlier BlastWave
+  // parent slot (< ctx.effectSlot) already freed its PE32 EffectManager slot
+  // (kPe32BlastLeaseParentFreedParam), the bolt would recycle that lower slot and
+  // execute on the next tick instead of the current tick.
+  bool lowerSlotFreedByBlastLease = false;
+  if (ctx.s.economy.originalRules && freeSlot > ctx.effectSlot) {
+    for (unsigned j = 0u; j < ctx.effectSlot && j < ctx.s.effects.size(); ++j) {
+      if (ctx.s.effects[j].active &&
+          ctx.s.effects[j].placement.parameters[kPe32BlastLeaseParentFreedParam] != 0u) {
+        lowerSlotFreedByBlastLease = true;
+        break;
+      }
+    }
+  }
   constexpr double kTotemBoltSpeedFine = 96.0;
   const unsigned flightTicks =
       ctx.s.economy.originalRules
-          ? 1u
+          ? (lowerSlotFreedByBlastLease ? 2u : 1u)
           : std::max(1u, unsigned(std::ceil(distXY / kTotemBoltSpeedFine)));
   if (freeSlot == UINT32_MAX ||
       (!ctx.s.economy.originalRules && flightTicks == 1u && freeSlot < ctx.effectSlot))
@@ -146,12 +159,13 @@ bool spawnTotemBoltEffect(ZoneTickContext &ctx, unsigned effectType,
   setCastDeliveryPlacement(ctx.c, bolt, startFine[0], startFine[1], startFine[2],
                            startFine, endFine, 0);
   bolt.placement.type = effectType;
-  // Exact Chaos.exe 0x00495e6d (Totem of Life ET 0x2a -> 754) and
+  // Exact Chaos.exe 0x00495e6d (Totem of Life ET 0x2a -> 754 at effect.z = baseZ+5) and
   // 0x00495e18 (Guardian ET 0x2e -> 910) + 0x0052280e (target Shocker -> 743).
   if (effectType == 0x2au) {
+    const int cueZ = std::max(ctx.ex.aim.z, muzzleZ - 2);
     recordSimulationCue(
         ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue, 754u,
-                ctx.ex.source, spellId, m::Cell{ctx.ex.aim.x, ctx.ex.aim.y, muzzleZ}});
+                ctx.ex.source, spellId, m::Cell{ctx.ex.aim.x, ctx.ex.aim.y, cueZ}});
   } else if (effectType == 0x2eu) {
     recordSimulationCue(
         ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue, 910u,
@@ -861,28 +875,44 @@ bool stepTotemWarmup(cs::Continuation &c, const Profile &profile, cs::NativeWiza
   const bool hasFireOrBlob = hasOverlappingFireOrBlobAt(s, e, ex.aim, sliceZ);
   const auto res =
       game::pe32StepTotemWarmupSlice(e.spell, sliceIdx, hasItem, hasCreature, hasFireOrBlob);
+  const m::Cell sliceCell{ex.aim.x, ex.aim.y, sliceZ};
+  // Exact Chaos.exe 0x0048fde4..0x0048fe13 -> 0x0048fefb:
+  //   1. cell.worldObject (+0x6, hasItem) aborts BEFORE playing 727 (0x48fde4).
+  //   2. sliceIdx == 1 plays 727 at (aim.x, aim.y, sliceZ) (0x48fe13).
+  //   3. cell.occupant (+0x4, hasCreature) aborts AFTER playing 727 (0x48fefb).
+  //   4. On abort (0x48d881 -> 0x49a4a0 + 0x4943f0), emit 1011 at sliceCell,
+  //      refund mana, and destroy the ET 32 warmup effect WITHOUT tearing down
+  //      already-placed lower pillar slices.
+  if (!hasItem && sliceIdx == 1) {
+    SimulationAudioCue cue;
+    cue.tick = c.native.tick;
+    cue.kind = SimulationCueKind::artifactAudio;
+    cue.spellOrCueId = game::kPe32SoundTotemRise;
+    cue.actorSlot = ex.source;
+    cue.position = sliceCell;
+    recordSimulationCue(c, cue);
+  }
   if (res.aborted) {
-    // Exact Chaos.exe 0x0048d87b -> 0x0049a4a0 (G07): refund mana and
-    // destroy the disrupted totem warmup effect.
     const int refundCost = spellManaCost(s, e.spell);
-    if (refundCost > 0)
-      addWizardMana(s, ex.source, unsigned(refundCost) * 256u);
-    setTotemColumnBlocked(c, profile, ex.aim, false, e.spell);
+    const bool casterValid = ex.source < c.world.creatures.size();
+    const std::int32_t casterSpecies =
+        casterValid ? static_cast<std::int32_t>(c.world.creatures[ex.source].ai.type) : -1;
+    const std::uint32_t flag5c = (refundCost <= 0) ? 4u : 0u;
+    const auto failOut = game::pe32EvaluateEffect64CastFailure(
+        true, false, casterValid, flag5c, casterSpecies, refundCost);
+    if (failOut.playFailSound) {
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::artifactAudio, failOut.soundId,
+              ex.source, 0u, sliceCell});
+    }
+    if (failOut.manaRefundFp8 > 0u)
+      addWizardMana(s, ex.source, failOut.manaRefundFp8);
     e.active = false;
     e.extended.reset();
     return true;
   }
   if (res.cancelFireAndBlob)
     cancelOverlappingFireAndBlobAt(c, profile, s, e, ex.aim, sliceZ);
-  if (res.playRiseSound) {
-    SimulationAudioCue cue;
-    cue.tick = c.native.tick;
-    cue.kind = SimulationCueKind::artifactAudio;
-    cue.spellOrCueId = res.soundId;
-    cue.actorSlot = ex.source;
-    cue.position = ex.aim;
-    recordSimulationCue(c, cue);
-  }
   applyTotemWarmupTileWrite(c, profile, ex.aim, sliceZ, res.writtenTileId);
   ++e.placement.parameters[0];
   return false;
@@ -895,7 +925,7 @@ void tickTotemEffect(cs::Continuation &c, const Profile &profile,
   if (stepTotemWarmup(c, profile, s, desc, e))
     return;
   auto &ex = *e.extended;
-  if (ex.appliedCount == 0u && ex.pulseCounter == 0u)
+  if (e.placement.parameters[0] == 0u && ex.appliedCount == 0u && ex.pulseCounter == 0u)
     setTotemColumnBlocked(c, profile, ex.aim, true, e.spell);
   if (ex.pulseCounter == 0) {
     const unsigned beforeApplied = ex.appliedCount;

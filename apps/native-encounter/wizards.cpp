@@ -803,7 +803,9 @@ void WizardFrame::runPostCreatureSpells(
           maxSummonAge = std::max(maxSummonAge, ef.extended->pulseCounter);
         } else if (seenSummon &&
                    (ef.extended->kind == cs::NativeExtendedEffectKind::castDelivery ||
-                    ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone)) {
+                    ef.extended->kind == cs::NativeExtendedEffectKind::bombardment ||
+                    (ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+                     !(ef.spell == 75u && ef.extended->appliedCount > maxSummonAge)))) {
           hasEarlierSummonBeforeCastDelivery = true;
           break;
         }

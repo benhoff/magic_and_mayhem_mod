@@ -595,9 +595,11 @@ bool bounceType3Projectile(const cs::Continuation &c, const Profile &profile,
          unsigned((subZ >> 2) & 3)});
   };
 
+  const bool strictZeroNormal =
+      c.native.wizards && c.native.wizards->economy.originalRules;
   const auto ricochet = game::pe32ComputeRicochetTrajectory(
       prevOpenSub, hitSub, segOrigin, segTarget, dims.x, dims.y, dims.z,
-      isSubSolid, 1.0f, 0);
+      isSubSolid, 1.0f, 0, strictZeroNormal);
 
   // Exact 0x0048ee5d..0x0048f104: always snap/re-initialize the reflected
   // trajectory BEFORE decrementing remaining (+0x50) so releaseOnExpire==false
@@ -641,8 +643,16 @@ bool bounceType3Projectile(const cs::Continuation &c, const Profile &profile,
     }
   }
 
-  // Exact 0x0048f0f1..0x0048f104: decrement remaining counter (+0x50) after
-  // reflection; caller destroys effect iff return is false && releaseOnExpire.
+  // Exact 0x0048f0f1..0x0048f104 & 0x00488402: Effect+0x50 (parameters[9]) is BOTH the
+  // remaining bounce counter AND the linear substep iteration count (`iterations`),
+  // so Magic Sphere (ET 3) slows by 1 sub-step on every ricochet (20 -> 19 -> ... -> 0).
+  // Effect+0x1d2 (effect.projectile.remaining) is decremented once per tick in
+  // updateProjectile (0x00497405), NOT in Effect::Bounce (0x0048f0f1).
+  if (effect.placement.type == 3u) {
+    if (effect.placement.parameters[9] > 0u)
+      --effect.placement.parameters[9];
+    return reflectedUpdated && effect.placement.parameters[9] > 0u;
+  }
   --effect.projectile.remaining;
   return reflectedUpdated && signedEffectBits(effect.projectile.remaining) > 0;
 }

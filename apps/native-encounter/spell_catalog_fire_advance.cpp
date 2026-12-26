@@ -526,44 +526,42 @@ void trySpreadClusterFireTile(cs::Continuation &c, const Profile &profile,
     if (!ticksSameTick && ex.trailCells.size() > 1u) {
       // Exact Chaos.exe 0x0048dc0f -> 0x0049f5c0: when ET 6 detonated with no
       // free slots below it (ex.radius == 0), ET 44 allocated into ord 1+ and
-      // ET 6 freed ord 0 (slot 125). Recycle ord 0 first when nothing occupies it.
+      // ET 6 freed ord 0 (slot 125). When ex.radius > 0 and the Fire BlastWave
+      // finishes (ex.appliedCount >= 16), those ex.radius + 1 lower slots below
+      // ord 1 are also free again for EffectManager::Alloc to recycle first.
       bool ordZeroFree = false;
-      if (s.economy.originalRules && ex.radius == 0u && pluggedMinOrd <= 2u) {
-        bool used = false;
+      const unsigned slotCap =
+          (ex.appliedCount >= 16u && &e >= s.effects.data() &&
+           &e < s.effects.data() + s.effects.size())
+              ? (unsigned(&e - s.effects.data()) + 1u)
+              : 0u;
+      const unsigned lowerSlotCapacity =
+          std::max((ex.radius == 0u) ? 1u : (ex.appliedCount >= 16u ? (ex.radius + 1u) : 0u),
+                   slotCap);
+      if (s.economy.originalRules && lowerSlotCapacity > 0u && pluggedMinOrd <= 2u) {
+        unsigned usedLower = 0u;
         for (std::size_t ei = 0u;
              ei < ex.trailCells.size() && ei < e.placement.parameters.size(); ++ei) {
-          if (((e.placement.parameters[ei] >> 22u) & 0x3ffu) == 0u) {
-            used = true;
-            break;
+          if (((e.placement.parameters[ei] >> 22u) & 0x3ffu) == 0u)
+            ++usedLower;
+        }
+        for (const auto &pt : pendingNewTiles) {
+          if (pt.slotOrd == 0u)
+            ++usedLower;
+        }
+        for (const auto &ef : s.effects) {
+          if (ef.active && &ef != &e &&
+              ef.placement.parameters[kPe32FireClusterOrdParam] == 0u) {
+            ++usedLower;
           }
         }
-        if (!used) {
-          for (const auto &pt : pendingNewTiles) {
-            if (pt.slotOrd == 0u) {
-              used = true;
-              break;
-            }
+        for (const auto &pr : c.native.projectiles) {
+          if (pr.active &&
+              pr.placement.parameters[kPe32ProjectileFireClusterOrdParam] == 1u) {
+            ++usedLower;
           }
         }
-        if (!used) {
-          for (const auto &ef : s.effects) {
-            if (ef.active && &ef != &e &&
-                ef.placement.parameters[kPe32FireClusterOrdParam] == 0u) {
-              used = true;
-              break;
-            }
-          }
-        }
-        if (!used) {
-          for (const auto &pr : c.native.projectiles) {
-            if (pr.active &&
-                pr.placement.parameters[kPe32ProjectileFireClusterOrdParam] == 1u) {
-              used = true;
-              break;
-            }
-          }
-        }
-        ordZeroFree = !used;
+        ordZeroFree = usedLower < lowerSlotCapacity;
       }
       if (ordZeroFree) {
         spreadSlotOrd = 0u;

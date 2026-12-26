@@ -1715,6 +1715,7 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
       if (!b.exited && b.slot < preStepC.world.creatures.size() &&
           isLiving(preStepC.world.creatures[b.slot])) {
         b.prevHealth = preStepC.world.creatures[b.slot].ai.health;
+        b.prevTarget = preStepC.world.creatures[b.slot].ai.target;
         const std::uint8_t wantGuard =
             runner_.hasActiveCommandEventForCharacter(b.name) ? 1u : 0u;
         if (b.slot < preStepC.execution.size() &&
@@ -1723,6 +1724,7 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
         }
       } else {
         b.prevHealth = 0u;
+        b.prevTarget = -1;
       }
     }
     if (anyGuardChanged) {

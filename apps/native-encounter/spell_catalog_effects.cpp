@@ -207,8 +207,31 @@ bool handleWizardEquip(TargetedApplyContext &ctx) {
                                     : 0u;
     const int bonus = ctx.meta.damage > 0 ? ctx.meta.damage : ctx.desc.defaultDamage;
     // Exact Chaos.exe 0x0051ff00(1): Excalibur equips melee overlay animationKind = 1
-    // (event 2 deals SPELL[83].Damage = 15 via 0x0050e855) without mutating valueScale8ed (+0x8ed).
+    // (event 2 deals SPELL[83].Damage = 15 via 0x0050e855) without mutating valueScale8ed (+0x8ed),
+    // and immediately binds/starts [ANI_36] (regularOverlayAsset, regularOverlayOffset + facing)
+    // on the creature's overlay channel (+0x7d5).
     ctx.target.animationKind = 1u;
+    if (ctx.s.economy.originalRules &&
+        ctx.target.ai.slot < ctx.c.native.animation.size() &&
+        ctx.target.ai.type < ctx.profile.native.types.size()) {
+      const auto &nt = ctx.profile.native.types[ctx.target.ai.type];
+      const unsigned asset = nt.regularOverlayAsset;
+      const unsigned seq = nt.regularOverlayOffset + (ctx.exec.animationFacing & 7u);
+      if (asset < ctx.profile.native.animation.size()) {
+        const auto &ani = ctx.profile.native.animation[asset];
+        if (seq + 1u < ani.starts.size() &&
+            ani.starts[seq] < ani.starts[seq + 1u] &&
+            ani.starts[seq + 1u] <= ani.records.size()) {
+          std::vector<assets::AnimationRecord> recs(
+              ani.records.begin() + ani.starts[seq],
+              ani.records.begin() + ani.starts[seq + 1u]);
+          r::NoCdAnimationController player(std::move(recs));
+          player.start(false);
+          ctx.c.native.animation[ctx.target.ai.slot].overlay = {
+              asset, seq, true, player.state()};
+        }
+      }
+    }
     if (!ctx.s.economy.originalRules)
       ctx.exec.valueScale8ed = baseCombat + unsigned(std::max(1, bonus));
     ctx.maint.status821 = ctx.dur;
@@ -539,23 +562,27 @@ bool handleSubversion(TargetedApplyContext &ctx) {
     if (sub.succeeded) {
       recordPe32SpellFriendlyBetrayal(ctx.c, ctx.profile, ctx.s, ctx.ex.owner,
                                       ctx.target.ai.owner, 100u);
-      ctx.target.ai.owner = int(ctx.ex.owner);
-      ctx.commands.reset(ctx.target);
-      for (auto &peer : ctx.c.world.creatures) {
-        if (peer.ai.active && peer.ai.target == int(ctx.ex.target) &&
-            isAllied(ctx.c, peer.ai.owner, ctx.target.ai.owner))
-          ctx.commands.reset(peer);
+      // Exact Chaos.exe 0x0051ec88 (Creature::ChangeOwner): early-return when
+      // newOwner == current owner (no behavior reset, peer reset, or visibility wipe).
+      if (!ctx.s.economy.originalRules || ctx.target.ai.owner != int(ctx.ex.owner)) {
+        ctx.target.ai.owner = int(ctx.ex.owner);
+        ctx.commands.reset(ctx.target);
+        for (auto &peer : ctx.c.world.creatures) {
+          if (peer.ai.active && peer.ai.target == int(ctx.ex.target) &&
+              isAllied(ctx.c, peer.ai.owner, ctx.target.ai.owner))
+            ctx.commands.reset(peer);
+        }
+        if (ctx.c.native.ownerVisibility) {
+          const auto &sharing = ctx.c.native.ownerVisibility->sharing;
+          for (unsigned obs = 0; obs < 8; ++obs)
+            ctx.target.ai.visible[obs] =
+                (obs == ctx.ex.owner ||
+                 (ctx.c.world.relation[ctx.ex.owner][obs] && sharing[ctx.ex.owner][obs]))
+                    ? 30
+                    : 0;
+        }
+        cs::updateNativeWorldPlannerSources(ctx.c);
       }
-      if (ctx.c.native.ownerVisibility) {
-        const auto &sharing = ctx.c.native.ownerVisibility->sharing;
-        for (unsigned obs = 0; obs < 8; ++obs)
-          ctx.target.ai.visible[obs] =
-              (obs == ctx.ex.owner ||
-               (ctx.c.world.relation[ctx.ex.owner][obs] && sharing[ctx.ex.owner][obs]))
-                  ? 30
-                  : 0;
-      }
-      cs::updateNativeWorldPlannerSources(ctx.c);
       increment(ctx.s.subversions);
       // Exact Chaos.exe 0x0048c205: Subversion charm success plays 737 at target.
       recordSimulationCue(

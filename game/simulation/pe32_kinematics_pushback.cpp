@@ -628,6 +628,7 @@ Pe32RicochetReflectionResult pe32ReflectVelocityOnVoxels(Pe32IntVec3 hitSub,
                                 static_cast<std::int64_t>(ny) * ny +
                                 static_cast<std::int64_t>(nz) * nz;
     if (nLenSq == 0) {
+        out.zeroNormalDegenerate = true;
         out.vx = -(restitution * vx);
         out.vy = -(restitution * vy);
         out.vz = -(restitution * vz);
@@ -652,7 +653,8 @@ Pe32RicochetTrajectoryResult pe32ComputeRicochetTrajectory(Pe32IntVec3 prevOpenS
                                                            std::int32_t mapDepthTiles,
                                                            const Pe32SubVoxelSolidProbe& isSubSolid,
                                                            float restitution,
-                                                           std::int32_t minSubZ) {
+                                                           std::int32_t minSubZ,
+                                                           bool strictPe32ZeroNormalNan) {
     Pe32RicochetTrajectoryResult out{};
     out.nextStartSub = prevOpenSub;
     out.nextTargetSub = prevOpenSub;
@@ -675,6 +677,22 @@ Pe32RicochetTrajectoryResult pe32ComputeRicochetTrajectory(Pe32IntVec3 prevOpenS
         prevOpenSub, restitution, inVx, inVy, inVz, mapWidthTiles, mapHeightTiles, mapDepthTiles, isSubSolid, minSubZ);
     if (!refl.reflected)
         return out;
+
+    if (strictPe32ZeroNormalNan && refl.zeroNormalDegenerate) {
+        // Exact Chaos.exe 0x004f7508 -> 0x0048f078..0x0048f0bf (RBF-19):
+        // when count >= 2 and summed normal nLenSq == 0, 0x004f7508 divides 0.0 / 0.0
+        // yielding NaN for (vx, vy, vz); MSVC6 _ftol(NaN) (0x0059bee0) stores
+        // 0x8000000000000000 via fistp qword and returns low dword eax = 0,
+        // setting the rebuilt bounce target (+0x38/+0x3c/+0x40) to {0, 0, 0}.
+        out.reflected = true;
+        out.nextStartSub = prevOpenSub;
+        out.nextTargetSub = {0, 0, 0};
+        out.reflectedVx = 0.0f;
+        out.reflectedVy = 0.0f;
+        out.reflectedVz = 0.0f;
+        out.surfaceNeighborCount = refl.surfaceNeighborCount;
+        return out;
+    }
 
     // Exact 0x0048f008..0x0048f0bf Z-boundary clamp of reflection scale t.
     float t = 1.0f;

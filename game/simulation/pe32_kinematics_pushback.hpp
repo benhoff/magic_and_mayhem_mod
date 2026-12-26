@@ -156,6 +156,7 @@ struct Pe32RicochetReflectionResult {
     float vy = 0.0f;
     float vz = 0.0f;
     std::int32_t surfaceNeighborCount = 0;
+    bool zeroNormalDegenerate = false; // True when count >= 2 and summed normal nLenSq == 0 (0x004f7508 div-by-zero)
 };
 
 // Exact 0x004f6ae0 3D voxel-boundary walk + 3x3x3 exposed-neighbor surface normal estimation.
@@ -181,6 +182,10 @@ struct Pe32RicochetTrajectoryResult {
 };
 
 // Exact 0x0048ee40 projectile ricochet trajectory rebuilder.
+// strictPe32ZeroNormalNan (RBF-19): when false (native default), antiparallel
+// surface tangents (count >= 2, nLenSq == 0) cleanly reverse velocity -(r * v);
+// when true, reproduces Chaos.exe 0x004f7508 -> 0x0059bee0 (_ftol(NaN) == 0),
+// targeting {0, 0, 0}.
 Pe32RicochetTrajectoryResult pe32ComputeRicochetTrajectory(Pe32IntVec3 prevOpenSub,
                                                            Pe32IntVec3 hitSub,
                                                            Pe32IntVec3 segmentOriginSub,
@@ -190,6 +195,7 @@ Pe32RicochetTrajectoryResult pe32ComputeRicochetTrajectory(Pe32IntVec3 prevOpenS
                                                            std::int32_t mapDepthTiles,
                                                            const Pe32SubVoxelSolidProbe& isSubSolid,
                                                            float restitution = 1.0f,
-                                                           std::int32_t minSubZ = 0);
+                                                           std::int32_t minSubZ = 0,
+                                                           bool strictPe32ZeroNormalNan = false);
 
 } // namespace mnm::game

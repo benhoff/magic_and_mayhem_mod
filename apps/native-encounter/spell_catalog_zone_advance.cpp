@@ -483,8 +483,9 @@ void tickPestilenceZone(cs::Continuation &c, const Profile &profile, ZoneTickCon
     return;
   auto &ex = zctx.ex;
   // Exact Chaos.exe 0x0048d85b -> EffectType 0x20 -> 0x0048fdd0 (height=7 for Pestilence 65) -> 0x004908a0:
-  // Pestilence totem occupies a solid 7-tile-tall column blocking LOS & movement.
-  if (ex.appliedCount == 0u && ex.pulseCounter == 0u)
+  // Pestilence totem warmup already writes slices 0..6 (advancing parameters[0] > 0); do not
+  // re-stamp the column post-warmup (which would overwrite Tangle Vine 0x89 on a slice).
+  if (e.placement.parameters[0] == 0u && ex.appliedCount == 0u && ex.pulseCounter == 0u)
     setTotemColumnBlocked(c, profile, ex.aim, true, e.spell);
   if (ex.pulseCounter == 0u) {
     if (const auto pulseFn = persistentZonePulseTable()[kindIdx(zctx.desc.kind)])

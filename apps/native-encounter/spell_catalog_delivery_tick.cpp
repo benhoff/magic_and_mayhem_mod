@@ -114,9 +114,10 @@ bool stepLiveStraightMeteorDelivery(const cs::Continuation &c,
   const std::size_t terrainCount = profile.native.terrain.size();
 
   const bool isIllusionRay = (e.spell == 86u);
+  const bool isSingleTargetRay = (e.spell == 86u || e.spell == 54u);
   const std::int32_t maxRangeFine =
       static_cast<std::int32_t>(sp.range > 0 ? sp.range : 12) * 32 + 32;
-  bool arrived = !isIllusionRay && (rx == tx && ry == ty && rz == tz);
+  bool arrived = !isSingleTargetRay && (rx == tx && ry == ty && rz == tz);
   for (unsigned st = 1u; st <= targetSteps && !arrived; ++st) {
     ray.step(rx, ry, rz, accDist);
     rx = wrapCoord(rx, spanFx);
@@ -157,7 +158,7 @@ bool stepLiveStraightMeteorDelivery(const cs::Continuation &c,
                                                 (rz >> 2) & 3);
       }
       if (blocked) {
-        if (isIllusionRay) {
+        if (isSingleTargetRay) {
           ex.target = UINT32_MAX;
           ex.aim = curCell;
           ex.appliedCount = 0u;
@@ -200,7 +201,7 @@ bool stepLiveStraightMeteorDelivery(const cs::Continuation &c,
       const std::int32_t hdz = rz - occ.finePosition.z;
       const auto hb = game::Pe32CreatureHitbox::init(int(occ.height), occ.width == 2u);
       if (hb.contains(hdx, hdy, hdz)) {
-        if (isIllusionRay) {
+        if (isSingleTargetRay) {
           ex.target = occSlot;
           ex.aim = {cx, cy, occ.ai.position.z};
           ex.appliedCount = 0u;
@@ -220,7 +221,7 @@ bool stepLiveStraightMeteorDelivery(const cs::Continuation &c,
       arrived = true;
       break;
     }
-    if (!isIllusionRay && rx == tx && ry == ty && rz == tz) {
+    if (!isSingleTargetRay && rx == tx && ry == ty && rz == tz) {
       ex.aim = lastBlastCell;
       arrived = true;
       break;
@@ -719,6 +720,74 @@ void activateTangleVineDelivery(cs::Continuation &c, const Profile &profile,
     }
     ex.aim = {cx, cy, tgt.ai.position.z};
   }
+  // Exact Chaos.exe 0x0048e56f..0x0048e5be (case 0x23 Tangle Vine):
+  // Call 0x00489f90 (StepUpOffSolidBlock). If the stepped cell is OOB or also a
+  // solid classification_94 == 0x10 block (e.g. a rising totem pillar), emit 1011
+  // + refund mana via 0x0049a4a0, destroy the effect via 0x004943f0, and fall
+  // through to emit 704 (0x2c0) at the incremented aim cell without spawning vines.
+  if (s.economy.originalRules && dims.x > 0 && dims.y > 0 && dims.z > 0 &&
+      !c.native.cells.empty() && ex.aim.x >= 0 && ex.aim.x < dims.x &&
+      ex.aim.y >= 0 && ex.aim.y < dims.y && ex.aim.z >= 0 && ex.aim.z < dims.z) {
+    const auto isSolidBlock = [&](int x, int y, int z) -> bool {
+      if (z < 0 || z >= dims.z)
+        return true;
+      const std::size_t idx =
+          (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) *
+              std::size_t(dims.x) +
+          std::size_t(x);
+      if (idx >= c.native.cells.size())
+        return true;
+      const unsigned k = c.native.cells[idx].kind;
+      return k != 0u && k < profile.native.terrain.size() &&
+             profile.native.terrain[k].classification_94 == 0x10;
+    };
+    if (isSolidBlock(ex.aim.x, ex.aim.y, ex.aim.z)) {
+      ++ex.aim.z;
+      if (isSolidBlock(ex.aim.x, ex.aim.y, ex.aim.z)) {
+        const int cost =
+            35u < s.admission.spells.size() ? int(s.admission.spells[35u].cost) : 0;
+        const bool casterValid = ex.source < c.world.creatures.size();
+        const std::int32_t casterSpecies =
+            casterValid ? static_cast<std::int32_t>(c.world.creatures[ex.source].ai.type) : -1;
+        const std::uint32_t flag5c = (cost <= 0) ? 4u : 0u;
+        const auto failOut = game::pe32EvaluateEffect64CastFailure(
+            true, false, casterValid, flag5c, casterSpecies, cost);
+        if (failOut.playFailSound) {
+          recordSimulationCue(
+              c, {0u, c.native.tick, SimulationCueKind::artifactAudio, failOut.soundId,
+                  ex.source, 0u, ex.aim});
+        }
+        if (failOut.manaRefundFp8 > 0u)
+          addWizardMana(s, ex.source, failOut.manaRefundFp8);
+        recordSimulationCue(
+            c, {0u, c.native.tick, SimulationCueKind::effectCue,
+                game::kPe32SoundTangleVine, ex.source, 35u, ex.aim});
+        // Exact Chaos.exe 0x0048e583 -> 0x0048e588 -> 0x0048e5c0 (missing jmp after
+        // 0x4943f0 Destroy): falls through to ReInit(ET 56) + TangleVine::GrowStep
+        // (0x00492450, heightStep == 0) once on the incremented cell, overwriting any
+        // unoccupied solid block (e.g. a totem slice) with vine tile 0x89 (137)
+        // without drawing PRNG or leaving the destroyed effect active.
+        if (ex.aim.z >= 0 && ex.aim.z < dims.z) {
+          const std::size_t idx =
+              (std::size_t(ex.aim.z) * std::size_t(dims.y) + std::size_t(ex.aim.y)) *
+                  std::size_t(dims.x) +
+              std::size_t(ex.aim.x);
+          if (idx < c.native.cells.size() && c.native.cells[idx].occupant == 0xffffu &&
+              0x89u < profile.native.terrain.size()) {
+            c.native.cells[idx].kind = 0x89u;
+            c.native.cells[idx].links =
+                static_cast<std::uint16_t>((c.native.cells[idx].links & 0xff7cu) | 0x0200u);
+            ++c.native.cellEpoch;
+            cs::NativeCreatureGeometry geom(c, profile.native);
+            geom.syncEditedCell(idx);
+          }
+        }
+        e.active = false;
+        e.extended.reset();
+        return;
+      }
+    }
+  }
   if (!activateExtendedSpellPayload(s, e)) {
     e.active = false;
     e.extended.reset();
@@ -928,7 +997,8 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
         BallisticOrbStepResult::handled)
       return;
     liveBallisticArrived = true;
-  } else if ((spell == 89u || spell == 86u) && s.economy.originalRules && e.placement.active &&
+  } else if ((spell == 89u || spell == 86u || spell == 54u) && s.economy.originalRules &&
+             e.placement.active &&
              dims.x > 0 && dims.y > 0 && dims.z > 0 && !c.native.cells.empty() &&
              (e.placement.parameters[0] != e.placement.parameters[3] ||
               e.placement.parameters[1] != e.placement.parameters[4] ||
