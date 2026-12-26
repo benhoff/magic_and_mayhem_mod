@@ -109,7 +109,10 @@ hud::HudMinimapSnapshot buildEncounterMinimap(const EncounterScene &scene) {
   const int camCellY = std::clamp(int(cam.row), 0, d.y - 1);
   const int camCellZ = std::clamp(int(cam.cutLevel), 0, d.z - 1);
   minimap.cameraCenter = {camCellX, camCellY, camCellZ};
-  minimap.visibility = scene.minimapVisibility();
+  if (scene.inWorldFogOfWar())
+    minimap.visibility = scene.minimapVisibility();
+  else
+    minimap.visibility.clear();
 
   // Compute exact visible viewport cell footprint from the active viewport
   // dimensions and camera orientation. Keep quad corners unwrapped so

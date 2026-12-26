@@ -210,6 +210,13 @@ public:
   bool saveReplayTo(const std::filesystem::path &path, QString *error = nullptr);
   bool loadReplayFrom(const std::filesystem::path &path, QString *error = nullptr);
   bool seekReplayTo(std::uint32_t targetTick);
+  void setReplayPerspective(std::optional<int> owner, bool revealAllFow, bool centerCamera = true);
+  void setReplayRevealAllFow(bool revealAll);
+  void setReplayFollowCamera(bool follow);
+  void cycleReplayPerspective();
+  bool replayRevealAllFow() const { return replayRevealAllFow_; }
+  bool replayFollowCamera() const { return replayFollowCamera_; }
+  std::optional<int> replayObserverOwner() const { return replayObserverOwner_; }
   const std::optional<std::filesystem::path> &lastAutoSavedReplayPath() const {
     return lastAutoSavedReplayPath_;
   }
@@ -331,6 +338,9 @@ private:
   std::unique_ptr<mnm::scene::EncounterScene> restoreSceneFromReplayBytes(
       const mnm::game::Bytes &snapshotBytes);
   void refreshReplayBar();
+  void populateReplayPerspectiveCombo();
+  void applyReplayObserverSettings(bool centerCamera);
+  void followObservedWizardIfEnabled(bool immediateRedraw);
   void beginBenchmarkIfConfigured();
   void stepBenchmarkTick();
   void finishBenchmark(bool ok, const QString &errorMessage = {});
@@ -421,14 +431,23 @@ private:
   QPushButton *saveReplayButton_ = nullptr;
   QWidget *replayBar_ = nullptr;
   QPushButton *replayPlayPause_ = nullptr;
+  QPushButton *replayStepBackButton_ = nullptr;
   QPushButton *replayStepButton_ = nullptr;
+  QPushButton *replayStepForwardButton_ = nullptr;
   QPushButton *replayRestartButton_ = nullptr;
   QSlider *replayScrubber_ = nullptr;
   QLabel *replayTickLabel_ = nullptr;
   QComboBox *replaySpeedCombo_ = nullptr;
+  QComboBox *replayPerspectiveCombo_ = nullptr;
+  QPushButton *replayFowToggle_ = nullptr;
+  QPushButton *replayFollowToggle_ = nullptr;
   QLabel *replayVerifyLabel_ = nullptr;
   QPushButton *replayLoadButton_ = nullptr;
   bool updatingReplayScrubber_ = false;
+  bool updatingReplayObserverUi_ = false;
+  std::optional<int> replayObserverOwner_;
+  bool replayRevealAllFow_ = false;
+  bool replayFollowCamera_ = false;
   mnm::shell::BattleReplayController replay_;
   std::optional<std::filesystem::path> lastAutoSavedReplayPath_;
   std::optional<std::filesystem::path> lastQuickSavePath_;

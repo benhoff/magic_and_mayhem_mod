@@ -395,6 +395,7 @@ class EncounterScene {
   EncounterArtAtlas art_;
   bool inWorldSpellVfx_ = true;
   bool inWorldFogOfWar_ = true;
+  std::optional<int> observerOwner_;
   bool inWorldAmbientEnvironment_ = false;
   render::WeatherConfig ambientWeather_{};
   std::optional<render::WeatherConfig> weatherOverride_;
@@ -918,6 +919,9 @@ public:
   std::optional<game::Point> resolveStandAtColumn(int column, int row) const;
   int localOwner() const;
   bool setLocalOwner(int owner);
+  std::optional<int> observerOwner() const { return observerOwner_; }
+  bool setObserverOwner(std::optional<int> owner, bool centerCamera = true);
+  int viewOwner(const command_session::Continuation &state) const;
   bool activateInventoryArtifact(SceneIdentity wizard, unsigned invIndex);
   void step();
   // Decoupled fixed-timestep API: advance simulation by one 20 Hz tick without

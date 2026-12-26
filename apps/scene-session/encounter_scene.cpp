@@ -1162,21 +1162,23 @@ std::optional<BattleStatus> EncounterScene::battle() const {
     return {};
   const auto &w = *c.native.wizards;
   const unsigned wizardCount = unsigned(w.controllers.size());
-  const unsigned localIdx =
+  const unsigned simLocalIdx =
       (c.world.localOwner >= 0 && unsigned(c.world.localOwner) < wizardCount)
           ? unsigned(c.world.localOwner)
           : 0u;
-  if (localIdx >= c.world.human.size() || !c.world.human[localIdx])
+  if (simLocalIdx >= c.world.human.size() || !c.world.human[simLocalIdx])
     return {};
   const auto &campaign = simulation_.worldView().state().campaign;
   const bool realmBattle = encounter::isRealmBattle(campaign);
-  const unsigned defaultEnemyWizard = realmBattle ? (localIdx == 0u ? 1u : 0u) : 3u;
+  const unsigned defaultEnemyWizard = realmBattle ? (simLocalIdx == 0u ? 1u : 0u) : 3u;
   validateHumanVsAiBattle(c, w, realmBattle, defaultEnemyWizard);
 
+  const unsigned localIdx = unsigned(viewOwner(c));
   const unsigned localActor = w.controllers[localIdx].actor;
   const unsigned enemyWizard = resolvePrimaryEnemyWizardSlot(
-      c, w, encounterProfile_, realmBattle, defaultEnemyWizard, localIdx);
-  const auto outcome = encounter::evaluateBattleOutcome(c, int(localIdx));
+      c, w, encounterProfile_, realmBattle,
+      realmBattle ? (localIdx == 0u ? 1u : 0u) : defaultEnemyWizard, localIdx);
+  const auto outcome = encounter::evaluateBattleOutcome(c, int(simLocalIdx));
 
   BattleStatus status{};
   status.localOwner = int(localIdx);
@@ -1336,9 +1338,53 @@ void EncounterScene::castAtCellForWizard(SceneIdentity wizard, unsigned spell, g
   current_ = std::move(state);
 }
 
+int EncounterScene::viewOwner(const command_session::Continuation &state) const {
+  if (observerOwner_.has_value()) {
+    const int obs = *observerOwner_;
+    if (obs >= 0 && obs < 8 &&
+        (!state.native.wizards || unsigned(obs) < state.native.wizards->controllers.size())) {
+      return obs;
+    }
+  }
+  return (state.world.localOwner >= 0 && state.world.localOwner < 8) ? state.world.localOwner : 0;
+}
+
 int EncounterScene::localOwner() const {
+  return viewOwner(committed());
+}
+
+bool EncounterScene::setObserverOwner(std::optional<int> owner, bool centerCamera) {
   const auto &c = committed();
-  return (c.world.localOwner >= 0 && c.world.localOwner < 8) ? c.world.localOwner : 0;
+  if (owner.has_value()) {
+    if (*owner < 0 || *owner >= 8)
+      return false;
+    if (!c.native.wizards || unsigned(*owner) >= c.native.wizards->controllers.size())
+      return false;
+  }
+  const bool changed = (observerOwner_ != owner);
+  observerOwner_ = owner;
+  if (changed) {
+    exploredVisibility_.clear();
+    currentVisibility_.clear();
+    pe32LightFow_.reset();
+    pe32LightSeeded_ = false;
+    pe32SavedShroudApplied_ = false;
+    cachedPublishedLight_.reset();
+    lastSyncedPublishTick_ = UINT32_MAX;
+    ++visibilityRevision_;
+    publishState(c);
+  }
+  if (centerCamera && c.native.wizards) {
+    const unsigned targetIdx = unsigned(viewOwner(c));
+    if (targetIdx < c.native.wizards->controllers.size()) {
+      const unsigned actorSlot = c.native.wizards->controllers[targetIdx].actor;
+      if (actorSlot < c.world.creatures.size()) {
+        const auto pos = c.world.creatures[actorSlot].ai.position;
+        centerCameraOnCell({pos.x, pos.y, pos.z}, true);
+      }
+    }
+  }
+  return true;
 }
 
 bool EncounterScene::setLocalOwner(int owner) {

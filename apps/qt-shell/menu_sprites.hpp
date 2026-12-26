@@ -14,11 +14,13 @@ public:
     explicit SpriteButton(const QString& text,QWidget* parent=nullptr);
     void setSprites(const std::array<MenuSpriteFrame,3>& frames,const QSize& canvas);
     void clearSprites();
+    void setFullOpacityWhenDisabled(bool enabled);
 protected:
     void paintEvent(QPaintEvent*) override;
 private:
     std::array<MenuSpriteFrame,3> frames_{};
     QSize canvas_;
+    bool fullOpacityWhenDisabled_=false;
 };
 class TalismanBar final : public QLabel {
 public:

@@ -1,4 +1,5 @@
 #pragma once
+#include "menu_sprites.hpp"
 #include <QImage>
 #include <QWidget>
 #include <array>
@@ -14,6 +15,8 @@ public:
         bool active = false;
         QString name;
         QString portraitText;
+        int portraitIndex = -1; // Authentic wizard portrait index 0..11; -1 retains text fallback.
+        int colourIndex = -1;   // Authentic wizard colour index 0..7; -1 retains gold frame.
         QString kills;
         QString deaths;
         QString handicapBonus;
@@ -37,8 +40,10 @@ protected:
     void keyPressEvent(QKeyEvent*) override;
 private:
     void arrange();
+    void updatePortraitVisuals();
     Results results_;
     QImage background_;
+    mnm::ui::MenuSpriteSheet portraitSprites_;
     std::array<QLabel*, 26> labels_{};
     std::array<QRect, 26> rectangles_{};
     std::array<int, 26> alignments_{};

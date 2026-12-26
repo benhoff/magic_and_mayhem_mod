@@ -123,6 +123,7 @@ bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
     syncDialogueMusicDucking();
     if (audio_)
       audio_->observeTransition(before, after);
+    followObservedWizardIfEnabled(false);
     if (replay_.atEnd()) {
       pause();
       stopLoop = true;
@@ -415,6 +416,7 @@ void PureNativeBattleWindow::stepSession() {
     syncDialogueMusicDucking();
     if (audio_)
       audio_->observeTransition(before, after);
+    followObservedWizardIfEnabled(true);
     if (replay_.atEnd()) {
       pause();
       if (replay_.lastDesync()) {
@@ -1318,6 +1320,9 @@ void PureNativeBattleWindow::startReplayAndLoopIfReady(
     const BattleStatus &status,
     const std::optional<EncounterMissionStatus> &missionInfo) {
   replay_.reset();
+  replayObserverOwner_.reset();
+  replayRevealAllFow_ = false;
+  replayFollowCamera_ = false;
   lastAutoSavedReplayPath_.reset();
   if (!options_.smokeTest && !options_.benchmarkReport)
     beginReplayRecording();

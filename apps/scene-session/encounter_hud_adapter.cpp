@@ -697,8 +697,10 @@ void populatePlacesOfPower(const EncounterScene &scene,
         site.enemy >= 0 && cellVisible && scene.actorVisibleToLocal(state, unsigned(site.enemy));
     const bool contestedRaw = site.contested || (blue && site.enemy >= 0);
     const bool contested = contestedRaw && (blue || redVisible);
+    const int localOwner = status ? status->localOwner : 0;
     const bool ownerKnown = site.controllingOwner >= 0;
-    const bool localOwned = !contestedRaw && (site.controllingOwner == 0 || (!ownerKnown && blue));
+    const bool localOwned =
+        !contestedRaw && (site.controllingOwner == localOwner || (!ownerKnown && blue));
     const bool friendlyOwned =
         !contested &&
         (localOwned ||

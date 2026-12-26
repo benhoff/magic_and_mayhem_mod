@@ -66,41 +66,110 @@ void PureNativeBattleWindow::keyPressEvent(QKeyEvent *event) {
       (scrollViewer_ && scrollViewer_->modalActive()) ||
       (miniMenu_ && !miniMenu_->isHidden()) ||
       (preferencesOverlay_ && !preferencesOverlay_->isHidden());
-  if (!event->isAutoRepeat() && event->modifiers() == Qt::NoModifier && !modalBlocking &&
-      isVisible()) {
+  if (!event->isAutoRepeat() && !modalBlocking && isVisible()) {
     QWidget *fw = QApplication::focusWidget();
     const bool textInputFocused =
         fw != nullptr && (qobject_cast<QLineEdit *>(fw) != nullptr ||
                           qobject_cast<QComboBox *>(fw) != nullptr);
-    switch (event->key()) {
-    case Qt::Key_F3:
+    if (isReplayMode() && !textInputFocused &&
+        event->modifiers() == Qt::ShiftModifier && event->key() == Qt::Key_Home) {
       event->accept();
-      setPerformanceHudVisible(!performanceHudVisible_);
+      pause();
+      seekReplayTo(0u);
       return;
-    case Qt::Key_Home:
-      if (!textInputFocused) {
-        event->accept();
-        focusPlayerWizard();
-        return;
+    }
+    if (event->modifiers() == Qt::NoModifier) {
+      if (isReplayMode() && !textInputFocused) {
+        switch (event->key()) {
+        case Qt::Key_Space:
+          event->accept();
+          action([this] { togglePlayPause(); });
+          return;
+        case Qt::Key_Period:
+          event->accept();
+          action([this] {
+            pause();
+            stepSession();
+          });
+          return;
+        case Qt::Key_Comma:
+          if (session_ && replay_.player()) {
+            event->accept();
+            const std::uint32_t hz =
+                std::max<std::uint16_t>(1u, replay_.player()->header().tickRateHz);
+            const std::uint32_t cur = session_->tick();
+            seekReplayTo(cur > hz ? cur - hz : 0u);
+            return;
+          }
+          break;
+        case Qt::Key_BracketLeft: {
+          event->accept();
+          static constexpr std::array<double, 4> kSpeeds{0.5, 1.0, 2.0, 4.0};
+          int idx = 1;
+          for (int i = 0; i < 4; ++i) {
+            if (speedMultiplier_ >= kSpeeds[std::size_t(i)] - 0.05)
+              idx = i;
+          }
+          setSpeed(kSpeeds[std::size_t(std::max(0, idx - 1))]);
+          return;
+        }
+        case Qt::Key_BracketRight: {
+          event->accept();
+          static constexpr std::array<double, 4> kSpeeds{0.5, 1.0, 2.0, 4.0};
+          int idx = 0;
+          for (int i = 0; i < 4; ++i) {
+            if (speedMultiplier_ >= kSpeeds[std::size_t(i)] - 0.05)
+              idx = i;
+          }
+          setSpeed(kSpeeds[std::size_t(std::min(3, idx + 1))]);
+          return;
+        }
+        case Qt::Key_F:
+          event->accept();
+          setReplayRevealAllFow(!replayRevealAllFow_);
+          return;
+        case Qt::Key_V:
+          event->accept();
+          cycleReplayPerspective();
+          return;
+        case Qt::Key_C:
+          event->accept();
+          setReplayFollowCamera(!replayFollowCamera_);
+          return;
+        default:
+          break;
+        }
       }
-      break;
-    case Qt::Key_F5:
-      event->accept();
-      (void)quickSaveCheckpoint();
-      return;
-    case Qt::Key_F8:
-      event->accept();
-      (void)quickLoadCheckpoint();
-      return;
-    case Qt::Key_R:
-      if (!textInputFocused) {
+      switch (event->key()) {
+      case Qt::Key_F3:
         event->accept();
-        toggleRoofRemoval();
+        setPerformanceHudVisible(!performanceHudVisible_);
         return;
+      case Qt::Key_Home:
+        if (!textInputFocused) {
+          event->accept();
+          focusPlayerWizard();
+          return;
+        }
+        break;
+      case Qt::Key_F5:
+        event->accept();
+        (void)quickSaveCheckpoint();
+        return;
+      case Qt::Key_F8:
+        event->accept();
+        (void)quickLoadCheckpoint();
+        return;
+      case Qt::Key_R:
+        if (!textInputFocused) {
+          event->accept();
+          toggleRoofRemoval();
+          return;
+        }
+        break;
+      default:
+        break;
       }
-      break;
-    default:
-      break;
     }
   }
   QWidget::keyPressEvent(event);

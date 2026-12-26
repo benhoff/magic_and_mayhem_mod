@@ -20,7 +20,7 @@ std::vector<NativeOrderLine> collectNativeOrderLines(
     return lines;
 
   const auto &actors = committed.world.creatures;
-  const int localOwner = committed.world.localOwner;
+  const int localOwner = scene.localOwner();
   if (localOwner < 0 || localOwner >= 8)
     return lines;
 
@@ -277,7 +277,7 @@ std::vector<NativeCreatureStatus> collectNativeCreatureStatuses(
     return out;
 
   const auto &actors = committed.world.creatures;
-  const int localOwner = committed.world.localOwner;
+  const int localOwner = scene.localOwner();
   if (localOwner < 0 || localOwner >= 8)
     return out;
 

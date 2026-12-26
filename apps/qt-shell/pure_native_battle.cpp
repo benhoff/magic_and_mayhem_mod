@@ -211,29 +211,49 @@ void PureNativeBattleWindow::setupViewportAndOverlays(QVBoxLayout *layout) {
 }
 
 void PureNativeBattleWindow::setupReplayBar(QVBoxLayout *layout) {
-  // Pure-native MNMREP01 replay transport bar (visible only in Replay Viewer mode).
+  // Pure-native MNMREP01 replay transport & observer bar (visible only in Replay Viewer mode).
   replayBar_ = new QWidget(this);
   replayBar_->setObjectName(QStringLiteral("replayBar"));
   replayBar_->setStyleSheet(QStringLiteral(
       "QWidget#replayBar { background:#181410; border-top:1px solid #594b34; }"
-      "QWidget#replayBar QLabel { color:#e8dec8; font-weight:600; }"
+      "QWidget#replayBar QLabel { color:#e8dec8; font-weight:600; font-size:11px; }"
       "QWidget#replayBar QPushButton { background:#2d251b; color:#f2e7cf; "
-      "  border:1px solid #6b5a3e; padding:3px 10px; border-radius:3px; }"
-      "QWidget#replayBar QPushButton:hover { background:#3c3123; }"));
+      "  border:1px solid #6b5a3e; padding:3px 7px; border-radius:3px; font-size:11px; font-weight:600; }"
+      "QWidget#replayBar QPushButton:hover { background:#3c3123; border-color:#c9a96e; }"
+      "QWidget#replayBar QPushButton:checked { background:#4c3c22; color:#fff8dc; border-color:#ffd859; }"
+      "QWidget#replayBar QPushButton:disabled { color:#7a6f5c; background:#211b14; }"
+      "QWidget#replayBar QComboBox { background:#261e15; color:#f2e7cf; "
+      "  border:1px solid #6b5a3e; padding:2px 6px; border-radius:3px; font-size:11px; }"));
   auto *replayLayout = new QHBoxLayout(replayBar_);
-  replayLayout->setContentsMargins(10, 6, 10, 6);
-  replayLayout->setSpacing(8);
+  replayLayout->setContentsMargins(8, 5, 8, 5);
+  replayLayout->setSpacing(6);
 
   replayPlayPause_ = new QPushButton(QStringLiteral("Play"), replayBar_);
   replayPlayPause_->setObjectName(QStringLiteral("replayPlayPause"));
   replayPlayPause_->setFocusPolicy(Qt::NoFocus);
+  replayPlayPause_->setToolTip(QStringLiteral("Play or pause replay playback (Space)"));
   connect(replayPlayPause_, &QPushButton::clicked, this,
           [this] { action([this] { togglePlayPause(); }); });
   replayLayout->addWidget(replayPlayPause_);
 
-  replayStepButton_ = new QPushButton(QStringLiteral("Step +1"), replayBar_);
+  replayStepBackButton_ = new QPushButton(QStringLiteral("-5s"), replayBar_);
+  replayStepBackButton_->setObjectName(QStringLiteral("replayStepBackButton"));
+  replayStepBackButton_->setFocusPolicy(Qt::NoFocus);
+  replayStepBackButton_->setToolTip(QStringLiteral("Jump backward 5 seconds (Comma: -1s)"));
+  connect(replayStepBackButton_, &QPushButton::clicked, this, [this] {
+    if (!session_ || !isReplayMode() || !replay_.player())
+      return;
+    const std::uint32_t hz = std::max<std::uint16_t>(1u, replay_.player()->header().tickRateHz);
+    const std::uint32_t delta = hz * 5u;
+    const std::uint32_t cur = session_->tick();
+    seekReplayTo(cur > delta ? cur - delta : 0u);
+  });
+  replayLayout->addWidget(replayStepBackButton_);
+
+  replayStepButton_ = new QPushButton(QStringLiteral("+1"), replayBar_);
   replayStepButton_->setObjectName(QStringLiteral("replayStepButton"));
   replayStepButton_->setFocusPolicy(Qt::NoFocus);
+  replayStepButton_->setToolTip(QStringLiteral("Advance replay by 1 simulation tick (Period)"));
   connect(replayStepButton_, &QPushButton::clicked, this, [this] {
     action([this] {
       pause();
@@ -242,9 +262,24 @@ void PureNativeBattleWindow::setupReplayBar(QVBoxLayout *layout) {
   });
   replayLayout->addWidget(replayStepButton_);
 
+  replayStepForwardButton_ = new QPushButton(QStringLiteral("+5s"), replayBar_);
+  replayStepForwardButton_->setObjectName(QStringLiteral("replayStepForwardButton"));
+  replayStepForwardButton_->setFocusPolicy(Qt::NoFocus);
+  replayStepForwardButton_->setToolTip(QStringLiteral("Jump forward 5 seconds"));
+  connect(replayStepForwardButton_, &QPushButton::clicked, this, [this] {
+    if (!session_ || !isReplayMode() || !replay_.player())
+      return;
+    const std::uint32_t hz = std::max<std::uint16_t>(1u, replay_.player()->header().tickRateHz);
+    const std::uint32_t target =
+        std::min(replay_.finalTick(), session_->tick() + hz * 5u);
+    seekReplayTo(target);
+  });
+  replayLayout->addWidget(replayStepForwardButton_);
+
   replayRestartButton_ = new QPushButton(QStringLiteral("Restart"), replayBar_);
   replayRestartButton_->setObjectName(QStringLiteral("replayRestartButton"));
   replayRestartButton_->setFocusPolicy(Qt::NoFocus);
+  replayRestartButton_->setToolTip(QStringLiteral("Restart replay from tick 0 (Shift+Home)"));
   connect(replayRestartButton_, &QPushButton::clicked, this, [this] {
     pause();
     seekReplayTo(0u);
@@ -273,6 +308,7 @@ void PureNativeBattleWindow::setupReplayBar(QVBoxLayout *layout) {
   replaySpeedCombo_ = new QComboBox(replayBar_);
   replaySpeedCombo_->setObjectName(QStringLiteral("replaySpeedCombo"));
   replaySpeedCombo_->setFocusPolicy(Qt::ClickFocus);
+  replaySpeedCombo_->setToolTip(QStringLiteral("Replay playback speed ([ slower / ] faster)"));
   replaySpeedCombo_->addItem(QStringLiteral("0.5x"), 0.5);
   replaySpeedCombo_->addItem(QStringLiteral("1x"), 1.0);
   replaySpeedCombo_->addItem(QStringLiteral("2x"), 2.0);
@@ -284,13 +320,57 @@ void PureNativeBattleWindow::setupReplayBar(QVBoxLayout *layout) {
   });
   replayLayout->addWidget(replaySpeedCombo_);
 
+  replayPerspectiveCombo_ = new QComboBox(replayBar_);
+  replayPerspectiveCombo_->setObjectName(QStringLiteral("replayPerspectiveCombo"));
+  replayPerspectiveCombo_->setFocusPolicy(Qt::ClickFocus);
+  replayPerspectiveCombo_->setToolTip(
+      QStringLiteral("Switch wizard perspective or Observer All-Map view (V)"));
+  replayPerspectiveCombo_->setMinimumContentsLength(10);
+  replayPerspectiveCombo_->addItem(QStringLiteral("Observer (All)"), -1);
+  connect(replayPerspectiveCombo_, qOverload<int>(&QComboBox::activated), this, [this](int idx) {
+    if (updatingReplayObserverUi_ || idx < 0 || !isReplayMode())
+      return;
+    const int owner = replayPerspectiveCombo_->itemData(idx).toInt();
+    if (owner < 0) {
+      setReplayPerspective(std::nullopt, true, false);
+    } else {
+      setReplayPerspective(owner, false, true);
+    }
+  });
+  replayLayout->addWidget(replayPerspectiveCombo_);
+
+  replayFowToggle_ = new QPushButton(QStringLiteral("Reveal Map"), replayBar_);
+  replayFowToggle_->setObjectName(QStringLiteral("replayFowToggle"));
+  replayFowToggle_->setCheckable(true);
+  replayFowToggle_->setFocusPolicy(Qt::NoFocus);
+  replayFowToggle_->setToolTip(
+      QStringLiteral("Reveal full map & all units through Fog of War (F)"));
+  connect(replayFowToggle_, &QPushButton::toggled, this, [this](bool checked) {
+    if (!updatingReplayObserverUi_ && isReplayMode())
+      setReplayRevealAllFow(checked);
+  });
+  replayLayout->addWidget(replayFowToggle_);
+
+  replayFollowToggle_ = new QPushButton(QStringLiteral("Follow"), replayBar_);
+  replayFollowToggle_->setObjectName(QStringLiteral("replayFollowToggle"));
+  replayFollowToggle_->setCheckable(true);
+  replayFollowToggle_->setFocusPolicy(Qt::NoFocus);
+  replayFollowToggle_->setToolTip(
+      QStringLiteral("Follow the observed wizard with the camera (C)"));
+  connect(replayFollowToggle_, &QPushButton::toggled, this, [this](bool checked) {
+    if (!updatingReplayObserverUi_ && isReplayMode())
+      setReplayFollowCamera(checked);
+  });
+  replayLayout->addWidget(replayFollowToggle_);
+
   replayVerifyLabel_ = new QLabel(QStringLiteral("Replay"), replayBar_);
   replayVerifyLabel_->setObjectName(QStringLiteral("replayVerifyLabel"));
   replayLayout->addWidget(replayVerifyLabel_);
 
-  replayLoadButton_ = new QPushButton(QStringLiteral("Open Replay..."), replayBar_);
+  replayLoadButton_ = new QPushButton(QStringLiteral("Open..."), replayBar_);
   replayLoadButton_->setObjectName(QStringLiteral("replayLoadButton"));
   replayLoadButton_->setFocusPolicy(Qt::NoFocus);
+  replayLoadButton_->setToolTip(QStringLiteral("Open another MNMREP01 replay file"));
   connect(replayLoadButton_, &QPushButton::clicked, this, [this] { promptLoadReplay(); });
   replayLayout->addWidget(replayLoadButton_);
 

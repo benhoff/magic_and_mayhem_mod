@@ -204,6 +204,8 @@ void MultiplayerLobbyWidget::populate() {
         auto* portrait=static_cast<mnm::ui::SpriteButton*>(portraits_[i]);auto* colour=static_cast<mnm::ui::SpriteButton*>(colours_[i]);
         if (player.active && player.portraitIndex>=0 && !sprites_.isEmpty()) portrait->setSprites(mnm::ui::spriteStates(sprites_,27+player.portraitIndex*3),portraitRectangles_[i].size());else portrait->clearSprites();
         if (player.active && player.colourIndex>=0 && !sprites_.isEmpty()) colour->setSprites(mnm::ui::spriteStates(sprites_,player.colourIndex*3),colourRectangles_[i].size());else colour->clearSprites();
+        portrait->setFullOpacityWhenDisabled(player.active);
+        colour->setFullOpacityWhenDisabled(player.active);
         portraits_[i]->setToolTip(player.active?player.name:"Choose sample player");colours_[i]->setToolTip(player.colourText);
         portraits_[i]->setEnabled(player.active && i==lobby_.localSlot);
         colours_[i]->setEnabled(player.active && i==lobby_.localSlot);

@@ -271,7 +271,13 @@ bool PureNativeBattleWindow::loadReplayFrom(const std::filesystem::path &path, Q
 
     setWindowTitle(QStringLiteral("Magic & Mayhem (Pure Native Replay) — %1")
                        .arg(QString::fromStdString(hdr.scenarioId)));
-    feedback_ = QStringLiteral("Replay loaded • %1 ticks (%2 cmds, free camera enabled)")
+    replayObserverOwner_ = 0;
+    replayRevealAllFow_ = false;
+    replayFollowCamera_ = false;
+    populateReplayPerspectiveCombo();
+    applyReplayObserverSettings(false);
+    feedback_ = QStringLiteral(
+                    "Replay loaded • %1 ticks (%2 cmds) • V: perspective • F: reveal map • C: follow")
                     .arg(replay_.finalTick())
                     .arg(replay_.player()->replay().inputs.size());
     refreshReplayBar();
@@ -304,7 +310,10 @@ bool PureNativeBattleWindow::seekReplayTo(std::uint32_t targetTick) {
         audio_->clearLoops();
       session_ = std::move(restored);
       session_->setCamera(savedCamera);
+      applyReplayObserverSettings(false);
     }
+    if (replayFollowCamera_)
+      followObservedWizardIfEnabled(true);
     syncAudioListener();
     syncTerrainAmbient();
     const auto status = session_->battle();
@@ -393,6 +402,117 @@ void PureNativeBattleWindow::promptLoadReplay() {
   loadReplayFrom(dialog.selectedFiles().first().toStdString());
 }
 
+void PureNativeBattleWindow::populateReplayPerspectiveCombo() {
+  if (!replayPerspectiveCombo_)
+    return;
+  updatingReplayObserverUi_ = true;
+  replayPerspectiveCombo_->clear();
+  replayPerspectiveCombo_->addItem(QStringLiteral("Observer (All)"), -1);
+  if (session_) {
+    if (const auto status = session_->battle()) {
+      for (std::size_t i = 0; i < status->wizards.size(); ++i) {
+        const auto &w = status->wizards[i];
+        const QString wName =
+            w.name.empty() ? QStringLiteral("Wizard %1").arg(i + 1u)
+                           : QString::fromStdString(w.name);
+        replayPerspectiveCombo_->addItem(
+            QStringLiteral("P%1: %2").arg(i + 1u).arg(wName), int(i));
+      }
+    }
+  }
+  const int targetData = replayObserverOwner_.value_or(-1);
+  const int idx = replayPerspectiveCombo_->findData(targetData);
+  replayPerspectiveCombo_->setCurrentIndex(idx >= 0 ? idx : 0);
+  updatingReplayObserverUi_ = false;
+}
+
+void PureNativeBattleWindow::applyReplayObserverSettings(bool centerCamera) {
+  if (!session_)
+    return;
+  session_->setObserverOwner(replayObserverOwner_, centerCamera);
+  session_->setInWorldFogOfWar(!replayRevealAllFow_);
+  if (const auto status = session_->battle())
+    members_ = {status->wizard};
+}
+
+void PureNativeBattleWindow::followObservedWizardIfEnabled(bool immediateRedraw) {
+  if (!session_ || !isReplayMode() || !replayFollowCamera_)
+    return;
+  const auto status = session_->battle();
+  if (!status)
+    return;
+  const auto &creatures = session_->committed().world.creatures;
+  if (status->wizard.slot >= creatures.size())
+    return;
+  const auto &ai = creatures[status->wizard.slot].ai;
+  if (!ai.active)
+    return;
+  session_->centerCameraOnCell({ai.position.x, ai.position.y, ai.position.z}, immediateRedraw);
+}
+
+void PureNativeBattleWindow::setReplayPerspective(std::optional<int> owner, bool revealAllFow,
+                                                  bool centerCamera) {
+  if (!session_ || !isReplayMode())
+    return;
+  replayObserverOwner_ = owner;
+  replayRevealAllFow_ = revealAllFow;
+  applyReplayObserverSettings(centerCamera);
+  if (!owner.has_value() && revealAllFow) {
+    feedback_ = QStringLiteral("Observer (All) • Full map revealed");
+  } else {
+    const int effOwner = session_->localOwner();
+    QString name = QStringLiteral("Wizard %1").arg(effOwner + 1);
+    if (const auto st = session_->battle();
+        st && effOwner >= 0 && std::size_t(effOwner) < st->wizards.size() &&
+        !st->wizards[std::size_t(effOwner)].name.empty()) {
+      name = QString::fromStdString(st->wizards[std::size_t(effOwner)].name);
+    }
+    feedback_ = QStringLiteral("Perspective: P%1 %2%3")
+                    .arg(effOwner + 1)
+                    .arg(name)
+                    .arg(revealAllFow ? QStringLiteral(" (Map Revealed)") : QString());
+  }
+  refreshReplayBar();
+  display();
+}
+
+void PureNativeBattleWindow::setReplayRevealAllFow(bool revealAll) {
+  if (!session_ || !isReplayMode())
+    return;
+  replayRevealAllFow_ = revealAll;
+  session_->setInWorldFogOfWar(!replayRevealAllFow_);
+  feedback_ = replayRevealAllFow_ ? QStringLiteral("Observer Fog of War: Revealed (All Map)")
+                                  : QStringLiteral("Observer Fog of War: Authentic Vision");
+  refreshReplayBar();
+  display();
+}
+
+void PureNativeBattleWindow::setReplayFollowCamera(bool follow) {
+  if (!session_ || !isReplayMode())
+    return;
+  replayFollowCamera_ = follow;
+  if (replayFollowCamera_)
+    followObservedWizardIfEnabled(true);
+  feedback_ = replayFollowCamera_ ? QStringLiteral("Camera: Following observed wizard")
+                                  : QStringLiteral("Camera: Free observer pan");
+  refreshReplayBar();
+  display();
+}
+
+void PureNativeBattleWindow::cycleReplayPerspective() {
+  if (!session_ || !isReplayMode() || !replayPerspectiveCombo_ ||
+      replayPerspectiveCombo_->count() <= 1) {
+    return;
+  }
+  const int nextIdx =
+      (replayPerspectiveCombo_->currentIndex() + 1) % replayPerspectiveCombo_->count();
+  const int owner = replayPerspectiveCombo_->itemData(nextIdx).toInt();
+  if (owner < 0)
+    setReplayPerspective(std::nullopt, true, false);
+  else
+    setReplayPerspective(owner, false, true);
+}
+
 void PureNativeBattleWindow::refreshReplayBar() {
   const bool inReplay = replay_.isPlayback();
   if (replayBar_)
@@ -406,6 +526,12 @@ void PureNativeBattleWindow::refreshReplayBar() {
   const std::uint16_t hz = replay_.player()->header().tickRateHz;
   if (replayPlayPause_)
     replayPlayPause_->setText(timer_->isActive() ? QStringLiteral("Pause") : QStringLiteral("Play"));
+  if (replayStepBackButton_)
+    replayStepBackButton_->setEnabled(cur > 0u);
+  if (replayStepButton_)
+    replayStepButton_->setEnabled(cur < fin);
+  if (replayStepForwardButton_)
+    replayStepForwardButton_->setEnabled(cur < fin);
   if (replayScrubber_) {
     updatingReplayScrubber_ = true;
     replayScrubber_->setRange(0, int(fin));
@@ -420,6 +546,31 @@ void PureNativeBattleWindow::refreshReplayBar() {
                                   .arg(formatReplayDuration(cur, hz))
                                   .arg(formatReplayDuration(fin, hz)));
   }
+  updatingReplayObserverUi_ = true;
+  if (replaySpeedCombo_) {
+    int bestIdx = 1;
+    double bestDiff = 1e9;
+    for (int i = 0; i < replaySpeedCombo_->count(); ++i) {
+      const double diff = std::abs(replaySpeedCombo_->itemData(i).toDouble() - speedMultiplier_);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestIdx = i;
+      }
+    }
+    if (replaySpeedCombo_->currentIndex() != bestIdx)
+      replaySpeedCombo_->setCurrentIndex(bestIdx);
+  }
+  if (replayPerspectiveCombo_) {
+    const int desired = replayObserverOwner_.value_or(-1);
+    const int idx = replayPerspectiveCombo_->findData(desired);
+    if (idx >= 0 && replayPerspectiveCombo_->currentIndex() != idx)
+      replayPerspectiveCombo_->setCurrentIndex(idx);
+  }
+  if (replayFowToggle_)
+    replayFowToggle_->setChecked(replayRevealAllFow_);
+  if (replayFollowToggle_)
+    replayFollowToggle_->setChecked(replayFollowCamera_);
+  updatingReplayObserverUi_ = false;
   if (replayVerifyLabel_) {
     if (const auto &d = replay_.lastDesync()) {
       replayVerifyLabel_->setText(QStringLiteral("Desync @ t%1").arg(d->tick));

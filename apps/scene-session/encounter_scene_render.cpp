@@ -46,8 +46,7 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
   // Exact Chaos.exe 0x004f287b..0x004f28b2 (LightMap::UpdateCreatureFow):
   // another army shares FOW vision with localPlayer iff BOTH friendly (+0x18)
   // and sharedVision/canView (+0x20, ownerVisibility->sharing[sourceOwner][localOwner]) are set.
-  const int localOwner =
-      (c.world.localOwner >= 0 && c.world.localOwner < 8) ? c.world.localOwner : 0;
+  const int localOwner = viewOwner(c);
   const std::size_t localIdx = static_cast<std::size_t>(localOwner);
   const auto isAlliedToLocal = [&](int owner) -> bool {
     if (owner == localOwner)
@@ -1137,16 +1136,15 @@ bool EncounterScene::actorVisibleToLocal(const command_session::Continuation &st
                                          unsigned slot) const {
   if (slot >= state.world.creatures.size())
     return false;
+  if (!inWorldFogOfWar_)
+    return true;
   const auto &actor = state.world.creatures[slot];
-  const int localOwner =
-      (state.world.localOwner >= 0 && state.world.localOwner < 8)
-          ? state.world.localOwner
-          : 0;
+  const int localOwner = viewOwner(state);
   if (actor.ai.owner == localOwner)
     return true;
   if (actor.specialVision > 0 && actor.ai.visible[unsigned(localOwner)] == 0u)
     return false;
-  if (!inWorldFogOfWar_ || !state.native.ownerVisibility)
+  if (!state.native.ownerVisibility)
     return true;
   return actor.ai.visible[unsigned(localOwner)] != 0u;
 }
@@ -1158,10 +1156,7 @@ bool EncounterScene::actorVisibleToLocal(unsigned slot) const {
 void EncounterScene::applyEntityVisibilityPolicy(
     SceneSourceSnapshot &source,
     const command_session::Continuation &state) const {
-  const int localOwner =
-      (state.world.localOwner >= 0 && state.world.localOwner < 8)
-          ? state.world.localOwner
-          : 0;
+  const int localOwner = viewOwner(state);
   if (!state.native.ownerVisibility) {
     source.entityVisibilityPlayer = -1;
     return;

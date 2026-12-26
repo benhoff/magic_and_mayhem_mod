@@ -1,5 +1,6 @@
 #include "quick_battle_result_widget.hpp"
 #include "menu_preview.hpp"
+#include "menu-sprite-fixtures.hpp"
 #include "main_menu_widget.hpp"
 #include "quick_battle_menu_widget.hpp"
 #include <QApplication>
@@ -77,6 +78,31 @@ int main(int argc,char** argv){
   require(stack->currentWidget()==result && preview.statusBar()->currentMessage().contains("adapter pending"),"Spectate remains pending");
   result->findChild<QPushButton*>("quickResultAction2")->click();require(stack->currentWidget()==preview.findChild<MainMenuWidget*>(),"Quit returns to Main preview");
   require(preview.openQuickBattleResults(root,QuickBattleResultWidget::PrimaryAction::Continue,&error),"continue preview");result->findChild<QPushButton*>("quickResultAction1")->click();require(stack->currentWidget()==preview.findChild<QuickBattleMenuWidget*>(),"Continue returns to Quick preview");
+  // Authentic wizard portrait sprite rendering + transactional reload + text fallback.
+  menu_sprite_fixture::shared(root);
+  require(widget.loadAssets(root,&error)&&error.isEmpty(),"reload with wizard portrait sprite sheet");
+  widget.show();app.processEvents();
+  QuickBattleResultWidget::Results pictured=results;
+  pictured.primaryAction=QuickBattleResultWidget::PrimaryAction::Continue;
+  pictured.players[0].active=true; pictured.players[0].portraitIndex=0; pictured.players[0].colourIndex=2;
+  pictured.players[1].active=true; pictured.players[1].portraitIndex=11; pictured.players[1].colourIndex=1;
+  pictured.players[2].active=true; pictured.players[2].portraitIndex=-1; pictured.players[2].portraitText="TXT";
+  pictured.players[3]={};
+  widget.setResults(pictured);app.processEvents();
+  auto* p0=widget.findChild<QLabel*>("quickResultPortrait1");
+  auto* p1=widget.findChild<QLabel*>("quickResultPortrait2");
+  auto* p2=widget.findChild<QLabel*>("quickResultPortrait3");
+  auto* p3=widget.findChild<QLabel*>("quickResultPortrait4");
+  require(p0->isVisible() && !p0->pixmap().isNull() && p0->text().isEmpty(),"slot 0 renders authentic portrait pixmap");
+  require(p1->isVisible() && !p1->pixmap().isNull() && p1->text().isEmpty(),"slot 1 renders portrait 11 pixmap");
+  require(p2->isVisible() && p2->pixmap().isNull() && p2->text()=="TXT","slot 2 falls back to portrait text");
+  require(p3->isHidden(),"inactive slot 3 hidden");
+  widget.resize(1200,900);app.processEvents();
+  require(!p0->pixmap().isNull() && p0->pixmap().width()>30,"portrait pixmap scales cleanly on resize");
+  menu_sprite_fixture::write(root,"Interface/MultiplayerBattleSetup/MultiPBattle Screen buttons 800-600.spr",3);
+  require(!widget.loadAssets(root,&error)&&!error.isEmpty()&&!p0->pixmap().isNull(),"short portrait sheet rolls back cleanly");
+  menu_sprite_fixture::shared(root);
+  require(widget.loadAssets(root,&error),"restore shared portrait sheet");
   write(dir+"/800x600/Fixture 800-600.JPG","bad JPEG");require(!widget.loadAssets(root,&error),"corrupt background rejection");return 0;
  }catch(const std::exception& failure){std::fprintf(stderr,"Quick Battle result test: %s\n",failure.what());return 1;}
 }

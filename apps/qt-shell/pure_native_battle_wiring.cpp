@@ -225,6 +225,10 @@ void PureNativeBattleWindow::setupInputRouter() {
           [this](int dx, int dy) {
             if (!session_)
               return;
+            if (isReplayMode() && replayFollowCamera_ && (dx != 0 || dy != 0)) {
+              replayFollowCamera_ = false;
+              refreshReplayBar();
+            }
             if (timer_ && timer_->isActive()) {
               session_->pan(dx, dy, false);
               return;
@@ -381,6 +385,10 @@ void PureNativeBattleWindow::setupHudConnections() {
           [this](hud::CellCoord cell) {
             if (!session_)
               return;
+            if (isReplayMode() && replayFollowCamera_) {
+              replayFollowCamera_ = false;
+              refreshReplayBar();
+            }
             if (timer_ && timer_->isActive()) {
               session_->centerCameraOnCell({cell.x, cell.y, cell.z}, false);
               return;

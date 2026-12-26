@@ -804,7 +804,9 @@ void PureNativeCampaignWindow::showQuickBattleResult(bool victory, std::uint32_t
   display.primaryAction = QuickBattleResultWidget::PrimaryAction::Continue;
   display.canQuit = true;
 
-  const unsigned activeSlots = std::clamp(quickBattleConfig_.wizardCount, 2u, 4u);
+  const bool wasMp = multiplayerActive_;
+  const auto mpLobby = mpIsHost_ && mpHostLobby_ ? mpHostLobby_->lobby() : mpStartLobby_;
+  const unsigned activeSlots = wasMp ? 2u : std::clamp(quickBattleConfig_.wizardCount, 2u, 4u);
   const bool haveRealScores = liveScores.size() >= activeSlots;
   bool anyRecordedCombat = false;
   for (const auto &sc : liveScores) {
@@ -819,13 +821,28 @@ void PureNativeCampaignWindow::showQuickBattleResult(bool victory, std::uint32_t
               : 0;
 
   for (unsigned i = 0u; i < activeSlots; ++i) {
-    const auto &pw = quickBattleConfig_.widgetSetup.players[i];
     auto &out = display.players[i];
     out.active = true;
-    out.name = pw.name.isEmpty()
-                   ? (i == 0u ? QStringLiteral("Player") : QStringLiteral("AI Wizard %1").arg(i))
-                   : pw.name;
-    out.portraitText = pw.portraitText.isEmpty() ? QStringLiteral("P%1").arg(i + 1u) : pw.portraitText;
+    int slotHandicap = 0;
+    if (wasMp) {
+      const auto &mp = mpLobby.players[i];
+      out.name = mp.name.isEmpty()
+                     ? (i == 0u ? QStringLiteral("HostWizard") : QStringLiteral("GuestWizard"))
+                     : mp.name;
+      out.portraitText = mp.portraitText.isEmpty() ? QStringLiteral("P%1").arg(i + 1u) : mp.portraitText;
+      out.portraitIndex = mp.portraitIndex >= 0 ? mp.portraitIndex : (i == 0u ? 0 : 7);
+      out.colourIndex = mp.colourIndex >= 0 ? mp.colourIndex : (i == 0u ? 2 : 1);
+      slotHandicap = std::clamp(mp.handicap, 0, 50);
+    } else {
+      const auto &pw = quickBattleConfig_.widgetSetup.players[i];
+      out.name = pw.name.isEmpty()
+                     ? (i == 0u ? QStringLiteral("Player") : QStringLiteral("AI Wizard %1").arg(i))
+                     : pw.name;
+      out.portraitText = pw.portraitText.isEmpty() ? QStringLiteral("P%1").arg(i + 1u) : pw.portraitText;
+      out.portraitIndex = pw.portraitIndex >= 0 ? pw.portraitIndex : int(i % 12u);
+      out.colourIndex = pw.colourIndex;
+      slotHandicap = std::clamp(pw.handicap, 0, 50);
+    }
     if (haveRealScores && anyRecordedCombat) {
       const auto &rt = liveScores[i];
       out.kills = QString::number(rt.kills);
@@ -836,13 +853,14 @@ void PureNativeCampaignWindow::showQuickBattleResult(bool victory, std::uint32_t
       out.score = QString::number(totalScore);
     } else {
       const unsigned hc =
-          haveRealScores ? liveScores[i].handicapPct : unsigned(std::clamp(pw.handicap, 0, 50));
-      const bool wonSlot = (i == 0u) ? victory : (!victory && i == 1u);
+          haveRealScores ? liveScores[i].handicapPct : unsigned(slotHandicap);
+      const unsigned localIdx = wasMp ? (mpIsHost_ ? 0u : 1u) : 0u;
+      const bool wonSlot = (i == localIdx) ? victory : (!victory && i == (localIdx == 0u ? 1u : 0u));
       out.kills = wonSlot ? QStringLiteral("1") : QStringLiteral("0");
       out.deaths = wonSlot ? QStringLiteral("0") : QStringLiteral("1");
       out.handicapBonus = QString::number(hc);
       out.score = QString::number(
-          wonSlot ? (int(hc) + (i == 0u ? (100 + diffBonus + speedBonus) : 100)) : int(hc));
+          wonSlot ? (int(hc) + (i == localIdx ? (100 + diffBonus + speedBonus) : 100)) : int(hc));
     }
   }
 

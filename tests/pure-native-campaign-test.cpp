@@ -920,6 +920,13 @@ void testQuickBattleSetupAndLaunchEndToEnd(const std::filesystem::path &assetsRo
   require(window.currentScreen() == PureNativeCampaignWindow::Screen::QuickBattleResult &&
               window.quickBattleResultWidget() != nullptr && window.battleWindow() == nullptr,
           "Quick Battle completion should show QuickBattleResultWidget");
+  {
+    auto *p1 = window.quickBattleResultWidget()->findChild<QLabel *>(QStringLiteral("quickResultPortrait1"));
+    auto *p2 = window.quickBattleResultWidget()->findChild<QLabel *>(QStringLiteral("quickResultPortrait2"));
+    require(p1 != nullptr && !p1->pixmap().isNull() && p1->text().isEmpty() &&
+                p2 != nullptr && !p2->pixmap().isNull() && p2->text().isEmpty(),
+            "QuickBattleResultWidget must render authentic wizard portrait sprites");
+  }
   require(window.campaignMusic()->state().context == mnm::audio::MusicContext::victory,
           "Quick Battle victory should play victory music context");
   window.quickBattleResultWidget()
@@ -1887,8 +1894,45 @@ void testCampaignReplayBrowserAndWatchFlow(const std::filesystem::path &assetsRo
   require(isEmbeddedPureNativeBattleReady(window.battleWindow()) &&
               isEmbeddedPureNativeBattleReplayMode(window.battleWindow()),
           "embedded Replay Viewer must initialize in replay mode");
-  require(seekEmbeddedPureNativeBattleReplay(window.battleWindow(), 4u),
-          "embedded Replay Viewer must seek to tick 4");
+  {
+    // Verify Replay Observer controls: perspective switch to enemy AI wizard (slot 1),
+    // Reveal-All Fog of War toggle, Follow Camera toggle, seek persistence, and zero desyncs.
+    auto *perspCombo =
+        window.battleWindow()->findChild<QComboBox *>(QStringLiteral("replayPerspectiveCombo"));
+    auto *fowBtn =
+        window.battleWindow()->findChild<QPushButton *>(QStringLiteral("replayFowToggle"));
+    auto *followBtn =
+        window.battleWindow()->findChild<QPushButton *>(QStringLiteral("replayFollowToggle"));
+    auto *stepBackBtn =
+        window.battleWindow()->findChild<QPushButton *>(QStringLiteral("replayStepBackButton"));
+    auto *stepFwdBtn =
+        window.battleWindow()->findChild<QPushButton *>(QStringLiteral("replayStepForwardButton"));
+    auto *verifyLbl =
+        window.battleWindow()->findChild<QLabel *>(QStringLiteral("replayVerifyLabel"));
+    require(perspCombo != nullptr && perspCombo->count() >= 3 &&
+                fowBtn != nullptr && followBtn != nullptr &&
+                stepBackBtn != nullptr && stepFwdBtn != nullptr && verifyLbl != nullptr,
+            "Replay Observer controls (perspective, reveal map, follow, -5s/+5s) must exist");
+    // Switch to enemy AI wizard (data == 1) and verify zero desync on seek!
+    const int aiIdx = perspCombo->findData(1);
+    require(aiIdx >= 0, "Replay perspective combo must include enemy wizard slot 1");
+    perspCombo->setCurrentIndex(aiIdx);
+    QMetaObject::invokeMethod(perspCombo, "activated", Q_ARG(int, aiIdx));
+    QApplication::processEvents();
+    fowBtn->click();
+    QApplication::processEvents();
+    require(fowBtn->isChecked(), "Reveal Map toggle must check cleanly");
+    followBtn->click();
+    QApplication::processEvents();
+    require(followBtn->isChecked(), "Follow Camera toggle must check cleanly");
+    require(seekEmbeddedPureNativeBattleReplay(window.battleWindow(), 4u),
+            "embedded Replay Viewer must seek to tick 4 under AI observer perspective");
+    QApplication::processEvents();
+    require(perspCombo->currentData().toInt() == 1 && fowBtn->isChecked() && followBtn->isChecked(),
+            "Replay Observer settings must persist across keyframe seek");
+    require(!verifyLbl->text().contains(QStringLiteral("Desync")),
+            "Observing AI wizard with Reveal Map must never cause replay hash desync");
+  }
 
   auto *retBtn = window.battleWindow()->findChild<QPushButton *>(QStringLiteral("returnToRealm"));
   require(retBtn != nullptr && retBtn->text() == QStringLiteral("Return to Replays"),

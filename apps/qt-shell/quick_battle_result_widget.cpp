@@ -1,11 +1,15 @@
 #include "quick_battle_result_widget.hpp"
 #include "menu_assets.hpp"
+#include <QFileInfo>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QPainter>
+#include <QPixmap>
 #include <QPushButton>
 #include <stdexcept>
 namespace {
+constexpr const char* kPortraitSpriteRel =
+    "Interface/MultiplayerBattleSetup/MultiPBattle Screen buttons 800-600.spr";
 int alignment(const QString& value) {
     if (value=="LEFT") return Qt::AlignLeft | Qt::AlignVCenter;
     if (value=="RIGHT") return Qt::AlignRight | Qt::AlignVCenter;
@@ -16,6 +20,21 @@ int fontSize(const QString& role) {
     if (role=="LARGE") return 26;
     if (role=="SMALL") return 20;
     throw std::runtime_error("Invalid Quick Battle result font role");
+}
+QString portraitBorderColour(int colourIndex) {
+    static constexpr const char* kPalette[8] = {
+        "#4d9e4d", // Green
+        "#c9443e", // Red
+        "#427fd1", // Blue
+        "#9956c7", // Purple
+        "#38a6a6", // Teal
+        "#d9822b", // Orange
+        "#d9b842", // Gold
+        "#b5bec7", // Silver
+    };
+    if (colourIndex >= 0 && colourIndex < 8)
+        return QString::fromLatin1(kPalette[colourIndex]);
+    return QStringLiteral("#ac915a");
 }
 }
 QuickBattleResultWidget::QuickBattleResultWidget(QWidget* parent) : QWidget(parent) {
@@ -46,6 +65,12 @@ bool QuickBattleResultWidget::loadAssets(const QString& root, QString* error) {
     if (error) error->clear();
     try {
         const auto assets=mnm::ui::loadMenuAssets(root,"Interface/QuickBattleEnd","screen (Quick Battle End).cfg");
+        mnm::ui::MenuSpriteSheet loadedSprites;
+        if (QFileInfo::exists(root + QLatin1Char('/') + QString::fromLatin1(kPortraitSpriteRel))) {
+            loadedSprites = mnm::ui::loadMenuSprites(root, QString::fromLatin1(kPortraitSpriteRel));
+            for (int p = 0; p < 12; ++p)
+                (void)mnm::ui::spriteStates(loadedSprites, 27 + p * 3);
+        }
         std::array<QRect,26> rectangles;
         std::array<int,26> alignments,fonts;
         std::array<QString,6> headings;
@@ -66,7 +91,8 @@ bool QuickBattleResultWidget::loadAssets(const QString& root, QString* error) {
             if (entry.value("Font")!="LARGE") throw std::runtime_error("Invalid Quick Battle result button font");
         }
         mnm::ui::installMenuFonts(this,assets.fonts);
-        background_=assets.background; rectangles_=rectangles; alignments_=alignments; fontSizes_=fonts;
+        background_=assets.background; portraitSprites_=std::move(loadedSprites);
+        rectangles_=rectangles; alignments_=alignments; fontSizes_=fonts;
         portraitRectangles_=portraits; buttonRectangles_=buttons;
         for (int i=0;i<26;++i) labels_[i]->setAlignment(Qt::Alignment(alignments_[i]));
         for (int i=0;i<6;++i) labels_[i]->setText(headings[i]);
@@ -79,6 +105,36 @@ bool QuickBattleResultWidget::loadAssets(const QString& root, QString* error) {
         return false;
     }
 }
+void QuickBattleResultWidget::updatePortraitVisuals() {
+    for (int i=0;i<4;++i) {
+        const auto& player=results_.players[i];
+        auto* label=portraits_[i];
+        const bool hasSprite = player.active && player.portraitIndex >= 0 &&
+                               player.portraitIndex <= 11 && !portraitSprites_.isEmpty();
+        const QString border = portraitBorderColour(player.colourIndex);
+        if (hasSprite) {
+            const QImage& frame = portraitSprites_[27 + player.portraitIndex * 3].image;
+            const QSize target = label->size().isValid() && !label->size().isEmpty()
+                                     ? label->size().shrunkBy(QMargins(2, 2, 2, 2))
+                                     : QSize(46, 46);
+            const QSize clamped(qMax(1, target.width()), qMax(1, target.height()));
+            label->setStyleSheet(QStringLiteral(
+                "background: #1d150e; border: 2px solid %1; border-radius: 2px;").arg(border));
+            label->setText(QString());
+            label->setPixmap(QPixmap::fromImage(frame).scaled(
+                clamped, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+            label->setToolTip(player.name);
+            label->setVisible(true);
+        } else {
+            label->setStyleSheet(QStringLiteral(
+                "color: #3e2313; background: transparent; border: 1px solid %1;").arg(border));
+            label->setPixmap(QPixmap());
+            label->setText(player.active ? player.portraitText : QString());
+            label->setToolTip(player.active ? player.name : QString());
+            label->setVisible(player.active && !player.portraitText.isEmpty());
+        }
+    }
+}
 void QuickBattleResultWidget::setResults(const Results& results) {
     const bool actionsChanged=results.primaryAction!=results_.primaryAction || results.canQuit!=results_.canQuit;
     results_=results;
@@ -88,9 +144,8 @@ void QuickBattleResultWidget::setResults(const Results& results) {
         for (int column=0;column<5;++column) {
             auto* label=labels_[6+column*4+i]; label->setText(player.active?values[column]:QString()); label->setVisible(player.active);
         }
-        portraits_[i]->setText(player.active?player.portraitText:QString());
-        portraits_[i]->setVisible(player.active && !player.portraitText.isEmpty());
     }
+    updatePortraitVisuals();
     const bool spectate=results.primaryAction==PrimaryAction::Spectate;
     const bool proceed=results.primaryAction==PrimaryAction::Continue;
     buttons_[0]->setVisible(spectate); buttons_[0]->setEnabled(spectate);
@@ -114,6 +169,7 @@ void QuickBattleResultWidget::arrange() {
     for (int i=0;i<3;++i) { buttons_[i]->setGeometry(map(buttonRectangles_[i])); buttons_[i]->setFont(font); }
     font=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Tooltip,scale);
     for (int i=0;i<4;++i) { portraits_[i]->setGeometry(map(portraitRectangles_[i])); portraits_[i]->setFont(font); }
+    updatePortraitVisuals();
 }
 void QuickBattleResultWidget::resizeEvent(QResizeEvent* event) { QWidget::resizeEvent(event); arrange(); }
 void QuickBattleResultWidget::keyPressEvent(QKeyEvent* event) {

@@ -144,6 +144,7 @@ bool MenuPreview::openQuickBattleResults(const QString& root, QuickBattleResultW
     for (int i=0;i<4;++i) {
         auto& player=sample.players[i]; player.active=true;
         player.name=QString("Sample player %1").arg(i+1); player.portraitText=QString("P%1").arg(i+1);
+        player.portraitIndex=i; player.colourIndex=std::array<int,4>{2,1,0,3}[i];
         player.kills=QString::number(12-i*3); player.deaths=QString::number(i+1);
         player.handicapBonus=QString::number(i*5); player.score=QString::number(120-i*20);
     }

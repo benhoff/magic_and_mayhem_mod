@@ -1173,15 +1173,36 @@ def run_live_walkthrough_mode(
                 f"title={t_rep!r}",
             )
 
+            # Test Replay Observer controls: Reveal Map (F), Cycle Perspective (V), Follow (C), Speed (])
+            x11.key("f")
+            time.sleep(0.6)
+            p_rep_fow = record("p2_13b_replay_reveal_map", "p2_13b_replay_reveal_map", rect)
+            rep_fow_mae = image_mae(p_rep_start, p_rep_fow)
+
+            x11.key("v")
+            time.sleep(0.6)
+            p_rep_pov = record("p2_13c_replay_enemy_pov", "p2_13c_replay_enemy_pov", rect)
+            rep_pov_mae = image_mae(p_rep_fow, p_rep_pov)
+
+            x11.key("c")
+            time.sleep(0.3)
+            x11.key("bracketright")
+            time.sleep(0.3)
+
             # Start live playback (Space) + let replay play through recorded ticks + test free camera (Q)
             x11.key("space")
             time.sleep(4.2)
             p_rep_play = record("p2_14_replay_playback_playing", "p2_14_replay_playback_playing", rect)
-            rep_play_mae = image_mae(p_rep_start, p_rep_play)
+            rep_play_mae = image_mae(p_rep_pov, p_rep_play)
             x11.key("q")
             time.sleep(0.5)
             p_rep_rot = record("p2_15_replay_free_camera", "p2_15_replay_free_camera", rect)
             rep_rot_mae = image_mae(p_rep_play, p_rep_rot)
+            check(
+                "replay_observer_controls",
+                rep_fow_mae > 1.0 and rep_pov_mae > 1.0,
+                f"fowMAE={rep_fow_mae} povMAE={rep_pov_mae}",
+            )
             check(
                 "replay_playback_and_free_camera",
                 rep_play_mae > 0.2 and rep_rot_mae > 2.0,

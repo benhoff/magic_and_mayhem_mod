@@ -52,13 +52,18 @@ std::array<MenuSpriteFrame,3> spriteStates(const MenuSpriteSheet& frames,int fir
 SpriteButton::SpriteButton(const QString& text,QWidget* parent):QPushButton(text,parent) {setAttribute(Qt::WA_Hover);}
 void SpriteButton::setSprites(const std::array<MenuSpriteFrame,3>& frames,const QSize& canvas) {frames_=frames;canvas_=canvas;update();}
 void SpriteButton::clearSprites() {frames_={};canvas_=QSize();update();}
+void SpriteButton::setFullOpacityWhenDisabled(bool enabled) {
+    if (fullOpacityWhenDisabled_==enabled) return;
+    fullOpacityWhenDisabled_=enabled;
+    update();
+}
 void SpriteButton::paintEvent(QPaintEvent* event) {
     if (frames_[0].image.isNull() || canvas_.isEmpty()) {QPushButton::paintEvent(event);return;}
     QStyleOptionButton option;initStyleOption(&option);
     const int state=isEnabled()?(isDown()?2:((option.state&QStyle::State_MouseOver)?1:0)):0;
     const auto& frame=frames_[state];QPainter painter(this);painter.setRenderHint(QPainter::SmoothPixmapTransform);
     painter.save();painter.scale(double(width())/canvas_.width(),double(height())/canvas_.height());
-    if (!isEnabled()) painter.setOpacity(.55);
+    if (!isEnabled() && !fullOpacityWhenDisabled_) painter.setOpacity(.55);
     painter.drawImage(-frame.origin,frame.image);painter.restore();
     if (hasFocus()) {painter.setPen(QColor("#fff5d6"));painter.drawRect(rect().adjusted(0,0,-1,-1));}
 }
