@@ -838,9 +838,12 @@ void WizardFrame::cure(cs::NativeWizardEffect &e) {
   lower.cue = [&](unsigned cueId, auto pos) {
     const unsigned sourceSlot =
         e.cure.source < c.world.creatures.size() ? e.cure.source : 0u;
+    // Exact Chaos.exe 0x0048e8cc: CureEffect position is stored in fine sub-units
+    // (x*32, y*32, z*16); PlaySound3D takes tile coordinates (x>>5, y>>5, z>>4).
     recordSimulationCue(
         c, {0u, c.native.tick, SimulationCueKind::effectCue, cueId,
-            sourceSlot, 41u, m::Cell{int(pos.x), int(pos.y), int(pos.z)}});
+            sourceSlot, 41u,
+            m::Cell{int(pos.x) >> 5, int(pos.y) >> 5, int(pos.z) >> 4}});
   };
   lower.feedback = [&](auto &effect, auto &target) {
     const auto targetSlot = unsigned(&target - actors.data());
@@ -849,8 +852,8 @@ void WizardFrame::cure(cs::NativeWizardEffect &e) {
     recordSimulationCue(
         c, {0u, c.native.tick, SimulationCueKind::cureFeedback, 41u,
             targetSlot, 0u,
-            m::Cell{int(effect.position.x), int(effect.position.y),
-                    int(effect.position.z)}});
+            m::Cell{int(effect.position.x) >> 5, int(effect.position.y) >> 5,
+                    int(effect.position.z) >> 4}});
   };
   lower.transition = [&](auto &effect, unsigned type) {
     effect.type = type;

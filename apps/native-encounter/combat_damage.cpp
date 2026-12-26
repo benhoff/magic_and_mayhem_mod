@@ -1,4 +1,5 @@
 #include "combat_internal.hpp"
+#include "../../game/simulation/pe32_sound_tables.hpp"
 #include "spell_catalog.hpp"
 #include "../../game/simulation/pe32_terrain_placement_intel.hpp"
 #include "../command-session/native_facing.hpp"
@@ -934,8 +935,20 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
       }
     }
   }
-  if (before && !a.ai.health)
+  if (before && !a.ai.health) {
+    // Exact Chaos.exe 0x00514ab3 / 0x0050cdee: play PlayCreatureDeathSound (0x00570bd0)
+    // immediately on non-illusion, non-banish lethal damage except Skeleton (species 11),
+    // which plays 371 later on action 19 event 3 (0x0050f2f7).
+    const bool judgementUnsummon =
+        (entry == m::Entry::signedHealth && source < 0 && sourceSlot < 0 &&
+         amount == -int(before));
+    if (a.block7c == 0u && a.ai.type != 11u && !judgementUnsummon) {
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::actionAudio,
+              unsigned(a.ai.type), a.ai.slot, 5u, a.ai.position});
+    }
     handleLethalCreatureCleanup(a, source, sourceSlot, savedStatus78c, wasKingBeforeDeath);
+  }
   if (a.ai.health < before && isDamage && !reflecting && sourceSlot >= 0 &&
       unsigned(sourceSlot) < c.world.creatures.size() &&
       unsigned(sourceSlot) != a.ai.slot) {
@@ -1140,6 +1153,21 @@ void Combat::hit(m::AutonomousCreature &a) {
                               c.maintenance.at(b.ai.slot).recent6b0 != 0;
   parameters.bloodLust = a.ai.bloodLust;
   m::MeleeDispatch dispatch;
+  auto emitPe32MeleeImpactAudio = [&]() {
+    // Exact Chaos.exe 0x0050c0d0 -> 0x00570510 (table 0x005ed9d4):
+    // emit 0..3 layered 3D melee impact sounds at the defender's cell on hit.
+    const std::uint8_t atkVoice = game::pe32DefaultWizardVoiceStage(
+        a.ai.type, a.ai.owner, c.world.localOwner);
+    const std::uint8_t defVoice = game::pe32DefaultWizardVoiceStage(
+        b.ai.type, b.ai.owner, c.world.localOwner);
+    const auto impacts = game::pe32MeleeImpactSoundIds(
+        a.ai.type, atkVoice, b.ai.type, defVoice);
+    for (std::uint8_t k = 0u; k < impacts.count; ++k) {
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::actionAudio,
+              unsigned(impacts.ids[k]), b.ai.slot, 0u, b.ai.position});
+    }
+  };
   dispatch.event = [&](const auto &event) {
     if (event.kind == m::MeleeEffect::dispelAttackerIllusion) {
       if (a.ai.active && a.ai.health)
@@ -1180,6 +1208,7 @@ void Combat::hit(m::AutonomousCreature &a) {
         // creature takes its first -1 HP tick on the very next frame (0x0050a780).
         bm.status8d5 += unsigned(std::max(1, poisonDmg));
         bm.status8dd = unsigned(std::max(0, effectiveOwner));
+        emitPe32MeleeImpactAudio();
       }
     } else if (event.kind == m::MeleeEffect::attackerHeal) {
       // Exact Chaos.exe 0x0050c75c..0x0050c77e: Vampire (12) heals +2 HP against
@@ -1199,6 +1228,7 @@ void Combat::hit(m::AutonomousCreature &a) {
         }
       }
       health(b, m::Entry::defendedDamage, meleeDmg, effectiveOwner, int(a.ai.slot));
+      emitPe32MeleeImpactAudio();
       if (!usePe32Rules) {
         // Legacy non-PE32 skirmish rules for Vampire life drain & Basilisk venom.
         if (a.ai.type == 12 && event.value > 0 && a.ai.active && a.ai.health &&

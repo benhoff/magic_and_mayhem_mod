@@ -519,11 +519,13 @@ bool Combat::addToInventory(m::AutonomousCreature &a, unsigned kind,
             c.native.grimoireDiscoveryQueue.push_back(entry);
           }
         }
-        // G08 (0x005099a8): emit pickup sound 0x322 unless Mana Sprite (19) or !notifyUi.
+        // G08 (0x005099a8): emit 2D UI pickup sound 0x322 (802) via PlaySoundId
+        // unless Mana Sprite (19) or !notifyUi. Use auxArg=8 so kind==0 (Meat)
+        // never collides with auxArg==0 (3D PlaySound3D).
         if (notifyUi && kind != 19u) {
           recordSimulationCue(
               c, {0u, c.native.tick, SimulationCueKind::artifactAudio,
-                  game::kPe32SoundInventoryPickup, a.ai.slot, kind, a.ai.position});
+                  game::kPe32SoundInventoryPickup, a.ai.slot, 8u, a.ai.position});
         }
       }
       return true;

@@ -102,6 +102,25 @@ WizardVoiceStage pe32ClassifyWizardVoiceStage(std::string_view animOrPortraitPat
                                               bool isMode5Player = false,
                                               std::int32_t mode5PortraitIndex = -1) noexcept;
 
+// Exact static PE32 species melee strike vocalization switch (0x00570480:
+// wizard table 0x005ed960 indexed by creature+0x95e 0..4, creatures 1..23 table 0x005ed970).
+std::optional<std::int32_t> pe32SpeciesMeleeStrikeSoundId(
+    std::uint32_t speciesId,
+    WizardVoiceStage wizardVoice = WizardVoiceStage::young);
+
+// Exact static PE32 melee impact SFX matrix (0x00570510, table 0x005ed9d4):
+// emits 0..3 layered 3D impact sounds at the defender's tile on melee hit (0x0050c0d0).
+struct Pe32MeleeImpactSounds {
+    std::uint8_t count = 0;
+    std::array<std::int32_t, 3> ids{0, 0, 0};
+};
+
+Pe32MeleeImpactSounds pe32MeleeImpactSoundIds(
+    std::uint32_t attackerSpecies,
+    WizardVoiceStage attackerVoice,
+    std::uint32_t defenderSpecies,
+    WizardVoiceStage defenderVoice);
+
 // Exact static PE32 species flinch/hurt sound switch (0x005708e0, table 0x00570a0c,
 // wizard sub-table 0x00570a78): covers species 0..26 (wizards 0,24..26 dispatch
 // via creature+0x95e in 0..4; species 11 Skeleton, 13 Wraith, and 22 Eye return

@@ -531,6 +531,11 @@ void CampaignMissionSession::applyGenericSpellTrap(
       ex.pulseInterval = 1u;
       initializeType3Projectile(c, input, e.placement, e.movement.movement);
       e.extended = std::move(ex);
+      // Exact Chaos.exe 0x00569ec1 -> 0x0057b710 -> PlaySpellCastSound(rawSpell):
+      // scripted spell traps emit cast audio (e.g. SPELL_71 -> 708) on launch.
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::cast, rawSpell, trapAttacker,
+              0u, srcCell});
       spawnedWizardEffect = true;
     }
   }

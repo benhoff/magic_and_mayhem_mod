@@ -485,6 +485,9 @@ void performCreatureExplosion(cs::Continuation &c, const Profile &profile,
     c.maintenance[victim].damageEffect.reset();
   }
   fx.maintenance.health(target, -int(target.ai.health), int(owner), true);
+  // Exact Chaos.exe 0x00520100 (Creature::Explode): plays 0x3ff (1023) without
+  // calling TakeDamage's PlayCreatureDeathSound (0x00514ab3 -> 0x00570bd0).
+  cancelPendingDeathCue(c, victim);
   if (s.economy.originalRules && !living(target)) {
     // Exact Chaos.exe 0x00520100 -> 0x00506d30: exploded creature is removed without leaving a corpse.
     target.ai.corpseA = 0u;
@@ -1056,6 +1059,13 @@ bool performArtifactSummon(cs::Continuation &c, const Profile &profile,
     at->ai.flying = 1u;
   geometry.snap(*at, *point);
   geometry.reserve(*at, *point, true);
+  // Exact Chaos.exe 0x00494f28 (Effect 0x32 summon puff): Dragon's Teeth & Summoning
+  // Statues play PlaySound3D(0x2d6 = 726) when owner == localOwner ([0x644520]).
+  if (owner == c.world.localOwner) {
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::effectCue, 726u, slot, 0u,
+            *point});
+  }
   if (s.economy.originalRules && slot < c.actions.motion.size()) {
     // Exact Chaos.exe 0x00506ac9..0x00506af2 (Creature::Init):
     // Face newly summoned creature toward its owner's wizard (default 3 SE).

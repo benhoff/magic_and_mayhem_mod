@@ -594,6 +594,15 @@ void tickTerrainEditEffect(cs::Continuation &c, const Profile &profile,
       }
       ex.resolved = true;
       ++ex.appliedCount;
+    } else if (e.spell == 18u && e.placement.type == 0x0bu &&
+               e.placement.parameters[0] == 0x26u && s.economy.originalRules) {
+      // Exact Chaos.exe 0x00468ea2 -> Effect 0x0b first tick (Phase 2) -> 0x0049f68f:
+      // Holy Water BlastWave detonation plays PlaySound3D(0x3f5 = 1013).
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::effectCue, 1013u,
+              ex.source, 38u, ex.aim});
+      ex.resolved = true;
+      ++ex.appliedCount;
     } else if (const auto editFn = terrainEditTable()[kindIdx(desc.kind)]) {
       editFn(c, profile, fx, slotIdx);
     } else {

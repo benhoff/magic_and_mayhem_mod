@@ -253,8 +253,10 @@ void tickAreaProjectileEffect(cs::Continuation &c, const Profile &profile,
     const auto out = game::pe32EvaluateThrownArtifactTick(
         flightStep, hitValid, /*dropCellFound=*/true);
     if (out.updateOrPlayLoopSound && ex.remainingTicks > 1u) {
+      // Exact Chaos.exe 0x00499082: initial PlaySound3D(710) fired on spawn (0x004962de);
+      // in-flight ticks call FollowSound3D (0x00571460), not PlaySound3D.
       recordSimulationCue(
-          c, {0u, c.native.tick, SimulationCueKind::artifactAudio,
+          c, {0u, c.native.tick, SimulationCueKind::projectileFollow,
               out.loopSoundId, ex.source, 0u, curCell});
       --ex.remainingTicks;
       return;

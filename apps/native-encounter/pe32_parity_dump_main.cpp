@@ -12,6 +12,7 @@
 #include "../../game/persistence/save_library.hpp"
 #include "../../game/simulation/pe32_progression_rules.hpp"
 #include "../command-session/native_geometry.hpp"
+#include "../../game/simulation/pe32_sound_tables.hpp"
 #include "campaign_mission.hpp"
 #include "species.hpp"
 #include <algorithm>
@@ -1534,6 +1535,33 @@ int runMicroDiff(const fs::path &install,
                        << ",\"soundId\":" << soundId
                        << ",\"cell\":[" << pos.x << "," << pos.y << "," << pos.z << "]}";
         };
+        auto emitActionAudio3d = [&](const cs::Continuation &cont, unsigned tickVal,
+                                     const enc::SimulationAudioCue &cue) {
+          if (cue.auxArg == 0u && cue.spellOrCueId > 0u) {
+            emitSound3dP1(tickVal, cue.spellOrCueId, cue.position);
+            return;
+          }
+          const int actorOwner =
+              cue.actorSlot < cont.world.creatures.size()
+                  ? cont.world.creatures[cue.actorSlot].ai.owner
+                  : 0;
+          const std::uint8_t wizVoice = game::pe32DefaultWizardVoiceStage(
+              cue.spellOrCueId, actorOwner, cont.world.localOwner);
+          if (cue.auxArg == 1u) {
+            const auto taunts = game::pe32SpeciesTauntSoundIds(cue.spellOrCueId);
+            for (std::uint8_t k = 0u; k < taunts.count; ++k)
+              emitSound3dP1(tickVal, unsigned(taunts.ids[k]), cue.position);
+          } else if (cue.auxArg == 2u) {
+            if (const auto sid = game::pe32SpeciesMeleeStrikeSoundId(cue.spellOrCueId, wizVoice))
+              emitSound3dP1(tickVal, unsigned(*sid), cue.position);
+          } else if (cue.auxArg == 3u) {
+            if (const auto sid = game::pe32SpeciesFlinchSoundId(cue.spellOrCueId, wizVoice))
+              emitSound3dP1(tickVal, unsigned(*sid), cue.position);
+          } else if (cue.auxArg == 5u) {
+            if (const auto sid = game::pe32SpeciesDeathSoundId(cue.spellOrCueId, wizVoice))
+              emitSound3dP1(tickVal, unsigned(*sid), cue.position);
+          }
+        };
         for (const auto &cue : enc::drainSimulationCues(mission.continuation())) {
           if (!firstAudioCue) audioCuesJson << ",\n";
           firstAudioCue = false;
@@ -1552,10 +1580,11 @@ int runMicroDiff(const fs::path &install,
             emitSound3dP1(phase1Tick, pe32CastSoundId(cue.spellOrCueId), cue.position);
           } else if (cue.kind == enc::SimulationCueKind::effectCue && cue.spellOrCueId > 0u) {
             emitSound3dP1(phase1Tick, cue.spellOrCueId, cue.position);
-          } else if ((cue.kind == enc::SimulationCueKind::artifactAudio ||
-                      cue.kind == enc::SimulationCueKind::actionAudio) &&
+          } else if (cue.kind == enc::SimulationCueKind::artifactAudio &&
                      cue.auxArg == 0u && cue.spellOrCueId > 0u) {
             emitSound3dP1(phase1Tick, cue.spellOrCueId, cue.position);
+          } else if (cue.kind == enc::SimulationCueKind::actionAudio) {
+            emitActionAudio3d(mission.continuation(), phase1Tick, cue);
           }
         }
       }
@@ -1653,10 +1682,34 @@ int runMicroDiff(const fs::path &install,
         emitSound3dP2(afterC.native.tick, pe32CastSoundIdP2(cue.spellOrCueId), cue.position);
       } else if (cue.kind == enc::SimulationCueKind::effectCue && cue.spellOrCueId > 0u) {
         emitSound3dP2(afterC.native.tick, cue.spellOrCueId, cue.position);
-      } else if ((cue.kind == enc::SimulationCueKind::artifactAudio ||
-                  cue.kind == enc::SimulationCueKind::actionAudio) &&
+      } else if (cue.kind == enc::SimulationCueKind::artifactAudio &&
                  cue.auxArg == 0u && cue.spellOrCueId > 0u) {
         emitSound3dP2(afterC.native.tick, cue.spellOrCueId, cue.position);
+      } else if (cue.kind == enc::SimulationCueKind::actionAudio) {
+        if (cue.auxArg == 0u && cue.spellOrCueId > 0u) {
+          emitSound3dP2(afterC.native.tick, cue.spellOrCueId, cue.position);
+        } else {
+          const int actorOwner =
+              cue.actorSlot < afterC.world.creatures.size()
+                  ? afterC.world.creatures[cue.actorSlot].ai.owner
+                  : 0;
+          const std::uint8_t wizVoice = game::pe32DefaultWizardVoiceStage(
+              cue.spellOrCueId, actorOwner, afterC.world.localOwner);
+          if (cue.auxArg == 1u) {
+            const auto taunts = game::pe32SpeciesTauntSoundIds(cue.spellOrCueId);
+            for (std::uint8_t k = 0u; k < taunts.count; ++k)
+              emitSound3dP2(afterC.native.tick, unsigned(taunts.ids[k]), cue.position);
+          } else if (cue.auxArg == 2u) {
+            if (const auto sid = game::pe32SpeciesMeleeStrikeSoundId(cue.spellOrCueId, wizVoice))
+              emitSound3dP2(afterC.native.tick, unsigned(*sid), cue.position);
+          } else if (cue.auxArg == 3u) {
+            if (const auto sid = game::pe32SpeciesFlinchSoundId(cue.spellOrCueId, wizVoice))
+              emitSound3dP2(afterC.native.tick, unsigned(*sid), cue.position);
+          } else if (cue.auxArg == 5u) {
+            if (const auto sid = game::pe32SpeciesDeathSoundId(cue.spellOrCueId, wizVoice))
+              emitSound3dP2(afterC.native.tick, unsigned(*sid), cue.position);
+          }
+        }
       }
       if (cue.kind == enc::SimulationCueKind::cast) {
         emitSound(cue.tick, "spell_cast", int(cue.spellOrCueId));

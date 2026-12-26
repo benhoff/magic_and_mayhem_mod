@@ -559,6 +559,20 @@ void recordSimulationCue(const cs::Continuation &c, SimulationAudioCue cue) {
   }
   state->simulationCues.push_back(cue);
 }
+void cancelPendingDeathCue(const cs::Continuation &c, unsigned actorSlot) {
+  auto state = findAux(&c);
+  if (!state)
+    return;
+  std::lock_guard<std::mutex> lock(auxRegistryMutex());
+  auto &q = state->simulationCues;
+  q.erase(std::remove_if(q.begin(), q.end(),
+                         [&](const SimulationAudioCue &cue) {
+                           return cue.kind == SimulationCueKind::actionAudio &&
+                                  cue.auxArg == 5u && cue.actorSlot == actorSlot &&
+                                  cue.tick == c.native.tick;
+                         }),
+          q.end());
+}
 std::vector<SimulationAudioCue> simulationCues(const cs::Continuation &c) {
   auto state = findAux(&c);
   if (!state)

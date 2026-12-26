@@ -257,6 +257,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
   // Direct simulation-emitted cues from admitCast / applyCureEffect / updateProjectile.
   bool handledCureCue = false;
   bool handledProjectileImpactCue = false;
+  bool handledDeathCue = false;
   bool handledExplosionCue = false;
   for (const auto &cue : after.simulationCues) {
     if (cue.seq <= before.simulationCueCursor)
@@ -353,9 +354,11 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
         } else {
           playObject(cue.spellOrCueId, mnm::audio::ObjectSoundAction::activate, -450, 60u);
         }
-      } else if (cue.spellOrCueId == 1011u) {
-        if (!cue.emitter.valid || isAnchorVisibleToPlayer(cue.emitter))
-          playPe32SoundId(1011, -450, 60u);
+      } else if (cue.spellOrCueId == 1011u || cue.auxArg == 7u || cue.auxArg == 8u) {
+        if (cue.spellOrCueId > 0u &&
+            (!cue.emitter.valid || isAnchorVisibleToPlayer(cue.emitter))) {
+          playPe32SoundId(static_cast<std::int32_t>(cue.spellOrCueId), -450, 60u);
+        }
       } else if (cue.spellOrCueId > 0u) {
         if (cue.emitter.valid) {
           playSoundIdAt(static_cast<std::int32_t>(cue.spellOrCueId),
@@ -381,12 +384,19 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
           }
         }
       } else if (cue.auxArg == 2u) {
-        // Exact Chaos.exe 0x0050e90a / 0x005170e0 melee strike vocalization.
-        if (cue.emitter.valid) {
-          playSpeciesAt(cue.spellOrCueId, mnm::audio::SpeciesSoundAction::meleeAttack,
-                        makeEmitter(cue.emitter, 0), false);
-        } else {
-          playSpecies(cue.spellOrCueId, mnm::audio::SpeciesSoundAction::meleeAttack, false, -450);
+        // Exact Chaos.exe 0x0050e90a / 0x005170e0 -> 0x00570480 melee strike vocalization.
+        const auto wizVoice = static_cast<mnm::audio::WizardVoiceStage>(
+            cue.actorSlot == 0u
+                ? (after.playerWizardAlive ? after.playerWizardVoice : before.playerWizardVoice)
+                : (after.enemyWizardAlive ? after.enemyWizardVoice : before.enemyWizardVoice));
+        if (const auto strikeId =
+                mnm::audio::pe32SpeciesMeleeStrikeSoundId(cue.spellOrCueId, wizVoice)) {
+          if (cue.emitter.valid) {
+            playSoundIdAt(*strikeId, makeEmitter(cue.emitter, 0),
+                          mnm::audio::AudioChannel::creatures, 40u);
+          } else {
+            playPe32SoundId(*strikeId, -450, 40u);
+          }
         }
       } else if (cue.auxArg == 3u) {
         // Exact Chaos.exe 0x0050f71c stun/pain flinch vocalization.
@@ -404,21 +414,16 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
           }
         }
       } else if (cue.auxArg == 4u) {
-        // Exact Chaos.exe 0x0050f090 action 1 event 3 -> 0x005705e0 species idle sound.
-        if (cue.emitter.valid) {
-          playSpeciesAt(cue.spellOrCueId, mnm::audio::SpeciesSoundAction::idle,
-                        makeEmitter(cue.emitter, -200), false);
-        } else {
-          playSpecies(cue.spellOrCueId, mnm::audio::SpeciesSoundAction::idle, false, -550);
-        }
+        // Exact Chaos.exe 0x005705e0 is dead-code/silent in retail; emit nothing.
       } else if (cue.auxArg == 5u) {
-        // Exact Chaos.exe 0x0050f090 action 19 event 3 -> 0x00570bd0 species remove/death sound.
+        // Exact Chaos.exe 0x00514ab3 / 0x0050cdee / 0x0050f2f7 -> 0x00570bd0 species death sound.
         const auto wizVoice = static_cast<mnm::audio::WizardVoiceStage>(
             cue.actorSlot == 0u
                 ? (after.playerWizardAlive ? after.playerWizardVoice : before.playerWizardVoice)
                 : (after.enemyWizardAlive ? after.enemyWizardVoice : before.enemyWizardVoice));
         if (const auto deathId =
                 mnm::audio::pe32SpeciesDeathSoundId(cue.spellOrCueId, wizVoice)) {
+          handledDeathCue = true;
           if (cue.emitter.valid) {
             playSoundIdAt(*deathId, makeEmitter(cue.emitter, 0),
                           mnm::audio::AudioChannel::creatures, 40u);
@@ -687,7 +692,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
   // Do not fall back to a global cue when a positional death was culled by FOW/distance.
   const bool enemyWizDied = before.enemyWizardAlive && !after.enemyWizardAlive;
   const bool playerWizDied = before.playerWizardAlive && !after.playerWizardAlive;
-  if (after.deaths > before.deaths || enemyWizDied || playerWizDied) {
+  if (!handledDeathCue && (after.deaths > before.deaths || enemyWizDied || playerWizDied)) {
     bool playedSpeciesDeath = false;
     bool handledSpatially = false;
     if (enemyWizDied) {

@@ -75,6 +75,7 @@ struct MissionPortal {
   std::string exitCharacter;
   std::optional<std::int32_t> exitDelayTicks;
   bool entryStarted = false;
+  bool deathPortalDeferredAudio = false; // Exact 0x00493433: Death Portal plays 1040/1041 starting on its first tick (t+1 / t+16)
   bool forcedAirbornePortal = false; // Exact 0x00569934 +0x108 airborne ET 0x3e override
   std::uint32_t entryElapsedTicks = 0;
   std::optional<unsigned> exitingSlot;

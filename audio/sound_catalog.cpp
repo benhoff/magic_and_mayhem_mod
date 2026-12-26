@@ -1,5 +1,6 @@
 #include "sound_catalog.hpp"
 #include "../assets/persistence.hpp"
+#include "../game/simulation/pe32_sound_tables.hpp"
 #include "wave_loader.hpp"
 #include <algorithm>
 #include <cctype>
@@ -106,28 +107,28 @@ const std::vector<SpeciesSoundProfile>& builtinSpeciesProfiles() {
     static const std::vector<SpeciesSoundProfile> kTable = {
         // speciesId, name, meleeAttack, rangedAttack, death, flinch, summonAck, idle, movement, eat
         {0, "Player Wizard", 450, 701, 495, 451, 726, 452, 501, 1027},
-        {1, "Brownie", 211, 211, 214, 211, 212, 212, 501, 1027},
+        {1, "Brownie", 403, 211, 214, 211, 212, 212, 501, 1027},
         {2, "Centaur", 71, 71, 76, 72, 75, 74, 509, 73},
-        {3, "Elf", 404, 415, 232, 231, 231, 231, 501, 1027},
+        {3, "Elf", 407, 415, 232, 231, 231, 231, 501, 1027},
         {4, "Griffin", 141, 143, 142, 142, 144, 143, 515, 1027},
-        {5, "Hero", 279, 279, 273, 271, 284, 286, 502, 1027},
-        {6, "Phoenix", 332, 332, 333, 331, 331, 331, 525, 1027},
+        {5, "Hero", 404, 279, 273, 271, 284, 286, 502, 1027},
+        {6, "Phoenix", 331, 332, 333, 331, 331, 331, 525, 1027},
         {7, "Unicorn", 21, 21, 22, 22, 24, 24, 509, 1027},
         {8, "Black Dog", 1, 6, 5, 2, 9, 4, 505, 1027},
         {9, "Manticore", 91, 95, 97, 92, 103, 98, 505, 93},
         {10, "Redcap", 51, 51, 55, 52, 53, 54, 501, 1027},
-        {11, "Skeleton", 404, 404, 371, 0, 371, 522, 522, 1027},
+        {11, "Skeleton", 402, 404, 371, 0, 371, 522, 522, 1027},
         {12, "Vampire", 312, 311, 311, 311, 311, 311, 501, 1027},
         {13, "Wraith", 417, 417, 351, 0, 351, 416, 416, 1027},
-        {14, "Zombie", 121, 121, 122, 122, 123, 123, 503, 124},
+        {14, "Zombie", 418, 121, 122, 122, 123, 123, 503, 124},
         {15, "Bat", 171, 173, 171, 171, 172, 173, 526, 1027},
         {16, "Basilisk", 291, 291, 294, 292, 291, 292, 505, 1027},
         {17, "Crocodile", 111, 111, 112, 112, 112, 112, 529, 1027},
         {18, "Dragon", 31, 35, 36, 32, 34, 33, 519, 37},
-        {19, "Faun", 252, 266, 253, 251, 254, 255, 501, 256},
+        {19, "Faun", 418, 266, 253, 251, 254, 255, 501, 256},
         {20, "Champion of Law", 380, 384, 383, 382, 385, 381, 502, 1027},
-        {21, "Troll", 195, 402, 196, 191, 194, 197, 502, 192},
-        {22, "Eye", 749, 1018, 125, 0, 728, 749, 749, 1027},
+        {21, "Troll", 402, 402, 196, 191, 194, 197, 502, 192},
+        {22, "Eye", 402, 1018, 125, 0, 728, 749, 749, 1027},
         {23, "Champion of Chaos", 390, 394, 393, 392, 395, 391, 502, 1027},
     };
     return kTable;
@@ -571,6 +572,21 @@ std::optional<std::int32_t> pe32SpecialOrderSoundId(std::uint32_t speciesId,
     if (speciesId == 19u)
         return 263;
     return std::nullopt;
+}
+
+std::optional<std::int32_t> pe32SpeciesMeleeStrikeSoundId(
+    std::uint32_t speciesId, WizardVoiceStage wizardVoice) {
+    return mnm::game::pe32SpeciesMeleeStrikeSoundId(
+        speciesId, static_cast<std::uint8_t>(wizardVoice));
+}
+
+Pe32MeleeImpactSounds pe32MeleeImpactSoundIds(
+    std::uint32_t attackerSpecies, WizardVoiceStage attackerVoice,
+    std::uint32_t defenderSpecies, WizardVoiceStage defenderVoice) {
+    const auto res = mnm::game::pe32MeleeImpactSoundIds(
+        attackerSpecies, static_cast<std::uint8_t>(attackerVoice),
+        defenderSpecies, static_cast<std::uint8_t>(defenderVoice));
+    return {res.count, res.ids};
 }
 
 std::optional<std::int32_t> pe32SpeciesFlinchSoundId(std::uint32_t speciesId,

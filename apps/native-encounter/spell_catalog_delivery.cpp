@@ -216,6 +216,11 @@ bool spawnTalismanFireballProjectile(cs::Continuation &c, const Profile &profile
       e.placement.parameters[20] = unsigned(sp.range) * 32u;
   }
   e.extended = std::move(ex);
+  // Exact Chaos.exe 0x0046775a -> 0x0057b710 -> PlaySpellCastSound(71):
+  // each Talisman of Spite Fireball emits spell cast audio (71 -> 708).
+  recordSimulationCue(
+      c, {0u, c.native.tick, SimulationCueKind::cast, 71u, casterSlot, 0u,
+          caster.ai.position});
   (void)profile;
   return true;
 }
@@ -247,8 +252,10 @@ bool spawnHolyWaterBlastWave(cs::Continuation &c, const Profile &profile,
   // Reserve ET 0x2c/0x2d dynamic EffectManager slots in the 1875-slot PE32 pool
   // so subsequent EffectManager::Alloc calls (e.g. Thor's Hammer 10) honor pool saturation.
   registerPe32BlastPoolLease(c, profile, s, wave, 17u);
-  recordSimulationCue(c, {0u, c.native.tick, SimulationCueKind::effectCue,
-                          1013u, casterSlot, 38u, center});
+  if (!s.economy.originalRules) {
+    recordSimulationCue(c, {0u, c.native.tick, SimulationCueKind::effectCue,
+                            1013u, casterSlot, 38u, center});
+  }
   const bool wrap = profile.navigationSeal.empty();
   const int baseTick = int(c.native.tick);
   for (int dz = -9; dz <= 9; ++dz) {

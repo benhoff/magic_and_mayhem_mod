@@ -85,6 +85,10 @@ void Combat::applyTimedArtifactBuff(m::AutonomousCreature &a,
   case game::Pe32ObjectDispatchKind::gauntletOfMight:
     // Exact PE32 +0x81d (do NOT overwrite +0x821 Hex Pendant!).
     mt.status81d = std::max(mt.status81d, artSpec.durationTicks);
+    // Exact Chaos.exe 0x00468e1b: PlaySound3D(0x2eb = 747) on Gauntlet of Might activation.
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::artifactAudio, 747u,
+            a.ai.slot, 0u, a.ai.position});
     break;
   case game::Pe32ObjectDispatchKind::cloakOfInvisibility:
     a.specialVision = std::max(a.specialVision, artSpec.durationTicks);
@@ -251,6 +255,11 @@ Combat::ArtifactUseOutcome Combat::executeThorsHammerArtifact(
     ex.remainingTicks = 48u;
     ex.pulseInterval = 1u;
     ef.extended = std::move(ex);
+    // Exact Chaos.exe 0x004962de (ET 0x39 Effect::Init): start looping 3D sound
+    // 0x2c6 (710) once on spawn; subsequent flight ticks call FollowSound3D.
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::artifactAudio, 710u,
+            a.ai.slot, 0u, a.ai.position});
     return ArtifactUseOutcome::triggered;
   }
 
@@ -330,6 +339,10 @@ Combat::ArtifactUseOutcome Combat::executeSyrinxPipesArtifact(
   const auto wizSlot = findOwnerWizardSlot(a.ai.owner);
   if (!wizSlot)
     return ArtifactUseOutcome::notTriggered;
+  // Exact Chaos.exe 0x0046788a: PlaySound3D(0x2e8 = 744) on Syrinx Pipes activation.
+  recordSimulationCue(
+      c, {0u, c.native.tick, SimulationCueKind::artifactAudio, 744u,
+          a.ai.slot, 0u, a.ai.position});
   unsigned maxCreatures = 8u;
   if (c.native.wizards) {
     for (const auto &ctrl : c.native.wizards->controllers) {
@@ -418,14 +431,15 @@ Combat::ArtifactUseOutcome Combat::executeSyrinxPipesArtifact(
     }
     // Exact Chaos.exe 0x00467a2f..0x00467b26 (G08): if charmed creature is visible
     // to local player [0x644520], emit (width * (height + 1) + 1) * 6 charm particles
-    // (type 0x19 = 25); skip when not visible to local player.
+    // (type 0x19 = 25); skip when not visible to local player. Emit as visibilityNotice
+    // (particle VFX cue), NOT effectCue (3D audio), so Sounds.ini ID 25 is never played.
     const int localOwner = p->native.maintenance.localOwner;
     const bool visibleToLocal =
         (localOwner >= 0 && localOwner < 8 && other.ai.visible[unsigned(localOwner)] != 0u);
     const std::uint32_t charmParticles =
         game::pe32SyrinxCharmParticleCount(visibleToLocal, other.width, other.height);
     if (charmParticles > 0u) {
-      recordSimulationCue(c, {0u, c.native.tick, SimulationCueKind::effectCue,
+      recordSimulationCue(c, {0u, c.native.tick, SimulationCueKind::visibilityNotice,
                               game::kPe32SyrinxCharmParticleType, other.ai.slot, charmParticles,
                               other.ai.position});
     }
@@ -469,6 +483,10 @@ Combat::ArtifactUseOutcome Combat::executeShiftingSandsArtifact(
     // Phase-1 activation runs before tick t's advanceExtendedWizardEffects decrement,
     // so 10u yields exact 9-tick fade landing on tick (t + 9) matching Chaos.exe 0x0051e850.
     scheduleDelayedTeleport(c, a.ai.slot, *resolved, 10u, false);
+    // Exact Chaos.exe 0x0049505b: PlaySound3D(0x2db = 731) on Shifting Sands activation.
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::artifactAudio, 731u,
+            a.ai.slot, 0u, a.ai.position});
     return ArtifactUseOutcome::triggered;
   }
   const int minX = std::max(1, a.ai.position.x - radius);
@@ -589,6 +607,10 @@ Combat::ArtifactUseOutcome Combat::executeArtifactEffect(m::AutonomousCreature &
   case game::Pe32ObjectDispatchKind::thorsHammer:
     return executeThorsHammerArtifact(a, artSpec, act, fromInventory);
   case game::Pe32ObjectDispatchKind::campaniformBell: {
+    // Exact Chaos.exe 0x004671fd: PlaySound3D(0x2e9 = 745) on Campaniform Bell activation.
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::artifactAudio, 745u,
+            a.ai.slot, 0u, a.ai.position});
     // Exact Chaos.exe 0x004671c0..0x00467291: stun living UNDEAD creatures
     // (Creature+0xf8 != 0 / ai.physical != 0) within Data1 (20) tiles for Data2 (200) ticks.
     const unsigned stunTicks = act.stunDurationTicks > 0u ? act.stunDurationTicks : 200u;
@@ -638,8 +660,12 @@ Combat::ArtifactUseOutcome Combat::executeArtifactEffect(m::AutonomousCreature &
         burst.owner = unsigned(std::max(0, a.ai.owner));
         burst.source = a.ai.slot;
         burst.origin = a.ai.position;
-        burst.aim = a.ai.position;
-        burst.resolved = true;
+        burst.aim = m::Cell{a.ai.position.x, a.ai.position.y,
+                            std::clamp(a.ai.position.z + 1, 0,
+                                       std::max(0, c.world.dimensions.z - 1))};
+        // Under originalRules, Effect 0x0b runs its first tick in Phase 2 (t+1)
+        // and emits BlastWave sound 1013 (0x0049f68f) there.
+        burst.resolved = !c.native.wizards->economy.originalRules;
         burst.remainingTicks = 6u;
         ef.extended = std::move(burst);
         break;
@@ -692,6 +718,10 @@ Combat::ArtifactUseOutcome Combat::executeArtifactEffect(m::AutonomousCreature &
     return ArtifactUseOutcome::triggered;
   }
   case game::Pe32ObjectDispatchKind::drumOfConvocation: {
+    // Exact Chaos.exe 0x00468c84: PlaySound3D(0x2ea = 746) on Drum of Convocation activation.
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::artifactAudio, 746u,
+            a.ai.slot, 0u, a.ai.position});
     // Exact Chaos.exe 0x00467410..0x0046749b: recall all living friendly non-wizard
     // creatures via Creature::BeginTeleportFade (0x0051e850, 9-tick fade teleport).
     if (commands) {
@@ -776,9 +806,9 @@ bool Combat::activateInventorySlot(unsigned actorSlot, unsigned invIndex) {
     SimulationAudioCue cue;
     cue.tick = c.native.tick;
     cue.kind = SimulationCueKind::artifactAudio;
-    cue.spellOrCueId = 1011u; // Chaos.exe 0x3f3 error buzzer
+    cue.spellOrCueId = 1011u; // Exact Chaos.exe 0x00468f3c 2D PlaySoundId(0x3f3) error buzzer
     cue.actorSlot = a.ai.slot;
-    cue.auxArg = 0u;
+    cue.auxArg = 7u; // 2D UI buzzer (not PlaySound3D)
     cue.position = a.ai.position;
     recordSimulationCue(c, cue);
   };
@@ -845,14 +875,23 @@ bool Combat::activateInventorySlot(unsigned actorSlot, unsigned invIndex) {
         --a.inventoryCount;
     }
   }
-  SimulationAudioCue cue;
-  cue.tick = c.native.tick;
-  cue.kind = SimulationCueKind::artifactAudio;
-  cue.spellOrCueId = usedObjectId;
-  cue.actorSlot = a.ai.slot;
-  cue.auxArg = 1u; // Play object activation sound via SoundCatalog::objectSoundId
-  cue.position = a.ai.position;
-  recordSimulationCue(c, cue);
+  // Skip generic auxArg=1 activation cue for artifacts that already emit authentic
+  // Chaos.exe 3D sound cues inside executeArtifactEffect so Qt never double-plays them.
+  const bool emittedAuthentic3dCue =
+      usedObjectId == 7u || usedObjectId == 9u || usedObjectId == 10u ||
+      usedObjectId == 11u || usedObjectId == 12u || usedObjectId == 13u ||
+      usedObjectId == 18u || usedObjectId == 22u || usedObjectId == 27u ||
+      (usedObjectId >= 28u && usedObjectId <= 49u) || usedObjectId == 58u;
+  if (!emittedAuthentic3dCue) {
+    SimulationAudioCue cue;
+    cue.tick = c.native.tick;
+    cue.kind = SimulationCueKind::artifactAudio;
+    cue.spellOrCueId = usedObjectId;
+    cue.actorSlot = a.ai.slot;
+    cue.auxArg = 1u; // Play object activation sound via SoundCatalog::objectSoundId
+    cue.position = a.ai.position;
+    recordSimulationCue(c, cue);
+  }
   count(5);
   return true;
 }

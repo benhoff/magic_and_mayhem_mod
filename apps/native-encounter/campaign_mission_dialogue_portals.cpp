@@ -462,6 +462,7 @@ void CampaignMissionSession::configurePortalCaptureAndEffectType(
         mp.exitCharacter = a->name;
         mp.exitDelayTicks = 25;
         mp.entryStarted = true;
+        mp.deathPortalDeferredAudio = true;
         mp.entryElapsedTicks = 0;
         mp.exitingSlot = a->slot;
         // INTENTIONAL NATIVE FIX (RBF-15, see docs/retail-bug-fixes.md):
@@ -558,8 +559,13 @@ void CampaignMissionSession::finalizeOpenedPortalEffects(
         }
       }
     }
-    if (mp.entryStarted) {
-      // Exact Chaos.exe 0x00493433: PlaySound3D(0x410 = 1040) on Death Portal entry capture.
+    if (mp.entryStarted && mp.deathPortalDeferredAudio && mp.exitingSlot) {
+      // Exact Chaos.exe 0x00514a9d -> 0x0056c290 (OnActorDeath): when a Death Portal
+      // captures a dying boss, TakeDamage skips PlayCreatureDeathSound (0x00514ab3).
+      cancelPendingDeathCue(c, *mp.exitingSlot);
+    }
+    if (mp.entryStarted && !mp.deathPortalDeferredAudio) {
+      // Exact Chaos.exe 0x00493433: PlaySound3D(0x410 = 1040) on portal entry capture.
       recordSimulationCue(
           c, {0u, c.native.tick, SimulationCueKind::actionAudio, 1040u,
               mp.exitingSlot.value_or(0u), 0u, mp.arenaPosition});

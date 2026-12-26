@@ -1004,6 +1004,44 @@ void testPe32SpeciesSoundTables() {
                 mnm::audio::pe32ClassifyWizardVoiceStage("Camulos.ani", true, 4) == Stage::old &&
                 mnm::audio::pe32ClassifyWizardVoiceStage("Camulos.ani", true, 9) == Stage::enemy,
             "0x00592bb7 mode-5 player portrait lookup must override anim basename");
+
+    // 0x00570480 (tables 0x005ed960 / 0x005ed970): species & wizard melee strike vocalization
+    require(mnm::audio::pe32SpeciesMeleeStrikeSoundId(0u, Stage::young) == 450 &&
+                mnm::audio::pe32SpeciesMeleeStrikeSoundId(0u, Stage::middle) == 465 &&
+                mnm::audio::pe32SpeciesMeleeStrikeSoundId(0u, Stage::old) == 480 &&
+                mnm::audio::pe32SpeciesMeleeStrikeSoundId(0u, Stage::enemy) == 1100 &&
+                mnm::audio::pe32SpeciesMeleeStrikeSoundId(26u, Stage::female) == 1200,
+            "0x00570480 wizard strike table 0x005ed960 mismatch");
+    constexpr std::array<std::int32_t, 24> kExpectedStrike = {
+        450, 403, 71, 407, 141, 404, 331, 21, 1, 91, 51, 402,
+        312, 417, 418, 171, 291, 111, 31, 418, 380, 402, 402, 390,
+    };
+    for (std::uint32_t sp = 1u; sp <= 23u; ++sp) {
+        require(mnm::audio::pe32SpeciesMeleeStrikeSoundId(sp) == kExpectedStrike[sp],
+                "0x00570480 creature strike table 0x005ed970 mismatch for species " +
+                    std::to_string(sp));
+    }
+
+    // 0x00570510 (table 0x005ed9d4): 30x30x3 attacker x defender melee impact SFX matrix
+    {
+        const auto heroHitsRedcap =
+            mnm::audio::pe32MeleeImpactSoundIds(5u, Stage::young, 10u, Stage::young);
+        require(heroHitsRedcap.count == 3u && heroHitsRedcap.ids[0] == 279 &&
+                    heroHitsRedcap.ids[1] == 404 && heroHitsRedcap.ids[2] == 410,
+                "0x00570510 Hero vs Redcap must emit 279, 404, 410");
+        const auto trollHitsFaun =
+            mnm::audio::pe32MeleeImpactSoundIds(21u, Stage::young, 19u, Stage::young);
+        require(trollHitsFaun.count == 2u && trollHitsFaun.ids[0] == 402 &&
+                    trollHitsFaun.ids[1] == 410,
+                "0x00570510 Troll vs Faun must emit 402, 410");
+        const auto vampireHitsSkel =
+            mnm::audio::pe32MeleeImpactSoundIds(12u, Stage::young, 11u, Stage::young);
+        require(vampireHitsSkel.count == 1u && vampireHitsSkel.ids[0] == 414,
+                "0x00570510 Vampire vs Skeleton bone impact must emit 414");
+        const auto eyeHitsAny =
+            mnm::audio::pe32MeleeImpactSoundIds(22u, Stage::young, 10u, Stage::young);
+        require(eyeHitsAny.count == 0u, "0x00570510 Eye melee impact row must be silent");
+    }
 }
 
 } // namespace

@@ -1291,6 +1291,7 @@ void CampaignMissionSession::capturePlayerPortalEntry() {
   for (const auto &cap : captures) {
     auto &captured = portals_[cap.portalIndex];
     captured.entryStarted = true;
+    captured.deathPortalDeferredAudio = false;
     captured.entryElapsedTicks = 0;
     captured.exitCharacter = cap.name;
     captured.exitingSlot = cap.slot;
@@ -1444,8 +1445,19 @@ void CampaignMissionSession::advancePortalEntryAnimations() {
     if (!portal.entryStarted)
       continue;
     ++portal.entryElapsedTicks;
-    if (portal.entryElapsedTicks == 15u) {
-      // Exact Chaos.exe 0x00493481: PlaySound3D(0x411 = 1041) 15 ticks into portal entry.
+    if (portal.deathPortalDeferredAudio && portal.entryElapsedTicks == 1u) {
+      // Exact Chaos.exe 0x00493433: a Death Portal spawned during EVT evaluation
+      // runs its first Effect::Tick on the next tick (t+1) and plays 0x410 (1040).
+      const unsigned exitSlot = portal.exitingSlot.value_or(0u);
+      const cs::model::Cell portalCell = portal.arenaPosition;
+      session_.mutate([&](cs::Continuation &c) {
+        recordSimulationCue(
+            c, {0u, c.native.tick, SimulationCueKind::actionAudio, 1040u, exitSlot, 0u, portalCell});
+      });
+    }
+    const std::uint32_t secondSoundTick = portal.deathPortalDeferredAudio ? 16u : 15u;
+    if (portal.entryElapsedTicks == secondSoundTick) {
+      // Exact Chaos.exe 0x00493481: PlaySound3D(0x411 = 1041) 15 ticks after 1040.
       const unsigned exitSlot = portal.exitingSlot.value_or(0u);
       const cs::model::Cell portalCell = portal.arenaPosition;
       session_.mutate([&](cs::Continuation &c) {

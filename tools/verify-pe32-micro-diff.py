@@ -2438,22 +2438,24 @@ def diff_micro_traces(
 
     w_sounds3d_by_tick: dict[int, list[int]] = {}
     n_sounds3d_by_tick: dict[int, list[int]] = {}
-    # Compare all spell, effect, lightning, totem, artifact, and creature-ranged 3D SFX IDs.
-    # For IDs < 700 (e.g. 418 shared between Manticore melee swipe 0x005705cb and Stone ranged
-    # cast 0x00571255), only include Wine triggers emitted by PlaySpellCastSound (0x00571255).
-    _RANGED_CAST_3D_SOUND_IDS = {6, 35, 71, 95, 394, 415, 418}
+    # Compare ALL 3D SFX IDs (both <700 creature strikes/impacts/flinches/taunts/deaths/
+    # wing-beats/ranged casts AND >=700 spells/effects/totems/artifacts/portals).
+    # Exclude only 1029 ('Mana recharge' EffectType 0x11 at 0x00496228/0x0049907d),
+    # which retries PlaySound3D every tick in headless Wine whenever DirectSound
+    # returns handle 0 due to FOW/camera distance cutoff.
+    _FOW_LOOP_RETRY_3D_CALLERS = {"0x00496228", "0x0049907d"}
     if compare_sounds_3d:
         for ev in wine_trace.get("sounds3d") or []:
             snd = int(ev.get("soundId", 0))
             caller = str(ev.get("callerVa", "")).lower()
-            if snd >= 700 or (
-                snd in _RANGED_CAST_3D_SOUND_IDS
-                and caller in ("", "0x00571255")
-            ):
-                w_sounds3d_by_tick.setdefault(int(ev.get("tick", 0)), []).append(snd)
+            if snd <= 0:
+                continue
+            if snd == 1029 and caller in _FOW_LOOP_RETRY_3D_CALLERS:
+                continue
+            w_sounds3d_by_tick.setdefault(int(ev.get("tick", 0)), []).append(snd)
         for ev in native_trace.get("sounds3d") or []:
             snd = int(ev.get("soundId", 0))
-            if snd >= 700 or snd in _RANGED_CAST_3D_SOUND_IDS:
+            if snd > 0:
                 n_sounds3d_by_tick.setdefault(int(ev.get("tick", 0)), []).append(snd)
 
     w_effects_by_tick: dict[int, set[int]] = {}

@@ -293,9 +293,17 @@ void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
   }
   // Exact Chaos.exe 0x0057bdd2 -> PlaySpellCastSound(93..102, x, y, z):
   // emit creature ranged cast cue at muzzle cell on the firing tick.
+  const m::Cell muzzleCell{int(sx >> 5), int(sy >> 5), int(sz >> 4)};
   recordSimulationCue(
       c, {0u, c.native.tick, SimulationCueKind::cast, spell, a.ai.slot, 0u,
-          m::Cell{int(sx >> 5), int(sy >> 5), int(sz >> 4)}});
+          muzzleCell});
+  if (spell == 101u) {
+    // Exact Chaos.exe 0x0057c167: Champion of Law Paralysis Gaze (SPELL_101) has no
+    // PlaySpellCastSound switch entry and directly calls PlaySound3D(0x180 = 384).
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::effectCue, 384u, a.ai.slot,
+            spell, muzzleCell});
+  }
   // Exact Chaos.exe 0x0057bf90..0x0057bf97 (ET 4/5 ballistic launch):
   // if 0x004e1db0 finds no unobstructed arc, cast sound already played but
   // Effect::SetType is skipped rather than spawning an obstructed projectile.

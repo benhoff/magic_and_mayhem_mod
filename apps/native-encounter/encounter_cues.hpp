@@ -91,6 +91,7 @@ struct EffectImpactEvent {
 void recordEffectImpact(const cs::Continuation &, EffectImpactEvent);
 std::vector<EffectImpactEvent> effectImpacts(const cs::Continuation &);
 void recordSimulationCue(const cs::Continuation &, SimulationAudioCue);
+void cancelPendingDeathCue(const cs::Continuation &, unsigned actorSlot);
 std::vector<SimulationAudioCue> simulationCues(const cs::Continuation &);
 std::vector<SimulationAudioCue> drainSimulationCues(const cs::Continuation &);
 std::uint32_t actorColorMask(const cs::Continuation &, unsigned slot);
