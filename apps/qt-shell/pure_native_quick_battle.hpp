@@ -159,6 +159,18 @@ std::vector<unsigned> sampleQuickBattleIngredients(const PureNativeQuickBattleCo
                                                    const std::filesystem::path &assetsRoot,
                                                    bool sp1Balance = false);
 
+// Persist and restore Quick Battle skirmish settings in <saveDir>/quick_battle.json.
+// Bounded, symlink-safe, and atomic; corrupt/unreadable files return false and leave
+// configOut unchanged.
+bool saveQuickBattleConfig(const std::filesystem::path &saveDir,
+                           const PureNativeQuickBattleConfig &config,
+                           QString *errorOut = nullptr);
+bool loadQuickBattleConfig(const std::filesystem::path &saveDir,
+                           const std::vector<QuickBattleMapEntry> &maps,
+                           const QVector<QString> &wizardNames,
+                           PureNativeQuickBattleConfig &configOut,
+                           QString *errorOut = nullptr);
+
 // Translate a PureNativeQuickBattleConfig into an executable PureNativeEmbeddedBattleSpec.
 bool buildQuickBattleEmbeddedSpec(const PureNativeQuickBattleConfig &config,
                                   const std::vector<QuickBattleMapEntry> &maps,

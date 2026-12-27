@@ -112,28 +112,28 @@ void PureNativeBattleWindow::setupInputRouter() {
       return false;
     const auto status = session_->battle();
     if (!status || status->result != BattleResult::playing) {
-      session_->setHoveredGroundTarget(std::nullopt);
+      updateHoveredGroundTarget(std::nullopt);
       return false;
     }
     const auto scenePos = toScenePoint(widgetPos);
     if (!scenePos) {
-      session_->setHoveredGroundTarget(std::nullopt);
+      updateHoveredGroundTarget(std::nullopt);
       return false;
     }
     const bool groundOrSummon =
         command_session::spellTargetsGround(spell) || command_session::isSummonSpell(spell);
     if (!groundOrSummon) {
-      session_->setHoveredGroundTarget(std::nullopt);
+      updateHoveredGroundTarget(std::nullopt);
       return true;
     }
     const auto cell = session_->pickGround(scenePos->x(), scenePos->y());
     if (!cell) {
-      session_->setHoveredGroundTarget(std::nullopt);
+      updateHoveredGroundTarget(std::nullopt);
       return false;
     }
     const auto &committed = session_->committed();
     if (status->wizard.slot >= committed.world.creatures.size()) {
-      session_->setHoveredGroundTarget(std::nullopt);
+      updateHoveredGroundTarget(std::nullopt);
       return false;
     }
     const auto wizPos = committed.world.creatures[status->wizard.slot].ai.position;
@@ -165,7 +165,7 @@ void PureNativeBattleWindow::setupInputRouter() {
       // creatureDistance returns 2x octagonal tiles (1 tile = 2 units).
       valid = (dist <= range * 2u);
     }
-    session_->setHoveredGroundTarget(valid ? std::optional<mnm::game::Point>(*cell) : std::nullopt);
+    updateHoveredGroundTarget(valid ? std::optional<mnm::game::Point>(*cell) : std::nullopt);
     return valid;
   };
   pickAdapter.activeDirective = [this]() -> hud::CommanderDirective { return directive_; };
@@ -192,6 +192,13 @@ void PureNativeBattleWindow::setupInputRouter() {
     const QRect img = viewport_->imageRect().toRect();
     return img.isEmpty() ? viewport_->rect() : img;
   };
+  pickAdapter.sceneFrameSize = [this]() -> QSize {
+    return viewport_ ? viewport_->frameSize() : QSize{};
+  };
+  // Chaos.exe scrollTerrainCamera shifts 2 scene pixels per horizontal scroll unit and
+  // 1 scene pixel per vertical scroll unit across all 4 isometric camera orientations.
+  pickAdapter.panUnitsPerScenePixelX = 0.5;
+  pickAdapter.panUnitsPerScenePixelY = 1.0;
   router_->setPickAdapter(std::move(pickAdapter));
 
   // Connect NativeInputRouter semantic signals.

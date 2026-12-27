@@ -342,7 +342,9 @@ private:
   std::optional<int> resolveActiveControlGroup(const mnm::hud::HudSnapshot &snapshot);
   std::vector<mnm::hud::UnitId> pickBoxFriendly(const QRect &widgetBounds) const;
   void selectGroup(std::optional<QRect> widgetBounds);
-  void cancel();
+  void updateHoveredGroundTarget(std::optional<mnm::game::Point> cell,
+                                 bool presentWhenPaused = true);
+  void cancel(bool presentWhenPaused = true);
   void handleActorClick(const QPoint &widgetPos, bool shiftToggle);
   void handleActorDoubleClick(const QPoint &widgetPos);
   void handleOrderClick(const QPoint &widgetPos, bool queued);
@@ -396,6 +398,7 @@ private:
   mnm::hud::CommanderDirective directive_ = mnm::hud::CommanderDirective::none;
   std::optional<unsigned> aiming_;
   std::optional<mnm::scene::SceneIdentity> hovered_;
+  std::optional<mnm::game::Point> lastHoveredGroundTarget_;
   QPoint hoverPos_;
   QString feedback_;
   std::optional<QString> runtimeError_;

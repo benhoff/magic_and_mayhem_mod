@@ -179,6 +179,7 @@ bool PureNativeCampaignWindow::openQuickBattleSetup(QString *error) {
     connect(quickBattleSetup_, &SinglePlayerBattleWidget::cancelled, this, [this] {
       playUiSfx(UiSfx::Click);
       mnm::shell::syncConfigFromWidgetSetup(quickBattleConfig_, quickBattleSetup_->setup());
+      (void)mnm::shell::saveQuickBattleConfig(options_.saveDir, quickBattleConfig_);
       showMainMenu();
     });
     connect(quickBattleSetup_, &SinglePlayerBattleWidget::mapRequested, this, [this] {
@@ -192,6 +193,7 @@ bool PureNativeCampaignWindow::openQuickBattleSetup(QString *error) {
             [this](const SinglePlayerBattleWidget::Setup &setup) {
               playUiSfx(UiSfx::RegionSelect);
               mnm::shell::syncConfigFromWidgetSetup(quickBattleConfig_, setup);
+              (void)mnm::shell::saveQuickBattleConfig(options_.saveDir, quickBattleConfig_);
               QString err;
               if (quickBattleConfig_.modMode == mnm::shell::QuickBattleModMode::FullSpellbook) {
                 if (!openQuickBattleSpellbox(&err))
@@ -696,6 +698,7 @@ bool PureNativeCampaignWindow::launchQuickBattle(
 
   teardownActiveBattle();
   quickBattleConfig_ = config;
+  (void)mnm::shell::saveQuickBattleConfig(options_.saveDir, quickBattleConfig_);
   if (!mnm::shell::isLegacyQuickBattleMode(quickBattleConfig_.modMode) &&
       !quickBattleConfig_.mapId.isEmpty()) {
     lastRealmQuickBattleMapId_ = quickBattleConfig_.mapId;

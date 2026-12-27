@@ -109,33 +109,67 @@ std::vector<NativeOrderLine> collectNativeOrderLines(
     NativeOrderLineKind kind = NativeOrderLineKind::move;
     QPointF to;
     std::optional<game::Point> destinationCell;
+    bool hasActiveLine = false;
     if (effBehavior == 3u) {
       kind = NativeOrderLineKind::attack;
-      const auto targetPt = resolveTargetPoint(ai.target, sid.slot);
-      if (!targetPt)
-        continue;
-      to = *targetPt;
+      if (const auto targetPt = resolveTargetPoint(ai.target, sid.slot)) {
+        to = *targetPt;
+        hasActiveLine = true;
+      }
     } else if ((effBehavior == 1u || effBehavior == 2u) && followSlot >= 0) {
       kind = NativeOrderLineKind::follow;
-      const auto targetPt = resolveTargetPoint(followSlot, sid.slot);
-      if (!targetPt)
-        continue;
-      to = *targetPt;
+      if (const auto targetPt = resolveTargetPoint(followSlot, sid.slot)) {
+        to = *targetPt;
+        hasActiveLine = true;
+      }
     } else if (effBehavior == 2u) {
       kind = NativeOrderLineKind::move;
       const auto &dest = actor.destination;
-      if (dest.x < 0 || dest.x >= dims.x || dest.y < 0 || dest.y >= dims.y ||
-          dest.z < 0 || dest.z >= dims.z)
-        continue;
-      to = projectCell(dest);
-      if (!validScreenPoint(to))
-        continue;
-      destinationCell = game::Point{dest.x, dest.y, dest.z};
-    } else {
-      continue;
+      if (dest.x >= 0 && dest.x < dims.x && dest.y >= 0 && dest.y < dims.y &&
+          dest.z >= 0 && dest.z < dims.z) {
+        to = projectCell(dest);
+        if (validScreenPoint(to)) {
+          destinationCell = game::Point{dest.x, dest.y, dest.z};
+          hasActiveLine = true;
+        }
+      }
     }
 
-    lines.push_back({sid.slot + 1u, kind, from, to, destinationCell});
+    if (hasActiveLine)
+      lines.push_back({sid.slot + 1u, kind, from, to, destinationCell, false});
+
+    // Append Shift-queued waypoint legs chained from the active destination (or actor center).
+    if (const auto orders = scene.ordersFor(sid); orders && !orders->queued.empty()) {
+      QPointF chainAnchor = hasActiveLine ? to : from;
+      for (const auto &q : orders->queued) {
+        if (std::holds_alternative<game::Point>(q)) {
+          const auto &pt = std::get<game::Point>(q);
+          if (pt.x < 0 || pt.x >= dims.x || pt.y < 0 || pt.y >= dims.y ||
+              pt.z < 0 || pt.z >= dims.z) {
+            continue;
+          }
+          const QPointF qTo = projectCell(command_session::model::Cell{pt.x, pt.y, pt.z});
+          if (!validScreenPoint(qTo))
+            continue;
+          lines.push_back(
+              {sid.slot + 1u, NativeOrderLineKind::move, chainAnchor, qTo, pt, true});
+          chainAnchor = qTo;
+        } else if (std::holds_alternative<SceneIdentity>(q)) {
+          const auto &targetSid = std::get<SceneIdentity>(q);
+          if (targetSid.family != game::Family::creature || targetSid.slot >= actors.size())
+            continue;
+          const auto targetPt = resolveTargetPoint(int(targetSid.slot), sid.slot);
+          if (!targetPt)
+            continue;
+          const NativeOrderLineKind qKind =
+              actors[targetSid.slot].ai.owner == localOwner ? NativeOrderLineKind::follow
+                                                            : NativeOrderLineKind::attack;
+          lines.push_back(
+              {sid.slot + 1u, qKind, chainAnchor, *targetPt, std::nullopt, true});
+          chainAnchor = *targetPt;
+        }
+      }
+    }
   }
   return lines;
 }
@@ -160,6 +194,8 @@ std::vector<NativeGroupedOrderLine> groupNativeOrderLines(
   }
   const auto moveAdjacent = [mapWidth, mapHeight](const NativeOrderLine &a,
                                                   const NativeOrderLine &b) -> bool {
+    if (a.queued != b.queued)
+      return false;
     if (a.destinationCell && b.destinationCell) {
       int dx = std::abs(a.destinationCell->x - b.destinationCell->x);
       int dy = std::abs(a.destinationCell->y - b.destinationCell->y);
@@ -184,6 +220,7 @@ std::vector<NativeGroupedOrderLine> groupNativeOrderLines(
     QPointF fromSum(0.0, 0.0);
     QPointF toSum(0.0, 0.0);
     unsigned count = 0;
+    const bool isQueued = lines[moveIndices[i]].queued;
     while (!stack.empty()) {
       const std::size_t cur = stack.back();
       stack.pop_back();
@@ -201,20 +238,22 @@ std::vector<NativeGroupedOrderLine> groupNativeOrderLines(
     result.push_back({NativeOrderLineKind::move,
                       fromSum / double(count),
                       toSum / double(count),
-                      count});
+                      count,
+                      isQueued});
   }
 
-  // 2. Group Attack and Follow orders by exact projected destination and kind.
+  // 2. Group Attack and Follow orders by exact projected destination, kind, and queued flag.
   struct ExactGroup {
     QPointF fromSum;
     QPointF toSum;
     unsigned count = 0;
   };
-  std::map<std::tuple<std::uint8_t, int, int>, ExactGroup> exactGrouped;
+  std::map<std::tuple<std::uint8_t, bool, int, int>, ExactGroup> exactGrouped;
   for (const auto &line : lines) {
     if (line.kind == NativeOrderLineKind::move)
       continue;
     auto &group = exactGrouped[{static_cast<std::uint8_t>(line.kind),
+                                line.queued,
                                 int(std::lround(line.to.x())),
                                 int(std::lround(line.to.y()))}];
     group.fromSum += line.from;
@@ -223,21 +262,26 @@ std::vector<NativeGroupedOrderLine> groupNativeOrderLines(
   }
   for (const auto &[key, group] : exactGrouped) {
     const auto kind = static_cast<NativeOrderLineKind>(std::get<0>(key));
+    const bool isQueued = std::get<1>(key);
     result.push_back({kind,
                       group.fromSum / double(group.count),
                       group.toSum / double(group.count),
-                      group.count});
+                      group.count,
+                      isQueued});
   }
 
   // Deterministic draw order independent of selection iteration order.
+  // Draw Shift-queued waypoint legs underneath solid active order arrows.
   std::sort(result.begin(), result.end(),
             [](const NativeGroupedOrderLine &a, const NativeGroupedOrderLine &b) {
-              return std::make_tuple(static_cast<std::uint8_t>(a.kind),
+              return std::make_tuple(a.queued ? 0 : 1,
+                                     static_cast<std::uint8_t>(a.kind),
                                      int(std::lround(a.to.x())),
                                      int(std::lround(a.to.y())),
                                      int(std::lround(a.from.x())),
                                      int(std::lround(a.from.y()))) <
-                     std::make_tuple(static_cast<std::uint8_t>(b.kind),
+                     std::make_tuple(b.queued ? 0 : 1,
+                                     static_cast<std::uint8_t>(b.kind),
                                      int(std::lround(b.to.x())),
                                      int(std::lround(b.to.y())),
                                      int(std::lround(b.from.x())),

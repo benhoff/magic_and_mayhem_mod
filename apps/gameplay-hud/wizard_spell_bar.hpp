@@ -159,6 +159,7 @@ private:
   TalismanDisplayMode talismanMode_ = TalismanDisplayMode::full;
   int talismanMaxChipTextWidth_ = 0;
   unsigned lastManaPulseBucket_ = ~0u;
+  unsigned lastWizardMana_ = 0u;
   bool compactSpells_ = false;
   bool compactVitals_ = false;
   bool playing_ = true;

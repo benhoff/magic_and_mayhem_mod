@@ -1300,7 +1300,8 @@ void PureNativeBattleWindow::bindAudioAndResetSessionUi(
   resumeAfterGrimoire_ = false;
   resumeAfterScroll_ = false;
   awaitingDeathFinale_ = false;
-  cancel();
+  lastHoveredGroundTarget_.reset();
+  cancel(false);
   if (!checkpoint && options_.openingDialogue && options_.openingDialogue->active &&
       !options_.smokeTest && !options_.benchmarkReport) {
     nativeDialogue_ = *options_.openingDialogue;
@@ -1803,10 +1804,10 @@ void PureNativeBattleWindow::display(bool refreshAudio) {
   const auto status = *session_->battle();
   const bool playing = status.result == BattleResult::playing;
   if (!playing && awaitingDeathFinale_) {
-    cancel();
+    cancel(false);
   } else if (!playing) {
     pause();
-    cancel();
+    cancel(false);
     if (const auto m = session_->missionStatus();
         m && status.result == BattleResult::victory && m->exitedViaPortal) {
       feedback_ = QStringLiteral("Mission Complete • Exited through the portal");

@@ -15,6 +15,7 @@
 #include <QWidget>
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <fstream>
 #include <unordered_map>
@@ -482,6 +483,8 @@ void NativeInputRouter::resetTransientState() {
   stopEdgeScroll();
   leftDragOrigin_.reset();
   middlePanLast_.reset();
+  middlePanResidualX_ = 0.0;
+  middlePanResidualY_ = 0.0;
   lastLeftClickUnit_.reset();
   lastLeftClickEligibleForDbl_ = false;
   lastLeftClickTimer_.invalidate();
@@ -579,8 +582,26 @@ bool NativeInputRouter::handleViewportEvent(QEvent *event) {
     if (middlePanLast_ && (mouse->buttons() & Qt::MiddleButton)) {
       const QPoint delta = pos - *middlePanLast_;
       middlePanLast_ = pos;
-      if (!delta.isNull())
-        Q_EMIT cameraPanRequested(-delta.x(), -delta.y());
+      if (!delta.isNull()) {
+        double scaleX = adapter_.panUnitsPerScenePixelX > 0.0 ? adapter_.panUnitsPerScenePixelX : 1.0;
+        double scaleY = adapter_.panUnitsPerScenePixelY > 0.0 ? adapter_.panUnitsPerScenePixelY : 1.0;
+        if (adapter_.sceneFrameSize && adapter_.activeViewportRect) {
+          const QSize frame = adapter_.sceneFrameSize();
+          const QRect imgRect = adapter_.activeViewportRect();
+          if (frame.isValid() && !frame.isEmpty() && imgRect.isValid() && !imgRect.isEmpty()) {
+            scaleX *= double(frame.width()) / double(imgRect.width());
+            scaleY *= double(frame.height()) / double(imgRect.height());
+          }
+        }
+        middlePanResidualX_ += double(-delta.x()) * scaleX;
+        middlePanResidualY_ += double(-delta.y()) * scaleY;
+        const int panX = int(std::trunc(middlePanResidualX_));
+        const int panY = int(std::trunc(middlePanResidualY_));
+        middlePanResidualX_ -= double(panX);
+        middlePanResidualY_ -= double(panY);
+        if (panX != 0 || panY != 0)
+          Q_EMIT cameraPanRequested(panX, panY);
+      }
       return true;
     }
 
@@ -609,6 +630,8 @@ bool NativeInputRouter::handleViewportEvent(QEvent *event) {
       stopEdgeScroll();
       invalidateLeftDoubleClick();
       middlePanLast_ = pos;
+      middlePanResidualX_ = 0.0;
+      middlePanResidualY_ = 0.0;
       applyCursor(CursorKind::dragBox);
       return true;
     }
@@ -719,6 +742,8 @@ bool NativeInputRouter::handleViewportEvent(QEvent *event) {
 
     if (mouse->button() == Qt::MiddleButton && middlePanLast_) {
       middlePanLast_.reset();
+      middlePanResidualX_ = 0.0;
+      middlePanResidualY_ = 0.0;
       updateHover(pos);
       return true;
     }

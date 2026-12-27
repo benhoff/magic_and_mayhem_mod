@@ -9,6 +9,7 @@
 #include <QPointer>
 #include <QRect>
 #include <QSet>
+#include <QSize>
 #include <QTimer>
 #include <filesystem>
 #include <functional>
@@ -72,6 +73,13 @@ struct ViewportPickAdapter {
   // Optional active battlefield image rectangle inside the viewport (for letterboxed/pillarboxed
   // widescreen or integer-scaled displays). Falls back to viewport_->rect() when unset/empty.
   std::function<QRect()> activeViewportRect;
+  // Optional logical scene framebuffer dimensions (e.g. 640x480 or 800x600) so middle-mouse drag
+  // panning translates widget-pixel deltas 1:1 into scene pixels across zoom/scaling modes.
+  std::function<QSize()> sceneFrameSize;
+  // Conversion from logical scene pixels to cameraPanRequested units (e.g. 0.5, 1.0 for
+  // Chaos.exe's 2:1 isometric scrollTerrainCamera where 1 horizontal unit shifts 2 scene pixels).
+  double panUnitsPerScenePixelX = 1.0;
+  double panUnitsPerScenePixelY = 1.0;
 };
 
 // Direct Qt mouse/keyboard input router replacing Wine/X11 InputForwarder for
@@ -195,6 +203,8 @@ private:
 
   std::optional<QPoint> leftDragOrigin_;
   std::optional<QPoint> middlePanLast_;
+  double middlePanResidualX_ = 0.0;
+  double middlePanResidualY_ = 0.0;
   std::optional<UnitId> lastLeftClickUnit_;
   bool lastLeftClickEligibleForDbl_ = false;
   QElapsedTimer lastLeftClickTimer_;

@@ -208,11 +208,23 @@ void PureNativeBattleWindow::choose(unsigned spell) {
   }
 }
 
-void PureNativeBattleWindow::cancel() {
+void PureNativeBattleWindow::updateHoveredGroundTarget(std::optional<mnm::game::Point> cell,
+                                                       bool presentWhenPaused) {
+  if (session_)
+    session_->setHoveredGroundTarget(cell);
+  const bool changed = (lastHoveredGroundTarget_ != cell);
+  lastHoveredGroundTarget_ = cell;
+  if (changed && presentWhenPaused && session_ && viewport_ &&
+      (!timer_ || !timer_->isActive())) {
+    session_->renderInterpolated(session_->lastInterpolationAlpha());
+    presentFrameOnly();
+  }
+}
+
+void PureNativeBattleWindow::cancel(bool presentWhenPaused) {
   aiming_.reset();
   directive_ = hud::CommanderDirective::none;
-  if (session_)
-    session_->setHoveredGroundTarget(std::nullopt);
+  updateHoveredGroundTarget(std::nullopt, presentWhenPaused);
   if (router_) {
     router_->resetTransientState();
     router_->syncCursor();
@@ -857,8 +869,7 @@ bool PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
   const auto status = *session_->battle();
   if (status.result != BattleResult::playing) {
     aiming_.reset();
-    if (session_)
-      session_->setHoveredGroundTarget(std::nullopt);
+    updateHoveredGroundTarget(std::nullopt, false);
     return false;
   }
   const bool summoning = command_session::isSummonSpell(spell);
@@ -874,8 +885,8 @@ bool PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
       spellCat != command_session::NativeSpellCategory::totem;
   const bool allowsGroundFallback =
       !groundSpell && (spell == 71u || spell == 62u || spell == 89u);
-  if (!groundSpell && session_)
-    session_->setHoveredGroundTarget(std::nullopt);
+  if (!groundSpell)
+    updateHoveredGroundTarget(std::nullopt, false);
   const auto scenePos = toScenePoint(widgetPos);
   if (!scenePos)
     return false;
@@ -967,12 +978,10 @@ bool PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
   // Classic Magic & Mayhem controls (Chaos.exe 0x004fdad0, mode 2):
   // keep the armed spell active after casting for consecutive casts until cancelled.
   aiming_ = spell;
-  if (session_) {
-    if (groundSpell && groundCell)
-      session_->setHoveredGroundTarget(groundCell);
-    else if (!groundSpell)
-      session_->setHoveredGroundTarget(std::nullopt);
-  }
+  if (groundSpell && groundCell)
+    updateHoveredGroundTarget(groundCell, false);
+  else if (!groundSpell)
+    updateHoveredGroundTarget(std::nullopt, false);
   recordMissionTutorialAction("SPELL_CAST", static_cast<std::int32_t>(spell));
   ++matchStats_.spellsCast;
   if (summoning)
@@ -1065,8 +1074,7 @@ void PureNativeBattleWindow::handleDirectiveClick(hud::CommanderDirective direct
     return;
   directive_ = hud::CommanderDirective::none;
   aiming_.reset();
-  if (session_)
-    session_->setHoveredGroundTarget(std::nullopt);
+  updateHoveredGroundTarget(std::nullopt, false);
   const auto scenePos = toScenePoint(widgetPos);
   if (!scenePos)
     return;

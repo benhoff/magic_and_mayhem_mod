@@ -1202,6 +1202,7 @@ public:
   std::size_t activeBodyPartGibCount() const { return bodyPartGibs_.size(); }
   bool hasActiveGroundOrderBeacon() const { return groundOrderBeacon_.active; }
   void setHoveredGroundTarget(std::optional<game::Point> cell);
+  std::optional<game::Point> hoveredGroundTarget() const { return hoveredGroundTarget_; }
   unsigned hermesAnimTicks() const { return hermesVisual_.animTicks; }
   int hermesFineZ() const { return hermesVisual_.fineZ; }
   int hermesGroundFineZ() const { return hermesVisual_.groundFineZ; }

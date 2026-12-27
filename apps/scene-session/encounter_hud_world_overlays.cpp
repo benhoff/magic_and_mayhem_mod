@@ -544,38 +544,55 @@ void paintWorldProjectedOverlays(QPainter &painter,
       QPainterPath path;
       path.moveTo(a);
       path.lineTo(b);
+      const int alpha = group.queued ? 185 : 230;
       const QColor colour = kind == NativeOrderLineKind::move
-                                ? QColor(90, 215, 255, 230)
+                                ? QColor(90, 215, 255, alpha)
                             : kind == NativeOrderLineKind::attack
-                                ? QColor(255, 110, 100, 230)
-                                : QColor(145, 235, 140, 230);
+                                ? QColor(255, 110, 100, alpha)
+                                : QColor(145, 235, 140, alpha);
       const Qt::PenStyle style =
-          kind == NativeOrderLineKind::follow ? Qt::DashLine : Qt::SolidLine;
-      painter.setPen(QPen(QColor(0, 0, 0, 160), 4.0, style, Qt::RoundCap));
+          group.queued ? Qt::DotLine
+                       : (kind == NativeOrderLineKind::follow ? Qt::DashLine : Qt::SolidLine);
+      painter.setPen(QPen(QColor(0, 0, 0, group.queued ? 125 : 160), group.queued ? 3.2 : 4.0,
+                          style, Qt::RoundCap));
       painter.setBrush(Qt::NoBrush);
       painter.drawPath(path);
-      painter.setPen(QPen(colour, 1.8, style, Qt::RoundCap));
+      painter.setPen(QPen(colour, group.queued ? 1.5 : 1.8, style, Qt::RoundCap));
       painter.drawPath(path);
-      painter.setPen(QPen(colour, 1.8));
+      painter.setPen(QPen(colour, group.queued ? 1.5 : 1.8));
       painter.setBrush(Qt::NoBrush);
       if (kind == NativeOrderLineKind::move) {
-        painter.drawEllipse(b, 5.0, 5.0);
+        if (group.queued) {
+          QPolygonF waypoint;
+          waypoint << (b + QPointF(0.0, -4.5)) << (b + QPointF(4.5, 0.0))
+                   << (b + QPointF(0.0, 4.5)) << (b + QPointF(-4.5, 0.0));
+          painter.setBrush(QColor(90, 215, 255, 75));
+          painter.drawPolygon(waypoint);
+          painter.setBrush(Qt::NoBrush);
+        } else {
+          painter.drawEllipse(b, 5.0, 5.0);
+        }
       } else if (kind == NativeOrderLineKind::attack) {
-        painter.drawLine(b + QPointF(-5.0, -5.0), b + QPointF(5.0, 5.0));
-        painter.drawLine(b + QPointF(-5.0, 5.0), b + QPointF(5.0, -5.0));
+        const double r = group.queued ? 4.0 : 5.0;
+        painter.drawLine(b + QPointF(-r, -r), b + QPointF(r, r));
+        painter.drawLine(b + QPointF(-r, r), b + QPointF(r, -r));
       } else {
+        const double r = group.queued ? 4.5 : 6.0;
         QPolygonF diamond;
-        diamond << (b + QPointF(0.0, -6.0)) << (b + QPointF(6.0, 0.0))
-                << (b + QPointF(0.0, 6.0)) << (b + QPointF(-6.0, 0.0));
+        diamond << (b + QPointF(0.0, -r)) << (b + QPointF(r, 0.0))
+                << (b + QPointF(0.0, r)) << (b + QPointF(-r, 0.0));
         painter.drawPolygon(diamond);
       }
       const double length = std::hypot(b.x() - a.x(), b.y() - a.y());
       if (length > 18.0) {
         const QPointF d = (b - a) / length;
         const QPointF n(-d.y(), d.x());
-        const QPointF tip = b - d * 8.0;
-        painter.drawLine(tip, tip - d * 7.0 + n * 4.0);
-        painter.drawLine(tip, tip - d * 7.0 - n * 4.0);
+        const double offset = group.queued ? 6.0 : 8.0;
+        const double barbLen = group.queued ? 5.5 : 7.0;
+        const double barbHalf = group.queued ? 3.2 : 4.0;
+        const QPointF tip = b - d * offset;
+        painter.drawLine(tip, tip - d * barbLen + n * barbHalf);
+        painter.drawLine(tip, tip - d * barbLen - n * barbHalf);
       }
     }
     painter.restore();

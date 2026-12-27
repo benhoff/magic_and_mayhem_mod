@@ -283,6 +283,8 @@ bool PureNativeCampaignWindow::loadAssets(QString *error) {
     quickBattleConfig_ = mnm::shell::createDefaultQuickBattleConfig(
         quickBattleMaps_, quickBattleWizardNames_,
         uiConfig_ ? &uiConfig_->quickBattle.singlePlayer : nullptr);
+    (void)mnm::shell::loadQuickBattleConfig(options_.saveDir, quickBattleMaps_,
+                                            quickBattleWizardNames_, quickBattleConfig_);
     if (!mnm::shell::isLegacyQuickBattleMode(quickBattleConfig_.modMode))
       lastRealmQuickBattleMapId_ = quickBattleConfig_.mapId;
   } catch (const std::exception &e) {

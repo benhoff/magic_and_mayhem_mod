@@ -580,6 +580,7 @@ void WizardSpellBar::applySnapshot(const HudWizardSnapshot &wizard,
                                    BattleOutcome outcome,
                                    std::optional<unsigned> aimingSpellId) {
   playing_ = outcome == BattleOutcome::playing;
+  lastWizardMana_ = wizard.mana;
 
   const QString wizName = wizard.name.isEmpty() ? QStringLiteral("Wizard") : wizard.name;
   wizardFocusButton_->setText(wizName);
@@ -1070,6 +1071,7 @@ void WizardSpellBar::syncSpells(const std::vector<HudSpellSlot> &spells,
       auto *btn = new QPushButton(spell.name);
       btn->setObjectName(spell.name);
       btn->setFocusPolicy(Qt::NoFocus);
+      btn->setAttribute(Qt::WA_AlwaysShowToolTips, true);
       const unsigned spellId = spell.spellId;
       connect(btn, &QPushButton::clicked, this, [this, spellId] { Q_EMIT spellRequested(spellId); });
       spellLayout_->addWidget(btn);
@@ -1151,6 +1153,12 @@ void WizardSpellBar::syncSpells(const std::vector<HudSpellSlot> &spells,
                  : QStringLiteral("\nArtifact / Item");
     } else {
       QString statsLine = QStringLiteral("\nCost: %1 mana").arg(spell.manaCost);
+      if (spell.manaCost > 0u && spell.hasEnoughMana && lastWizardMana_ >= spell.manaCost) {
+        const unsigned casts = lastWizardMana_ / spell.manaCost;
+        statsLine += QStringLiteral(" (%1 %2 available)")
+                         .arg(casts)
+                         .arg(casts == 1u ? QStringLiteral("cast") : QStringLiteral("casts"));
+      }
       if (spell.castTicks > 0u) {
         statsLine += QStringLiteral(" • Cast: %1s")
                          .arg(double(spell.castTicks) / 20.0, 0, 'f', 1);
@@ -1172,7 +1180,12 @@ void WizardSpellBar::syncSpells(const std::vector<HudSpellSlot> &spells,
                  .arg(spell.cooldownTicks)
                  .arg(double(spell.cooldownTicks) / 20.0, 0, 'f', 1);
     } else if (!spell.hasEnoughMana) {
-      tip += QStringLiteral("\nInsufficient mana");
+      if (!spell.isItem && spell.manaCost > lastWizardMana_) {
+        tip += QStringLiteral("\nInsufficient mana (need %1 more)")
+                   .arg(spell.manaCost - lastWizardMana_);
+      } else {
+        tip += QStringLiteral("\nInsufficient mana");
+      }
     } else if (!spell.ready) {
       tip += QStringLiteral("\nNot ready");
     }

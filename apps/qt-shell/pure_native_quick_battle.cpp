@@ -9,7 +9,11 @@
 #include "pure_native_campaign_state.hpp"
 #include "pure_native_quick_battle.hpp"
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QTextStream>
 #include <algorithm>
 #include <cctype>
@@ -990,6 +994,276 @@ bool buildQuickBattleEmbeddedSpec(const PureNativeQuickBattleConfig &config,
   }
 
   *specOut = std::move(spec);
+  return true;
+}
+
+bool saveQuickBattleConfig(const std::filesystem::path &saveDir,
+                           const PureNativeQuickBattleConfig &config,
+                           QString *errorOut) {
+  if (saveDir.empty()) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Save directory is empty");
+    return false;
+  }
+  std::error_code ec;
+  std::filesystem::create_directories(saveDir, ec);
+  if (ec) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Could not create save directory");
+    return false;
+  }
+  const auto path = saveDir / "quick_battle.json";
+  const auto st = std::filesystem::symlink_status(path, ec);
+  if (!ec && std::filesystem::is_symlink(st)) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Refusing to write quick_battle.json through a symlink");
+    return false;
+  }
+
+  QJsonObject obj;
+  obj.insert(QStringLiteral("version"), 1);
+  obj.insert(QStringLiteral("realmFilter"), int(config.realmFilter));
+  obj.insert(QStringLiteral("mapId"), config.mapId);
+  obj.insert(QStringLiteral("rosterPreset"), int(config.rosterPreset));
+  obj.insert(QStringLiteral("customSpeciesCsv"), config.customSpeciesCsv.left(256));
+  obj.insert(QStringLiteral("difficulty"), std::clamp(config.difficulty, 0, 3));
+  obj.insert(QStringLiteral("modMode"), int(config.modMode));
+  obj.insert(QStringLiteral("wizardCount"), int(std::clamp(config.wizardCount, 2u, 8u)));
+  obj.insert(QStringLiteral("teamMode"), int(config.teamMode));
+  obj.insert(QStringLiteral("startingMana"), int(std::clamp(config.startingMana, 50u, 1000u)));
+  obj.insert(QStringLiteral("wizardHealth"), int(std::clamp(config.wizardHealth, 100u, 800u)));
+  obj.insert(QStringLiteral("controlLimit"), int(std::clamp(config.controlLimit, 0u, 30u)));
+  obj.insert(QStringLiteral("magicItems"), int(std::clamp(config.magicItems, 0u, 21u)));
+  obj.insert(QStringLiteral("placesOfPower"), int(std::clamp(config.placesOfPower, 0u, 15u)));
+  obj.insert(QStringLiteral("manaSprites"), int(std::clamp(config.manaSprites, 0u, 50u)));
+  obj.insert(QStringLiteral("artefacts"), int(std::clamp(config.artefacts, 0u, 50u)));
+  obj.insert(QStringLiteral("lives"), int(std::clamp(config.lives, 1u, 20u)));
+  obj.insert(QStringLiteral("gameTime"), int(std::clamp(config.gameTime, 0u, 240u)));
+  obj.insert(
+      QStringLiteral("selectionTime"),
+      snapToRange(config.widgetSetup.values[int(SinglePlayerBattleWidget::Rule::SelectionTime)],
+                  30, 3000, 10));
+  obj.insert(QStringLiteral("seed"), qint64(std::min<std::uint32_t>(config.seed, 999999u)));
+  obj.insert(QStringLiteral("commander"), config.commander);
+
+  QJsonArray talismans;
+  for (unsigned t : config.talismans)
+    talismans.append(int(std::clamp(t, 0u, 7u)));
+  obj.insert(QStringLiteral("talismans"), talismans);
+
+  QJsonArray handicaps;
+  for (unsigned h : config.handicaps)
+    handicaps.append(int(std::clamp(h, 0u, 50u)));
+  obj.insert(QStringLiteral("handicaps"), handicaps);
+
+  QJsonArray players;
+  for (unsigned i = 0u; i < 4u; ++i) {
+    const auto &p = config.widgetSetup.players[i];
+    QJsonObject pobj;
+    pobj.insert(QStringLiteral("active"), p.active);
+    pobj.insert(QStringLiteral("name"), p.name.left(64));
+    pobj.insert(QStringLiteral("portraitIndex"), p.portraitIndex);
+    pobj.insert(QStringLiteral("colourIndex"), p.colourIndex);
+    pobj.insert(QStringLiteral("handicap"), std::clamp(p.handicap, 0, 50));
+    players.append(pobj);
+  }
+  obj.insert(QStringLiteral("players"), players);
+
+  QSaveFile file(QString::fromStdString(path.string()));
+  if (!file.open(QIODevice::WriteOnly)) {
+    if (errorOut)
+      *errorOut = file.errorString();
+    return false;
+  }
+  const QByteArray payload = QJsonDocument(obj).toJson(QJsonDocument::Indented);
+  if (file.write(payload) != payload.size() || !file.commit()) {
+    if (errorOut)
+      *errorOut = file.errorString();
+    return false;
+  }
+  return true;
+}
+
+bool loadQuickBattleConfig(const std::filesystem::path &saveDir,
+                           const std::vector<QuickBattleMapEntry> &maps,
+                           const QVector<QString> &wizardNames,
+                           PureNativeQuickBattleConfig &configOut,
+                           QString *errorOut) {
+  if (saveDir.empty())
+    return false;
+  const auto path = saveDir / "quick_battle.json";
+  std::error_code ec;
+  const auto st = std::filesystem::symlink_status(path, ec);
+  if (ec || !std::filesystem::exists(st) || std::filesystem::is_symlink(st) ||
+      !std::filesystem::is_regular_file(st)) {
+    return false;
+  }
+  constexpr std::uintmax_t kMaxQuickBattleBytes = 64u * 1024u;
+  const auto sz = std::filesystem::file_size(path, ec);
+  if (ec || sz == 0u || sz > kMaxQuickBattleBytes) {
+    if (errorOut)
+      *errorOut = QStringLiteral("quick_battle.json size out of bounds");
+    return false;
+  }
+  QFile file(QString::fromStdString(path.string()));
+  if (!file.open(QIODevice::ReadOnly)) {
+    if (errorOut)
+      *errorOut = file.errorString();
+    return false;
+  }
+  const QByteArray payload = file.read(static_cast<qint64>(kMaxQuickBattleBytes) + 1);
+  if (payload.size() > static_cast<qint64>(kMaxQuickBattleBytes))
+    return false;
+  QJsonParseError parseErr{};
+  const QJsonDocument doc = QJsonDocument::fromJson(payload, &parseErr);
+  if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Invalid JSON in quick_battle.json");
+    return false;
+  }
+
+  const QJsonObject obj = doc.object();
+  const int version = obj.value(QStringLiteral("version")).toInt(0);
+  if (version != 1) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Unsupported quick_battle.json version");
+    return false;
+  }
+
+  PureNativeQuickBattleConfig loaded = configOut;
+  if (obj.contains(QStringLiteral("realmFilter"))) {
+    loaded.realmFilter = QuickBattleRealmFilter(
+        std::clamp(obj.value(QStringLiteral("realmFilter")).toInt(int(loaded.realmFilter)), 0, 5));
+  }
+  if (obj.contains(QStringLiteral("mapId"))) {
+    const QString savedMapId = obj.value(QStringLiteral("mapId")).toString().trimmed();
+    if (!savedMapId.isEmpty()) {
+      if (const auto found = findQuickBattleMap(maps, savedMapId)) {
+        loaded.mapId = found->id;
+        loaded.mapName = found->displayName;
+      }
+    }
+  }
+  if (obj.contains(QStringLiteral("rosterPreset"))) {
+    loaded.rosterPreset = QuickBattleRosterPreset(std::clamp(
+        obj.value(QStringLiteral("rosterPreset")).toInt(int(loaded.rosterPreset)), 0, 6));
+  }
+  if (obj.contains(QStringLiteral("customSpeciesCsv"))) {
+    loaded.customSpeciesCsv = obj.value(QStringLiteral("customSpeciesCsv")).toString().left(256);
+  }
+  if (obj.contains(QStringLiteral("difficulty"))) {
+    loaded.difficulty =
+        std::clamp(obj.value(QStringLiteral("difficulty")).toInt(loaded.difficulty), 0, 3);
+  }
+  if (obj.contains(QStringLiteral("modMode"))) {
+    loaded.modMode = QuickBattleModMode(
+        std::clamp(obj.value(QStringLiteral("modMode")).toInt(int(loaded.modMode)), 0, 6));
+  }
+  if (obj.contains(QStringLiteral("wizardCount"))) {
+    loaded.wizardCount = unsigned(
+        std::clamp(obj.value(QStringLiteral("wizardCount")).toInt(int(loaded.wizardCount)), 2, 8));
+  }
+  if (obj.contains(QStringLiteral("teamMode"))) {
+    loaded.teamMode = QuickBattleTeamMode(
+        std::clamp(obj.value(QStringLiteral("teamMode")).toInt(int(loaded.teamMode)), 0, 2));
+  }
+  if (obj.contains(QStringLiteral("startingMana"))) {
+    loaded.startingMana = unsigned(std::clamp(
+        obj.value(QStringLiteral("startingMana")).toInt(int(loaded.startingMana)), 50, 1000));
+  }
+  if (obj.contains(QStringLiteral("wizardHealth"))) {
+    loaded.wizardHealth = unsigned(snapToRange(
+        obj.value(QStringLiteral("wizardHealth")).toInt(int(loaded.wizardHealth)), 100, 800, 20));
+  }
+  if (obj.contains(QStringLiteral("controlLimit"))) {
+    loaded.controlLimit = unsigned(std::clamp(
+        obj.value(QStringLiteral("controlLimit")).toInt(int(loaded.controlLimit)), 0, 30));
+  }
+  if (obj.contains(QStringLiteral("magicItems"))) {
+    loaded.magicItems = unsigned(
+        std::clamp(obj.value(QStringLiteral("magicItems")).toInt(int(loaded.magicItems)), 0, 21));
+  }
+  if (obj.contains(QStringLiteral("placesOfPower"))) {
+    loaded.placesOfPower = unsigned(std::clamp(
+        obj.value(QStringLiteral("placesOfPower")).toInt(int(loaded.placesOfPower)), 0, 15));
+  }
+  if (obj.contains(QStringLiteral("manaSprites"))) {
+    loaded.manaSprites = unsigned(
+        std::clamp(obj.value(QStringLiteral("manaSprites")).toInt(int(loaded.manaSprites)), 0, 50));
+  }
+  if (obj.contains(QStringLiteral("artefacts"))) {
+    loaded.artefacts = unsigned(snapToRange(
+        obj.value(QStringLiteral("artefacts")).toInt(int(loaded.artefacts)), 0, 50, 5));
+  }
+  if (obj.contains(QStringLiteral("lives"))) {
+    loaded.lives =
+        unsigned(std::clamp(obj.value(QStringLiteral("lives")).toInt(int(loaded.lives)), 1, 20));
+  }
+  if (obj.contains(QStringLiteral("gameTime"))) {
+    loaded.gameTime = unsigned(snapToRange(
+        obj.value(QStringLiteral("gameTime")).toInt(int(loaded.gameTime)), 0, 240, 5));
+  }
+  if (obj.contains(QStringLiteral("seed"))) {
+    const qint64 rawSeed = obj.value(QStringLiteral("seed")).toInteger(qint64(loaded.seed));
+    loaded.seed = std::uint32_t(std::clamp<qint64>(rawSeed, 0, 999999));
+  }
+  if (obj.contains(QStringLiteral("commander"))) {
+    loaded.commander = obj.value(QStringLiteral("commander")).toBool(loaded.commander);
+  }
+  if (const auto tVal = obj.value(QStringLiteral("talismans")); tVal.isArray()) {
+    const QJsonArray arr = tVal.toArray();
+    for (int i = 0; i < 3 && i < arr.size(); ++i)
+      loaded.talismans[std::size_t(i)] =
+          unsigned(std::clamp(arr[i].toInt(int(loaded.talismans[std::size_t(i)])), 0, 7));
+  }
+  if (const auto hVal = obj.value(QStringLiteral("handicaps")); hVal.isArray()) {
+    const QJsonArray arr = hVal.toArray();
+    for (int i = 0; i < 8 && i < arr.size(); ++i)
+      loaded.handicaps[std::size_t(i)] =
+          unsigned(std::clamp(arr[i].toInt(int(loaded.handicaps[std::size_t(i)])), 0, 50));
+  }
+
+  // Reconcile legacy map/mode pairing when the saved map is a legacy scenario.
+  if (const auto found = findQuickBattleMap(maps, loaded.mapId)) {
+    if (found->legacyMode)
+      loaded.modMode = *found->legacyMode;
+  }
+
+  const QVector<QString> names = wizardNames.isEmpty() ? defaultWizardNames() : wizardNames;
+  const QVector<QString> colours = quickBattleColourNames();
+  if (const auto pVal = obj.value(QStringLiteral("players")); pVal.isArray()) {
+    const QJsonArray arr = pVal.toArray();
+    for (int i = 0; i < 4 && i < arr.size(); ++i) {
+      if (!arr[i].isObject())
+        continue;
+      const QJsonObject pobj = arr[i].toObject();
+      auto &p = loaded.widgetSetup.players[std::size_t(i)];
+      const int pIdx = std::clamp(pobj.value(QStringLiteral("portraitIndex")).toInt(p.portraitIndex),
+                                  0, std::max(0, int(names.size()) - 1));
+      const int cIdx = std::clamp(pobj.value(QStringLiteral("colourIndex")).toInt(p.colourIndex),
+                                  0, std::max(0, int(colours.size()) - 1));
+      const QString savedName = pobj.value(QStringLiteral("name")).toString().trimmed().left(64);
+      p.portraitIndex = pIdx;
+      p.portraitId = QStringLiteral("wizard-%1").arg(pIdx);
+      p.portraitText = QStringLiteral("W%1").arg(pIdx + 1);
+      p.name = savedName.isEmpty() ? names[pIdx] : savedName;
+      p.colourIndex = cIdx;
+      p.colourId = QStringLiteral("colour-%1").arg(cIdx);
+      p.colourText = colours[cIdx];
+      p.handicap = std::clamp(pobj.value(QStringLiteral("handicap")).toInt(p.handicap), 0, 50);
+      loaded.handicaps[std::size_t(i)] = unsigned(p.handicap);
+    }
+  }
+
+  syncWidgetSetupFromConfig(loaded);
+  if (obj.contains(QStringLiteral("selectionTime"))) {
+    loaded.widgetSetup.values[int(SinglePlayerBattleWidget::Rule::SelectionTime)] = snapToRange(
+        obj.value(QStringLiteral("selectionTime"))
+            .toInt(loaded.widgetSetup.values[int(SinglePlayerBattleWidget::Rule::SelectionTime)]),
+        30, 3000, 10);
+  }
+
+  configOut = std::move(loaded);
   return true;
 }
 

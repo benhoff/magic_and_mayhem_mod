@@ -87,6 +87,7 @@ struct NativeOrderLine {
   QPointF from;
   QPointF to;
   std::optional<game::Point> destinationCell;
+  bool queued = false;
 };
 
 struct NativeGroupedOrderLine {
@@ -94,6 +95,7 @@ struct NativeGroupedOrderLine {
   QPointF from;
   QPointF to;
   unsigned memberCount = 1;
+  bool queued = false;
 };
 
 // Collect active move/attack/follow order lines for selected living owned units
