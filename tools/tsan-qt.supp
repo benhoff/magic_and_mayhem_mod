@@ -1,0 +1,39 @@
+# ThreadSanitizer suppressions for the system (uninstrumented) Qt 6 libraries.
+#
+# Qt is not built with -fsanitize=thread on this host. Queued and
+# BlockingQueuedConnection QMetaObject::invokeMethod calls, queued signal
+# delivery, QThread::wait, and QMediaDevices' private 'PWDevMon' thread all
+# synchronize through futex-based QMutex/QSemaphore/QWaitCondition inside
+# libQt6Core. TSan cannot see that synchronization, so every handoff of memory
+# through Qt (lambda captures, caller stack slots written by the target thread,
+# QSharedData ref counts, QAudioBuffer payloads) is reported as a data race even
+# though Qt orders it correctly.
+#
+# Keep these narrow: they only match reports where a Qt frame or a Qt
+# slot-object trampoline appears in one of the two stacks. Races between two
+# project-only stacks (std::thread, std::mutex, atomics, shared-memory channels)
+# are still reported.
+race:QtPrivate::QCallableObject
+race:QtPrivate::QFunctorSlotObject
+race:QtPrivate::QSlotObject
+race:libQt6Core.so.6
+race:libQt6Multimedia.so.6
+race:libQt6Gui.so.6
+# Qt's GLib event dispatcher wakes threads through eventfd file descriptors
+# inside uninstrumented libglib, which TSan reports as fd races.
+race:libglib-2.0.so.0
+# Mesa (llvmpipe/gallium) runs its own rasterizer and fence threads and
+# synchronizes them with its own primitives; its internal mutex create/lock/
+# destroy sequences are reported against whichever project frame issued the GL
+# call. Qt's accessibility/session D-Bus thread takes libdbus locks in an order
+# TSan flags as an inversion.
+race:libgallium-*.so
+race:libdbus-1.so.3
+race:libQt6DBus.so.6
+deadlock:libdbus-1.so.3
+deadlock:libQt6DBus.so.6
+# QMediaDevices starts a process-lifetime PipeWire device monitor thread that Qt
+# never joins, and QImage conversions run on Qt's global QThreadPool whose idle
+# workers are still parked at process exit.
+thread:QPlatformMediaIntegration::audioDevices
+thread:libQt6Core.so.6
