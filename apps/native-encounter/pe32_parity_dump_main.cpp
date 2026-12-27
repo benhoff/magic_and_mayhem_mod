@@ -213,20 +213,8 @@ void writeCreatureSnapshotJson(std::ostream &os,
     if (it != profile.dynamicSpecies.end())
       mr = it->second.magicResist;
   }
-  const auto popCells = collectPowerPoints(c, profile);
-  bool onPop = (a.ai.active && slot < c.actions.segments.size() &&
-                c.actions.segments[slot].scorePendingFc);
-  if (a.ai.active && !onPop) {
-    const int span = std::max(1, int(a.width));
-    for (const auto &pt : popCells) {
-      if (pt.x >= a.ai.position.x && pt.x < a.ai.position.x + span &&
-          pt.y >= a.ai.position.y && pt.y < a.ai.position.y + span &&
-          pt.z == a.ai.position.z) {
-        onPop = true;
-        break;
-      }
-    }
-  }
+  // Exact Chaos.exe creature+0xfc (gateFC) matches oracle_observer.c on_pop directly.
+  const bool onPop = (a.ai.active && a.ai.gateFC != 0u);
   const std::uint32_t statusMask = computeStatusMask(c, slot);
   const auto *exec = (slot < c.execution.size()) ? &c.execution[slot] : nullptr;
   const auto *m = (slot < c.maintenance.size()) ? &c.maintenance[slot] : nullptr;
@@ -1170,19 +1158,7 @@ int runMicroDiff(const fs::path &install,
         const int pe32Own = mission.pe32OwnerForNativeOwner(cr.ai.owner);
         if (pe32Own >= 0 && pe32Own < 8)
           ++livingByOwner[std::size_t(pe32Own)];
-        const int span = std::max(1, int(cr.width));
-        bool onPop = (slot < snapC.actions.segments.size() &&
-                      snapC.actions.segments[slot].scorePendingFc);
-        if (!onPop) {
-          for (const auto &pt : popCells) {
-            if (pt.x >= cr.ai.position.x && pt.x < cr.ai.position.x + span &&
-                pt.y >= cr.ai.position.y && pt.y < cr.ai.position.y + span &&
-                pt.z == cr.ai.position.z) {
-              onPop = true;
-              break;
-            }
-          }
-        }
+        const bool onPop = (cr.ai.gateFC != 0u);
         if (onPop) {
           ++totalOccupiedPoP;
           if (pe32Own >= 0 && pe32Own < 8)
@@ -1322,8 +1298,11 @@ int runMicroDiff(const fs::path &install,
       if (!cr.ai.active || cr.ai.health == 0)
         continue;
       for (unsigned o = 0u; o < 8u; ++o) {
-        if (cr.ai.visible[o] != 0 && visOwner[o] < 255u)
-          ++visOwner[o];
+        if (cr.ai.visible[o] != 0) {
+          const int pe32Own = mission.pe32OwnerForNativeOwner(int(o));
+          if (pe32Own >= 0 && pe32Own < 8 && visOwner[std::size_t(pe32Own)] < 255u)
+            ++visOwner[std::size_t(pe32Own)];
+        }
       }
     }
     char shBuf[16];

@@ -550,65 +550,9 @@ cs::model::Cell clampSavedTileToArena(const CampaignMissionConfig &config,
   return config.coordTransform.toArena(scriptPos, dims.z);
 }
 
-void applySavedActorPlacementAndCommand(
-    cs::Continuation &c, cs::NativeCreatureGeometry &geom,
-    cs::model::OwnedCreatureCommands &commands,
-    const CampaignMissionConfig &config, unsigned chosenSlot,
-    cs::model::Cell stand, const assets::SavedWorldCreature &sc,
-    CampaignMissionSession::OriginalBattleImportReport &report,
-    std::optional<cs::model::Cell> reserveCell = std::nullopt) {
+void restoreSavedCreatureStatuses(cs::Continuation &c, unsigned chosenSlot,
+                                  const assets::SavedWorldCreature &sc) {
   auto &actor = c.world.creatures[chosenSlot];
-  const auto dims = c.world.dimensions;
-  actor.ai.active = true;
-  actor.ai.position = stand;
-  if (sc.hasHome && (sc.homeX != 0 || sc.homeY != 0 || sc.homeZ != 0)) {
-    actor.ai.home = clampSavedTileToArena(config, dims, sc.homeX, sc.homeY, sc.homeZ);
-  } else {
-    actor.ai.home = stand;
-  }
-  actor.destination = stand;
-  if (config.coordTransform.scriptWidth <= 0 &&
-      sc.chosenDestX650 >= 0 && sc.chosenDestX650 < dims.x &&
-      sc.chosenDestY654 >= 0 && sc.chosenDestY654 < dims.y &&
-      sc.chosenDestZ658 >= 0 && sc.chosenDestZ658 < dims.z) {
-    actor.chosenDestination = {sc.chosenDestX650, sc.chosenDestY654, sc.chosenDestZ658};
-  } else {
-    actor.chosenDestination = clampSavedTileToArena(
-        config, dims, sc.chosenDestX650, sc.chosenDestY654, sc.chosenDestZ658);
-  }
-  if (chosenSlot < c.execution.size()) {
-    auto &exec = c.execution[chosenSlot];
-    if (sc.hasRoamState) {
-      exec.roamHome = (sc.roamHomeX != 0 || sc.roamHomeY != 0 || sc.roamHomeZ != 0)
-                          ? clampSavedTileToArena(config, dims, sc.roamHomeX,
-                                                  sc.roamHomeY, sc.roamHomeZ)
-                          : stand;
-      exec.roamRange = sc.roamRangeBdb;
-      exec.roamKind = sc.roamKindBdf;
-      exec.roamAnnulus = sc.roamAnnulusBe3;
-      exec.roamInterval = sc.roamIntervalBe7;
-      exec.roamCooldown = sc.roamCooldownBeb;
-      exec.fearBias = sc.fearBiasBef;
-    } else {
-      exec.roamHome = stand;
-    }
-  }
-  geom.snap(actor, stand);
-  // Preserve exact sub-tile finePosition (worldX/Y/Z) decoded from Creature::Save
-  // when placed at its saved tile cell so mid-stride movement continues seamlessly.
-  const auto savedTargetCell =
-      clampSavedTileToArena(config, dims, sc.tileX, sc.tileY, sc.tileZ);
-  if (stand == savedTargetCell &&
-      (sc.worldX != 0 || sc.worldY != 0 || sc.worldZ != 0)) {
-    actor.finePosition = {sc.worldX, sc.worldY, sc.worldZ};
-  }
-  if (reserveCell.has_value())
-    geom.reserve(actor, *reserveCell, true);
-  else
-    geom.reserve(actor, stand, true);
-  if (chosenSlot < c.native.animation.size())
-    c.native.animation[chosenSlot] = {};
-  commands.reset(actor);
   // Restore active PE32 status buffs, debuffs, combat timers, and flags decoded
   // from Creature::Save (0x00524df0). Scripted buffs (e.g. Greek R12 Haste=9976,
   // Medieval R2 IronSkin=65535) exceed 2000 ticks, so cap at 65535 rather than 2000.
@@ -706,14 +650,77 @@ void applySavedActorPlacementAndCommand(
     }
     if (sc.status8c5 > 0u)
       maint.status8c5 = std::min(sc.status8c5, 65535u);
-    // Exact Chaos.exe +0x8cd: -1 means not stoned, >= 0 means petrified counter.
-    maint.status8cd = (sc.stone8cd > 0) ? std::min(sc.stone8cd, 65535) : 0;
+    // Exact Chaos.exe +0x8cd: 0 = not stoned, > 0 = petrifying countdown (1 -> -1),
+    // -1 = permanently petrified (kPe32PetrifyPermanentSentinel).
+    maint.status8cd = (sc.stone8cd < 0) ? -1 : std::min(sc.stone8cd, 65535);
     if (sc.poison8d5 > 0u) {
       maint.status8d5 = std::min(sc.poison8d5, 255u);
       maint.status8d9 = sc.poisonTick8d9;
       maint.status8dd = sc.poisonSource8dd < 8u ? sc.poisonSource8dd : 0u;
     }
   }
+}
+
+void applySavedActorPlacementAndCommand(
+    cs::Continuation &c, cs::NativeCreatureGeometry &geom,
+    cs::model::OwnedCreatureCommands &commands,
+    const CampaignMissionConfig &config, unsigned chosenSlot,
+    cs::model::Cell stand, const assets::SavedWorldCreature &sc,
+    CampaignMissionSession::OriginalBattleImportReport &report,
+    std::optional<cs::model::Cell> reserveCell = std::nullopt) {
+  auto &actor = c.world.creatures[chosenSlot];
+  const auto dims = c.world.dimensions;
+  actor.ai.active = true;
+  actor.ai.position = stand;
+  if (sc.hasHome && (sc.homeX != 0 || sc.homeY != 0 || sc.homeZ != 0)) {
+    actor.ai.home = clampSavedTileToArena(config, dims, sc.homeX, sc.homeY, sc.homeZ);
+  } else {
+    actor.ai.home = stand;
+  }
+  actor.destination = stand;
+  if (config.coordTransform.scriptWidth <= 0 &&
+      sc.chosenDestX650 >= 0 && sc.chosenDestX650 < dims.x &&
+      sc.chosenDestY654 >= 0 && sc.chosenDestY654 < dims.y &&
+      sc.chosenDestZ658 >= 0 && sc.chosenDestZ658 < dims.z) {
+    actor.chosenDestination = {sc.chosenDestX650, sc.chosenDestY654, sc.chosenDestZ658};
+  } else {
+    actor.chosenDestination = clampSavedTileToArena(
+        config, dims, sc.chosenDestX650, sc.chosenDestY654, sc.chosenDestZ658);
+  }
+  if (chosenSlot < c.execution.size()) {
+    auto &exec = c.execution[chosenSlot];
+    if (sc.hasRoamState) {
+      exec.roamHome = (sc.roamHomeX != 0 || sc.roamHomeY != 0 || sc.roamHomeZ != 0)
+                          ? clampSavedTileToArena(config, dims, sc.roamHomeX,
+                                                  sc.roamHomeY, sc.roamHomeZ)
+                          : stand;
+      exec.roamRange = sc.roamRangeBdb;
+      exec.roamKind = sc.roamKindBdf;
+      exec.roamAnnulus = sc.roamAnnulusBe3;
+      exec.roamInterval = sc.roamIntervalBe7;
+      exec.roamCooldown = sc.roamCooldownBeb;
+      exec.fearBias = sc.fearBiasBef;
+    } else {
+      exec.roamHome = stand;
+    }
+  }
+  geom.snap(actor, stand);
+  // Preserve exact sub-tile finePosition (worldX/Y/Z) decoded from Creature::Save
+  // when placed at its saved tile cell so mid-stride movement continues seamlessly.
+  const auto savedTargetCell =
+      clampSavedTileToArena(config, dims, sc.tileX, sc.tileY, sc.tileZ);
+  if (stand == savedTargetCell &&
+      (sc.worldX != 0 || sc.worldY != 0 || sc.worldZ != 0)) {
+    actor.finePosition = {sc.worldX, sc.worldY, sc.worldZ};
+  }
+  if (reserveCell.has_value())
+    geom.reserve(actor, *reserveCell, true);
+  else
+    geom.reserve(actor, stand, true);
+  if (chosenSlot < c.native.animation.size())
+    c.native.animation[chosenSlot] = {};
+  commands.reset(actor);
+  restoreSavedCreatureStatuses(c, chosenSlot, sc);
   if (!sc.commands.empty()) {
     const std::size_t cmdIdx = static_cast<std::size_t>(
         std::clamp(sc.activeCommandIndex, 0,
@@ -2369,10 +2376,17 @@ void CampaignMissionSession::restoreSavedWizards(
       actor.ai.owner = 0;
     }
 
-    // Preserve immutable profile maximumHealth on wizard controller slots (validateNativeWizardConfiguration).
-    const unsigned maxHp = std::max(1u, actor.ai.maximumHealth);
-    resetCombatSlot(c, chosenSlot, maxHp);
-    actor.ai.health = std::clamp(static_cast<unsigned>(sc.health), 1u, maxHp);
+    // Preserve saved wizard maximumHealth overrides (including dynamic pool wizard
+    // slots and difficulty-scaled / scripted wizard HP overrides; validated by
+    // validateNativeWizardConfiguration up to 100000).
+    const unsigned restoredMaxHp = std::clamp(
+        std::max({actor.ai.maximumHealth,
+                  sc.maxHealth > 0 ? static_cast<unsigned>(sc.maxHealth) : 0u,
+                  sc.health > 0 ? static_cast<unsigned>(sc.health) : 0u}),
+        1u, 100000u);
+    actor.ai.maximumHealth = restoredMaxHp;
+    resetCombatSlot(c, chosenSlot, restoredMaxHp);
+    actor.ai.health = std::clamp(static_cast<unsigned>(sc.health), 1u, restoredMaxHp);
 
     if (c.native.wizards && chosenSlot < c.native.wizards->admission.resource.size()) {
       unsigned maxMana = 0u;
@@ -2601,6 +2615,7 @@ void CampaignMissionSession::restoreSavedCreatures(
       const std::uint32_t chosenGen =
           chosenSlot < c.generations.size() ? c.generations[chosenSlot] : 1u;
       resetCombatSlot(c, chosenSlot, sp.maximumHealth);
+      restoreSavedCreatureStatuses(c, chosenSlot, sc);
       actor.ai.active = true;
       actor.ai.health = 0u;
       actor.ai.corpseA = sc.corpseState[0];

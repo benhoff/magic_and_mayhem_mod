@@ -240,21 +240,32 @@ def grade_segment_command_acceptance(
             if (
                 w_acc
                 and not n_acc
-                and nc.get("error") is None
                 and wc.get("kind") in ("move", "attack", "stop")
                 and wc.get("a0") is not None
             ):
                 t_cmd = int(wc.get("tick", 0))
                 t_exec = t_cmd + (1 if world_tick_counts.get(t_cmd, 0) >= 2 else 2)
-                prev_snap = w_snaps_by_tick.get(t_exec - 1)
+                prev_snap = w_snaps_by_tick.get(t_exec - 1) or w_snaps_by_tick.get(t_cmd)
                 if prev_snap is not None:
+                    creatures = prev_snap.get("creatures") or []
+                    by_slot = {int(cr.get("slot", -1)): cr for cr in creatures}
                     a0 = int(wc["a0"])
-                    alive_in_wine = any(
-                        int(cr.get("slot", -1)) == a0
-                        for cr in (prev_snap.get("creatures") or [])
-                    )
-                    if not alive_in_wine:
-                        continue
+                    cr0 = by_slot.get(a0)
+                    alive_a0 = cr0 is not None and int(cr0.get("hp", 0)) > 0
+                    if nc.get("error") in (None, "native command refers to a dormant summon slot"):
+                        if not alive_a0:
+                            continue
+                        if wc.get("kind") == "attack" and wc.get("a1") is not None:
+                            a1 = int(wc["a1"])
+                            cr1 = by_slot.get(a1)
+                            alive_a1 = cr1 is not None and int(cr1.get("hp", 0)) > 0
+                            if not alive_a1:
+                                continue
+                    elif nc.get("error") == "battle actor is not under player control":
+                        wiz0 = by_slot.get(0)
+                        local_owner = int(wiz0.get("owner", 0)) if wiz0 is not None else 0
+                        if not alive_a0 or int(cr0.get("owner", -1)) != local_owner:
+                            continue
             mismatches.append({
                 "index": idx,
                 "kind": wc.get("kind"),

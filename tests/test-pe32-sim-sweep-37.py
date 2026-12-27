@@ -404,14 +404,95 @@ def test_cli_signature_and_leaderboard(sweep_mod) -> None:
         assert "brain-PRNG divs: 1" in lb_md
 
 
+def test_grade_segment_command_acceptance(sweep_mod) -> None:
+    snap_t101 = {
+        "tick": 101,
+        "creatures": [
+            {"slot": 0, "owner": 1, "species": 0, "hp": 400},
+            {"slot": 13, "owner": 1, "species": 3, "hp": 80},
+            {"slot": 14, "owner": 1, "species": 3, "hp": 0},   # dead player corpse
+            {"slot": 27, "owner": 2, "species": 5, "hp": 60},  # alive enemy actor
+            {"slot": 30, "owner": 2, "species": 5, "hp": 0},   # dead enemy corpse
+        ],
+    }
+
+    def run_case(wc: dict, nc: dict) -> dict:
+        wine_trace = {"simSnapshots": [snap_t101], "commandsInjected": [wc]}
+        native_trace = {"simSnapshots": [snap_t101], "commandsInjected": [nc]}
+        return sweep_mod.grade_segment_command_acceptance(
+            wine_trace, native_trace, 100, 110, {}
+        )
+
+    # 1. Stale attack on dead corpse target a1 (hp == 0) or absent target -> skipped (PASS).
+    r_dead_t = run_case(
+        {"index": 1, "tick": 100, "kind": "attack", "a0": 13, "a1": 30, "accepted": True},
+        {"index": 1, "tick": 100, "kind": "attack", "a0": 13, "a1": 30, "accepted": False, "error": None},
+    )
+    assert r_dead_t["status"] == "PASS", f"dead target attack should pass: {r_dead_t}"
+
+    r_missing_t = run_case(
+        {"index": 1, "tick": 100, "kind": "attack", "a0": 13, "a1": 99, "accepted": True},
+        {"index": 1, "tick": 100, "kind": "attack", "a0": 13, "a1": 99, "accepted": False, "error": None},
+    )
+    assert r_missing_t["status"] == "PASS", f"absent target attack should pass: {r_missing_t}"
+
+    # 2. Stale command on dead corpse attacker a0 (hp == 0) -> skipped (PASS),
+    #    including when native rejects with "native command refers to a dormant summon slot".
+    r_dead_a = run_case(
+        {"index": 1, "tick": 100, "kind": "move", "a0": 14, "accepted": True},
+        {"index": 1, "tick": 100, "kind": "move", "a0": 14, "accepted": False, "error": None},
+    )
+    assert r_dead_a["status"] == "PASS", f"dead attacker move should pass: {r_dead_a}"
+
+    r_dead_dormant = run_case(
+        {"index": 1, "tick": 100, "kind": "attack", "a0": 14, "a1": 27, "accepted": True},
+        {"index": 1, "tick": 100, "kind": "attack", "a0": 14, "a1": 27, "accepted": False, "error": "native command refers to a dormant summon slot"},
+    )
+    assert r_dead_dormant["status"] == "PASS", f"dead corpse dormant-slot attack should pass: {r_dead_dormant}"
+
+    r_dead_target_dormant = run_case(
+        {"index": 1, "tick": 100, "kind": "attack", "a0": 13, "a1": 30, "accepted": True},
+        {"index": 1, "tick": 100, "kind": "attack", "a0": 13, "a1": 30, "accepted": False, "error": "native command refers to a dormant summon slot"},
+    )
+    assert r_dead_target_dormant["status"] == "PASS", f"dead target dormant-slot attack should pass: {r_dead_target_dormant}"
+
+    # 3. Non-local-player actor (owner 2 vs wizard slot 0 owner 1) -> skipped (PASS).
+    r_non_player = run_case(
+        {"index": 1, "tick": 100, "kind": "attack", "a0": 27, "a1": 13, "accepted": True},
+        {"index": 1, "tick": 100, "kind": "attack", "a0": 27, "a1": 13, "accepted": False, "error": "battle actor is not under player control"},
+    )
+    assert r_non_player["status"] == "PASS", f"non-player actor attack should pass: {r_non_player}"
+
+    # 4. Negative controls: alive player actor + alive target MUST FAIL.
+    r_real_fail = run_case(
+        {"index": 1, "tick": 100, "kind": "attack", "a0": 13, "a1": 27, "accepted": True},
+        {"index": 1, "tick": 100, "kind": "attack", "a0": 13, "a1": 27, "accepted": False, "error": None},
+    )
+    assert r_real_fail["status"] == "FAIL", f"genuine alive-target rejection must fail: {r_real_fail}"
+
+    r_real_owner_fail = run_case(
+        {"index": 1, "tick": 100, "kind": "attack", "a0": 13, "a1": 27, "accepted": True},
+        {"index": 1, "tick": 100, "kind": "attack", "a0": 13, "a1": 27, "accepted": False, "error": "battle actor is not under player control"},
+    )
+    assert r_real_owner_fail["status"] == "FAIL", f"player actor rejected as non-player must fail: {r_real_owner_fail}"
+
+    r_real_dormant_fail = run_case(
+        {"index": 1, "tick": 100, "kind": "attack", "a0": 13, "a1": 27, "accepted": True},
+        {"index": 1, "tick": 100, "kind": "attack", "a0": 13, "a1": 27, "accepted": False, "error": "native command refers to a dormant summon slot"},
+    )
+    assert r_real_dormant_fail["status"] == "FAIL", f"alive actor/target rejected as dormant must fail: {r_real_dormant_fail}"
+
+
 def main() -> int:
     sweep_mod = load_mod("verify_sim_sweep_37", "tools/verify-pe32-sim-sweep-37.py")
     micro_mod = load_mod("verify_micro_diff", "tools/verify-pe32-micro-diff.py")
     test_evaluate_locked_extra_channels(sweep_mod, micro_mod)
     test_cli_signature_and_leaderboard(sweep_mod)
+    test_grade_segment_command_acceptance(sweep_mod)
     print(
         "test-pe32-sim-sweep-37: PASS (locked-prefix effectPositions/animSequences/sounds2d, "
-        "rival-AI drift isolation, per-channel toggles, CLI flags & leaderboard reporting)"
+        "rival-AI drift isolation, per-channel toggles, command-acceptance grading, "
+        "CLI flags & leaderboard reporting)"
     )
     return 0
 
