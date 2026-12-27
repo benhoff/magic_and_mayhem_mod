@@ -16,6 +16,7 @@ import pe32_oracle_v4 as v4  # noqa: E402
 def load_mod(name: str, rel: str):
     spec = importlib.util.spec_from_file_location(name, REPO / rel)
     mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
 
@@ -346,14 +347,52 @@ def test_exact_first_tick_first_field_divergence(micro_mod):
     d_fw_fg = micro_mod.diff_micro_traces(fw_w, fw_n, compare_fow=True)
     assert d_fw_fg["exactMatch"] is False
     assert d_fw_fg["firstFowDivergence"]["field"] == "fowGrid"
-    # Active dynamic-light effect in the current FOW sweep window allows fowHash delta
-    # when fowLit & fowSubTick match, while still catching fowLit divergence immediately.
+    # Active dynamic-light effect in the current FOW sweep window allows mid-sweep
+    # (fowSubTick != 0) fowHash/extra-lit blend when w_lit >= n_lit, while still
+    # catching w_lit < n_lit mid-sweep and any fowLit mismatch on subTick == 0.
     fw_w["effectPositions"] = [{"tick": 2, "effectType": 13, "spellId": 71, "cell": [10, 10, 4]}]
     assert micro_mod.diff_micro_traces(fw_w, fw_n, compare_fow=True)["exactMatch"] is True
-    fw_n["fowHashes"][0]["fowLit"] = 519
+    fw_n["fowHashes"][0]["fowLit"] = 519  # w_lit(520) >= n_lit(519) on subTick=1 -> allowed
+    assert micro_mod.diff_micro_traces(fw_w, fw_n, compare_fow=True)["exactMatch"] is True
+    fw_n["fowHashes"][0]["fowLit"] = 521  # w_lit(520) < n_lit(521) -> caught!
     d_fw_lit = micro_mod.diff_micro_traces(fw_w, fw_n, compare_fow=True)
     assert d_fw_lit["exactMatch"] is False
     assert d_fw_lit["firstFowDivergence"]["field"] == "fowGrid"
+    # On commit subTick == 0, even w_lit > n_lit must be caught immediately.
+    fw_w["fowHashes"][0]["fowSubTick"] = 0
+    fw_n["fowHashes"][0]["fowSubTick"] = 0
+    fw_n["fowHashes"][0]["fowLit"] = 519
+    d_fw_sub0 = micro_mod.diff_micro_traces(fw_w, fw_n, compare_fow=True)
+    assert d_fw_sub0["exactMatch"] is False
+    assert d_fw_sub0["firstFowDivergence"]["field"] == "fowGrid"
+    # Dead-player spectator camera (localPlayer == 15): skips shroudGrid/fowGrid
+    # camera-disc reveal mismatch while still enforcing visByOwner.
+    fw_w["fowHashes"][0]["localPlayer"] = 15
+    fw_n["fowHashes"][0]["localPlayer"] = 15
+    fw_n["fowHashes"][0]["shroudHash"] = "0xdeadbeef"
+    assert micro_mod.diff_micro_traces(fw_w, fw_n, compare_fow=True)["exactMatch"] is True
+    fw_n["fowHashes"][0]["visByOwner"] = [9, 1, 0, 0, 0, 0, 0, 0]
+    d_fw_spec_vis = micro_mod.diff_micro_traces(fw_w, fw_n, compare_fow=True)
+    assert d_fw_spec_vis["exactMatch"] is False
+    assert d_fw_spec_vis["firstFowDivergence"]["field"] == "visByOwner"
+
+    # AI-duel Apprentice/Initiate (difficulty 0/1) opening window caps at first
+    # 0x006a29d8 0x0040ed48 AI jitter draw rather than hardcoded 3 ticks.
+    fuzz_mod = load_mod("fuzz_micro_test", "tools/fuzz-pe32-micro-diff.py")
+    ai_arena = fuzz_mod.ARENAS["medieval16_overlord_finale_clash"]
+    ai_case = fuzz_mod.FuzzCase(
+        name="unit_ai_jitter", arena="medieval16_overlord_finale_clash",
+        difficulty=1, seed=728, ticks=3, commands="",
+    )
+    ai_w = copy.deepcopy(wine)
+    ai_n = copy.deepcopy(wine)
+    # Diverge at tick 3 (after tick-2 0x0040ed48 jitter), while ticks 1..2 match.
+    ai_w["prngDraws"] = [
+        {"tick": 2, "instance": "0x006a29d8", "callerVa": "0x0040ed48", "value": 12345},
+    ]
+    ai_n["simSnapshots"][2]["creatures"][0]["cell"] = [12, 70, 4]
+    ai_res = fuzz_mod.evaluate_ai_duel_parity(ai_w, ai_n, micro_mod=micro_mod, arena=ai_arena, case=ai_case)
+    assert ai_res["openingTicks"] == 1 and ai_res["openingExact"] is True, f"AI jitter cap failed: {ai_res}"
 
     # .sav cutover (min_tick=2): pre-cutover inventory deltas fold into baseline and
     # post-cutover totalExperience compares only the XP delta earned at ticks >= min_tick.

@@ -836,8 +836,16 @@ void advanceExtendedWizardEffects(
                   1029u, 0u, 0u, sites[si].position});
         }
       } else if (ws.popEffectAllocTick[si] != 0u) {
-        if (ws.popEffectAllocTick[si] <= 12u)
-          ++ws.preClusterLowSlotCredits;
+        if (ws.popEffectAllocTick[si] <= 12u) {
+          const bool hasActiveFireCluster = std::any_of(
+              ws.effects.begin(), ws.effects.end(), [](const auto &ef) {
+                return ef.active && ef.extended && ef.spell == 58u &&
+                       ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+                       ef.extended->hopsRemaining == 64u && ef.extended->damage > 0;
+              });
+          if (hasActiveFireCluster)
+            ++ws.preClusterLowSlotCredits;
+        }
         ws.popEffectAllocTick[si] = 0u;
       }
     }
@@ -929,7 +937,8 @@ void advanceExtendedWizardEffects(
       break;
     case cs::NativeExtendedEffectKind::persistentZone:
       if (s.economy.originalRules &&
-          (e.spell == 75u || (e.spell == 58u && e.extended->damage == 0)) &&
+          (e.spell == 75u || e.spell == 35u || e.spell == 65u || e.spell == 68u ||
+           (e.spell == 58u && e.extended->damage == 0)) &&
           e.placement.parameters[kPe32FireClusterOrdParam] > 0u) {
         bool deferToLaterFireCluster = false;
         for (unsigned j = i + 1u; j < s.effects.size(); ++j) {
@@ -963,9 +972,8 @@ void advanceExtendedWizardEffects(
               fe.extended->hopsRemaining != 64u || fe.extended->trailCells.empty())
             continue;
           unsigned minBirth = UINT32_MAX;
-          for (std::size_t k = 0u;
-               k < fe.extended->trailCells.size() && k < fe.placement.parameters.size(); ++k) {
-            minBirth = std::min(minBirth, fe.placement.parameters[k] & 0x7ffu);
+          for (std::size_t k = 0u; k < fe.extended->trailCells.size(); ++k) {
+            minBirth = std::min(minBirth, fireTileMetaAt(fe, k) & 0x7ffu);
           }
           if (minBirth < blastStartTick) {
             alreadyTicked[j] = true;
@@ -1020,7 +1028,8 @@ void advanceExtendedWizardEffects(
         // so earlier-slot creature projectiles resolve before newly cast Clone/RaiseDead.
         break;
       }
-      if (s.economy.originalRules && e.spell == 75u &&
+      if (s.economy.originalRules &&
+          (e.spell == 75u || e.spell == 35u || e.spell == 65u || e.spell == 68u) &&
           e.placement.parameters[kPe32FireClusterOrdParam] > 0u) {
         bool deferToLaterFireCluster = false;
         for (unsigned j = i + 1u; j < s.effects.size(); ++j) {
@@ -1085,7 +1094,8 @@ void advanceExtendedWizardEffects(
           auto &maint = c.maintenance.at(a.ai.slot);
           maint.marker750 = 0u;
           maint.lifespan = int(a.height + 3u) * 10;
-          a.block723 = 1u;
+          if (!ws.economy.originalRules)
+            a.block723 = 1u;
           recordSimulationCue(c, {0u, nowTick, SimulationCueKind::effectCue,
                                   731u, a.ai.slot, 38u, node.cell});
           increment(ws.impacts);

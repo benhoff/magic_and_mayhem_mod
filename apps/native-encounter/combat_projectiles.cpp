@@ -56,9 +56,11 @@ unsigned allocatePe32FireClusterOrdForSlot(const cs::Continuation &c,
   unsigned skipFree = unassignedOtherActive;
   for (unsigned ord = 0u; ord < 1023u; ++ord) {
     bool used = false;
-    for (std::size_t k = 0u;
-         k < fex.trailCells.size() && k < fire.placement.parameters.size(); ++k) {
-      if (((fire.placement.parameters[k] >> 22u) & 0x3ffu) == ord) {
+    for (std::size_t k = 0u; k < fex.trailCells.size(); ++k) {
+      const unsigned meta =
+          (k < 63u) ? fire.placement.parameters[k]
+                    : ((k - 63u) < fex.fireTileMeta.size() ? fex.fireTileMeta[k - 63u] : 0u);
+      if (((meta >> 22u) & 0x3ffu) == ord) {
         used = true;
         break;
       }

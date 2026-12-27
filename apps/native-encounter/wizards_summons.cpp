@@ -975,7 +975,7 @@ bool WizardFrame::launchSummonThrow(unsigned actor, unsigned spell, m::Cell aim)
       if (s.economy.originalRules) {
         e.placement.parameters[spell_detail::kPe32FireClusterOrdParam] =
             spell_detail::allocatePe32FireClusterOrd(s, c.native.tick, 2u,
-                                                     &c.native.projectiles);
+                                                     &c.native.projectiles, 0u);
       }
       ex.trailCells.push_back(ex.origin);
       e.extended = std::move(ex);

@@ -145,7 +145,11 @@ void maintainCreature(AutonomousCreature &a, CreatureExecution &e,
     s.effect(a, m.damageEffect, 0x2cf);
   }
   decrement(m.status81d);
-  decrement(m.status819);
+  if (m.status819 > 0 && --m.status819 == 0 && s.expireLevitate) {
+    s.expireLevitate(a);
+    if (!a.ai.active)
+      return;
+  }
   m.timer660 = unsigned(std::max(0, signedWord(m.timer660 - 1u)));
   if (a.animationKind == 3) {
     if (a.ai.flying) {

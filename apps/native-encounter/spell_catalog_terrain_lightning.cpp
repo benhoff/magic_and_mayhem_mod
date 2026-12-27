@@ -102,7 +102,7 @@ bool applyDisenchantToSlot(cs::Continuation &c, const Profile &profile,
   clearU(maint.flight809);
   clearU(maint.status819);
   clearU(maint.status81d);
-  if (maint.status8cd != 0) {
+  if (!s.economy.originalRules && maint.status8cd != 0) {
     maint.status8cd = 0;
     stripped = true;
   }
@@ -126,7 +126,7 @@ bool applyDisenchantToSlot(cs::Continuation &c, const Profile &profile,
     stripped = true;
   }
   clearActorArtifactEffects(c, slot);
-  if (a.specialVision && a.ai.type != 13) {
+  if (a.specialVision && (s.economy.originalRules || a.ai.type != 13)) {
     a.specialVision = 0;
     stripped = true;
   }

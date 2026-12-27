@@ -442,6 +442,20 @@ void CampaignMissionSession::configurePortalCaptureAndEffectType(
                 c.native.animation[a->slot].body.bound = false;
               if (a->slot < c.execution.size())
                 c.execution[a->slot].actionCallback = 0u;
+              // Exact Chaos.exe 0x00514a9b: OnActorDeath returned 1 BEFORE Creature::Die,
+              // so peers targeting this captured actor never had ai.target cleared.
+              for (std::size_t pi = 0u;
+                   pi < c.world.creatures.size() && pi < preStepCreatureTargets_.size();
+                   ++pi) {
+                if (pi == a->slot)
+                  continue;
+                auto &peer = c.world.creatures[pi];
+                if (peer.ai.active && peer.ai.health > 0u &&
+                    preStepCreatureTargets_[pi] == int(a->slot) &&
+                    peer.ai.target == -1) {
+                  peer.ai.target = int(a->slot);
+                }
+              }
               syncMixedSummonSource(c, a->slot);
               if (c.native.ownerSources)
                 cs::updateNativeWorldPlannerSources(c);

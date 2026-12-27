@@ -34,8 +34,8 @@ enum class MaintenanceAnimation {
 enum class MaintenanceColor { add, clear, remove, tick };
 struct MaintenanceServices {
   std::function<void(AutonomousCreature &)> repairAnimation, refresh,
-      expireStatus, bonusWork, expireForm, repairStatus, removeFromWorld,
-      remove, repairFlight, action, activate, diagnostic;
+      expireStatus, bonusWork, expireForm, expireLevitate, repairStatus,
+      removeFromWorld, remove, repairFlight, action, activate, diagnostic;
   std::function<unsigned()> random;
   std::function<void(AutonomousCreature &, MaintenanceColor, unsigned)> color;
   // Engine scoring and owner-resource consequences remain explicit services.

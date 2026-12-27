@@ -973,6 +973,59 @@ void Combat::updateActorColor(unsigned slot, m::MaintenanceColor op, unsigned ke
   }
 }
 
+void Combat::endLevitate(m::AutonomousCreature &a) {
+  // Exact Chaos.exe 0x00520e70 (Creature::EndLevitate):
+  // Clears levitation timer (+0x798), push locks (+0x723/+0x722), flight flag (+0x104
+  // for non-flyers without Ornithopter animationKind==3), and if airborne (+0x108),
+  // records fallStartZ (+0xa4 = landingKind), releases melee engagement, and enters
+  // behavior 16 (FALLING).
+  const unsigned slot = a.ai.slot;
+  auto &maint = c.maintenance.at(slot);
+  auto &exec = c.execution.at(slot);
+  maint.status819 = 0u;
+  a.block723 = 0u;
+  exec.block722 = 0u;
+  const bool canFly =
+      a.ai.type < p->native.types.size() && p->native.types[a.ai.type].canFly;
+  if (!canFly && a.animationKind != 3u)
+    a.flag104 = 0u;
+  if (maint.animation7cc != 0u)
+    maint.animation7cc = 0u;
+  if (a.ai.health == 0u)
+    return;
+  if (!a.ai.flying) {
+    if (a.mode == 0u && commands)
+      commands->reset(a);
+    return;
+  }
+  if (a.ai.type == 27u) {
+    if (commands)
+      commands->reset(a);
+    return;
+  }
+  c.movement.at(slot).landingKind = unsigned(std::max(0, a.ai.position.z));
+  a.ai.marker = 0u;
+  a.blockDE3 = 0u;
+  exec.block962 = 0u;
+  exec.block963 = 0u;
+  if (a.ai.engaged != 0u) {
+    int peerIdx = -1;
+    if (a.ai.action == 10u)
+      peerIdx = a.ai.target;
+    else if (a.ai.action == 20u)
+      peerIdx = a.alternateTarget;
+    a.ai.engaged = 0u;
+    if (peerIdx >= 0 && unsigned(peerIdx) < c.world.creatures.size()) {
+      auto &peer = c.world.creatures[unsigned(peerIdx)];
+      if (peer.ai.incoming > 0u)
+        --peer.ai.incoming;
+    }
+  }
+  exec.dirtyValue = 1u;
+  if (commands)
+    commands->transition(a, 16u);
+}
+
 void Combat::restoreCreatureForm(m::AutonomousCreature &a, unsigned mode) {
   const unsigned slot = a.ai.slot;
   a.mode = mode;

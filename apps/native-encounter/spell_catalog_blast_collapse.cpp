@@ -334,6 +334,22 @@ void extinguishFireOnClearedCell(cs::Continuation &c, const Profile &profile,
       continue;
     auto &fex = *ef.extended;
     if (!fex.trailCells.empty()) {
+      if (&ef == gActiveTickingFireCluster) {
+        bool removedAny = false;
+        for (std::size_t k = 0u; k < fex.trailCells.size(); ++k) {
+          const auto &fc = fex.trailCells[k];
+          if (fc.x == wx && fc.y == wy && fc.z == wz) {
+            const unsigned meta = fireTileMetaAt(ef, k);
+            setFireTileMetaAt(ef, k, (meta & ~0x7ffu) | 0x7ffu);
+            removedAny = true;
+          }
+        }
+        if (removedAny && clearFlags) {
+          clearFlagsAt(wx, wy, wz);
+          clearFlagsAt(wx, wy, wz + 1);
+        }
+        continue;
+      }
       std::size_t writeIdx = 0u;
       bool removedAny = false;
       for (std::size_t k = 0u; k < fex.trailCells.size(); ++k) {
@@ -344,15 +360,13 @@ void extinguishFireOnClearedCell(cs::Continuation &c, const Profile &profile,
         }
         if (writeIdx != k) {
           fex.trailCells[writeIdx] = fex.trailCells[k];
-          if (writeIdx < ef.placement.parameters.size() &&
-              k < ef.placement.parameters.size()) {
-            ef.placement.parameters[writeIdx] = ef.placement.parameters[k];
-          }
+          setFireTileMetaAt(ef, writeIdx, fireTileMetaAt(ef, k));
         }
         ++writeIdx;
       }
       if (removedAny) {
         fex.trailCells.resize(writeIdx);
+        resizeFireTileMeta(ef, writeIdx);
         if (clearFlags) {
           clearFlagsAt(wx, wy, wz);
           clearFlagsAt(wx, wy, wz + 1);
@@ -766,8 +780,8 @@ void triggerUnsupportedDropsAndFalls(
           // active large BlastWave (birthTick > lease.startTick), it ticks AFTER
           // the collapsing ET 45 on c.native.tick (consuming steps=0 today).
           unsigned initSteps = 0u;
-          if (ws.economy.originalRules && k < ef.placement.parameters.size()) {
-            const unsigned birthTick = ef.placement.parameters[k] & 0x7ffu;
+          if (ws.economy.originalRules) {
+            const unsigned birthTick = fireTileMetaAt(ef, k) & 0x7ffu;
             for (const auto &lease : ws.blastPoolLeases) {
               if (lease.admitted >= 512u && birthTick > lease.startTick &&
                   c.native.tick >= lease.startTick) {

@@ -353,9 +353,10 @@ class NativeContext {
     s.tileHeight=[this](unsigned kind){return p_->terrain.at(kind).classification_94;};
     s.animation=[this,&selectedSamples](auto &actor,unsigned sequence,unsigned reverse){selectedSamples=true;play(actor,sequence,reverse);};
     s.sample=[this,&initial](const auto &actor,unsigned bank,unsigned index){if(bank==0x71e)return initial.inlineSample;need(bank>=0xd8&&bank<0xd8+48*4,"native motion profile bank unavailable");return int(actorTypeD8(actor).at((bank-0xd8)/4+index));};
-    s.attack=[this](auto &actor,const auto &target){facing(actor,target.ai.position);play(actor,24+c_.execution.at(actor.ai.slot).animationFacing,0);};
+    s.attack=[&commands](auto &actor,const auto &target){commands.target(actor,std::int32_t(target.ai.slot));};
     s.action=[&commands](auto &actor,unsigned kind){commands.action(actor,kind);};
-    model::initializeMotionSegment(a,c_.execution.at(slot),motion,initial,c_.actions.segments.at(slot),c_.world,{p_->cameraTurn,p_->defaultScalar},s);
+    const bool actorLevitating = slot < c_.maintenance.size() && c_.maintenance.at(slot).status819 > 0u;
+    model::initializeMotionSegment(a,c_.execution.at(slot),motion,initial,c_.actions.segments.at(slot),c_.world,{p_->cameraTurn,p_->defaultScalar,actorLevitating},s);
     if(!selectedSamples)return;
     if(initial.sampleBank==0x71e)motion.samples.fill(initial.inlineSample);
     else {need(initial.sampleBank>=0xd8&&initial.sampleBank<0xd8+48*4,"native sample bank unavailable");const auto base=(initial.sampleBank-0xd8)/4;const auto &values=actorTypeD8(a);for(unsigned i=0;i<48;++i)motion.samples[i]=int(values[i]);
@@ -364,12 +365,14 @@ class NativeContext {
       const bool hasMarkers=std::any_of(markers.begin(),markers.end(),[](int v){return v!=0;});
       if(c_.execution.at(slot).block722 && base==0 && hasMarkers){
         // Exact Chaos.exe CreatureType + 0x78..0xd7 (MarkerHoriz/Vert/Diag)
-        // immediately precedes walk bank 0xd8. Reverse cardinal walks (block722)
-        // decrement samplePtr past index 0 into MarkerDiag[7], MarkerDiag[6]...
-        // before the reverse ANI emits event 2 and rewinds sampleCursor.
-        for(unsigned i=0;i<24;++i)motion.samples[i]=markers[i];
-        for(unsigned i=0;i<24;++i)motion.samples[24+i]=int(values[i]);
-        motion.sampleCursor+=24;motion.initialCursor+=24;
+        // immediately precedes walk bank 0xd8. Keep the trailing 12 markers
+        // (MarkerVert[4..7] + MarkerDiag[0..7]) before values[0..35] so both
+        // reverse cardinal walks (decrementing into MarkerDiag[7..]) AND
+        // forward continuation if block722 clears mid-walk (reading values[24]
+        // past diagonal bank 0x108) stay in exact Chaos.exe memory layout.
+        for(unsigned i=0;i<12;++i)motion.samples[i]=markers[12+i];
+        for(unsigned i=0;i<36;++i)motion.samples[12+i]=int(values[i]);
+        motion.sampleCursor+=12;motion.initialCursor+=12;
       }else if(c_.execution.at(slot).block722 && base==0 && span<192u){
         // Synthetic unit-test fallback when Marker* arrays are not populated.
         for(unsigned i=0;i<48;++i)motion.samples[i]=int(values[i%12]);
@@ -779,7 +782,10 @@ public:
       s.completeSegment=[this,&commands](auto &a){complete(a,commands);};
       s.animation=[this](auto &a,unsigned seq,unsigned rev){play(a,seq,rev);};
       s.occupied=[this](const auto &a,model::Cell p){return !geometry_.cell(a,normalized(p));};
-      s.passable=[this](const auto &a,model::Cell p){return geometry_.legal(a,normalized(p));};
+      // Exact Chaos.exe 0x00414940 -> 0x004f46b0: terrain-only passability (no creature
+      // occupancy check; 0x004f13f0 is invoked separately via s.occupied where needed,
+      // and Tornado descendColumn at 0x00521acb descends past creatures standing below).
+      s.passable=[this](const auto &a,model::Cell p){return geometry_.terrainPassable(a,normalized(p));};
       s.ground=[this](const auto &a,model::Cell p){return geometry_.ground(a,normalized(p));};
       s.random=[this]{return random();};
       s.release=[this](auto &a,model::Cell p){releaseOwned(a,p);};

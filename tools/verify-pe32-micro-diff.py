@@ -3588,8 +3588,14 @@ def diff_micro_traces(
             w_sub = int(wf.get("fowSubTick", 0))
             n_sub = int(nf.get("fowSubTick", 0))
             sav_fow_phase_desync = (min_tick is not None and w_sub != n_sub)
+            # Exact Chaos.exe 0x004f2a9f: once the local player wizard dies,
+            # g_localPlayer (0x00644520) becomes -1 (low nibble 15 in REC_FOW_HASH)
+            # and UpdateFow reveals a radius-0x21 disc around the GUI camera position,
+            # which headless Native does not simulate.
+            spectator_camera_fow = (int(wf.get("localPlayer", 0)) == 15)
             if (
                 not sav_fow_phase_desync
+                and not spectator_camera_fow
                 and w_sh != "0x00000000"
                 and n_sh != "0x00000000"
                 and w_sh != n_sh
@@ -3611,20 +3617,23 @@ def diff_micro_traces(
             # When a dynamic-light effect (e.g. ET 21 Lightning, Fireball, Mist) is
             # active during the current 8-tick FOW sweep window, Chaos.exe 0x004f2ad0
             # may blend viewport-dependent dynamic lights into displayGrid while
-            # fowDirectToDisplay==1 (leaving fowLit and shroudHash unchanged).
-            # Always require exact fowLit and fowSubTick on fresh runs, and bit-exact
-            # fowHash whenever no dynamic-light effect was active in this sweep window.
+            # fowDirectToDisplay==1 (temporarily adding lit cells and changing fowHash
+            # on mid-sweep subTicks != 0 until the next subTick==0 commit restores exact
+            # fowLit and fowHash). Always require exact fowSubTick, exact shroudHash,
+            # and exact fowLit/fowHash on subTick==0 and on all non-light-fx ticks.
             has_recent_light_fx = any(
                 t in w_any_fx_ticks
                 for t in range(max(1, tick - w_sub), tick + 1)
             )
+            mid_sweep_light_blend = has_recent_light_fx and w_sub != 0 and w_lit >= n_lit
             fow_hash_mismatch = (
                 not sav_fow_phase_desync
+                and not spectator_camera_fow
                 and w_fh != "0x00000000"
                 and n_fh != "0x00000000"
                 and (
-                    w_lit != n_lit
-                    or w_sub != n_sub
+                    w_sub != n_sub
+                    or (w_lit != n_lit and not mid_sweep_light_blend)
                     or (w_fh != n_fh and not has_recent_light_fx)
                 )
             )

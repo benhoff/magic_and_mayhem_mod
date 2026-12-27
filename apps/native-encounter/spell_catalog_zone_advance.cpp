@@ -296,58 +296,62 @@ void stepTangleVinePillar(cs::Continuation &c, const Profile &profile,
                                      dims, c.native.regionalMaintenance->state);
         }
       }
-    }
 
-    // Exact Chaos.exe 0x0049275d..0x004927f3 (G06): when heightStep == 1 or
-    // (heightStep >= 2 and cell below has an occupant), trigger the 0x31 vine
-    // entangle sub-effect on the occupant in the cell below.
-    const bool belowOccupied =
-        (z > 0) && [&]() {
-          const std::size_t bIdx =
-              (std::size_t(z - 1) * std::size_t(dims.y) + std::size_t(aim.y)) *
-                  std::size_t(dims.x) +
-              std::size_t(aim.x);
-          return bIdx < c.native.cells.size() &&
-                 c.native.cells[bIdx].occupant != 0xffffu;
-        }();
-    if (heightStep == 1 || (heightStep >= 2 && belowOccupied)) {
-      if (s.economy.originalRules) {
-        const m::Cell et49Cell{aim.x, aim.y, z};
-        if (std::find(s.vineEntangleHeadCells.begin(),
-                      s.vineEntangleHeadCells.end(),
-                      et49Cell) == s.vineEntangleHeadCells.end()) {
-          if (s.vineEntangleHeadCells.size() >= 4096u)
-            s.vineEntangleHeadCells.erase(s.vineEntangleHeadCells.begin());
-          s.vineEntangleHeadCells.push_back(et49Cell);
-        }
-        // Exact Chaos.exe 0x0049276e -> EffectManager::Alloc(0x31 / ET 49):
-        // allocate the 1200-tick vine-entangle/decay timer slot BEFORE spawning
-        // wing children so subsequent EffectManager::Alloc cannot steal this slot.
-        if (pe32DynamicEffectPoolUsed(s, c.native.tick, &c) < 1875u) {
-          const unsigned et49Slot = allocateChildEffectSlot(c, s, slotIdx, 0u);
-          if (et49Slot != UINT32_MAX && et49Slot != slotIdx) {
-            auto &he = s.effects[et49Slot];
-            const unsigned hgen = he.generation;
-            he = {};
-            he.generation = hgen;
-            increment(he.generation);
-            he.active = true;
-            he.spell = 38u;
-            he.placement.active = true;
-            he.placement.type = 49u;
-            he.movement.candidate = reconstruction::NoCreature;
-            cs::NativeExtendedEffect hex{};
-            hex.kind = cs::NativeExtendedEffectKind::terrainEdit;
-            hex.resolved = true;
-            hex.source = source;
-            hex.target = UINT32_MAX;
-            hex.owner = owner;
-            hex.origin = et49Cell;
-            hex.aim = et49Cell;
-            hex.hopsRemaining = 49u;
-            hex.pulseInterval = 1u;
-            hex.remainingTicks = 1200u;
-            he.extended = std::move(hex);
+      // Exact Chaos.exe 0x0049275d..0x004927f3 (G06): only after placing a vine
+      // block in an unoccupied cell (occupant == 0xffff), when heightStep == 1 or
+      // (heightStep >= 2 and cell below has an occupant), trigger the 0x31 vine
+      // entangle/decay timer sub-effect.
+      const bool belowOccupied =
+          (z > 0) && [&]() {
+            const std::size_t bIdx =
+                (std::size_t(z - 1) * std::size_t(dims.y) + std::size_t(aim.y)) *
+                    std::size_t(dims.x) +
+                std::size_t(aim.x);
+            return bIdx < c.native.cells.size() &&
+                   c.native.cells[bIdx].occupant != 0xffffu;
+          }();
+      if (heightStep == 1 || (heightStep >= 2 && belowOccupied)) {
+        if (s.economy.originalRules) {
+          const m::Cell et49Cell{aim.x, aim.y, z};
+          if (std::find(s.vineEntangleHeadCells.begin(),
+                        s.vineEntangleHeadCells.end(),
+                        et49Cell) == s.vineEntangleHeadCells.end()) {
+            if (s.vineEntangleHeadCells.size() >= 4096u)
+              s.vineEntangleHeadCells.erase(s.vineEntangleHeadCells.begin());
+            s.vineEntangleHeadCells.push_back(et49Cell);
+          }
+          // Exact Chaos.exe 0x0049276e -> EffectManager::Alloc(0x31 / ET 49):
+          // allocate the 1200-tick vine-entangle/decay timer slot BEFORE spawning
+          // wing children so subsequent EffectManager::Alloc cannot steal this slot.
+          if (pe32DynamicEffectPoolUsed(s, c.native.tick, &c) < 1875u) {
+            const unsigned et49Slot = allocateChildEffectSlot(c, s, slotIdx, 0u);
+            if (et49Slot != UINT32_MAX && et49Slot != slotIdx) {
+              auto &he = s.effects[et49Slot];
+              const unsigned hgen = he.generation;
+              he = {};
+              he.generation = hgen;
+              increment(he.generation);
+              he.active = true;
+              he.spell = 38u;
+              he.placement.active = true;
+              he.placement.type = 49u;
+              he.movement.candidate = reconstruction::NoCreature;
+              cs::NativeExtendedEffect hex{};
+              hex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+              hex.resolved = true;
+              hex.source = source;
+              hex.target = UINT32_MAX;
+              hex.owner = owner;
+              hex.origin = et49Cell;
+              hex.aim = et49Cell;
+              hex.hopsRemaining = 49u;
+              hex.pulseInterval = 1u;
+              hex.remainingTicks = 1200u;
+              he.extended = std::move(hex);
+              he.placement.parameters[kPe32FireClusterOrdParam] =
+                  assignPe32FireClusterLowOrd(s, et49Slot, c.native.tick, 1u,
+                                              &c.native.projectiles);
+            }
           }
         }
       }
@@ -415,6 +419,9 @@ void stepTangleVinePillar(cs::Continuation &c, const Profile &profile,
       cex.remainingTicks = 40u;
       cex.trailCells.push_back(nextCell);
       ce.extended = std::move(cex);
+      ce.placement.parameters[kPe32FireClusterOrdParam] =
+          assignPe32FireClusterLowOrd(s, childSlot, c.native.tick, 1u,
+                                      &c.native.projectiles);
     };
     if (wingDir == -1) {
       const int dx = wrapToroidal
@@ -1042,7 +1049,14 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
     return;
   }
   if (desc.kind == Pe32SpellHandlerKind::gooeyBlob) {
+    const bool wasEt27 = (ex.hopsRemaining == 27u);
     tickGooeyBlobZone(c, profile, zctx, e);
+    // Exact Chaos.exe 0x0049ce4e -> 0x00494ab0(0x1b): if this ET 26 blob triggered
+    // pool-full eviction during its own spread pulse, it has already finished its
+    // tick and must not advance its newly started ET 27 shrink animation until the
+    // following tick (slots > currentSlot still advance ET 27 on the morph tick).
+    if (!wasEt27 && ex.hopsRemaining == 27u)
+      return;
   } else if (desc.kind == Pe32SpellHandlerKind::fireTile) {
     if (tickFireTileZone(c, profile, commands, fx, s, desc, slotIdx, e, alreadyTicked,
                          stepProjectilesAtSlot, stepSummonThrowAtSlot))
@@ -1061,6 +1075,194 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
     if (const auto pulseFn = persistentZonePulseTable()[kindIdx(desc.kind)])
       pulseFn(zctx);
     ++ex.appliedCount;
+  } else if (desc.kind == Pe32SpellHandlerKind::sloth && s.economy.originalRules) {
+    // Exact Chaos.exe 0x00496e5e / 0x004930c0 / 0x00499ae0..0x00499b20:
+    // After warmup (ET 84 -> ET 75 -> ET 81), ET 79 triggers ApplySlothCone once,
+    // then flies straight at Speed=25 fine/tick (up to Range*32 fine units),
+    // spawning an ET 19 (ANI_89) trail slot each flying tick until hitting terrain/range.
+    if (ex.pulseCounter > 0u) {
+      // Exact Chaos.exe 0x00499b8e..0x00499bb6: 2 ticks after ET 6->ET 75 arrival
+      // (ET 84 event 2 at warmup-2), ET 84 destroys ET 75 and allocates ET 81 via
+      // EffectManager::Alloc into the current lowest free slot.
+      if (ex.appliedCount == 0u && ex.pulseCounter == 20u) {
+        const unsigned prevOrd = e.placement.parameters[kPe32FireClusterOrdParam];
+        if (prevOrd != 1023u) {
+          e.placement.parameters[kPe32FireClusterOrdParam] = 0u;
+          unsigned et81Ord = assignPe32FireClusterLowOrd(
+              s, slotIdx, c.native.tick, 1u, &c.native.projectiles);
+          if (et81Ord == 0u) {
+            et81Ord = allocatePe32FireClusterOrd(
+                s, c.native.tick, 1u, &c.native.projectiles,
+                prevOrd > 0u ? prevOrd : UINT32_MAX);
+          }
+          e.placement.parameters[kPe32FireClusterOrdParam] =
+              et81Ord > 0u ? et81Ord : prevOrd;
+        }
+      }
+      --ex.pulseCounter;
+    } else {
+      const auto dims = c.world.dimensions;
+      const bool wrapToroidal = profile.navigationSeal.empty();
+      if (ex.appliedCount == 0u) {
+        if (const auto pulseFn = persistentZonePulseTable()[kindIdx(desc.kind)])
+          pulseFn(zctx);
+        // Exact Chaos.exe 0x00499be9 + Effects9.ani seq 1..8 (op=1 delay=1 -> 2t/frame;
+        // EVENT 2 at tick 20, END at tick 32 -> 12 remaining ticks): ET 81 allocates a
+        // brand-new EffectManager slot for ET 79 while ET 81 stays alive for 12 ticks
+        // before freeing its slot on t+12.
+        const unsigned et81Ord = e.placement.parameters[kPe32FireClusterOrdParam];
+        if (et81Ord > 0u && pe32DynamicEffectPoolUsed(s, c.native.tick, &c) < 1875u) {
+          const unsigned tailSlot = allocateChildEffectSlot(c, s, slotIdx, 0u);
+          if (tailSlot != UINT32_MAX && tailSlot != slotIdx) {
+            auto &te = s.effects[tailSlot];
+            const unsigned tgen = te.generation;
+            te = {};
+            te.generation = tgen;
+            increment(te.generation);
+            te.active = true;
+            te.spell = 68u;
+            te.placement.type = 81u;
+            te.placement.parameters[kPe32FireClusterOrdParam] = et81Ord;
+            cs::NativeExtendedEffect tex{};
+            tex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+            tex.resolved = true;
+            tex.source = ex.source;
+            tex.target = UINT32_MAX;
+            tex.owner = 0u;
+            tex.origin = ex.aim;
+            tex.aim = ex.aim;
+            tex.pulseInterval = 1u;
+            tex.hopsRemaining = 8u;
+            unsigned stepAnchor = slotIdx;
+            for (unsigned fi = 0u; fi < s.effects.size(); ++fi) {
+              const auto &fe = s.effects[fi];
+              if (fe.active && fe.extended && fe.spell == 58u &&
+                  fe.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+                  fe.extended->hopsRemaining == 64u && fe.extended->damage > 0 &&
+                  !fe.extended->trailCells.empty()) {
+                stepAnchor = fi;
+                break;
+              }
+            }
+            tex.remainingTicks = (tailSlot > stepAnchor) ? 13u : 12u;
+            te.extended = std::move(tex);
+          }
+        }
+        const unsigned et79Ord = allocatePe32FireClusterOrd(
+            s, c.native.tick, 1u, &c.native.projectiles);
+        if (et79Ord > 0u)
+          e.placement.parameters[kPe32FireClusterOrdParam] = et79Ord;
+        const int dx = wrapToroidal
+                           ? game::pe32TorusSignedDelta(ex.aim.x, ex.origin.x, dims.x)
+                           : (ex.aim.x - ex.origin.x);
+        const int dy = wrapToroidal
+                           ? game::pe32TorusSignedDelta(ex.aim.y, ex.origin.y, dims.y)
+                           : (ex.aim.y - ex.origin.y);
+        // Exact Chaos.exe 0x00499c07..0x00499c3b: ET 79 flies along quantized
+        // 8-way facing direction (+0x1a6) at Speed=25 fine/tick for Range*32.
+        const unsigned dir8 = game::pe32Direction8FromDelta(dx, dy);
+        static constexpr int kDir8Vx[8]{0, 18, 25, 18, 0, -18, -25, -18};
+        static constexpr int kDir8Vy[8]{-25, -18, 0, 18, 25, 18, 0, -18};
+        const int vx = kDir8Vx[dir8 & 7u];
+        const int vy = kDir8Vy[dir8 & 7u];
+        if (e.placement.units[0] == 0u && e.placement.units[1] == 0u) {
+          e.placement.units[0] = unsigned(std::max(0, ex.aim.x * 32 + 16));
+          e.placement.units[1] = unsigned(std::max(0, ex.aim.y * 32 + 16));
+        }
+        e.placement.units[2] = unsigned(std::max(0, (ex.aim.z + 1) * 16));
+        e.placement.parameters[0] = unsigned(vx);
+        e.placement.parameters[1] = unsigned(vy);
+        const unsigned maxRangeFine =
+            (e.spell < s.spells.size() && s.spells[e.spell].range > 0)
+                ? unsigned(s.spells[e.spell].range) * 32u
+                : 384u;
+        ex.remainingTicks = std::min(16u, std::max(1u, maxRangeFine / 25u + 1u));
+      }
+      const int vx = static_cast<int>(e.placement.parameters[0]);
+      const int vy = static_cast<int>(e.placement.parameters[1]);
+      int nx = static_cast<int>(e.placement.units[0]) + vx;
+      int ny = static_cast<int>(e.placement.units[1]) + vy;
+      const int nz = static_cast<int>(e.placement.units[2]);
+      bool hitObstacle = false;
+      if (dims.x > 0 && dims.y > 0 && dims.z > 0 && !c.native.cells.empty()) {
+        if (wrapToroidal) {
+          nx = wrapCoord(nx, dims.x * 32);
+          ny = wrapCoord(ny, dims.y * 32);
+        } else if (nx < 0 || nx >= dims.x * 32 || ny < 0 || ny >= dims.y * 32) {
+          hitObstacle = true;
+        }
+        if (!hitObstacle) {
+          const int tx = nx >> 5;
+          const int ty = ny >> 5;
+          const int tz = nz >> 4;
+          if (tx < 0 || tx >= dims.x || ty < 0 || ty >= dims.y || tz < 0 || tz >= dims.z) {
+            hitObstacle = true;
+          } else {
+            const std::size_t idx =
+                (std::size_t(tz) * std::size_t(dims.y) + std::size_t(ty)) *
+                    std::size_t(dims.x) +
+                std::size_t(tx);
+            if (idx < c.native.cells.size() && c.native.cells[idx].kind != 0u)
+              hitObstacle = true;
+          }
+        }
+      }
+      e.placement.units[0] = unsigned(std::max(0, nx));
+      e.placement.units[1] = unsigned(std::max(0, ny));
+      ++ex.appliedCount;
+      if (hitObstacle || ex.remainingTicks <= 1u) {
+        ex.remainingTicks = 1u;
+      } else if (pe32DynamicEffectPoolUsed(s, c.native.tick, &c) < 1875u) {
+        const unsigned trailSlot = allocateChildEffectSlot(c, s, slotIdx, 0u);
+        if (trailSlot != UINT32_MAX && trailSlot != slotIdx) {
+          auto &te = s.effects[trailSlot];
+          const unsigned tgen = te.generation;
+          te = {};
+          te.generation = tgen;
+          increment(te.generation);
+          te.active = true;
+          te.spell = 68u;
+          te.placement.type = 19u;
+          cs::NativeExtendedEffect tex{};
+          tex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+          tex.resolved = true;
+          tex.source = ex.source;
+          tex.target = UINT32_MAX;
+          tex.owner = 0u;
+          tex.origin = {0, 0, 0};
+          tex.aim = {0, 0, 0};
+          tex.pulseInterval = 1u;
+          tex.hopsRemaining = 19u;
+          // Exact Chaos.exe 0x004953cd (ANI_89 = Effects9.ani seq 11): 6 records
+          // (5 frames + END) -> frees on t+5, or t+6 when the allocated slot sits
+          // strictly below ET 79 in EffectManager (skipping its spawn-tick advance,
+          // matching combat_projectiles.cpp pe32RecycledBeforeCaller).
+          unsigned trailAnchor = slotIdx;
+          for (unsigned fi = 0u; fi < s.effects.size(); ++fi) {
+            const auto &fe = s.effects[fi];
+            if (fe.active && fe.extended && fe.spell == 58u &&
+                fe.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+                fe.extended->hopsRemaining == 64u && fe.extended->damage > 0 &&
+                !fe.extended->trailCells.empty()) {
+              trailAnchor = fi;
+              break;
+            }
+          }
+          const unsigned callerOrd = e.placement.parameters[kPe32FireClusterOrdParam];
+          const unsigned trailOrd = assignPe32FireClusterLowOrd(
+              s, trailSlot, c.native.tick, 1u, &c.native.projectiles,
+              (callerOrd > 0u && callerOrd < 1023u) ? callerOrd : UINT32_MAX);
+          const bool pe32RecycledBeforeCaller =
+              trailOrd == 1023u ||
+              (trailOrd > 0u && callerOrd > 0u && callerOrd < 1023u &&
+               trailOrd < callerOrd);
+          tex.remainingTicks = ((trailSlot < trailAnchor) ? 5u : 6u) +
+                               (pe32RecycledBeforeCaller ? 1u : 0u);
+          te.extended = std::move(tex);
+          te.placement.parameters[kPe32FireClusterOrdParam] = trailOrd;
+        }
+      }
+    }
   } else if (desc.kind == Pe32SpellHandlerKind::magicMist && s.economy.originalRules) {
     // Exact Chaos.exe 0x0048d679 -> ET 44 -> ET 45 (17 ticks) -> 0x005340b0:
     // BlastWave rings enter MagicMist::Add progressively by (dist / 2) ticks after
@@ -1093,6 +1295,29 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
 
   if (ex.remainingTicks <= 1) {
     if (desc.kind == Pe32SpellHandlerKind::gooeyBlob) {
+      // Exact Chaos.exe 0x00497e4a..0x00497e7f: when a 2x2 root Gooey Blob
+      // completes ET 27 (GOOEY_BLOBSHRINK), clear flag 0x20 on its covered cells
+      // and re-morph each live 2x2 sibling slot into a fresh ET 27 shrink (13 ticks)
+      // so the sibling slots remain occupied in EffectManager until t+12/t+13.
+      if (s.economy.originalRules && ex.hopsRemaining == 27u && ex.trailCells.size() > 1u) {
+        for (std::size_t ti = 1u; ti < ex.trailCells.size(); ++ti) {
+          const m::Cell sibCell = ex.trailCells[ti];
+          for (unsigned si = 0u; si < s.effects.size(); ++si) {
+            if (si == slotIdx)
+              continue;
+            auto &sib = s.effects[si];
+            if (!sib.active || !sib.extended || sib.spell != 33u ||
+                sib.extended->kind != cs::NativeExtendedEffectKind::persistentZone ||
+                sib.extended->trailCells.size() != 1u ||
+                !(sib.extended->aim == sibCell)) {
+              continue;
+            }
+            sib.extended->hopsRemaining = 27u;
+            sib.extended->remainingTicks = 13u;
+            break;
+          }
+        }
+      }
       for (const auto &tc : ex.trailCells)
         unlinkGooeyActionObject(c, profile, tc);
     } else if (e.spell == 58u) {
@@ -1202,7 +1427,7 @@ void evictPe32EffectsOnPoolFull(cs::Continuation &c, const Profile &profile,
       continue;
     }
     ex.hopsRemaining = 27u;
-    ex.remainingTicks = 12u;
+    ex.remainingTicks = 13u;
     for (const auto &tc : ex.trailCells)
       spell_detail::unlinkGooeyActionObject(c, profile, tc, false);
   }

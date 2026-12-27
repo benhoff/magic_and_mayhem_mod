@@ -616,6 +616,42 @@ void unlinkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cel
                              bool clearFlag20 = true);
 void applyPe32LightningGooeyCounterAtSpawn(cs::Continuation &c, const Profile &profile,
                                            cs::NativeWizardState &s, m::Cell to);
+inline constexpr std::size_t kInlineFireTileMetaCap = 63u;
+
+inline unsigned fireTileMetaAt(const cs::NativeWizardEffect &e, std::size_t k) {
+  if (k < kInlineFireTileMetaCap)
+    return e.placement.parameters[k];
+  const std::size_t ov = k - kInlineFireTileMetaCap;
+  return (e.extended && ov < e.extended->fireTileMeta.size())
+             ? e.extended->fireTileMeta[ov]
+             : 0u;
+}
+
+inline void setFireTileMetaAt(cs::NativeWizardEffect &e, std::size_t k, unsigned val) {
+  if (k < kInlineFireTileMetaCap) {
+    e.placement.parameters[k] = val;
+    return;
+  }
+  if (!e.extended)
+    return;
+  const std::size_t ov = k - kInlineFireTileMetaCap;
+  if (ov >= e.extended->fireTileMeta.size())
+    e.extended->fireTileMeta.resize(ov + 1u, 0u);
+  e.extended->fireTileMeta[ov] = val;
+}
+
+inline void resizeFireTileMeta(cs::NativeWizardEffect &e, std::size_t count) {
+  if (!e.extended)
+    return;
+  if (count <= kInlineFireTileMetaCap)
+    e.extended->fireTileMeta.clear();
+  else
+    e.extended->fireTileMeta.resize(count - kInlineFireTileMetaCap, 0u);
+}
+
+inline thread_local const std::vector<unsigned> *gActivePendingFireSpreadOrds = nullptr;
+inline thread_local const cs::NativeWizardEffect *gActiveTickingFireCluster = nullptr;
+
 inline unsigned allocatePe32FireClusterOrd(
     const cs::NativeWizardState &s,
     unsigned /*tick*/ = 0u,
@@ -640,14 +676,24 @@ inline unsigned allocatePe32FireClusterOrd(
   const auto &fex = *fire->extended;
   for (unsigned ord = minOrd; ord < 1023u; ++ord) {
     bool used = false;
-    for (std::size_t k = 0u; k < fex.trailCells.size() && k < fire->placement.parameters.size(); ++k) {
-      if (((fire->placement.parameters[k] >> 22u) & 0x3ffu) == ord) {
+    for (std::size_t k = 0u; k < fex.trailCells.size(); ++k) {
+      if (((fireTileMetaAt(*fire, k) >> 22u) & 0x3ffu) == ord) {
         used = true;
         break;
       }
     }
     if (used)
       continue;
+    if (gActivePendingFireSpreadOrds) {
+      for (unsigned pOrd : *gActivePendingFireSpreadOrds) {
+        if (pOrd == ord) {
+          used = true;
+          break;
+        }
+      }
+      if (used)
+        continue;
+    }
     if (projectiles) {
       for (const auto &pr : *projectiles) {
         if (pr.active &&
@@ -684,8 +730,11 @@ inline unsigned allocatePe32FireClusterOrd(
       if (((ef.spell == 34u && ef.extended &&
             ef.extended->kind == cs::NativeExtendedEffectKind::lightning &&
             ef.extended->resolved) ||
-           (ef.placement.type == 19u && ef.extended)) &&
+           ((ef.placement.type == 19u || ef.placement.type == 81u ||
+             ef.placement.type == 0x58u) &&
+            ef.extended)) &&
           ef.extended->remainingTicks <= 1u &&
+          &ef > fire &&
           ord < callerOrd) {
         continue;
       }
@@ -696,6 +745,86 @@ inline unsigned allocatePe32FireClusterOrd(
       return ord;
   }
   return 0u;
+}
+
+inline unsigned assignPe32FireClusterLowOrd(
+    cs::NativeWizardState &s, unsigned /*slot*/, unsigned tick, unsigned minOrd,
+    const std::vector<cs::NativeCreatureProjectile> *projectiles = nullptr,
+    unsigned callerOrd = UINT32_MAX) {
+  constexpr std::size_t kOrdParam = 58u;
+  if (!s.economy.originalRules)
+    return 0u;
+  for (unsigned fi = 0u; fi < s.effects.size(); ++fi) {
+    auto &fe = s.effects[fi];
+    if (!fe.active || !fe.extended || fe.spell != 58u ||
+        fe.extended->kind != cs::NativeExtendedEffectKind::persistentZone ||
+        fe.extended->hopsRemaining != 64u || fe.extended->damage <= 0 ||
+        fe.extended->trailCells.empty()) {
+      continue;
+    }
+    const bool useLow = (fe.placement.units[1] > fe.placement.units[0]);
+    if (useLow) {
+      if (fe.placement.units[1] > fe.placement.units[0])
+        --fe.placement.units[1];
+      if (fe.placement.units[0] == 0u)
+        return 1023u;
+      // Exact Chaos.exe 0x0049cdb0: Fire spreads have already recycled `units[0]`
+      // lower slots (ord 0..units[0]-1); place this new effect strictly after them
+      // and strictly before the original Fire BlastWave tiles.
+      auto &fex = *fe.extended;
+      const unsigned insertOrd = std::max(fe.placement.units[0], fex.pulseInterval);
+      if (insertOrd < 1022u) {
+        fex.pulseInterval = std::min(insertOrd + 1u, 0x3ffu);
+        for (std::size_t k = 0u; k < fex.trailCells.size(); ++k) {
+          const unsigned meta = fireTileMetaAt(fe, k);
+          const unsigned curOrd = (meta >> 22u) & 0x3ffu;
+          if (curOrd >= insertOrd) {
+            const unsigned nextOrd = std::min(curOrd + 1u, 0x3ffu);
+            setFireTileMetaAt(fe, k, (meta & 0x3fffffu) | (nextOrd << 22u));
+          }
+        }
+        for (auto &other : s.effects) {
+          if (!other.active || &other == &fe)
+            continue;
+          const unsigned curOtherOrd = other.placement.parameters[kOrdParam];
+          if (curOtherOrd >= insertOrd && curOtherOrd < 1023u) {
+            other.placement.parameters[kOrdParam] =
+                std::min(curOtherOrd + 1u, 1022u);
+          }
+        }
+        return insertOrd;
+      }
+      return 1023u;
+    }
+    // Exact Chaos.exe 0x0049cdb0: when ET 6 Fire BlastWave detonated at slot 125
+    // (ex.radius == 0), slot 125 (ord 0 / sentinel 1023) is freed below Fire tile #1.
+    // If slot 125 is currently unoccupied by any Fire tile or ord-1023 effect,
+    // a new cast recycles slot 125 before touching interior BlastWave holes.
+    if (fe.extended->radius == 0u && fe.extended->appliedCount >= 16u &&
+        fe.placement.units[0] == 0u) {
+      const unsigned lowCap = std::max(1u, fi);
+      unsigned ordZeroUsed = 0u;
+      for (std::size_t k = 0u; k < fe.extended->trailCells.size(); ++k) {
+        if (((fireTileMetaAt(fe, k) >> 22u) & 0x3ffu) == 0u)
+          ++ordZeroUsed;
+      }
+      for (const auto &other : s.effects) {
+        if (other.active && &other != &fe &&
+            other.placement.parameters[kOrdParam] == 1023u) {
+          if ((other.placement.type == 19u || other.placement.type == 81u ||
+               other.placement.type == 0x58u) &&
+              other.extended && other.extended->remainingTicks <= 1u &&
+              &other > &fe)
+            continue;
+          ++ordZeroUsed;
+        }
+      }
+      if (ordZeroUsed < lowCap)
+        return 1023u;
+    }
+    break;
+  }
+  return allocatePe32FireClusterOrd(s, tick, minOrd, projectiles, callerOrd);
 }
 
 inline unsigned countFreePe32FireClusterOrdsBelow(const cs::NativeWizardState &s,
@@ -719,8 +848,8 @@ inline unsigned countFreePe32FireClusterOrdsBelow(const cs::NativeWizardState &s
   unsigned freeCount = 0u;
   for (unsigned ord = 0u; ord < maxOrd; ++ord) {
     bool used = false;
-    for (std::size_t k = 0u; k < fex.trailCells.size() && k < fire->placement.parameters.size(); ++k) {
-      if (((fire->placement.parameters[k] >> 22u) & 0x3ffu) == ord) {
+    for (std::size_t k = 0u; k < fex.trailCells.size(); ++k) {
+      if (((fireTileMetaAt(*fire, k) >> 22u) & 0x3ffu) == ord) {
         used = true;
         break;
       }

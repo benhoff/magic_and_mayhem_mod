@@ -1078,7 +1078,10 @@ bool activateExtendedSpellPayload(const cs::NativeWizardState &s,
       e.placement.parameters[kPe32FireClusterOrdParam];
   const std::uint32_t savedCastPoolUsed =
       e.placement.parameters[kPe32CastPoolUsedParam];
+  const auto savedUnits = e.placement.units;
   e.placement = {};
+  if (spell == 68u)
+    e.placement.units = savedUnits;
   e.placement.parameters[kPe32FireClusterOrdParam] = savedFireClusterOrd;
   e.placement.parameters[kPe32CastPoolUsedParam] = savedCastPoolUsed;
   ex.hopsRemaining = 0u;
@@ -1864,6 +1867,10 @@ void expandGooeyBlob2x2Footprint(cs::Continuation &c, const Profile &profile,
         sex.trailCells.clear();
         sex.trailCells.push_back(sibCell);
         sib.extended = std::move(sex);
+        // Exact Chaos.exe 0x0048af92 / 0x0048acbc: record sibling's initial
+        // duration (+0x50) so child blobs spread from a 2x2 sibling compute
+        // parentInitialDuration - SpellStrength rather than decaying from live remainingTicks.
+        sib.placement.parameters[4] = siblingDur;
       }
     }
     for (const auto &cc : wrap.coveredCells) {

@@ -128,6 +128,14 @@ void pulseFireZone(ZoneTickContext &ctx) {
     const auto spread = game::pe32EvaluateFireSpreadLazy(
         {seed.x, seed.y, seed.z}, {dims.x, dims.y, dims.z}, nextFireSpreadPrng, probeCell);
     if (spread.spread) {
+      // Exact Chaos.exe 0x0048a628 -> EffectManager::Alloc (0x0049cdb0):
+      // when all 1875 dynamic slots [125..1999] are full, Alloc runs 0x0049cdf3
+      // pool-full eviction and returns NULL, aborting this spread.
+      if (ctx.s.economy.originalRules &&
+          pe32DynamicEffectPoolUsed(ctx.s, ctx.c.native.tick, &ctx.c) >= 1875u) {
+        evictPe32EffectsOnPoolFull(ctx.c, ctx.profile, ctx.s);
+        return;
+      }
       const m::Cell nextCell{spread.targetCell.x, spread.targetCell.y, spread.targetCell.z};
       const bool insideBorder =
           ctx.profile.navigationSeal.empty() ||
@@ -409,6 +417,15 @@ void pulseStickyHazardZone(ZoneTickContext &ctx) {
         },
         probeWalkableCell, wrapToroidal);
     if (spread.spread) {
+      // Exact Chaos.exe 0x0048ac37 -> EffectManager::Alloc (0x0049cdb0):
+      // when all 1875 dynamic slots [125..1999] are full, Alloc runs 0x0049cdf3
+      // pool-full eviction (converting all active ET 26 Gooey Blobs to ET 27)
+      // and returns NULL, aborting this spread after drawing 0x0048ac08 PRNG.
+      if (ctx.s.economy.originalRules &&
+          pe32DynamicEffectPoolUsed(ctx.s, ctx.c.native.tick, &ctx.c) >= 1875u) {
+        evictPe32EffectsOnPoolFull(ctx.c, ctx.profile, ctx.s);
+        return;
+      }
       const m::Cell nextCell{spread.targetCell.x, spread.targetCell.y, spread.targetCell.z};
       const bool insideBorder =
           wrapToroidal || (nextCell.x >= 1 && nextCell.x < dims.x - 1 &&

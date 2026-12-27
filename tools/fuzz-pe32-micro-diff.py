@@ -9019,10 +9019,21 @@ def evaluate_ai_duel_parity(
         opening_ticks = min(avail_ticks, 1)
     elif case.difficulty in (0, 1):
         # Exact Chaos.exe 0x006e200c AIRandomness = [60, 15, 0, 0]: Initiate (60%)
-        # and Apprentice (15%) draw Chaos.exe's unseeded AI PRNG (0x006a29d8)
-        # starting on tick 4; verify exact scaled init & pre-think ticks 1..3 +
-        # full-horizon AI duel invariants (Adept/Wizard remain 0% -> full opening).
-        opening_ticks = min(opening_ticks, 3)
+        # and Apprentice (15%) draw Chaos.exe's unseeded AI PRNG (0x006a29d8) via
+        # 0x0040ed48 (AiScoreSpellCast random jitter) as soon as an AI wizard
+        # thinks (typically tick 2..4); verify exact scaled init & pre-jitter
+        # ticks + full-horizon AI duel invariants (Adept/Wizard remain 0%).
+        jitter_ticks = [
+            int(d.get("tick", 0))
+            for d in w_trace.get("prngDraws", [])
+            if d.get("instance") == "0x006a29d8"
+            and d.get("callerVa") == "0x0040ed48"
+            and int(d.get("tick", 0)) >= start_t
+        ]
+        if jitter_ticks:
+            opening_ticks = min(opening_ticks, max(1, min(jitter_ticks) - start_t))
+        else:
+            opening_ticks = min(opening_ticks, 3)
     opening_exact = True
     opening_first_div = None
     if opening_ticks > 0:

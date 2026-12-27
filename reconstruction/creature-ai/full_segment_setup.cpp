@@ -146,7 +146,8 @@ void initializeMotionSegment(AutonomousCreature &a, CreatureExecution &e,
       p.sampleBank = 0x71e;
       m.sampleCursor = 0;
       length = 1;
-      if (a.block723 && a.form && (a.ai.type != 18 || !a.ai.flying) &&
+      if (a.block723 && (a.form || env.levitating) &&
+          (a.ai.type != 18 || !a.ai.flying) &&
           a.rangedDistance && a.ai.target != -1) {
         const auto &target = w.creatures.at(unsigned(a.ai.target));
         if (target.ai.active && target.ai.health &&

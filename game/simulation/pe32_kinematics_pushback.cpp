@@ -713,15 +713,15 @@ Pe32RicochetTrajectoryResult pe32ComputeRicochetTrajectory(Pe32IntVec3 prevOpenS
         return static_cast<std::int32_t>(m < 0 ? m + s : m);
     };
 
-    const double dxD = static_cast<double>(t) * static_cast<double>(refl.vx);
-    const double dyD = static_cast<double>(t) * static_cast<double>(refl.vy);
+    // Exact Chaos.exe 0x0048f066..0x0048f0b9: add prevOpenSub in floating point
+    // (fiadd [esi+0x2c] / [esi+0x30]) BEFORE _ftol truncation, matching x87 rounding
+    // when t * refl.vx / vy is negative and fractional.
+    const double nxD = static_cast<double>(prevOpenSub.x) + static_cast<double>(t) * static_cast<double>(refl.vx);
+    const double nyD = static_cast<double>(prevOpenSub.y) + static_cast<double>(t) * static_cast<double>(refl.vy);
     const double nzD = static_cast<double>(startZf) + static_cast<double>(t) * static_cast<double>(refl.vz);
-    const std::int32_t nextX =
-        wrapSub(static_cast<std::int64_t>(prevOpenSub.x) + static_cast<std::int64_t>(safeTruncI32(dxD)), mapWSub);
-    const std::int32_t nextY =
-        wrapSub(static_cast<std::int64_t>(prevOpenSub.y) + static_cast<std::int64_t>(safeTruncI32(dyD)), mapHSub);
-    const std::int32_t nextZ =
-        std::clamp(safeTruncI32(nzD), 0, mapDSub - 1);
+    const std::int32_t nextX = wrapSub(static_cast<std::int64_t>(safeTruncI32(nxD)), mapWSub);
+    const std::int32_t nextY = wrapSub(static_cast<std::int64_t>(safeTruncI32(nyD)), mapHSub);
+    const std::int32_t nextZ = std::clamp(safeTruncI32(nzD), 0, mapDSub - 1);
 
     out.reflected = true;
     out.nextStartSub = prevOpenSub;

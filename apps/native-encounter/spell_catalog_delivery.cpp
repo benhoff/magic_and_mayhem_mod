@@ -384,7 +384,7 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
       if (pr.active)
         ++activeProj;
     }
-    const unsigned minSlot = (c.native.tick <= 14u) ? 2u : 0u;
+    const unsigned minSlot = 0u;
     if (slot < minSlot || activeProj > 0u) {
       unsigned skippedFree = 0u;
       for (unsigned j = minSlot; j < s.effects.size(); ++j) {
@@ -462,9 +462,11 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
     e.extended = std::move(ex);
     if (initCastDeliveryFlight(c, profile, s, e, pe32Delivery)) {
       if (s.economy.originalRules) {
-        const unsigned minOrd = (spell == 62u || spell == 89u) ? 0u : 2u;
+        const unsigned minOrd =
+            (spell == 62u || spell == 89u) ? 0u : (spell == 35u ? 1u : 2u);
         e.placement.parameters[kPe32FireClusterOrdParam] =
-            allocatePe32FireClusterOrd(s, c.native.tick, minOrd, &c.native.projectiles);
+            assignPe32FireClusterLowOrd(s, slot, c.native.tick, minOrd,
+                                        &c.native.projectiles);
         e.placement.parameters[kPe32CastPoolUsedParam] =
             pe32DynamicEffectPoolContiguousPrefix(s, c.native.tick);
       }
@@ -523,6 +525,10 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
         applyPe32LightningGooeyCounterAtSpawn(c, profile, s, ex.aim);
     }
     e.extended = std::move(ex);
+    if (s.economy.originalRules) {
+      e.placement.parameters[kPe32FireClusterOrdParam] =
+          allocatePe32FireClusterOrd(s, c.native.tick, 1u, &c.native.projectiles);
+    }
     applySpellAlignmentBalance(s, source, spell);
     return;
   }
@@ -777,9 +783,11 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
     e.extended = std::move(ex);
     if (initCastDeliveryFlight(c, profile, s, e, pe32Delivery, true)) {
       if (s.economy.originalRules) {
-        const unsigned minOrd = (spell == 62u || spell == 89u) ? 0u : 2u;
+        const unsigned minOrd =
+            (spell == 62u || spell == 89u) ? 0u : (spell == 35u ? 1u : 2u);
         e.placement.parameters[kPe32FireClusterOrdParam] =
-            allocatePe32FireClusterOrd(s, c.native.tick, minOrd, &c.native.projectiles);
+            assignPe32FireClusterLowOrd(s, slot, c.native.tick, minOrd,
+                                        &c.native.projectiles);
         e.placement.parameters[kPe32CastPoolUsedParam] =
             pe32DynamicEffectPoolContiguousPrefix(s, c.native.tick);
       }
@@ -819,6 +827,10 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
         applyPe32LightningGooeyCounterAtSpawn(c, profile, s, ex.aim);
     }
     e.extended = std::move(ex);
+    if (s.economy.originalRules) {
+      e.placement.parameters[kPe32FireClusterOrdParam] =
+          allocatePe32FireClusterOrd(s, c.native.tick, 1u, &c.native.projectiles);
+    }
     return true;
   }
 

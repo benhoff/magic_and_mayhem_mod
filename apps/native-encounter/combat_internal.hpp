@@ -301,6 +301,7 @@ public:
   void releaseEffectToken(unsigned token);
   void updateActorColor(unsigned slot, m::MaintenanceColor op, unsigned key);
   void restoreCreatureForm(m::AutonomousCreature &a, unsigned mode);
+  void endLevitate(m::AutonomousCreature &a);
   void drainActorMana(m::AutonomousCreature &a, unsigned quantity);
   bool isCellHazardous(const m::AutonomousCreature &a, m::Cell pt) const;
   bool threatReachesActor(const m::AutonomousCreature &a,

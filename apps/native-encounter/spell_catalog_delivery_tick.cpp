@@ -1279,6 +1279,11 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     if (desc.kind == Pe32SpellHandlerKind::bury) {
       const bool wrap = profile.navigationSeal.empty();
       const int baseTick = int(c.native.tick);
+      unsigned freeSlotsBelow = 0u;
+      for (unsigned j = 0u; j < slotIdx && j < s.effects.size(); ++j) {
+        if (!s.effects[j].active && !isPe32EffectSlotBusy(c, j))
+          ++freeSlotsBelow;
+      }
       unsigned scheduled = 0u;
       for (const auto &off : game::pe32BlastOrderMsvcOffsets()) {
         const int p = bw.atOffset(off.x, off.y, off.z);
@@ -1296,11 +1301,18 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
         const int wx = wrap ? wrapCoord(ex.aim.x + off.x, dims.x) : (ex.aim.x + off.x);
         if (wx < 0 || wx >= dims.x)
           continue;
-        const int adx = std::abs(off.x);
-        const int ady = std::abs(off.y);
-        const int adz = std::abs(off.z) >> 1;
-        const int dist = int(std::hypot(std::hypot(double(adx), double(ady)), double(adz)));
-        const unsigned fireTick = unsigned(baseTick + (dist >> 1) + 1 + 17);
+        // Exact Chaos.exe 0x004a0449 -> 0x004eac10: 2*hi + mid + lo on (|dx|, |dy|, |dz|>>1),
+        // ET 44 delay = (dist >> 1) + 1 (+1 if recycled below ET 6's slot), then ET 45 ANI_51
+        // fires event 2 (0x0048d39b MR roll + 0x00515f30 Bury + SFX 731) 13 ticks later.
+        int a0 = std::abs(off.x);
+        int a1 = std::abs(off.y);
+        int a2 = std::abs(off.z) >> 1;
+        if (a0 < a1) std::swap(a0, a1);
+        if (a1 < a2) std::swap(a1, a2);
+        if (a0 < a1) std::swap(a0, a1);
+        const int dist = 2 * a0 + a1 + a2;
+        const int slotDelay = (scheduled <= freeSlotsBelow) ? 1 : 0;
+        const unsigned fireTick = unsigned(baseTick + (dist >> 1) + 1 + slotDelay + 13);
         if (s.holyWaterNodes.size() < 16384u)
           s.holyWaterNodes.push_back({fireTick, m::Cell{wx, wy, wz}, p, ex.source});
       }
@@ -1486,6 +1498,9 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
       nex.appliedCount = (et84Slot > slotIdx) ? (c.native.tick + 1u) : 0u;
       nex.remainingTicks = 8u;
       ne.extended = std::move(nex);
+      ne.placement.parameters[kPe32FireClusterOrdParam] =
+          assignPe32FireClusterLowOrd(s, et84Slot, c.native.tick, 1u,
+                                      &c.native.projectiles);
     }
   } else if (desc.kind == Pe32SpellHandlerKind::tornado && s.economy.originalRules) {
     // Exact Chaos.exe 0x0048e93d -> 0x00489f90: if the impact cell is a solid block

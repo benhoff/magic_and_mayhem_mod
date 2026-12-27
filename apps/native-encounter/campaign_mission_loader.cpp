@@ -1389,6 +1389,16 @@ void restoreSavedActiveEffects(
   unsigned mistMinEt44Rem = UINT32_MAX;
   unsigned mistOwner = 0u;
   unsigned mistSource = 0u;
+  bool hasFireWave = false;
+  cs::model::Cell fireCenter{};
+  int fireBestPower = -1;
+  unsigned fireBestFrame = 0u;
+  bool fireHasEt45 = false;
+  unsigned fireMinEt44Rem = UINT32_MAX;
+  unsigned fireOwner = 0u;
+  unsigned fireSource = 0u;
+  std::uint32_t fireMinEffectId = UINT32_MAX;
+  std::set<std::uint32_t> occupiedDynamicIds;
   const unsigned savTick = savedWorld.counter;
   cs::NativeWizardState::Pe32BlastPoolLease savedBlastLease{};
   savedBlastLease.startTick = savTick;
@@ -1404,6 +1414,9 @@ void restoreSavedActiveEffects(
   std::size_t savedEffectIdx = 0u;
   for (const auto &se : savedWorld.effects) {
     const std::size_t curSavedIdx = savedEffectIdx++;
+    if (se.effectId >= 125u && se.effectType != 5u && se.effectType != 6u &&
+        se.effectType != 7u && se.effectType != 8u && se.effectType != 19u)
+      occupiedDynamicIds.insert(se.effectId);
     const unsigned et = se.effectType;
     unsigned spellId = se.spellId > 0 ? static_cast<unsigned>(se.spellId) : 0u;
     cs::NativeExtendedEffectKind extKind = cs::NativeExtendedEffectKind::none;
@@ -1450,6 +1463,41 @@ void restoreSavedActiveEffects(
         mistHasEt45 = true;
       } else if (se.remainingTicks >= 0) {
         mistMinEt44Rem = std::min(mistMinEt44Rem, static_cast<unsigned>(se.remainingTicks));
+      }
+      continue;
+    }
+    // Collect in-flight Fire (58) ET 44/45 BlastWave cells into a single persistentZone
+    // Fire cluster restored after the loop so rings ignite ET 14 tiles on exact ticks.
+    if ((et == 44u || et == 45u) && spellId == 58u) {
+      recordSavedBlastSlot(10u);
+      hasFireWave = true;
+      if (se.effectId >= 125u && se.effectId < fireMinEffectId)
+        fireMinEffectId = se.effectId;
+      const auto fCell = clampSavedTileToArena(config, dims, se.tileX, se.tileY, se.tileZ);
+      const bool betterCenter =
+          (se.aux60 > fireBestPower) ||
+          (se.aux60 == fireBestPower && et == 45u &&
+           (!fireHasEt45 || se.anim.frameIndex > fireBestFrame));
+      if (betterCenter) {
+        fireBestPower = se.aux60;
+        fireCenter = fCell;
+        std::string dummyArmy;
+        fireOwner = (se.owner >= 0 && se.owner < 8)
+                        ? static_cast<unsigned>(std::clamp(resolveNativeOwner(se.owner, dummyArmy), 0, 7))
+                        : 0u;
+        if (se.sourceCreatureId >= 0) {
+          if (const auto sit = pe32IdToSlot.find(static_cast<std::uint32_t>(se.sourceCreatureId));
+              sit != pe32IdToSlot.end()) {
+            fireSource = sit->second;
+          }
+        }
+      }
+      if (et == 45u) {
+        if (!fireHasEt45 || se.anim.frameIndex > fireBestFrame)
+          fireBestFrame = se.anim.frameIndex;
+        fireHasEt45 = true;
+      } else if (se.remainingTicks >= 0) {
+        fireMinEt44Rem = std::min(fireMinEt44Rem, static_cast<unsigned>(se.remainingTicks));
       }
       continue;
     }
@@ -2564,6 +2612,53 @@ void restoreSavedActiveEffects(
       }
       ex.remainingTicks = std::max(maxLife, ex.pulseCounter + 12u);
       ex.trailCells.push_back(ex.aim);
+      ef.extended = std::move(ex);
+      *slotPtr = std::move(ef);
+      ++report.restoredActiveEffects;
+    }
+  }
+  if (hasFireWave) {
+    if (auto *slotPtr = allocEffectSlot()) {
+      const auto *sm58 = (58u < wiz.spellMeta.size()) ? &wiz.spellMeta[58] : nullptr;
+      const unsigned metaRad = sm58 ? sm58->radius : 5u;
+      const int fireRadEnum = metaRad >= 3u ? int((metaRad - 3u) / 2u) : 0;
+      const int defaultPwr = (fireRadEnum * 5 + 15) * 4;
+      cs::NativeWizardEffect ef{};
+      ef.active = true;
+      ef.generation = slotPtr->generation + 1u;
+      ef.spell = 58u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex.owner = fireOwner;
+      ex.source = fireSource < c.world.creatures.size() ? fireSource : 0u;
+      ex.target = UINT32_MAX;
+      ex.origin = fireCenter;
+      ex.aim = fireCenter;
+      ex.damage = fireBestPower > 0 ? fireBestPower : defaultPwr;
+      ex.strength = 20;
+      ex.radius = 0u;
+      ex.hopsRemaining = 64u;
+      ex.pulseInterval = 1u;
+      if (fireHasEt45) {
+        ex.pulseCounter = 0u;
+        ex.appliedCount = std::min<unsigned>(fireBestFrame + 1u, 15u);
+      } else if (fireMinEt44Rem != UINT32_MAX) {
+        ex.pulseCounter = fireMinEt44Rem;
+        ex.appliedCount = 0u;
+      } else {
+        ex.pulseCounter = 0u;
+        ex.appliedCount = 0u;
+      }
+      ex.remainingTicks = 600u;
+      ex.resolved = false;
+      if (fireMinEffectId != UINT32_MAX && fireMinEffectId > 125u) {
+        unsigned freeBelow = 0u;
+        for (std::uint32_t id = 125u; id < fireMinEffectId; ++id) {
+          if (occupiedDynamicIds.count(id) == 0u)
+            ++freeBelow;
+        }
+        ef.placement.units[1] = freeBelow;
+      }
       ef.extended = std::move(ex);
       *slotPtr = std::move(ef);
       ++report.restoredActiveEffects;

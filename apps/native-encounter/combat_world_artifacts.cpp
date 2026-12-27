@@ -1,4 +1,5 @@
 #include "combat_internal.hpp"
+#include "spell_catalog_internal.hpp"
 #include "../../game/simulation/pe32_ai_session_rules.hpp"
 #include "../../game/simulation/pe32_mana_wizard_rules.hpp"
 #include "../command-session/native_facing.hpp"
@@ -399,8 +400,51 @@ void Combat::spawnArtifactPickupEffect(ArtifactPickupKind kind, unsigned objectT
       }
       ex.pulseInterval = 1u;
       ex.hopsRemaining = 0x58u;
-      ex.remainingTicks = 26u;
+      // Exact Chaos.exe 0x00495bf0 -> 0x004986ca (ET 88 Destroy on EVENT 2):
+      // ticks to op=5 a1=2 in objects.cfg -> effectani.cfg Data1 (Effects6.ani):
+      // most pickups = 26t; objects {29, 35} = 30t (+2 delay-1 frames);
+      // {0, 120, 121, 122} = 27t; {21} = 18t; {81, 83, 84} = 1t.
+      unsigned pickupTicks = 26u;
+      if (objectType == 29u || objectType == 35u)
+        pickupTicks = 30u;
+      else if (objectType == 0u || (objectType >= 120u && objectType <= 122u))
+        pickupTicks = 27u;
+      else if (objectType == 21u)
+        pickupTicks = 18u;
+      else if (objectType == 81u || objectType == 83u || objectType == 84u)
+        pickupTicks = 1u;
+      ex.remainingTicks = pickupTicks;
       ef.extended = std::move(ex);
+      if (ws.economy.originalRules) {
+        unsigned et88Ord = spell_detail::assignPe32FireClusterLowOrd(
+            ws, efSlot, c.native.tick, 1u, &c.native.projectiles);
+        // Exact Chaos.exe tick order: Creature::Update (world pickup -> ET 88)
+        // runs BEFORE EffectManager::Update (ET 6 arrival -> ET 84). Since Native
+        // runs wizard pickups after wizard effects, swap ord with any same-tick
+        // ET 84 that claimed a lower Fire-cluster ordinal earlier this tick.
+        for (unsigned j = 0u; j < ws.effects.size(); ++j) {
+          if (j == efSlot)
+            continue;
+          auto &other = ws.effects[j];
+          if (!other.active || !other.extended || other.placement.type != 84u)
+            continue;
+          if (other.extended->remainingTicks != 8u &&
+              other.extended->appliedCount != c.native.tick + 1u)
+            continue;
+          const unsigned oOrd =
+              other.placement.parameters[spell_detail::kPe32FireClusterOrdParam];
+          const bool oLower =
+              (oOrd == 1023u && et88Ord != 1023u) ||
+              (oOrd > 0u && oOrd < 1023u && et88Ord != 1023u &&
+               (et88Ord == 0u || oOrd < et88Ord));
+          if (oLower) {
+            other.placement.parameters[spell_detail::kPe32FireClusterOrdParam] = et88Ord;
+            et88Ord = oOrd;
+            break;
+          }
+        }
+        ef.placement.parameters[spell_detail::kPe32FireClusterOrdParam] = et88Ord;
+      }
     }
   }
 }

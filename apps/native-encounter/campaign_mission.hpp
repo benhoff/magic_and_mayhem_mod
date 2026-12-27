@@ -682,6 +682,7 @@ private:
   bool hasCustomEventAreas_ = false;
   std::vector<cs::model::Cell> illuminationStamps_;
   std::vector<CampaignMissionCheckpoint::SavedBlastSparkle> savedBlastSparkles_;
+  std::vector<std::int32_t> preStepCreatureTargets_;
 };
 
 // Loads a real installed campaign mission (e.g., realm="Celtic", regionId=1 for

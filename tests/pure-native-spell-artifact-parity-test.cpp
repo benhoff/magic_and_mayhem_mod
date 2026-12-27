@@ -8544,11 +8544,11 @@ void testFuzzPhase1And2Pe32Parity(const std::filesystem::path &install) {
       bex.remainingTicks = 200u;
       bex.trailCells.push_back(blobCell);
       be.extended = std::move(bex);
-      // Verify pool-full eviction morphs ET 26 -> ET 27 (12 ticks) while preserving flags & 0x20.
+      // Verify pool-full eviction morphs ET 26 -> ET 27 (13 ticks) while preserving flags & 0x20.
       encounter::evictPe32EffectsOnPoolFull(c, prof, *c.native.wizards);
       require(be.active && be.extended && be.extended->hopsRemaining == 27u &&
-                  be.extended->remainingTicks == 12u,
-              "Phase1/2: evictPe32EffectsOnPoolFull must morph ET 26 -> ET 27 (12 ticks)");
+                  be.extended->remainingTicks == 13u,
+              "Phase1/2: evictPe32EffectsOnPoolFull must morph ET 26 -> ET 27 (13 ticks)");
       require((c.native.cells[idx].flags & 0x20u) != 0u,
               "Phase1/2: ET 26 -> ET 27 shrink must preserve map flag 0x20 until expiry");
       // Reset back to active ET 26 and cast SPELL_43 Disenchant while held by block723.
@@ -12083,8 +12083,8 @@ void testFuzzFrontier643To660Parity(const std::filesystem::path &install) {
     require(sawActiveSloth, "Sloth (68) persistentZone must activate");
     require(slowedBeyond300,
             "Sloth (68) must hit hostile beyond 300 sub-units using Duration=500 range");
-    require(slothActiveTicks <= 35u,
-            "Sloth (68) ET 79 must expire after 22-tick warmup + 8-tick wave (not 500 ticks)");
+    require(slothActiveTicks <= 40u,
+            "Sloth (68) ET 79 must expire after 22-tick warmup + <=16-tick Speed=25 flight (not 500 ticks)");
   }
 }
 
@@ -14710,6 +14710,293 @@ void testFuzzFrontier701To720Parity(const std::filesystem::path &install) {
   }
 }
 
+void testFuzzFrontier721To740Parity(const std::filesystem::path &install) {
+  // 1. Disenchant (SPELL_69) under originalRules: clears Ghost invisibility (+0x8c
+  //    specialVision) on species 13 (Wraith) while preserving Death Portal status8cd.
+  {
+    auto prof = makeTestProfile(install, {1u, 13u}, {{13u, 1}}, {69u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 7401u);
+    live.mutate([&](cs::Continuation &c) {
+      const auto wp = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 2u, {wp.x + 2, wp.y, wp.z});
+      c.world.creatures[2].specialVision = 1u;
+      c.maintenance[2].status8cd = 20u;
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeActorCast(live, 0u, 69u, 2u));
+    for (int t = 0; t < 18; ++t)
+      live.step();
+    const auto &c = live.continuation();
+    require(c.world.creatures[2].specialVision == 0u,
+            "s721-740: Disenchant under originalRules must clear Wraith/Ghost specialVision (+0x8c)");
+    require(c.maintenance[2].status8cd > 0,
+            "s721-740: Disenchant under originalRules must preserve Death Portal status8cd");
+  }
+
+  // 2. ET 3 ricochet fiadd-before-truncation (0x0048f066..0x0048f0b9):
+  //    when t * refl.vx is negative and fractional, adding prevOpenSub.x in
+  //    floating point before truncation differs by -1 from adding after trunc.
+  {
+    const auto wallSolid = [](std::int32_t x, std::int32_t, std::int32_t) { return x >= 104; };
+    const auto r = game::pe32ComputeRicochetTrajectory(
+        /*prevOpenSub=*/{100, 100, 64},
+        /*hitSub=*/{104, 101, 64},
+        /*segmentOriginSub=*/{90, 97, 64},
+        /*segmentTargetSub=*/{119, 107, 64},
+        /*mapWidthTiles=*/32, /*mapHeightTiles=*/32, /*mapDepthTiles=*/16,
+        wallSolid, /*restitution=*/0.85f);
+    require(r.reflected && r.reflectedVx < 0.0f,
+            "0x0048f066: expected wall ricochet with negative reflectedVx");
+    // Exact fiadd-before-truncation: trunc(100.0 + reflectedVx) differs by -1 from
+    // 100 + trunc(reflectedVx) whenever reflectedVx is negative and fractional.
+    const std::int32_t fiaddBeforeTrunc =
+        static_cast<std::int32_t>(std::trunc(100.0 + double(r.reflectedVx)));
+    const std::int32_t postTrunc =
+        100 + static_cast<std::int32_t>(std::trunc(double(r.reflectedVx)));
+    require(fiaddBeforeTrunc != postTrunc && r.nextTargetSub.x == fiaddBeforeTrunc,
+            "0x0048f066: ricochet target must match fiadd-before-truncation");
+  }
+
+  // 3. Levitate expiry (status819 1 -> 0): invokes Combat::endLevitate and transitions
+  //    an airborne ground creature directly into falling (behavior == 16).
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{10u, 0}, {10u, 1}}, {});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 7403u);
+    live.mutate([&](cs::Continuation &c) {
+      cs::NativeCreatureGeometry geom(c, prof.native);
+      auto &cr = c.world.creatures[2];
+      const auto p = cr.ai.position;
+      const m::Cell airCell{p.x, p.y, std::min(c.world.dimensions.z - 2, p.z + 3)};
+      geom.reserve(cr, cr.ai.position, false);
+      cr.ai.position = airCell;
+      cr.ai.home = cr.destination = airCell;
+      cr.finePosition = {airCell.x * 32, airCell.y * 32, airCell.z * 16};
+      cr.flag104 = 1u;
+      cr.ai.flying = 1u;
+      geom.reserve(cr, airCell, true);
+      c.maintenance[2].status819 = 1u;
+    });
+    live.step();
+    const auto &cr = live.continuation().world.creatures[2];
+    const std::string levMsg =
+        "s721-740: Levitate status819 1->0 expiry must end levitate and start fall (beh=" +
+        std::to_string(cr.ai.behavior) + " s819=" +
+        std::to_string(live.continuation().maintenance[2].status819) +
+        " f104=" + std::to_string(cr.flag104) +
+        " fly=" + std::to_string(cr.ai.flying) + ")";
+    require(live.continuation().maintenance[2].status819 == 0u &&
+                cr.flag104 == 0u && cr.ai.behavior == 16u,
+            levMsg.c_str());
+  }
+
+  // 4. teardownOwnerTotemEffects skips in-flight castDelivery while tearing down planted totems.
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{10u, 1}}, {69u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 7404u);
+    live.mutate([&](cs::Continuation &c) {
+      auto &s = *c.native.wizards;
+      const auto wp = c.world.creatures[1].ai.position;
+      // Slot 0: planted totem belonging to owner 1.
+      auto &t = s.effects.at(0);
+      t = {};
+      t.generation = 1u;
+      t.active = true;
+      t.spell = 69u;
+      cs::NativeExtendedEffect tex{};
+      tex.kind = cs::NativeExtendedEffectKind::totem;
+      tex.owner = 1u;
+      tex.source = 1u;
+      tex.aim = {wp.x + 1, wp.y, wp.z};
+      tex.remainingTicks = 200u;
+      t.extended = std::move(tex);
+      // Slot 1: in-flight castDelivery (ET 6) for owner 1.
+      auto &d = s.effects.at(1);
+      d = {};
+      d.generation = 1u;
+      d.active = true;
+      d.spell = 69u;
+      d.placement.active = true;
+      d.placement.initialized = true;
+      d.placement.position = {unsigned(wp.x), unsigned(wp.y), unsigned(wp.z)};
+      d.placement.units = {unsigned(wp.x * 32 + 16), unsigned(wp.y * 32 + 16),
+                           unsigned(wp.z * 16 + 8)};
+      d.placement.cell =
+          (unsigned(wp.z) * unsigned(c.world.dimensions.y) + unsigned(wp.y)) *
+              unsigned(c.world.dimensions.x) +
+          unsigned(wp.x);
+      cs::NativeExtendedEffect dex{};
+      dex.kind = cs::NativeExtendedEffectKind::castDelivery;
+      dex.owner = 1u;
+      dex.source = 1u;
+      dex.origin = wp;
+      dex.aim = {wp.x + 3, wp.y, wp.z};
+      dex.remainingTicks = 40u;
+      dex.pulseInterval = 40u;
+      d.extended = std::move(dex);
+      // Trigger owner 1 totem teardown (0x00490260): must tear down planted totem
+      // in slot 0 while leaving in-flight castDelivery (ET 6) in slot 1 untouched.
+      const unsigned torn = encounter::teardownOwnerTotemEffects(c, prof, 1u);
+      require(torn == 1u,
+              "s721-740: teardownOwnerTotemEffects must count only planted totems, not castDelivery");
+    });
+    const auto &s = *live.continuation().native.wizards;
+    require(!s.effects[0].active,
+            "s721-740: planted totem must be torn down when owner wizard dies");
+    require(s.effects[1].active && s.effects[1].extended &&
+                s.effects[1].extended->kind == cs::NativeExtendedEffectKind::castDelivery,
+            "s721-740: in-flight castDelivery (ET 6) must survive owner totem teardown");
+  }
+
+  // 5. Gooey Blob 1875-slot pool-full eviction (0x0049ce4e + 0x00497e4a):
+  //    2x2 root morphs to 13-tick ET 27 shrink, and upon root completion re-morphs
+  //    its 2x2 sibling slots into fresh 13-tick ET 27 shrink holders.
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{10u, 1}}, {33u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 7405u);
+    live.mutate([&](cs::Continuation &c) {
+      auto &s = *c.native.wizards;
+      const auto wp = c.world.creatures[0].ai.position;
+      const m::Cell c0{wp.x + 2, wp.y, wp.z};
+      const m::Cell c1{wp.x + 3, wp.y, wp.z};
+      auto &root = s.effects.at(0);
+      root = {};
+      root.generation = 1u;
+      root.active = true;
+      root.spell = 33u;
+      cs::NativeExtendedEffect rex{};
+      rex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      rex.owner = 0u;
+      rex.source = 0u;
+      rex.aim = c0;
+      rex.remainingTicks = 1u;
+      rex.hopsRemaining = 27u;
+      rex.pulseInterval = 10u;
+      rex.pulseCounter = 5u;
+      rex.trailCells = {c0, c1};
+      root.extended = std::move(rex);
+      auto &sib = s.effects.at(1);
+      sib = {};
+      sib.generation = 1u;
+      sib.active = true;
+      sib.spell = 33u;
+      cs::NativeExtendedEffect sex{};
+      sex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      sex.owner = 0u;
+      sex.source = 0u;
+      sex.aim = c1;
+      sex.remainingTicks = 120u;
+      sex.hopsRemaining = 26u;
+      sex.pulseInterval = 10u;
+      sex.pulseCounter = 5u;
+      sex.trailCells = {c1};
+      sib.extended = std::move(sex);
+    });
+    live.step();
+    const auto &s = *live.continuation().native.wizards;
+    require(!s.effects[0].active, "0x00497e4a: expiring 2x2 ET 27 root must deactivate");
+    require(s.effects[1].active && s.effects[1].extended &&
+                s.effects[1].extended->hopsRemaining == 27u &&
+                s.effects[1].extended->remainingTicks == 12u,
+            "0x00497e4a: completed 2x2 ET 27 root must re-morph live sibling into 13-tick ET 27");
+  }
+
+  // 6. Fire cluster fireTileMeta overflow (> 63 tiles), ET 88 OBJECT_35 30-tick pickup,
+  //    Sloth ET 81 12-tick tail + ET 19 trails, and NativeCreatureGeometry::terrainPassable.
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{10u, 1}}, {58u, 68u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 7406u);
+    live.mutate([&](cs::Continuation &c) {
+      auto &s = *c.native.wizards;
+      // 6a. Verify NativeCreatureGeometry::terrainPassable ignores creature occupancy.
+      cs::NativeCreatureGeometry geom(c, prof.native);
+      const auto &wiz = c.world.creatures[0];
+      require(geom.terrainPassable(wiz, wiz.ai.position),
+              "0x00414940: terrainPassable must return true for passable cell occupied by a creature");
+
+      // 6b. Fire cluster > 63 tiles via fireTileMeta overflow without clobbering parameters[63].
+      auto &fe = s.effects.at(0);
+      fe = {};
+      fe.generation = 1u;
+      fe.active = true;
+      fe.spell = 58u;
+      fe.placement.parameters[63] = 0x12345u;
+      cs::NativeExtendedEffect fex{};
+      fex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      fex.hopsRemaining = 64u;
+      fex.damage = 50;
+      fex.remainingTicks = 600u;
+      fex.appliedCount = 16u;
+      const auto wp = wiz.ai.position;
+      for (unsigned i = 0u; i < 68u; ++i)
+        fex.trailCells.push_back({(wp.x + int(i % 16u)) % c.world.dimensions.x, wp.y, wp.z});
+      fe.extended = std::move(fex);
+      for (unsigned i = 0u; i < 68u; ++i)
+        encounter::spell_detail::setFireTileMetaAt(fe, i, ((i + 1u) << 22u) | (200u << 11u) | 1u);
+      require(fe.placement.parameters[63] == 0x12345u &&
+                  fe.extended->fireTileMeta.size() == 5u &&
+                  encounter::spell_detail::fireTileMetaAt(fe, 67u) ==
+                      ((68u << 22u) | (200u << 11u) | 1u),
+              "s721: fireTileMeta overflow must store tiles >= 63 without touching parameters[63]");
+      fe.active = false;
+      fe.extended.reset();
+
+      // 6c. OBJECT_35 (30-tick Effects6.ani seq 120) direct wizard pickup allocates 30-tick ET 88.
+      cs::NativeWorldObject obj35{};
+      obj35.active = true;
+      obj35.id = 1035u;
+      obj35.objectType = 35u;
+      obj35.category = cs::NativeWorldObjectKind::talisman;
+      obj35.owner = -1;
+      obj35.position = wiz.ai.position;
+      c.native.worldObjects.push_back(obj35);
+
+      // 6d. Sloth ET 81 at pulseCounter==0 spawns 12/13-tick ET 81 tail + ET 79 + ET 19 trail.
+      auto &sl = s.effects.at(2);
+      sl = {};
+      sl.generation = 1u;
+      sl.active = true;
+      sl.spell = 68u;
+      sl.placement.parameters[encounter::spell_detail::kPe32FireClusterOrdParam] = 5u;
+      cs::NativeExtendedEffect slex{};
+      slex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      slex.owner = 0u;
+      slex.source = 0u;
+      slex.origin = wiz.ai.position;
+      slex.aim = {wiz.ai.position.x + 2, wiz.ai.position.y, wiz.ai.position.z};
+      slex.remainingTicks = 200u;
+      slex.pulseCounter = 0u;
+      slex.appliedCount = 0u;
+      sl.extended = std::move(slex);
+    });
+    live.step();
+    const auto &s = *live.continuation().native.wizards;
+    bool sawEt88_30 = false;
+    bool sawEt81Tail = false;
+    bool sawEt19Trail = false;
+    for (const auto &ef : s.effects) {
+      if (!ef.active || !ef.extended)
+        continue;
+      if (ef.placement.type == 0x58u &&
+          ef.extended->remainingTicks >= 29u && ef.extended->remainingTicks <= 30u)
+        sawEt88_30 = true;
+      if (ef.placement.type == 81u && ef.spell == 68u &&
+          ef.extended->remainingTicks >= 11u && ef.extended->remainingTicks <= 13u)
+        sawEt81Tail = true;
+      if (ef.placement.type == 19u && ef.spell == 68u &&
+          ef.extended->remainingTicks >= 4u && ef.extended->remainingTicks <= 7u)
+        sawEt19Trail = true;
+    }
+    require(sawEt88_30, "0x00495bf0: OBJECT_35 wizard pickup must allocate 30-tick ET 88");
+    require(sawEt81Tail, "0x00499be9: Sloth ET 81 must retain 12-tick tail slot holder");
+    require(sawEt19Trail, "0x00499ae0: Sloth ET 79 flight must spawn ET 19 (ANI_89) trail slot");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -14791,7 +15078,8 @@ int main(int argc, char **argv) try {
   run("FuzzFrontier681To700Parity", testFuzzFrontier681To700Parity);
   run("VisualParityTop3AiFixes", testVisualParityTop3AiFixes);
   run("FuzzFrontier701To720Parity", testFuzzFrontier701To720Parity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 68 parity suites passed\n";
+  run("FuzzFrontier721To740Parity", testFuzzFrontier721To740Parity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 69 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

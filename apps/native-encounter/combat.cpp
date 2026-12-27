@@ -329,6 +329,9 @@ void Combat::bindMaintenanceServices(const std::shared_ptr<Combat> &self,
   f.maintenance.expireForm = [self](auto &a) {
     self->restoreCreatureForm(a, 0u);
   };
+  f.maintenance.expireLevitate = [self](auto &a) {
+    self->endLevitate(a);
+  };
   // [IMPL] 0x00514040 (Creature::PulseLureAura) + 0x00515270 (sight/LOS):
   // pulses SPELL_50.SpellStrength (8) vs target intelligence every tick while Lure
   // (status780 > 0 with statusEffect == 50) is active to attract nearby non-wizard creatures.

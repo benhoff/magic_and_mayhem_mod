@@ -38,6 +38,7 @@ public:
   std::vector<model::Cell> initialStands(unsigned slot);
   bool cell(const model::AutonomousCreature &,model::Cell);
   bool legal(const model::AutonomousCreature &,model::Cell);
+  bool terrainPassable(const model::AutonomousCreature &,model::Cell);
   bool ground(const model::AutonomousCreature &,model::Cell);
   bool line(const model::AutonomousCreature &,model::Cell,model::Cell);
   bool bresenhamPath(const model::AutonomousCreature &,model::Cell,model::Cell);

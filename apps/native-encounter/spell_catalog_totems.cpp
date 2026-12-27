@@ -160,6 +160,11 @@ bool spawnTotemBoltEffect(ZoneTickContext &ctx, unsigned effectType,
   setCastDeliveryPlacement(ctx.c, bolt, startFine[0], startFine[1], startFine[2],
                            startFine, endFine, 0);
   bolt.placement.type = effectType;
+  if (ctx.s.economy.originalRules) {
+    bolt.placement.parameters[kPe32FireClusterOrdParam] =
+        allocatePe32FireClusterOrd(ctx.s, ctx.c.native.tick, 1u,
+                                   &ctx.c.native.projectiles);
+  }
   // Exact Chaos.exe 0x00495e6d (Totem of Life ET 0x2a -> 754 at effect.z = baseZ+5) and
   // 0x00495e18 (Guardian ET 0x2e -> 910) + 0x0052280e (target Shocker -> 743).
   if (effectType == 0x2au) {
@@ -735,8 +740,7 @@ bool hasOverlappingFireOrBlobAt(const cs::NativeWizardState &s,
       continue;
     if (other.spell == 58u && other.extended->hopsRemaining == 64u) {
       for (std::size_t k = 0u; k < other.extended->trailCells.size(); ++k) {
-        if (k < other.placement.parameters.size() &&
-            (other.placement.parameters[k] & 0x7ffu) == 0x7ffu)
+        if ((fireTileMetaAt(other, k) & 0x7ffu) == 0x7ffu)
           continue;
         const auto &tc = other.extended->trailCells[k];
         if (tc.x == aim.x && tc.y == aim.y && tc.z == sliceZ)
@@ -761,8 +765,7 @@ void cancelOverlappingFireAndBlobAt(cs::Continuation &c, const Profile &profile,
     if (other.spell == 58u && other.extended->hopsRemaining == 64u) {
       auto &oex = *other.extended;
       for (std::size_t k = 0u; k < oex.trailCells.size(); ++k) {
-        if (k < other.placement.parameters.size() &&
-            (other.placement.parameters[k] & 0x7ffu) == 0x7ffu)
+        if ((fireTileMetaAt(other, k) & 0x7ffu) == 0x7ffu)
           continue;
         const auto &tc = oex.trailCells[k];
         if (tc.x == aim.x && tc.y == aim.y && tc.z == sliceZ) {
@@ -784,8 +787,7 @@ void cancelOverlappingFireAndBlobAt(cs::Continuation &c, const Profile &profile,
               cs::NativeCreatureGeometry(c, profile.native).syncEditedCell(idx);
             }
           }
-          if (k < other.placement.parameters.size())
-            other.placement.parameters[k] = (other.placement.parameters[k] & ~0x7ffu) | 0x7ffu;
+          setFireTileMetaAt(other, k, (fireTileMetaAt(other, k) & ~0x7ffu) | 0x7ffu);
         }
       }
     } else if ((other.spell == 58u || other.spell == 33u) &&
@@ -986,6 +988,8 @@ unsigned teardownOwnerTotemEffects(cs::Continuation &c, const Profile &profile,
     if (!ef.active || !ef.extended)
       continue;
     if (ef.extended->owner != owner)
+      continue;
+    if (ef.extended->kind == cs::NativeExtendedEffectKind::castDelivery)
       continue;
     const bool isTotemSpell =
         ef.extended->kind == cs::NativeExtendedEffectKind::totem ||

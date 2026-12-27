@@ -1066,9 +1066,8 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
         const unsigned align =
             (sp >= 1u && sp < s.spellMeta.size()) ? s.spellMeta[sp].alignment : 1u;
         if (c.native.tick <= 1u) {
-          const unsigned baseTicks =
-              (align == 2u || actor.width >= 2u || isLargeOrSpecialCreateAnim) ? 7u : 8u;
-          pex.remainingTicks = baseTicks + 1u;
+          pex.remainingTicks =
+              (!isLargeOrSpecialCreateAnim && (align == 0u || align == 2u)) ? 9u : 8u;
           pex.appliedCount = 0u;
         } else {
           pex.remainingTicks =

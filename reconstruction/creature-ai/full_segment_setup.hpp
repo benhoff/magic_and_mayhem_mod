@@ -11,6 +11,7 @@ struct SegmentInitializationState {
 };
 struct SegmentInitializationEnvironment {
   unsigned cameraTurn = 0, defaultScalar = 720;
+  bool levitating = false;
 };
 struct SegmentInitializationServices {
   std::function<bool(AutonomousCreature &)> precheck, immediate, fallback;

@@ -1255,19 +1255,23 @@ int runMicroDiff(const fs::path &install,
     return true;
   };
   std::vector<bool> prevFowProbesAlive;
+  std::vector<bool> prevFowAnyAlive;
   std::vector<cs::model::Cell> prevFowProbePos;
   {
     const auto &initC = mission.continuation();
     const int localOwner =
         (initC.world.localOwner >= 0 && initC.world.localOwner < 8) ? initC.world.localOwner : 0;
     prevFowProbesAlive.assign(initC.world.creatures.size(), false);
+    prevFowAnyAlive.assign(initC.world.creatures.size(), false);
     prevFowProbePos.assign(initC.world.creatures.size(), cs::model::Cell{0, 0, 0});
     for (std::size_t s = 0u; s < initC.world.creatures.size(); ++s) {
       const auto &cr = initC.world.creatures[s];
-      if (cr.ai.active && cr.ai.health > 0u &&
-          ownerSharesFowVision(initC, cr.ai.owner, localOwner)) {
-        prevFowProbesAlive[s] = true;
-        prevFowProbePos[s] = cr.ai.position;
+      if (cr.ai.active && cr.ai.health > 0u) {
+        prevFowAnyAlive[s] = true;
+        if (ownerSharesFowVision(initC, cr.ai.owner, localOwner)) {
+          prevFowProbesAlive[s] = true;
+          prevFowProbePos[s] = cr.ai.position;
+        }
       }
     }
   }
@@ -1296,23 +1300,27 @@ int runMicroDiff(const fs::path &install,
     if (detectSpawns) {
       if (prevFowProbesAlive.size() < snapC.world.creatures.size()) {
         prevFowProbesAlive.resize(snapC.world.creatures.size(), false);
+        prevFowAnyAlive.resize(snapC.world.creatures.size(), false);
         prevFowProbePos.resize(snapC.world.creatures.size(), cs::model::Cell{0, 0, 0});
       }
       for (std::size_t s = 0u; s < snapC.world.creatures.size(); ++s) {
         const auto &cr = snapC.world.creatures[s];
+        const bool anyAliveNow = (cr.ai.active && cr.ai.health > 0u);
         const bool nowAlive =
-            (cr.ai.active && cr.ai.health > 0u &&
-             ownerSharesFowVision(snapC, cr.ai.owner, localOwner));
+            (anyAliveNow && ownerSharesFowVision(snapC, cr.ai.owner, localOwner));
         if (nowAlive && !prevFowProbesAlive[s]) {
           // Chaos.exe 0x004f2dd0: newly summoned/deployed local/allied combat units
           // request an immediate full FOW refresh (resetting fowSubTick -> 0), whereas
           // Hermes/story NPCs (species 27) spawn via 0x00567630 without triggering
           // 0x004f2dd0 or entering the current tick's UpdateFow pass (any DIALOGUE
           // illumination is applied via mission.illuminationStamps() / fallback reveal).
+          // Owner conversion of an already-living enemy (e.g. SPELL_85 Subversion
+          // 0x0051ec40) does NOT call 0x004f2dd0; it enters UpdateFow naturally on its
+          // next round-robin sub-tick.
           if (cr.ai.type == 27u) {
             skipNewlySpawnedHermes[s] = true;
             hermesImmediateReveals.push_back(cr.ai.position);
-          } else {
+          } else if (!prevFowAnyAlive[s]) {
             fowGrid->requestForceRefresh();
           }
         } else if (nowAlive && prevFowProbesAlive[s] && cr.ai.type == 27u) {
@@ -1342,6 +1350,7 @@ int runMicroDiff(const fs::path &install,
           }
         }
         prevFowProbesAlive[s] = nowAlive;
+        prevFowAnyAlive[s] = anyAliveNow;
         if (nowAlive)
           prevFowProbePos[s] = cr.ai.position;
       }
@@ -1872,6 +1881,17 @@ int runMicroDiff(const fs::path &install,
             }
             mission.command(intent);
             accepted = true;
+          } else if (cmd.args[0] > 0 && cmd.args[0] < 124) {
+            // Exact Chaos.exe 0x0057bc28..0x0057bdcd (NetClient opcode 4 cast):
+            // when the caster creature is already dead/missing (source == -1),
+            // Chaos.exe skips mana checks and still plays the cast sound at
+            // (sx, sy, sz + 2) before failing delivery.
+            const unsigned spellId = unsigned(cmd.args[0]);
+            const cs::model::Cell castPos{cmd.args[3], cmd.args[4], cmd.args[5] + 2};
+            enc::recordSimulationCue(
+                mission.continuation(),
+                {0u, mission.continuation().native.tick, enc::SimulationCueKind::cast,
+                 spellId, UINT32_MAX, 0u, castPos});
           }
         } else if (cmd.kind == "cast_owner" && cmd.args.size() >= 3) {
           auto ah = makeHandle(cmd.args[1]);
@@ -2345,7 +2365,11 @@ int runMicroDiff(const fs::path &install,
     // Track creature body animation sequence transitions (fieldOff 0xb0 = 176).
     recordBodyAnimTransitions(afterC, afterC.native.tick);
     // Track player inventory items & per-slot deltas on Cornelius (slot 0).
-    if (!afterC.world.creatures.empty()) {
+    // Exact Chaos.exe / oracle_observer.c: stop emitting playerItems slot-clear
+    // deltas once Cornelius dies (playerInvCount drops to 0 in missionMilestones).
+    if (!afterC.world.creatures.empty() &&
+        afterC.world.creatures[0].ai.active &&
+        afterC.world.creatures[0].ai.health > 0u) {
       const auto &corn = afterC.world.creatures[0];
       const unsigned invCnt = corn.inventoryCount;
       for (std::size_t k = 0u; k < corn.inventory.size() && k < 42u; ++k) {

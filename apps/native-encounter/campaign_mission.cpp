@@ -1643,6 +1643,20 @@ void CampaignMissionSession::advancePortalEntryAnimations() {
           unreserveOwnedActorOccupancy(c, profile_, cr);
           cr.ai.motion = false;
           cr.ai.active = false;
+          for (auto &peer : c.world.creatures) {
+            if (!peer.ai.active || peer.ai.slot == slot)
+              continue;
+            if (peer.ai.target == int(slot)) {
+              peer.ai.target = -1;
+              if (peer.ai.engaged && peer.ai.action == 10u)
+                peer.ai.engaged = 0u;
+            }
+            if (peer.alternateTarget == int(slot)) {
+              peer.alternateTarget = -1;
+              if (peer.ai.engaged && peer.ai.action == 20u)
+                peer.ai.engaged = 0u;
+            }
+          }
           syncMixedSummonSource(c, slot);
         });
         portal.entryStarted = false;
@@ -1917,6 +1931,11 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
   // event so StrategicCreatureWork (0x005234da) does not hijack them.
   {
     const auto &preStepC = session_.continuation();
+    preStepCreatureTargets_.resize(preStepC.world.creatures.size());
+    for (std::size_t si = 0u; si < preStepC.world.creatures.size(); ++si) {
+      const auto &cr = preStepC.world.creatures[si];
+      preStepCreatureTargets_[si] = isLiving(cr) ? cr.ai.target : -1;
+    }
     bool anyGuardChanged = false;
     for (auto &b : actors_) {
       if (!b.exited && b.slot < preStepC.world.creatures.size() &&

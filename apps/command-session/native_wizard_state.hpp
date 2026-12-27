@@ -341,6 +341,8 @@ struct NativeExtendedEffect {
   bool resolved = false;
   std::vector<unsigned> visitedActors;
   std::vector<reconstruction::combat::Cell> trailCells;
+  // Overflow Fire-cluster tile metadata for indices >= 63 beyond placement.parameters[0..62].
+  std::vector<unsigned> fireTileMeta;
 };
 struct NativeWizardPlan {
   unsigned spell = 0, target = 0, serial = 0, started = 0, expires = 0;
