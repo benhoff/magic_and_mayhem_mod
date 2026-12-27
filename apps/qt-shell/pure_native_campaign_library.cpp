@@ -20,10 +20,26 @@
 
 void PureNativeCampaignWindow::refreshReplayBrowserList() {
   savedReplays_ = scanSavedBattleReplays(replaysDir());
+  applyReplayBrowserFilter();
+}
+
+void PureNativeCampaignWindow::applyReplayBrowserFilter() {
   if (!replayBrowserList_)
     return;
+  const QString query =
+      replayBrowserFilterEdit_ ? replayBrowserFilterEdit_->text().trimmed() : QString();
+  const int outcomeFilter =
+      replayBrowserOutcomeCombo_ ? replayBrowserOutcomeCombo_->currentIndex() : 0;
+  // outcomeFilter: 0=All, 1=Victory, 2=Defeat, 3=In Progress/Draw
+
   replayBrowserList_->clear();
   for (const auto &s : savedReplays_) {
+    if (outcomeFilter == 1 && s.outcome != 1u)
+      continue;
+    if (outcomeFilter == 2 && s.outcome != 2u)
+      continue;
+    if (outcomeFilter == 3 && (s.outcome == 1u || s.outcome == 2u))
+      continue;
     const char *outcomeStr = "In Progress";
     switch (s.outcome) {
     case 1u:
@@ -49,6 +65,11 @@ void PureNativeCampaignWindow::refreshReplayBrowserList() {
                               .arg(sec % 60u, 2, 10, QLatin1Char('0'))
                               .arg(s.seed)
                               .arg(s.inputCount);
+    const QString fname = QString::fromStdString(s.filename);
+    if (!query.isEmpty() && !label.contains(query, Qt::CaseInsensitive) &&
+        !fname.contains(query, Qt::CaseInsensitive)) {
+      continue;
+    }
     auto *item = new QListWidgetItem(label, replayBrowserList_);
     item->setData(Qt::UserRole, QString::fromStdString(s.path.string()));
     if (!s.recordedUtc.empty())
@@ -61,13 +82,22 @@ void PureNativeCampaignWindow::refreshReplayBrowserList() {
   if (replayBrowserDeleteButton_)
     replayBrowserDeleteButton_->setEnabled(replayBrowserList_->count() > 0);
   if (replayBrowserStatus_) {
-    replayBrowserStatus_->setText(
-        savedReplays_.empty()
-            ? QStringLiteral("No saved replays found in %1 yet. Complete or save a battle to record one.")
-                  .arg(QString::fromStdString(replaysDir().string()))
-            : QStringLiteral("%1 saved replay(s) in %2")
-                  .arg(savedReplays_.size())
-                  .arg(QString::fromStdString(replaysDir().string())));
+    if (savedReplays_.empty()) {
+      replayBrowserStatus_->setText(
+          QStringLiteral("No saved replays found in %1 yet. Complete or save a battle to record one.")
+              .arg(QString::fromStdString(replaysDir().string())));
+    } else if (!query.isEmpty() || outcomeFilter != 0) {
+      replayBrowserStatus_->setText(
+          QStringLiteral("Showing %1 of %2 saved replay(s) in %3")
+              .arg(replayBrowserList_->count())
+              .arg(savedReplays_.size())
+              .arg(QString::fromStdString(replaysDir().string())));
+    } else {
+      replayBrowserStatus_->setText(
+          QStringLiteral("%1 saved replay(s) in %2")
+              .arg(savedReplays_.size())
+              .arg(QString::fromStdString(replaysDir().string())));
+    }
   }
 }
 
@@ -86,6 +116,8 @@ bool PureNativeCampaignWindow::openReplayBrowser(QString *error) {
         "  border:1px solid #6b5a3e; padding:4px; font-size:13px; }"
         "QWidget#replayBrowserPage QListWidget::item { padding:6px 8px; }"
         "QWidget#replayBrowserPage QListWidget::item:selected { background:#4b3d27; color:#fff8e6; }"
+        "QWidget#replayBrowserPage QComboBox, QWidget#replayBrowserPage QLineEdit {"
+        "  background:#241d16; color:#f4e9cf; border:1px solid #6b5a3e; padding:4px 8px; }"
         "QWidget#replayBrowserPage QPushButton { background:#2d251b; color:#f2e7cf; "
         "  border:1px solid #6b5a3e; padding:6px 14px; border-radius:3px; font-weight:600; }"
         "QWidget#replayBrowserPage QPushButton:hover { background:#3c3123; }"
@@ -97,6 +129,31 @@ bool PureNativeCampaignWindow::openReplayBrowser(QString *error) {
     auto *title = new QLabel(QStringLiteral("Saved Battle Replays (MNMREP01)"), replayBrowserPage_);
     title->setStyleSheet(QStringLiteral("font-size:20px; font-weight:700; color:#f4e3b8;"));
     vbox->addWidget(title);
+
+    auto *filterRow = new QHBoxLayout;
+    filterRow->setSpacing(8);
+    filterRow->addWidget(new QLabel(QStringLiteral("Search:"), replayBrowserPage_));
+    replayBrowserFilterEdit_ = new QLineEdit(replayBrowserPage_);
+    replayBrowserFilterEdit_->setObjectName(QStringLiteral("replayBrowserFilterEdit"));
+    replayBrowserFilterEdit_->setPlaceholderText(
+        QStringLiteral("Filter by map, mode, outcome, seed, or filename..."));
+    replayBrowserFilterEdit_->setClearButtonEnabled(true);
+    connect(replayBrowserFilterEdit_, &QLineEdit::textChanged, this,
+            [this](const QString &) { applyReplayBrowserFilter(); });
+    filterRow->addWidget(replayBrowserFilterEdit_, 1);
+    filterRow->addWidget(new QLabel(QStringLiteral("Outcome:"), replayBrowserPage_));
+    replayBrowserOutcomeCombo_ = new QComboBox(replayBrowserPage_);
+    replayBrowserOutcomeCombo_->setObjectName(QStringLiteral("replayBrowserOutcomeCombo"));
+    replayBrowserOutcomeCombo_->addItems({
+        QStringLiteral("All Outcomes"),
+        QStringLiteral("Victory"),
+        QStringLiteral("Defeat"),
+        QStringLiteral("In Progress / Draw"),
+    });
+    connect(replayBrowserOutcomeCombo_, qOverload<int>(&QComboBox::currentIndexChanged), this,
+            [this](int) { applyReplayBrowserFilter(); });
+    filterRow->addWidget(replayBrowserOutcomeCombo_);
+    vbox->addLayout(filterRow);
 
     replayBrowserStatus_ = new QLabel(replayBrowserPage_);
     replayBrowserStatus_->setObjectName(QStringLiteral("replayBrowserStatus"));
@@ -423,10 +480,16 @@ void PureNativeCampaignWindow::refreshSaveLibraryList() {
       legacySaveDir = candidate;
   }
   saveLibraryReport_ = mnm::shell::scanUnifiedSaveLibrary(options_.saveDir, legacySaveDir);
+  applySaveLibraryFilter();
+}
+
+void PureNativeCampaignWindow::applySaveLibraryFilter() {
   if (!saveLibraryList_)
     return;
   const int filterIdx = saveLibraryFilterCombo_ ? saveLibraryFilterCombo_->currentIndex() : 0;
   const auto filterCat = mnm::shell::SaveLibraryCategory(std::clamp(filterIdx, 0, 6));
+  const QString query =
+      saveLibrarySearchEdit_ ? saveLibrarySearchEdit_->text().trimmed() : QString();
 
   saveLibraryList_->clear();
   saveLibraryVisibleIndices_.clear();
@@ -434,6 +497,13 @@ void PureNativeCampaignWindow::refreshSaveLibraryList() {
     const auto &item = saveLibraryReport_.items[i];
     if (filterCat != mnm::shell::SaveLibraryCategory::All && item.category != filterCat)
       continue;
+    const QString fname = QString::fromStdString(item.filename);
+    if (!query.isEmpty() && !item.displayTitle.contains(query, Qt::CaseInsensitive) &&
+        !item.summary.contains(query, Qt::CaseInsensitive) &&
+        !item.formatLabel.contains(query, Qt::CaseInsensitive) &&
+        !fname.contains(query, Qt::CaseInsensitive)) {
+      continue;
+    }
     saveLibraryVisibleIndices_.push_back(i);
     const QString rowText = QStringLiteral("[%1] %2 — %3")
                                 .arg(item.valid ? item.formatLabel : QStringLiteral("INVALID"),
@@ -446,12 +516,16 @@ void PureNativeCampaignWindow::refreshSaveLibraryList() {
   if (saveLibraryList_->count() > 0)
     saveLibraryList_->setCurrentRow(0);
   if (saveLibraryStatus_) {
-    saveLibraryStatus_->setText(
+    const QString base =
         QStringLiteral("%1 valid • %2 invalid/corrupt • %3 symlink(s) skipped • Root: %4")
             .arg(qulonglong(saveLibraryReport_.validCount))
             .arg(qulonglong(saveLibraryReport_.invalidCount))
             .arg(qulonglong(saveLibraryReport_.skippedSymlinks))
-            .arg(QString::fromStdString(options_.saveDir.string())));
+            .arg(QString::fromStdString(options_.saveDir.string()));
+    saveLibraryStatus_->setText(
+        !query.isEmpty()
+            ? QStringLiteral("Showing %1 match(es) • %2").arg(saveLibraryList_->count()).arg(base)
+            : base);
   }
   updateSaveLibrarySelectionUi();
 }
@@ -712,6 +786,15 @@ bool PureNativeCampaignWindow::openSaveLibrary(QString *error) {
     title->setStyleSheet(QStringLiteral("font-size:19px; font-weight:700; color:#f4e3b8;"));
     header->addWidget(title);
     header->addStretch(1);
+    header->addWidget(new QLabel(QStringLiteral("Search:"), saveLibraryPage_));
+    saveLibrarySearchEdit_ = new QLineEdit(saveLibraryPage_);
+    saveLibrarySearchEdit_->setObjectName(QStringLiteral("saveLibrarySearchEdit"));
+    saveLibrarySearchEdit_->setPlaceholderText(QStringLiteral("Filter saves, maps, or files..."));
+    saveLibrarySearchEdit_->setClearButtonEnabled(true);
+    saveLibrarySearchEdit_->setMinimumWidth(180);
+    connect(saveLibrarySearchEdit_, &QLineEdit::textChanged, this,
+            [this](const QString &) { applySaveLibraryFilter(); });
+    header->addWidget(saveLibrarySearchEdit_);
     header->addWidget(new QLabel(QStringLiteral("Filter:"), saveLibraryPage_));
     saveLibraryFilterCombo_ = new QComboBox(saveLibraryPage_);
     saveLibraryFilterCombo_->setObjectName(QStringLiteral("saveLibraryFilterCombo"));
@@ -725,7 +808,7 @@ bool PureNativeCampaignWindow::openSaveLibrary(QString *error) {
         QStringLiteral("Invalid / Corrupt"),
     });
     connect(saveLibraryFilterCombo_, qOverload<int>(&QComboBox::currentIndexChanged), this,
-            [this](int) { refreshSaveLibraryList(); });
+            [this](int) { applySaveLibraryFilter(); });
     header->addWidget(saveLibraryFilterCombo_);
     vbox->addLayout(header);
 

@@ -181,6 +181,7 @@ public:
   void setControlsOverlayVisible(bool visible);
   bool isControlsOverlayVisible() const;
   void setGrimoireOverlayVisible(bool visible);
+  void openGrimoireForSpell(unsigned spellId);
   bool isGrimoireOverlayVisible() const;
   GrimoireWidget *grimoireOverlay() const { return grimoireOverlay_; }
   void toggleQuickAudioMute();
@@ -319,6 +320,7 @@ private:
   void layoutToastOverlay();
   void resetMatchStats();
   void updateMatchStats();
+  std::optional<GrimoireWidget::Location> resolveGrimoireLocationForSpell(unsigned spellId) const;
   std::optional<GrimoireWidget::Location> resolveContextGrimoireLocation() const;
   void updateMinimapAlertPings(const mnm::hud::HudSnapshot &snap);
   void resetMinimapAlertTracking();

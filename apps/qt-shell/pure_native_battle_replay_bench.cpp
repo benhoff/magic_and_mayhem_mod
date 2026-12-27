@@ -516,6 +516,12 @@ void PureNativeBattleWindow::cycleReplayPerspective() {
 
 void PureNativeBattleWindow::refreshReplayBar() {
   const bool inReplay = replay_.isPlayback();
+  if (router_) {
+    if (inReplay)
+      router_->setReservedPanChords({Qt::Key_Comma, Qt::Key_Period});
+    else
+      router_->setReservedPanChords({});
+  }
   if (replayBar_)
     replayBar_->setVisible(inReplay);
   if (saveReplayButton_)

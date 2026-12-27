@@ -124,19 +124,74 @@ void PureNativeBattleWindow::keyPressEvent(QKeyEvent *event) {
       return;
     }
     if (isReplayMode() && !textInputFocused &&
-        event->modifiers() == Qt::ShiftModifier && event->key() == Qt::Key_Home) {
-      event->accept();
-      pause();
-      seekReplayTo(0u);
-      return;
+        event->modifiers() == Qt::ShiftModifier) {
+      if (event->key() == Qt::Key_Home) {
+        event->accept();
+        pause();
+        seekReplayTo(0u);
+        return;
+      }
+      if (event->key() == Qt::Key_End) {
+        event->accept();
+        pause();
+        seekReplayTo(replay_.finalTick());
+        return;
+      }
+      if (event->key() == Qt::Key_Left && session_ && replay_.player()) {
+        event->accept();
+        const std::uint32_t hz =
+            std::max<std::uint16_t>(1u, replay_.player()->header().tickRateHz);
+        const std::uint32_t delta = hz * 5u;
+        const std::uint32_t cur = session_->tick();
+        seekReplayTo(cur > delta ? cur - delta : 0u);
+        return;
+      }
+      if (event->key() == Qt::Key_Right && session_ && replay_.player()) {
+        event->accept();
+        const std::uint32_t hz =
+            std::max<std::uint16_t>(1u, replay_.player()->header().tickRateHz);
+        seekReplayTo(std::min(replay_.finalTick(), session_->tick() + hz * 5u));
+        return;
+      }
     }
     if (event->modifiers() == Qt::NoModifier) {
       if (isReplayMode() && !textInputFocused) {
         switch (event->key()) {
         case Qt::Key_Space:
+        case Qt::Key_K:
           event->accept();
           action([this] { togglePlayPause(); });
           return;
+        case Qt::Key_Home:
+          event->accept();
+          pause();
+          seekReplayTo(0u);
+          return;
+        case Qt::Key_End:
+          event->accept();
+          pause();
+          seekReplayTo(replay_.finalTick());
+          return;
+        case Qt::Key_J:
+          if (session_ && replay_.player()) {
+            event->accept();
+            const std::uint32_t hz =
+                std::max<std::uint16_t>(1u, replay_.player()->header().tickRateHz);
+            const std::uint32_t delta = hz * 5u;
+            const std::uint32_t cur = session_->tick();
+            seekReplayTo(cur > delta ? cur - delta : 0u);
+            return;
+          }
+          break;
+        case Qt::Key_L:
+          if (session_ && replay_.player()) {
+            event->accept();
+            const std::uint32_t hz =
+                std::max<std::uint16_t>(1u, replay_.player()->header().tickRateHz);
+            seekReplayTo(std::min(replay_.finalTick(), session_->tick() + hz * 5u));
+            return;
+          }
+          break;
         case Qt::Key_Period:
           event->accept();
           action([this] {
@@ -797,20 +852,48 @@ bool PureNativeBattleWindow::isControlsOverlayVisible() const {
   return controlsOverlay_ && controlsOverlay_->isVisible();
 }
 
+std::optional<GrimoireWidget::Location>
+PureNativeBattleWindow::resolveGrimoireLocationForSpell(unsigned spellId) const {
+  if (!grimoireOverlay_)
+    return std::nullopt;
+  std::optional<std::uint16_t> flatIndex;
+  if (command_session::isSummonSpell(spellId))
+    flatIndex = game::grimoireCreatureIndex(spellId);
+  if (!flatIndex)
+    flatIndex = game::grimoireSpellIndex(spellId);
+  if (!flatIndex)
+    return std::nullopt;
+  const int chapter = int(*flatIndex / assets::kGrimoireSectionStride);
+  const int section = int(*flatIndex % assets::kGrimoireSectionStride);
+  const auto &book = grimoireOverlay_->book();
+  if (chapter < 0 || chapter >= book.chapters.size())
+    return std::nullopt;
+  for (const auto &entry : book.chapters[chapter].entries) {
+    if (entry.section == section && !entry.levels.isEmpty()) {
+      GrimoireWidget::Location loc;
+      loc.chapter = chapter;
+      loc.section = section;
+      loc.level = entry.levels.lastKey();
+      loc.page = 0;
+      loc.illustration = false;
+      return loc;
+    }
+  }
+  return std::nullopt;
+}
+
 std::optional<GrimoireWidget::Location> PureNativeBattleWindow::resolveContextGrimoireLocation() const {
   if (!grimoireOverlay_ || !session_)
     return std::nullopt;
-  std::optional<std::uint16_t> flatIndex;
   // 1. If a spell is currently armed, jump directly to its creature (for summon spells)
   //    or its spell entry in Chapter 5.
   if (aiming_.has_value()) {
-    if (command_session::isSummonSpell(*aiming_))
-      flatIndex = game::grimoireCreatureIndex(*aiming_);
-    if (!flatIndex)
-      flatIndex = game::grimoireSpellIndex(*aiming_);
+    if (const auto loc = resolveGrimoireLocationForSpell(*aiming_))
+      return loc;
   }
+  std::optional<std::uint16_t> flatIndex;
   // 2. Otherwise, if a non-wizard creature is selected, jump to that creature's Chapter 4 entry.
-  if (!flatIndex && !members_.empty()) {
+  if (!members_.empty()) {
     const auto &creatures = session_->committed().world.creatures;
     for (const auto &sid : members_) {
       if (sid.slot < creatures.size()) {
@@ -842,6 +925,16 @@ std::optional<GrimoireWidget::Location> PureNativeBattleWindow::resolveContextGr
     }
   }
   return std::nullopt;
+}
+
+void PureNativeBattleWindow::openGrimoireForSpell(unsigned spellId) {
+  setGrimoireOverlayVisible(true);
+  if (!grimoireOverlay_ || !grimoireOverlay_->isVisible())
+    return;
+  if (const auto loc = resolveGrimoireLocationForSpell(spellId)) {
+    QString navErr;
+    (void)grimoireOverlay_->setLocation(*loc, &navErr);
+  }
 }
 
 void PureNativeBattleWindow::setGrimoireOverlayVisible(bool visible) {

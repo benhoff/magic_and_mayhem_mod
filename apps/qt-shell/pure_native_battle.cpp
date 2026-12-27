@@ -452,7 +452,7 @@ void PureNativeBattleWindow::setupReplayBar(QVBoxLayout *layout) {
   replayPlayPause_ = new QPushButton(QStringLiteral("Play"), replayBar_);
   replayPlayPause_->setObjectName(QStringLiteral("replayPlayPause"));
   replayPlayPause_->setFocusPolicy(Qt::NoFocus);
-  replayPlayPause_->setToolTip(QStringLiteral("Play or pause replay playback (Space)"));
+  replayPlayPause_->setToolTip(QStringLiteral("Play or pause replay playback (Space / K)"));
   connect(replayPlayPause_, &QPushButton::clicked, this,
           [this] { action([this] { togglePlayPause(); }); });
   replayLayout->addWidget(replayPlayPause_);
@@ -460,7 +460,7 @@ void PureNativeBattleWindow::setupReplayBar(QVBoxLayout *layout) {
   replayStepBackButton_ = new QPushButton(QStringLiteral("-5s"), replayBar_);
   replayStepBackButton_->setObjectName(QStringLiteral("replayStepBackButton"));
   replayStepBackButton_->setFocusPolicy(Qt::NoFocus);
-  replayStepBackButton_->setToolTip(QStringLiteral("Jump backward 5 seconds (Comma: -1s)"));
+  replayStepBackButton_->setToolTip(QStringLiteral("Jump backward 5 seconds (J / Shift+Left; Comma: -1s)"));
   connect(replayStepBackButton_, &QPushButton::clicked, this, [this] {
     if (!session_ || !isReplayMode() || !replay_.player())
       return;
@@ -486,7 +486,7 @@ void PureNativeBattleWindow::setupReplayBar(QVBoxLayout *layout) {
   replayStepForwardButton_ = new QPushButton(QStringLiteral("+5s"), replayBar_);
   replayStepForwardButton_->setObjectName(QStringLiteral("replayStepForwardButton"));
   replayStepForwardButton_->setFocusPolicy(Qt::NoFocus);
-  replayStepForwardButton_->setToolTip(QStringLiteral("Jump forward 5 seconds"));
+  replayStepForwardButton_->setToolTip(QStringLiteral("Jump forward 5 seconds (L / Shift+Right)"));
   connect(replayStepForwardButton_, &QPushButton::clicked, this, [this] {
     if (!session_ || !isReplayMode() || !replay_.player())
       return;
@@ -500,7 +500,7 @@ void PureNativeBattleWindow::setupReplayBar(QVBoxLayout *layout) {
   replayRestartButton_ = new QPushButton(QStringLiteral("Restart"), replayBar_);
   replayRestartButton_->setObjectName(QStringLiteral("replayRestartButton"));
   replayRestartButton_->setFocusPolicy(Qt::NoFocus);
-  replayRestartButton_->setToolTip(QStringLiteral("Restart replay from tick 0 (Shift+Home)"));
+  replayRestartButton_->setToolTip(QStringLiteral("Restart replay from tick 0 (Home; End jumps to finish)"));
   connect(replayRestartButton_, &QPushButton::clicked, this, [this] {
     pause();
     seekReplayTo(0u);

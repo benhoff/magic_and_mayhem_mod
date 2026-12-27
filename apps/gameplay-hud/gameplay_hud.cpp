@@ -101,6 +101,8 @@ GameplayHudWidget::GameplayHudWidget(QWidget *viewport, QWidget *parent)
 
   connect(wizardSpellBar_, &WizardSpellBar::spellRequested, this,
           &GameplayHudWidget::spellCastRequested);
+  connect(wizardSpellBar_, &WizardSpellBar::spellInspectRequested, this,
+          &GameplayHudWidget::spellInspectRequested);
   connect(wizardSpellBar_, &WizardSpellBar::targetingCancelled, this,
           &GameplayHudWidget::targetingCancelled);
   connect(wizardSpellBar_, &WizardSpellBar::focusWizardRequested, this,

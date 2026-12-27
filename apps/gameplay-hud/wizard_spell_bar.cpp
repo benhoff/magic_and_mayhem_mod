@@ -1072,6 +1072,10 @@ void WizardSpellBar::syncSpells(const std::vector<HudSpellSlot> &spells,
       btn->setObjectName(spell.name);
       btn->setFocusPolicy(Qt::NoFocus);
       btn->setAttribute(Qt::WA_AlwaysShowToolTips, true);
+      if (!spell.isItem) {
+        btn->setProperty("mnmInspectSpellId", spell.spellId);
+        btn->installEventFilter(this);
+      }
       const unsigned spellId = spell.spellId;
       connect(btn, &QPushButton::clicked, this, [this, spellId] { Q_EMIT spellRequested(spellId); });
       spellLayout_->addWidget(btn);
@@ -1191,6 +1195,8 @@ void WizardSpellBar::syncSpells(const std::vector<HudSpellSlot> &spells,
     }
     if (!spell.description.isEmpty())
       tip += QStringLiteral("\n") + spell.description;
+    if (!spell.isItem)
+      tip += QStringLiteral("\nRight-click to view in Grimoire");
     if (btn->toolTip() != tip)
       btn->setToolTip(tip);
 
@@ -1232,6 +1238,20 @@ bool WizardSpellBar::triggerSpellId(unsigned spellId) {
 
 QPushButton *WizardSpellBar::spellButton(unsigned spellId) const {
   return spellButtons_.value(spellId, nullptr);
+}
+
+bool WizardSpellBar::eventFilter(QObject *watched, QEvent *event) {
+  if (event && event->type() == QEvent::MouseButtonPress) {
+    const auto *mouse = static_cast<QMouseEvent *>(event);
+    if (mouse->button() == Qt::RightButton) {
+      const QVariant idVar = watched ? watched->property("mnmInspectSpellId") : QVariant{};
+      if (idVar.isValid()) {
+        Q_EMIT spellInspectRequested(idVar.toUInt());
+        return true;
+      }
+    }
+  }
+  return QWidget::eventFilter(watched, event);
 }
 
 } // namespace mnm::hud

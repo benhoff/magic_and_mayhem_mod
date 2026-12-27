@@ -10,7 +10,7 @@ class SpellboxWidget final : public QWidget {
 public:
     enum class Alignment { Law, Neutral, Chaos };
     Q_ENUM(Alignment)
-    struct Spell { QString id,name; int artworkIndex=-1; };
+    struct Spell { QString id,name; int artworkIndex=-1; int manaCost=-1; QString summary={}; };
     struct Item { QString id,name; int artworkIndex=-1,quantity=1; std::array<Spell,3> spells{}; };
     struct Talisman { QString id; Alignment alignment=Alignment::Law; QString itemId; };
     struct Inventory { QString ownerId; QVector<Item> items; QVector<Talisman> talismans; };

@@ -3,6 +3,7 @@
 #include "menu_sprites.hpp"
 #include <QWidget>
 class QLabel;
+class QLineEdit;
 class QListWidget;
 class QTextBrowser;
 class QPushButton;
@@ -42,6 +43,7 @@ private:
     void turn(int direction);
     void selectChapter(int chapter);
     void populate();
+    void populateEntries();
     void arrange();
     bool liveCampaignReader_=false,broaderLiveReader_=false;
     QMap<QPair<int,int>,int> liveEntries_;
@@ -60,6 +62,7 @@ private:
     QPushButton *previous_=nullptr,*next_=nullptr,*close_=nullptr,*contents_=nullptr,*artwork_=nullptr;
     QRect previousRect_,nextRect_,closeRect_;
     QLabel* title_=nullptr;
+    QLineEdit* search_=nullptr;
     QListWidget* entries_=nullptr;
     QTextBrowser* text_=nullptr;
 };

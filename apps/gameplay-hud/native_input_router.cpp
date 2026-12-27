@@ -798,30 +798,38 @@ bool NativeInputRouter::handleKeyEvent(QEvent *event) {
     return true;
   }
 
-  // Arrow camera panning (always active when not typing in text input).
-  if (code == Qt::Key_Left) {
-    Q_EMIT cameraPanRequested(-panStep_, 0);
-    return true;
-  }
-  if (code == Qt::Key_Right) {
-    Q_EMIT cameraPanRequested(panStep_, 0);
-    return true;
-  }
-  if (code == Qt::Key_Up) {
-    Q_EMIT cameraPanRequested(0, -panStep_);
-    return true;
-  }
-  if (code == Qt::Key_Down) {
-    Q_EMIT cameraPanRequested(0, panStep_);
-    return true;
+  // Arrow camera panning (unmodified arrows when not typing in text input;
+  // leaves Shift+Left/Right free for timeline scrubbing in Replay mode).
+  if (!(mods & (Qt::ShiftModifier | Qt::ControlModifier | Qt::AltModifier))) {
+    if (code == Qt::Key_Left) {
+      Q_EMIT cameraPanRequested(-panStep_, 0);
+      return true;
+    }
+    if (code == Qt::Key_Right) {
+      Q_EMIT cameraPanRequested(panStep_, 0);
+      return true;
+    }
+    if (code == Qt::Key_Up) {
+      Q_EMIT cameraPanRequested(0, -panStep_);
+      return true;
+    }
+    if (code == Qt::Key_Down) {
+      Q_EMIT cameraPanRequested(0, panStep_);
+      return true;
+    }
   }
 
-  // Camera rotation (, / . matching Chaos.exe, plus Q / E).
-  if ((code == Qt::Key_Comma || code == Qt::Key_Q) && !(mods & (Qt::ControlModifier | Qt::AltModifier))) {
+  // Camera rotation (, / . matching Chaos.exe, plus Q / E; honors reservedPanChords_
+  // so Replay mode can bind , / . to timeline scrubbing while Q / E still rotate).
+  if ((code == Qt::Key_Comma || code == Qt::Key_Q) &&
+      !(mods & (Qt::ControlModifier | Qt::AltModifier)) &&
+      !reservedPanChords_.contains(panChordKey(code, mods))) {
     Q_EMIT cameraRotateRequested(false);
     return true;
   }
-  if ((code == Qt::Key_Period || code == Qt::Key_E) && !(mods & (Qt::ControlModifier | Qt::AltModifier))) {
+  if ((code == Qt::Key_Period || code == Qt::Key_E) &&
+      !(mods & (Qt::ControlModifier | Qt::AltModifier)) &&
+      !reservedPanChords_.contains(panChordKey(code, mods))) {
     Q_EMIT cameraRotateRequested(true);
     return true;
   }

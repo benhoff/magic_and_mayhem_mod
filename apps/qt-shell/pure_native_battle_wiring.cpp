@@ -414,6 +414,8 @@ void PureNativeBattleWindow::setupHudConnections() {
           });
   connect(hud_, &hud::GameplayHudWidget::spellCastRequested, this,
           [this](unsigned spellId) { action([&] { choose(spellId); }); });
+  connect(hud_, &hud::GameplayHudWidget::spellInspectRequested, this,
+          [this](unsigned spellId) { openGrimoireForSpell(spellId); });
   connect(hud_, &hud::GameplayHudWidget::focusWizardRequested, this, [this] {
     action([this] {
       const auto status = session_->battle();

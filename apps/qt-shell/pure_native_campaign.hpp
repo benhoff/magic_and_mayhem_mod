@@ -253,7 +253,9 @@ private:
   void launchMultiplayerBattleFromLobby();
   void teardownActiveBattle();
   void refreshReplayBrowserList();
+  void applyReplayBrowserFilter();
   void refreshSaveLibraryList();
+  void applySaveLibraryFilter();
   void updateSaveLibrarySelectionUi();
   void openSelectedSaveLibraryItem();
   void stopActiveCutscene();
@@ -356,11 +358,14 @@ private:
   QPushButton *replaysButton_ = nullptr;
   QPushButton *musicToggleButton_ = nullptr;
   QWidget *replayBrowserPage_ = nullptr;
+  QLineEdit *replayBrowserFilterEdit_ = nullptr;
+  QComboBox *replayBrowserOutcomeCombo_ = nullptr;
   QListWidget *replayBrowserList_ = nullptr;
   QLabel *replayBrowserStatus_ = nullptr;
   QPushButton *replayBrowserWatchButton_ = nullptr;
   QPushButton *replayBrowserDeleteButton_ = nullptr;
   QWidget *saveLibraryPage_ = nullptr;
+  QLineEdit *saveLibrarySearchEdit_ = nullptr;
   QComboBox *saveLibraryFilterCombo_ = nullptr;
   QListWidget *saveLibraryList_ = nullptr;
   QLabel *saveLibraryStatus_ = nullptr;

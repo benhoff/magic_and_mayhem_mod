@@ -106,10 +106,12 @@ public:
 
 Q_SIGNALS:
   void spellRequested(unsigned spellId);
+  void spellInspectRequested(unsigned spellId);
   void targetingCancelled();
   void focusWizardRequested();
 
 protected:
+  bool eventFilter(QObject *watched, QEvent *event) override;
   void resizeEvent(QResizeEvent *event) override;
 
 private:

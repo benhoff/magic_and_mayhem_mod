@@ -115,9 +115,17 @@ SpellboxWidget::Inventory PureNativeCampaignWindow::buildSpellboxModel() const {
           spellId = cfgSpell;
       }
       QString sname = QLatin1String(spec->spellNames[std::size_t(a)]);
+      int spellManaCost = -1;
+      QString spellSummary;
       if (hasAdapter && spellId > 0u) {
-        if (const auto *entry = recipes.findSpell(spellId); entry && !entry->name.empty())
-          sname = QString::fromStdString(entry->name);
+        if (const auto *entry = recipes.findSpell(spellId)) {
+          if (!entry->name.empty())
+            sname = QString::fromStdString(entry->name);
+          if (entry->manaCost >= 0)
+            spellManaCost = entry->manaCost;
+          if (!entry->summary.empty())
+            spellSummary = QString::fromStdString(entry->summary);
+        }
       }
       const int spellArt = (spellId >= 1u && spellId <= 92u) ? int(spellId + 2u)
                                                              : spec->spellArt[std::size_t(a)];
@@ -125,6 +133,8 @@ SpellboxWidget::Inventory PureNativeCampaignWindow::buildSpellboxModel() const {
           QStringLiteral("%1-a%2").arg(item.id).arg(a),
           sname,
           std::clamp(spellArt, -1, 94),
+          spellManaCost,
+          spellSummary,
       };
     }
     inv.items.push_back(std::move(item));
@@ -182,9 +192,17 @@ SpellboxWidget::Inventory PureNativeCampaignWindow::buildQuickBattleSpellboxMode
           spellId = cfgSpell;
       }
       QString sname = QLatin1String(spec->spellNames[std::size_t(a)]);
+      int spellManaCost = -1;
+      QString spellSummary;
       if (hasAdapter && spellId > 0u) {
-        if (const auto *entry = recipes.findSpell(spellId); entry && !entry->name.empty())
-          sname = QString::fromStdString(entry->name);
+        if (const auto *entry = recipes.findSpell(spellId)) {
+          if (!entry->name.empty())
+            sname = QString::fromStdString(entry->name);
+          if (entry->manaCost >= 0)
+            spellManaCost = entry->manaCost;
+          if (!entry->summary.empty())
+            spellSummary = QString::fromStdString(entry->summary);
+        }
       }
       const int spellArt = (spellId >= 1u && spellId <= 92u) ? int(spellId + 2u)
                                                              : spec->spellArt[std::size_t(a)];
@@ -192,6 +210,8 @@ SpellboxWidget::Inventory PureNativeCampaignWindow::buildQuickBattleSpellboxMode
           QStringLiteral("%1-a%2").arg(item.id).arg(a),
           sname,
           std::clamp(spellArt, -1, 94),
+          spellManaCost,
+          spellSummary,
       };
     }
     inv.items.push_back(std::move(item));

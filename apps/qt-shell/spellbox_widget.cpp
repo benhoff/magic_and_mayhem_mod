@@ -44,6 +44,13 @@ protected:
         start_=e->position().toPoint();
         lifted_=item_&&e->button()==Qt::LeftButton&&owner_->available(index_)>0;
         pickedUp_=false;
+        if(!item_&&e->button()==Qt::RightButton&&owner_->carriedItem_<0){
+            if(!owner_->draft_.talismans[index_].itemId.isEmpty()){
+                owner_->removeItem(owner_->draft_.talismans[index_].id);
+                e->accept();
+                return;
+            }
+        }
         if(!item_&&e->button()==Qt::LeftButton&&owner_->carriedItem_<0){
             const int item=owner_->itemIndex(owner_->draft_.talismans[index_].itemId);
             if(item>=0){owner_->carry(item,index_);pickedUp_=true;owner_->pointerAt(owner_->mapFromGlobal(e->globalPosition().toPoint()));}
@@ -204,20 +211,53 @@ void SpellboxWidget::populate() {
     auto sync=[this](QVector<SpellboxCell*>& cells,bool item,int count){while(cells.size()>count)delete cells.takeLast();while(cells.size()<count){const int i=cells.size();auto* cell=new SpellboxCell(this,item,i);cell->setObjectName(QString("spellbox%1%2").arg(item?"Item":"Talisman").arg(i));connect(cell,&QPushButton::clicked,this,[this,item,i]{if(item){selectedItem_=i;if(carriedItem_>=0){if(carriedTalisman_>=0)returnCarried();else if(carriedItem_==i)putDown();else carry(i);}else carry(i);}
             else {selectedTalisman_=i;if(carriedItem_>=0)placeCarried(i);else {const int assigned=itemIndex(draft_.talismans[i].itemId);if(assigned>=0)carry(assigned,i);}}populate();});cells.push_back(cell);cell->show();}};
     sync(items_,true,draft_.items.size());sync(talismans_,false,draft_.talismans.size());
-    for(int i=0;i<items_.size();++i){const auto& item=draft_.items[i];auto* cell=items_[i];cell->setText(item.name);cell->setAccessibleName(item.name);cell->setToolTip(QString("%1 — %2 available of %3").arg(item.name).arg(available(i)).arg(item.quantity));cell->frame=item.artworkIndex>=0&&!itemSprites_.isEmpty()?itemSprites_[item.artworkIndex]:mnm::ui::MenuSpriteFrame{};cell->count=available(i)-(carriedItem_==i&&carriedTalisman_>=0?1:0);cell->selected=i==selectedItem_;cell->update();}
-    for(int t=0;t<talismans_.size();++t){const auto& slot=draft_.talismans[t];auto* cell=talismans_[t];const int a=int(slot.alignment),i=t==hoveredTalisman_&&carriedItem_>=0&&!draft_.items[carriedItem_].spells[a].id.isEmpty()?carriedItem_:itemIndex(slot.itemId);const QString name=alignmentNames_[a]+(i>=0?" — "+draft_.items[i].spells[a].name:QString(" — empty"));cell->setText(name);cell->setAccessibleName(name);cell->setToolTip(name);const int art=i>=0?draft_.items[i].spells[a].artworkIndex:a;cell->frame=art>=0&&!talismanSprites_.isEmpty()?talismanSprites_[art]:mnm::ui::MenuSpriteFrame{};cell->selected=t==selectedTalisman_;cell->update();}
+    for(int i=0;i<items_.size();++i){
+        const auto& item=draft_.items[i];auto* cell=items_[i];
+        cell->setText(item.name);cell->setAccessibleName(item.name);
+        static const std::array<QString,3> kAlignShort{"Law","Neutral","Chaos"};
+        QString tip=QString("%1 — %2 available of %3").arg(item.name).arg(available(i)).arg(item.quantity);
+        for(int a=0;a<3;++a){
+            const auto& sp=item.spells[a];
+            if(sp.id.isEmpty())continue;
+            QString line=QString("\n• %1: %2").arg(kAlignShort[a],sp.name);
+            if(sp.manaCost>=0)line+=QString(" (%1 mana)").arg(sp.manaCost);
+            tip+=line;
+        }
+        cell->setToolTip(tip);
+        cell->frame=item.artworkIndex>=0&&!itemSprites_.isEmpty()?itemSprites_[item.artworkIndex]:mnm::ui::MenuSpriteFrame{};
+        cell->count=available(i)-(carriedItem_==i&&carriedTalisman_>=0?1:0);
+        cell->selected=i==selectedItem_;cell->update();
+    }
+    for(int t=0;t<talismans_.size();++t){
+        const auto& slot=draft_.talismans[t];auto* cell=talismans_[t];
+        const int a=int(slot.alignment),i=t==hoveredTalisman_&&carriedItem_>=0&&!draft_.items[carriedItem_].spells[a].id.isEmpty()?carriedItem_:itemIndex(slot.itemId);
+        const QString name=alignmentNames_[a]+(i>=0?" — "+draft_.items[i].spells[a].name:QString(" — empty"));
+        cell->setText(name);cell->setAccessibleName(name);
+        QString tip=name;
+        if(i>=0){
+            const auto& sp=draft_.items[i].spells[a];
+            if(sp.manaCost>=0)tip+=QString(" (%1 mana)").arg(sp.manaCost);
+            tip+=QString("\nIngredient: %1").arg(draft_.items[i].name);
+            if(!sp.summary.isEmpty())tip+="\n"+sp.summary;
+            if(!slot.itemId.isEmpty())tip+="\nRight-click to remove";
+        }
+        cell->setToolTip(tip);
+        const int art=i>=0?draft_.items[i].spells[a].artworkIndex:a;
+        cell->frame=art>=0&&!talismanSprites_.isEmpty()?talismanSprites_[art]:mnm::ui::MenuSpriteFrame{};
+        cell->selected=t==selectedTalisman_;cell->update();
+    }
     const int detailTalisman=hoveredTalisman_>=0?hoveredTalisman_:selectedTalisman_;
     const bool slot=selectedTalisman_>=0,item=selectedItem_>=0;const int a=slot?int(draft_.talismans[selectedTalisman_].alignment):0;
     actions_[0]->setEnabled(slot&&item&&!draft_.items[selectedItem_].spells[a].id.isEmpty()&&(available(selectedItem_)>0||draft_.talismans[selectedTalisman_].itemId==draft_.items[selectedItem_].id));
     const int assigned=slot?itemIndex(draft_.talismans[selectedTalisman_].itemId):-1;
     actions_[1]->setEnabled(assigned>=0);const int previewItem=selectedItem_>=0?selectedItem_:assigned;actions_[2]->setEnabled(slot&&previewItem>=0&&!draft_.items[previewItem].spells[a].id.isEmpty());actions_[3]->setEnabled(!draft_.ownerId.isEmpty());
     QString detail="Select an item and a talisman; Assign prepares a local spell.";
-    if(detailTalisman>=0&&previewItem>=0){const int detailAlignment=int(draft_.talismans[detailTalisman].alignment);const auto& source=draft_.items[previewItem];const auto& spell=source.spells[detailAlignment];detail=QString("%1 • %2\n%3").arg(source.name,alignmentNames_[detailAlignment],spell.id.isEmpty()?"No supplied spell":spell.name);}
+    if(detailTalisman>=0&&previewItem>=0){const int detailAlignment=int(draft_.talismans[detailTalisman].alignment);const auto& source=draft_.items[previewItem];const auto& spell=source.spells[detailAlignment];QString spLabel=spell.id.isEmpty()?"No supplied spell":spell.name;if(!spell.id.isEmpty()&&spell.manaCost>=0)spLabel+=QString(" (%1 mana)").arg(spell.manaCost);detail=QString("%1 • %2\n%3").arg(source.name,alignmentNames_[detailAlignment],spLabel);}
     detail_->setText(detail);
     for(int r=0;r<4;++r){auto* label=recipeArt_[r];if(!label)continue;label->clear();QString text;mnm::ui::MenuSpriteFrame frame;
         if(selectedItem_>=0){const auto& source=draft_.items[selectedItem_];
             if(r==0){text=source.name;if(source.artworkIndex>=0&&!itemSprites_.isEmpty())frame=itemSprites_[source.artworkIndex];}
-            else {const auto& spell=source.spells[r-1];text=alignmentNames_[r-1]+" — "+(spell.id.isEmpty()?QString("No supplied spell"):spell.name);if(spell.artworkIndex>=0&&!talismanSprites_.isEmpty())frame=talismanSprites_[spell.artworkIndex];}
+            else {const auto& spell=source.spells[r-1];text=alignmentNames_[r-1]+" — "+(spell.id.isEmpty()?QString("No supplied spell"):spell.name);if(!spell.id.isEmpty()&&spell.manaCost>=0)text+=QString(" (%1 mana)").arg(spell.manaCost);if(!spell.summary.isEmpty())text+="\n"+spell.summary;if(spell.artworkIndex>=0&&!talismanSprites_.isEmpty())frame=talismanSprites_[spell.artworkIndex];}
         }
         label->setToolTip(text);label->setAccessibleName(text);
         if(!frame.image.isNull()){QPixmap image(84,86);image.fill(Qt::transparent);QPainter painter(&image);painter.drawImage(-frame.origin,frame.image);painter.end();label->setPixmap(image);label->setScaledContents(true);}else {label->setText(text);label->setScaledContents(false);}
