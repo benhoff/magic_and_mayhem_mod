@@ -43,12 +43,23 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
     }
   };
 
+  // Exact Chaos.exe 0x004f2825..0x004f2834 & 0x004f2a9f..0x004f2ac3:
+  // when the local human wizard dies or exits in campaign, g_localOwner (0x00644520)
+  // becomes -1: zero creatures emit FOW sight light (not even allied/CanView armies),
+  // and only the spectator camera circle illuminates the map.
+  const bool spectatorPostDeath =
+      !observerOwner_.has_value() && c.environment.localOwner < 0 &&
+      c.native.wizards && c.native.wizards->economy.originalRules &&
+      c.native.wizards->quickBattleRuntimes.empty();
+
   // Exact Chaos.exe 0x004f287b..0x004f28b2 (LightMap::UpdateCreatureFow):
   // another army shares FOW vision with localPlayer iff BOTH friendly (+0x18)
   // and sharedVision/canView (+0x20, ownerVisibility->sharing[sourceOwner][localOwner]) are set.
   const int localOwner = viewOwner(c);
   const std::size_t localIdx = static_cast<std::size_t>(localOwner);
   const auto isAlliedToLocal = [&](int owner) -> bool {
+    if (spectatorPostDeath)
+      return false;
     if (owner == localOwner)
       return true;
     if (owner >= 0 && owner < 8 && c.native.ownerVisibility) {
@@ -63,17 +74,23 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
     return false;
   };
   const auto &vis = *c.native.ownerVisibility;
-  for (unsigned i = 0; i < c.world.creatures.size(); ++i) {
-    const auto &a = c.world.creatures[i].ai;
-    if (!a.active || !a.health || !isAlliedToLocal(a.owner))
-      continue;
-    const int range = i < vis.definitions.size() ? std::max(5, vis.definitions[i].range) : 8;
-    revealDisk(a.position.x, a.position.y, range);
-  }
-  for (const auto &op : c.native.observationPoints) {
-    if (!isAlliedToLocal(op.owner) || (!op.permanent && op.remaining == 0))
-      continue;
-    revealDisk(op.position.x, op.position.y, std::max(1, op.range));
+  if (spectatorPostDeath) {
+    if (scene_) {
+      revealDisk(int(scene_->camera().column), int(scene_->camera().row), 17);
+    }
+  } else {
+    for (unsigned i = 0; i < c.world.creatures.size(); ++i) {
+      const auto &a = c.world.creatures[i].ai;
+      if (!a.active || !a.health || !isAlliedToLocal(a.owner))
+        continue;
+      const int range = i < vis.definitions.size() ? std::max(5, vis.definitions[i].range) : 8;
+      revealDisk(a.position.x, a.position.y, range);
+    }
+    for (const auto &op : c.native.observationPoints) {
+      if (!isAlliedToLocal(op.owner) || (!op.permanent && op.remaining == 0))
+        continue;
+      revealDisk(op.position.x, op.position.y, std::max(1, op.range));
+    }
   }
   if (dialogueFocus_.active && dialogueFocus_.illuminate) {
     revealDisk(dialogueFocus_.speakerCell.x, dialogueFocus_.speakerCell.y, 7);
@@ -325,10 +342,18 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
       // shrouded/unexplored PoPs from remaining illuminated through FOW).
 
       render::Pe32VisionRelations rel;
-      rel.localPlayer = 0;
-      rel.alliedSharedVision = [&](int owner, int local) {
-        return local == 0 && isAlliedToLocal(owner);
-      };
+      if (spectatorPostDeath) {
+        rel.localPlayer = -1;
+        if (scene_) {
+          rel.spectatorCameraX = int(scene_->camera().column);
+          rel.spectatorCameraY = int(scene_->camera().row);
+        }
+      } else {
+        rel.localPlayer = localOwner;
+        rel.alliedSharedVision = [&](int owner, int local) {
+          return local == localOwner && isAlliedToLocal(owner);
+        };
+      }
       if (needInitial || forceTeleportRefresh)
         pe32LightFow_->requestForceRefresh();
       const std::uint32_t steps =
@@ -1134,6 +1159,13 @@ bool EncounterScene::actorVisibleToLocal(const command_session::Continuation &st
                                          unsigned slot) const {
   if (slot >= state.world.creatures.size())
     return false;
+  // Exact Chaos.exe 0x004f966b: when g_localOwner == -1 (post-death spectator),
+  // all creatures bypass FOW visibility culling.
+  if (!observerOwner_.has_value() && state.environment.localOwner < 0 &&
+      state.native.wizards && state.native.wizards->economy.originalRules &&
+      state.native.wizards->quickBattleRuntimes.empty()) {
+    return true;
+  }
   const auto &actor = state.world.creatures[slot];
   const int localOwner = viewOwner(state);
   if (actor.ai.owner == localOwner)
@@ -1152,8 +1184,12 @@ bool EncounterScene::actorVisibleToLocal(unsigned slot) const {
 void EncounterScene::applyEntityVisibilityPolicy(
     SceneSourceSnapshot &source,
     const command_session::Continuation &state) const {
+  const bool spectatorPostDeath =
+      !observerOwner_.has_value() && state.environment.localOwner < 0 &&
+      state.native.wizards && state.native.wizards->economy.originalRules &&
+      state.native.wizards->quickBattleRuntimes.empty();
   const int localOwner = viewOwner(state);
-  if (!state.native.ownerVisibility) {
+  if (!state.native.ownerVisibility || spectatorPostDeath) {
     source.entityVisibilityPlayer = -1;
     return;
   }

@@ -2943,8 +2943,16 @@ void CampaignMissionSession::restoreSavedWizards(
     if (!savedWorld.creatures.empty()) {
       // Player wizard is dead or already exited through a victory portal in the .sav:
       // deactivate slot 0 rather than resurrecting him at the mission spawn tile.
+      // Exact Chaos.exe 0x00465490 -> 0x004667c0 (Owner::SetWizard(-1)):
+      // clear ownerController[0] and set localOwner = -1 so post-death spectator
+      // FOW (0x004f2825 / 0x004f2a9f) and orphaned-minion AI match retail.
       c.world.creatures[0].ai.active = false;
       c.world.creatures[0].ai.health = 0;
+      c.environment.ownerController[0] = -1;
+      if (c.native.wizards && c.native.wizards->economy.originalRules &&
+          c.native.wizards->quickBattleRuntimes.empty()) {
+        c.environment.localOwner = -1;
+      }
     } else {
       geom.reserve(c.world.creatures[0], c.world.creatures[0].ai.position, true);
     }

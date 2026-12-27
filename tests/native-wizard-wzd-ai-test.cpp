@@ -2881,6 +2881,32 @@ void testPe32Group4StrategicTacticalWiring(const std::filesystem::path &installR
     require(!plan.has_value(), "0x0040F9E0 must exclude Hermes (type 27) from hostile targeting");
   }
 
+  // 1b. Exact Chaos.exe 0x0045d4d0 (Self Haste 82): a moving wizard with
+  //     ProtectWizard = CautiousAttack = 0 (Greek104.wzd Ariadne) still casts Haste on
+  //     itself, because Brain-1 spell tasks never apply the 0x0040edb0 personality bias.
+  {
+    auto live = createLive(profile, 212u);
+    setupSingleSpellScene(live, 82u, false, false, false, false);
+    live.mutate([](cs::Continuation &c) {
+      for (unsigned i = 0; i < c.world.creatures.size(); ++i)
+        if (c.world.creatures[i].ai.owner != 1)
+          c.world.creatures[i].ai.visible[1] = 0;
+      auto &sb = c.native.wizards->controllers[1].spellbook;
+      sb.protectWizard = 0;
+      sb.cautiousAttack = 0;
+      auto &w1 = c.world.creatures[1];
+      w1.ai.behavior = 2u;
+      // Exact 0x0045d4d0 requires wrapped octMetric3(2*dx, 2*dy, dz) > obsRange (16).
+      w1.destination = {std::clamp(w1.ai.position.x + 12, 1, c.world.dimensions.x - 2),
+                        w1.ai.position.y, w1.ai.position.z};
+    });
+    const auto &c = live.continuation();
+    const auto plan = selectFullWizardTacticalPlan(
+        c, profile, c.native.wizards->controllers[1], zeroWait, clearLos);
+    require(plan.has_value() && plan->spell == 82u && plan->target == 1u,
+            "0x0045d4d0 Self Haste (82) is not suppressed by zero defensive personality");
+  }
+
   // 2. 0x004100B0 / 0x00522610 open-sky check: Lightning (72) admits open-sky target, rejects roofed target.
   {
     auto liveOpen = createLive(profile, 202u);

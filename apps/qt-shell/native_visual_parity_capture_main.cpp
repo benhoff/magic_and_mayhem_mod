@@ -1327,6 +1327,18 @@ int main(int argc, char **argv) try {
         ++reanchorCount;
       }
 
+      // Keep EncounterScene's camera synced with Wine's [0x689969]/[0x68996d]
+      // before stepping in post-death spectator mode so 0x004f2a9f stamps FOW
+      // around the live Wine camera on every commit cycle and re-anchor load.
+      if (scenePtr->committed().environment.localOwner < 0) {
+        recon::TerrainCamera preCam = scenePtr->scene().camera();
+        if (preCam.column != pkt.hdr.column || preCam.row != pkt.hdr.row) {
+          preCam.column = pkt.hdr.column;
+          preCam.row = pkt.hdr.row;
+          scenePtr->setCamera(preCam);
+        }
+      }
+
       while (currentTick < pkt.hdr.renderedTick) {
         const unsigned nextT = currentTick + 1u;
         executeCommandsForTick(

@@ -881,9 +881,20 @@ void EncounterScene::spawnBurySparkleCurtain(
     return rem < 0 ? rem + span : rem;
   };
   constexpr std::size_t kPe32BlastDynamicPoolCap = 1875u; // 0x0049d010: 2000 - 0x7d (125)
+  // Exact Chaos.exe 0x004eac10 (approxDist3D): sorts (|a|, |b|, |c|) into
+  // hi >= mid >= lo and returns 2*hi + mid + lo.
+  auto pe32ApproxDist3D = [](int a, int b, int c) {
+    a = std::abs(a);
+    b = std::abs(b);
+    c = std::abs(c);
+    if (a < b) std::swap(a, b);
+    if (b < c) std::swap(b, c);
+    if (a < b) std::swap(a, b);
+    return a * 2 + b + c;
+  };
   std::size_t spawned = 0u;
   const auto emitSparkle = [&](int cx, int cy, int cz, int adx, int ady, int adz) {
-    const int dist = int(std::hypot(std::hypot(double(adx), double(ady)), double(adz)));
+    const int dist = pe32ApproxDist3D(adx, ady, adz);
     ActiveTransientEffect eff;
     eff.slotId = nextTransientEffectSlot_++;
     eff.generation = 1u;
@@ -896,8 +907,11 @@ void EncounterScene::spawnBurySparkleCurtain(
     eff.cell = {cx, cy, cz};
     eff.ageTicks = 0u;
     eff.maxTicks = 32u; // Let animation controller play to its natural terminal frame
-    // Exact Chaos.exe 0x004a0455: (approxDist3D(|dx|, |dy|, |dz| >> 1) >> 1) + 1.
-    eff.delayTicks = static_cast<std::uint32_t>((dist >> 1) + 1);
+    // Exact Chaos.exe 0x004a0455 + 0x004986f5 (ET 44 -> ET 45):
+    // remainingTicks = (approxDist3D(|dx|, |dy|, |dz| >> 1) >> 1) + 1;
+    // ET 44 decrements remainingTicks and transitions only when old remainingTicks <= 0,
+    // waiting remainingTicks + 1 ticks = (dist >> 1) + 2 before Anim::Start displays frame 0.
+    eff.delayTicks = static_cast<std::uint32_t>((dist >> 1) + 2);
     eff.sourceSlot = sourceSlot;
     eff.emitLight = false;
     eff.lightColor = render::Rgb8{124, 154, 255};
@@ -975,8 +989,17 @@ void EncounterScene::spawnFireBlastWaveCloud(
   const bool ignoreResistance = (spellId == 58u);
   if (state.native.wizards) {
     const auto &wiz = *state.native.wizards;
-    if (spellId == 58u && 58u < wiz.spells.size() && wiz.spells[58u].duration > 0) {
-      initPower = (wiz.spells[58u].duration * 5 + 15) * 4;
+    if (spellId == 58u) {
+      // Exact Chaos.exe 0x0048dc31 / 0x00514253: SPELL[58].Radius enum (0=SMALL,
+      // 1=MEDIUM, 2=LARGE; NativeSpellMetadata stores tile radius 3/5/7) yields
+      // initPower = (enum * 5 + 15) * 4 (= 80 for MEDIUM) with falloff = 20.
+      const unsigned metaRad =
+          (58u < wiz.spellMeta.size() && wiz.spellMeta[58u].radius > 0u)
+              ? wiz.spellMeta[58u].radius
+              : 5u;
+      const int fireRadEnum = metaRad >= 3u ? int((metaRad - 3u) / 2u) : 0;
+      initPower = (fireRadEnum * 5 + 15) * 4;
+      falloff = 20;
     } else if (spellId < wiz.spellMeta.size()) {
       const auto &sm = wiz.spellMeta[spellId];
       if (sm.damage > 0)
@@ -993,9 +1016,19 @@ void EncounterScene::spawnFireBlastWaveCloud(
     return rem < 0 ? rem + span : rem;
   };
   constexpr std::size_t kPe32BlastDynamicPoolCap = 1875u;
+  // Exact Chaos.exe 0x004eac10 (approxDist3D): 2*hi + mid + lo.
+  auto pe32ApproxDist3D = [](int a, int b, int c) {
+    a = std::abs(a);
+    b = std::abs(b);
+    c = std::abs(c);
+    if (a < b) std::swap(a, b);
+    if (b < c) std::swap(b, c);
+    if (a < b) std::swap(a, b);
+    return a * 2 + b + c;
+  };
   std::size_t spawned = 0u;
   const auto emitCloud = [&](int cx, int cy, int cz, int adx, int ady, int adz) {
-    const int dist = int(std::hypot(std::hypot(double(adx), double(ady)), double(adz)));
+    const int dist = pe32ApproxDist3D(adx, ady, adz);
     ActiveTransientEffect eff;
     eff.slotId = nextTransientEffectSlot_++;
     eff.generation = 1u;
@@ -1008,7 +1041,8 @@ void EncounterScene::spawnFireBlastWaveCloud(
     eff.cell = {cx, cy, cz};
     eff.ageTicks = 0u;
     eff.maxTicks = 24u;
-    eff.delayTicks = static_cast<std::uint32_t>((dist >> 1) + 1);
+    // Exact Chaos.exe 0x004a0455 + 0x004986f5 (ET 44 -> ET 45): waits remainingTicks + 1 ticks.
+    eff.delayTicks = static_cast<std::uint32_t>((dist >> 1) + 2);
     eff.sourceSlot = sourceSlot;
     eff.emitLight = false;
     eff.lightColor = render::Rgb8{255, 184, 68};
@@ -1219,11 +1253,15 @@ void EncounterScene::populateTransientEffectBindings(
   const bool hasVis =
       inWorldFogOfWar_ &&
       currentVisibility_.size() == std::size_t(dims.x) * std::size_t(dims.y);
+  const bool spectatorPostDeath =
+      !observerOwner_.has_value() && state.environment.localOwner < 0 &&
+      state.native.wizards && state.native.wizards->economy.originalRules &&
+      state.native.wizards->quickBattleRuntimes.empty();
   const int localVisOwner = std::clamp(state.world.localOwner, 0, 7);
   auto cellVisibleInFow = [&](int cx, int cy, int cz,
                               std::uint32_t effectType = 0u,
                               std::uint32_t sourceSlot = UINT32_MAX) -> bool {
-    if (!inWorldFogOfWar_)
+    if (!inWorldFogOfWar_ || spectatorPostDeath)
       return true;
     if (cx < 0 || cx >= dims.x || cy < 0 || cy >= dims.y)
       return false;

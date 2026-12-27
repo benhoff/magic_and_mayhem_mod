@@ -7854,6 +7854,8 @@ int main(int argc, char **argv) try {
             "Absent/exited player wizard in non-empty savedWorld must deactivate slot 0");
     require(cAfter.environment.ownerController[0] == -1,
             "Absent/exited player wizard must leave ownerController[0] == -1");
+    require(cAfter.environment.localOwner == -1,
+            "Absent/exited player wizard in campaign originalRules .sav must clear localOwner to -1 (0x004667c0 spectator FOW)");
     require(rep.restoredPortals == 1u, "Open portal ET 62 must be restored");
     bool hasPortalObs = false;
     for (const auto &op : cAfter.native.observationPoints) {

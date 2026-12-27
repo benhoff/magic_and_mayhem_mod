@@ -531,7 +531,9 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
         const auto ev = game::pe32AiScoreHaste(hi, ctx.aiSlots);
         if (ev.admissible)
           ctx.consider(82u, aid, a.ai.position,
-                       WizardTacticalContext::biased(ev.finalScore, ctx.defPref),
+                       s.economy.originalRules
+                           ? float(ev.finalScore)
+                           : WizardTacticalContext::biased(ev.finalScore, ctx.defPref),
                        0, wizard.ai.position);
       }
     }
