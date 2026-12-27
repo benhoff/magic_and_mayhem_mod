@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end full-map milestone differential verifier: live PE32 Chaos.exe vs Pure Native.
 
-Plays 6 representative full campaign maps across all 3 realms all the way to Victory using
+Plays 7 representative full campaign maps across all 3 realms all the way to Victory using
 identical deterministic NetClient / ScriptManager command scripts and compares milestones
 (not tick-by-tick RNG trajectories):
   1. celtic1_forest_of_pain      — Celtic 1 (Diff 1): trap, Redcaps, Camulos boss death,
@@ -23,6 +23,10 @@ identical deterministic NetClient / ScriptManager command scripts and compares m
                                    flight across map X-wrap, 2x Mana Sprite (19) pickups & stacked
                                    use_item refills, Super Fireball (89) AoE + terrainDeltas, key
                                    ally Lucan, rival wizard Aeolus death (+50 XP), Portal EVENT_37 -> Victory.
+  7. medieval15_anglesey         — Medieval 15 (Diff 0): late-game fortress with 20 simultaneous
+                                   tick-1 totems, pressure-plate East Door (EVT 154/155, Sound 1019),
+                                   Mana Sprite (19) pickup, IronSkin + Ornithopter + Invisibility +
+                                   Haste flight escape, Portal EVENT_2 -> Victory.
 
 Usage:
   python3 -B tools/verify-pe32-full-map-milestones.py native-only [--map NAME] [--out report.json]
@@ -62,7 +66,7 @@ class FullMapMilestoneSpec:
     required_evts: tuple[int, ...]
     expected_xp: int
     expected_portal_event_id: int
-    boss_pe32_owner: int
+    boss_pe32_owner: int | None
     boss_name: str
     expected_items: tuple[int, ...]
     required_sfx: tuple[int, ...]
@@ -72,6 +76,7 @@ class FullMapMilestoneSpec:
     min_terrain_deltas: int = 0
     require_player_airborne: bool = False
     player_pe32_owner: int = 0
+    expected_xp_is_min: bool = False
 
 
 CELTIC1_COMMANDS = """\
@@ -152,31 +157,36 @@ move_portal 3100 0
 def _build_medieval6_commands() -> str:
     lines = [
         "reseed 1 18",
-        # Wait in the north clearing until Esclados reaches [55, 7, 7] (~t=995), then cast
-        # IronSkin (74) + 28x Super Fireball (89, 5 dmg/mana from full 325 PoP mana pool)
-        # with one mid-burst move_owner -> Esclados dies by ~t=1220, then walk directly west
-        # to MF57 Door Trigger [11, 8, 7] (E38..42, SFX 1046) and enter Esclados's Death Portal.
+        # Step 4 tiles west at t=975 so point-blank Super Fireball (89) at Esclados (~[54,5,7])
+        # never self-splashes Cornelius in live Wine, then cast IronSkin (74) + 28x Super
+        # Fireball (89) with mid-burst Cure (41) sustain -> Esclados dies by ~t=1230, then walk
+        # directly west to MF57 Door Trigger [11, 8, 7] (E38..42, SFX 1046), Cure (41), and enter
+        # Esclados's Death Portal (E67, SFX 1040/1041).
+        "move 975 0 49 4 7",
         "cast_owner 995 74 0 1",
     ]
     t = 1005
-    for i in range(32):
-        if i in (10, 20):
+    for i in range(28):
+        if i == 12:
+            lines.append(f"cast_owner {t} 41 0 1")
+            t += 10
+        if i == 10:
             lines.append(f"move_owner {t} 0 2")
             t += 12
         lines.append(f"cast_owner {t} 89 0 2")
         t += 8
     lines.extend([
         f"attack_owner {t} 0 2",
-        f"cast_owner {t+35} 41 0 1",
-        f"move {t+48} 0 45 14 7",
-        f"move {t+140} 0 11 8 7",
-        f"move {t+320} 0 11 8 7",
-        f"move {t+520} 0 11 8 7",
-        f"move_portal {t+660} 0",
-        f"move_portal {t+800} 0",
-        f"move_portal {t+940} 0",
-        f"move_portal {t+1080} 0",
-        f"move_portal {t+1220} 0",
+        f"cast_owner {t+30} 41 0 1",
+        f"move {t+42} 0 11 8 7",
+        f"move {t+260} 0 11 8 7",
+        f"move {t+460} 0 11 8 7",
+        f"cast_owner {t+585} 41 0 1",
+        f"move_portal {t+595} 0",
+        f"move_portal {t+735} 0",
+        f"move_portal {t+875} 0",
+        f"move_portal {t+1015} 0",
+        f"move_portal {t+1155} 0",
     ])
     return "\n".join(lines) + "\n"
 
@@ -268,49 +278,79 @@ def _build_greek2_commands() -> str:
         "use_item 500 0 0",
         "use_item 506 0 0",
         "move_item 515 0 19",
-        "move_item 1215 0 19",
-        # 2. Approach Aeolus from Sprite #3 [77,61,7] -> once in clear LOS at t=1580, dump
-        #    11x Super Fireball (89, 5 dmg/mana while Aeolus is stationary on his PoP), stop
-        #    + consume both banked Mana Sprites (+60 mana), then finish with 6x Super Fireball
-        #    (89) + melee cleanup -> Aeolus dies -> Death Portal E37 -> Victory!
+        # Move explicitly to Sprite #3's cell [77,61,7] (rather than move_item 19) so Cornelius
+        # still flies south next to Aeolus even when Aeolus collects Sprite #3 at ~t=300 in Wine.
+        "move 1215 0 77 61 7",
+        # 2. Approach Aeolus from [77,61,7], breach the x=70 ridge with 1x Super Fireball (89)
+        #    (1596), step through at t=1612 into [71,64,3], dump 10x Super Fireball (89),
+        #    consume banked Mana Sprite(s) (+30/+60 mana), then finish with high-efficiency
+        #    Fireball (71, 6 dmg/mana -> +40 dmg over Super Fireball from 40 mana) + melee!
         "move_owner 1540 0 0",
-        "cast_owner 1580 89 0 0",
-        "cast_owner 1588 89 0 0",
         "cast_owner 1596 89 0 0",
-        "cast_owner 1604 89 0 0",
-        "cast_owner 1612 89 0 0",
-        "cast_owner 1620 89 0 0",
-        "cast_owner 1628 89 0 0",
-        "cast_owner 1636 89 0 0",
-        "cast_owner 1644 89 0 0",
-        "cast_owner 1652 89 0 0",
-        "cast_owner 1660 89 0 0",
-        "stop 1668 0",
-        "use_item 1671 0 0",
-        "use_item 1679 0 0",
-        "use_item 1687 0 1",
-        "cast_owner 1695 89 0 0",
-        "cast_owner 1703 89 0 0",
-        "cast_owner 1711 89 0 0",
-        "cast_owner 1719 89 0 0",
-        "cast_owner 1727 89 0 0",
-        "cast_owner 1735 89 0 0",
-        "attack_owner 1745 0 0",
-        "attack_owner 1790 0 0",
-        "attack_owner 1850 0 0",
-        # 3. Backup finish if Aeolus survives with low HP (ManaSpriteRegenRate=2000).
-        "move_item 2008 0 19",
-        "use_item 2095 0 0",
-        "use_item 2100 0 1",
-        "move_owner 2108 0 0",
-        "cast_owner 2180 89 0 0",
-        "cast_owner 2186 89 0 0",
-        "cast_owner 2192 89 0 0",
+        "move_owner 1612 0 0",
+        "cast_owner 1630 89 0 0",
+        "cast_owner 1638 89 0 0",
+        "cast_owner 1646 89 0 0",
+        "cast_owner 1654 89 0 0",
+        "cast_owner 1662 89 0 0",
+        "cast_owner 1670 89 0 0",
+        "cast_owner 1678 89 0 0",
+        "cast_owner 1686 89 0 0",
+        "cast_owner 1694 89 0 0",
+        "cast_owner 1702 89 0 0",
+        "stop 1710 0",
+        "use_item 1714 0 0",
+        "use_item 1722 0 0",
+        "use_item 1730 0 1",
+        "cast_owner 1738 71 0 0",
+        "cast_owner 1745 71 0 0",
+        "cast_owner 1752 71 0 0",
+        "cast_owner 1759 71 0 0",
+        "cast_owner 1766 71 0 0",
+        "cast_owner 1773 71 0 0",
+        "cast_owner 1780 71 0 0",
+        "cast_owner 1787 71 0 0",
+        "cast_owner 1794 71 0 0",
+        "cast_owner 1801 71 0 0",
+        "cast_owner 1808 71 0 0",
+        "cast_owner 1815 71 0 0",
+        "attack_owner 1825 0 0",
+        "attack_owner 1890 0 0",
+        "attack_owner 1960 0 0",
+        "attack_owner 2040 0 0",
+        "attack_owner 2120 0 0",
         "attack_owner 2200 0 0",
     ]
-    for pt in range(1700, 2620, 45):
+    for pt in range(1750, 2620, 45):
         lines.append(f"move_portal {pt} 0")
     return "\n".join(lines) + "\n"
+
+
+def _build_medieval15_commands() -> str:
+    # Medieval 15 (Anglesey / Caer Llewelyn, Difficulty 0):
+    # Late-game fortress with 20 simultaneous tick-1 totems, pressure-plate East Door
+    # (MM00 At B East Door [49,43,1] -> EVT 154/155 + SFX 1019), Mana Sprite (19) pickup,
+    # IronSkin (74) + Ornithopter (84) + Invisibility (85) + Haste (82) flight escape with
+    # Cure (41) sustain into Portal EVENT_2 -> Victory.
+    return "\n".join([
+        "reseed 1 18",
+        "cast_owner 5 74 0 1",
+        "cast_owner 15 84 0 1",
+        "cast_owner 25 85 0 1",
+        "cast_owner 35 82 0 1",
+        "move 45 0 49 47 2",
+        "move 95 0 49 43 1",
+        "move 155 0 59 18 2",
+        "move_portal 240 0",
+        "cast_owner 320 41 0 1",
+        "move_portal 350 0",
+        "cast_owner 450 41 0 1",
+        "move_portal 480 0",
+        "cast_owner 580 41 0 1",
+        "move_portal 610 0",
+        "move_portal 720 0",
+        "move_portal 840 0",
+    ]) + "\n"
 
 
 MAP_SPECS: tuple[FullMapMilestoneSpec, ...] = (
@@ -432,7 +472,7 @@ MAP_SPECS: tuple[FullMapMilestoneSpec, ...] = (
         difficulty=0,
         seed=18,
         max_ticks=2650,
-        wine_timeout_s=600,
+        wine_timeout_s=720,
         respect_tutorial_dialogue=False,
         wine_filename="greek2_wine.json",
         command_script=_build_greek2_commands(),
@@ -445,6 +485,30 @@ MAP_SPECS: tuple[FullMapMilestoneSpec, ...] = (
         required_sfx=(1040, 1041),
         required_world_obj_despawns=(19,),
         min_terrain_deltas=8,
+        require_player_airborne=True,
+        player_pe32_owner=1,
+    ),
+    FullMapMilestoneSpec(
+        name="medieval15_anglesey",
+        title="Medieval 15 — Anglesey (20 Totems + East Pressure-Plate Door + Invisible Hasted Escape)",
+        realm="Medieval",
+        region_id=15,
+        difficulty=0,
+        seed=18,
+        max_ticks=950,
+        wine_timeout_s=420,
+        respect_tutorial_dialogue=False,
+        wine_filename="medieval15_wine.json",
+        command_script=_build_medieval15_commands(),
+        required_evts=(2, 154, 155),
+        expected_xp=0,
+        expected_portal_event_id=2,
+        boss_pe32_owner=None,
+        boss_name="(none)",
+        expected_items=(19,),
+        required_sfx=(1019, 1040, 1041),
+        required_world_obj_despawns=(19,),
+        min_terrain_deltas=5,
         require_player_airborne=True,
         player_pe32_owner=1,
     ),
@@ -483,26 +547,30 @@ def extract_milestones(trace: dict[str, Any], spec: FullMapMilestoneSpec, *, is_
             ):
                 player_airborne_ticks += 1
                 break
-        for w in wiz_list:
-            if int(w.get(owner_key, -1)) != spec.boss_pe32_owner:
-                continue
-            hp = int(w.get("hp", 0))
-            if boss_first_tick is None:
-                boss_first_tick = t
-            boss_last_tick = t
-            boss_min_hp = hp if boss_min_hp is None else min(boss_min_hp, hp)
-            if int(w.get("statusMask", 0)) & 2048:
-                boss_exited = True
+        if spec.boss_pe32_owner is not None:
+            for w in wiz_list:
+                if int(w.get(owner_key, -1)) != spec.boss_pe32_owner:
+                    continue
+                hp = int(w.get("hp", 0))
+                if boss_first_tick is None:
+                    boss_first_tick = t
+                boss_last_tick = t
+                boss_min_hp = hp if boss_min_hp is None else min(boss_min_hp, hp)
+                if int(w.get("statusMask", 0)) & 2048:
+                    boss_exited = True
 
     boss_dead_or_exited = (
-        boss_first_tick is not None
-        and (
-            (boss_min_hp is not None and boss_min_hp <= 0)
-            or boss_exited
-            or (
-                trace.get("victoryTick") is not None
-                and boss_last_tick is not None
-                and boss_last_tick < int(trace["victoryTick"])
+        spec.boss_pe32_owner is None
+        or (
+            boss_first_tick is not None
+            and (
+                (boss_min_hp is not None and boss_min_hp <= 0)
+                or boss_exited
+                or (
+                    trace.get("victoryTick") is not None
+                    and boss_last_tick is not None
+                    and boss_last_tick < int(trace["victoryTick"])
+                )
             )
         )
     )
@@ -615,7 +683,10 @@ def evaluate_milestones(
     def check_side(label: str, m: dict[str, Any]) -> None:
         if m["outcome"] != "victory" or not m["victory"]:
             failures.append(f"{label}: expected outcome=victory, got {m['outcome']} (dTick={m['defeatTick']})")
-        if m["totalExperience"] != spec.expected_xp:
+        if spec.expected_xp_is_min:
+            if m["totalExperience"] < spec.expected_xp:
+                failures.append(f"{label}: expected XP>={spec.expected_xp}, got {m['totalExperience']}")
+        elif m["totalExperience"] != spec.expected_xp:
             failures.append(f"{label}: expected XP={spec.expected_xp}, got {m['totalExperience']}")
         missing_req = sorted(set(spec.required_evts) - set(m["completedEvts"]))
         if missing_req:
@@ -665,7 +736,7 @@ def evaluate_milestones(
         check_side("wine", wine_m)
         if native_m["outcome"] != wine_m["outcome"]:
             failures.append(f"outcome mismatch: wine={wine_m['outcome']} native={native_m['outcome']}")
-        if native_m["totalExperience"] != wine_m["totalExperience"]:
+        if not spec.expected_xp_is_min and native_m["totalExperience"] != wine_m["totalExperience"]:
             failures.append(
                 f"XP mismatch: wine={wine_m['totalExperience']} native={native_m['totalExperience']}"
             )

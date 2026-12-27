@@ -99,7 +99,29 @@ class TestFullMapMilestones(unittest.TestCase):
         self.assertFalse(res_dsp["passed"])
         self.assertTrue(any("despawns" in f for f in res_dsp["failures"]))
 
-    def test_native_full_map_milestones_all_six_maps(self) -> None:
+        # Verify bossless fortress-escape spec (Medieval 15 Anglesey)
+        m15 = next(s for s in self.mod.MAP_SPECS if s.name == "medieval15_anglesey")
+        m15_good = dict(
+            good,
+            totalExperience=m15.expected_xp,
+            completedEvts=list(m15.required_evts),
+            completedEvtCount=len(m15.required_evts),
+            bossName=m15.boss_name,
+            bossSpawned=False,
+            bossFirstTick=None,
+            bossLastTick=None,
+            bossMinHp=None,
+            bossDeadOrExited=True,
+            observedItems=[19],
+            worldObjectDespawns=[19],
+            terrainDeltaCount=19,
+            playerAirborneTicks=162,
+            playerAirborne=True,
+            soundIds=[1019, 1040, 1041],
+        )
+        self.assertTrue(self.mod.evaluate_milestones(m15, m15_good, m15_good)["passed"])
+
+    def test_native_full_map_milestones_all_maps(self) -> None:
         rc = self.mod.main(["native-only"])
         self.assertEqual(rc, 0, "Pure Native full-map milestone verification failed")
 
