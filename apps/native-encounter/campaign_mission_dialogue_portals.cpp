@@ -841,6 +841,37 @@ std::optional<cs::model::Cell> CampaignMissionSession::initializeHermesActorAndS
     c.execution[chosenSlot].roamHome = *stand;
   geom.snap(actor, *stand);
   geom.reserve(actor, *stand, true);
+  // Exact Chaos.exe 0x004684cb / 0x0051e7d0: when Hermes spawns or relocates onto
+  // a Place of Power during a live dialogue EVT (after Phase 15 PoP sync), set
+  // Creature+0xfc (gateFC) immediately on that same tick.
+  if (c.native.wizards && c.native.wizards->economy.originalRules &&
+      isRealmBattle(profile_.bytes)) {
+    const auto sites = realmPowerSites(c, profile_);
+    const int span = std::max(1, int(actor.width));
+    bool onPop = false;
+    for (const auto &site : sites) {
+      if (site.position.x >= actor.ai.position.x &&
+          site.position.x < actor.ai.position.x + span &&
+          site.position.y >= actor.ai.position.y &&
+          site.position.y < actor.ai.position.y + span &&
+          site.position.z == actor.ai.position.z &&
+          actor.finePosition.z >= site.position.z * 16) {
+        onPop = true;
+        break;
+      }
+    }
+    if (!actor.block7c && onPop) {
+      if (actor.ai.gateFC == 0u) {
+        actor.ai.gateFC = 1u;
+        if (chosenSlot < c.maintenance.size()) {
+          c.maintenance[chosenSlot].upkeepDeadline =
+              std::max(1u, c.native.tick) + profile_.native.maintenance.upkeepInterval;
+        }
+      }
+    } else if (!onPop) {
+      actor.ai.gateFC = 0u;
+    }
+  }
   if (chosenSlot < c.native.pe32PhaseSlots.size()) {
     unsigned cand = 0u;
     for (;;) {

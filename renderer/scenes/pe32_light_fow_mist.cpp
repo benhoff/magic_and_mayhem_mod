@@ -438,6 +438,14 @@ void Pe32LightFowGrid::stampImmediateFowReveal(int cx, int cy, int cz, int radiu
     }
 }
 
+void Pe32LightFowGrid::stampPe32ImmediateFowReveal(int cx, int cy, int cz, int radiusIndex) {
+    if (!config_.fowAndLightsEnabled || !config_.fowEnabled) {
+        return;
+    }
+    stampFowAt(cx, cy, cz, radiusIndex);
+    displayGrid_ = fowScratch_;
+}
+
 void Pe32LightFowGrid::stampDynamicLightAt(int cx, int cy, int cz, int radiusIndex) {
     if (radiusIndex < kPe32MinKernelIndex || radiusIndex > kPe32MaxKernelIndex) {
         return;

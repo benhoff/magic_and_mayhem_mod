@@ -1247,16 +1247,19 @@ int runMicroDiff(const fs::path &install,
     return true;
   };
   std::vector<bool> prevFowProbesAlive;
+  std::vector<cs::model::Cell> prevFowProbePos;
   {
     const auto &initC = mission.continuation();
     const int localOwner =
         (initC.world.localOwner >= 0 && initC.world.localOwner < 8) ? initC.world.localOwner : 0;
     prevFowProbesAlive.assign(initC.world.creatures.size(), false);
+    prevFowProbePos.assign(initC.world.creatures.size(), cs::model::Cell{0, 0, 0});
     for (std::size_t s = 0u; s < initC.world.creatures.size(); ++s) {
       const auto &cr = initC.world.creatures[s];
       if (cr.ai.active && cr.ai.health > 0u &&
           ownerSharesFowVision(initC, cr.ai.owner, localOwner)) {
         prevFowProbesAlive[s] = true;
+        prevFowProbePos[s] = cr.ai.position;
       }
     }
   }
@@ -1280,9 +1283,12 @@ int runMicroDiff(const fs::path &install,
       return;
     const int localOwner =
         (snapC.world.localOwner >= 0 && snapC.world.localOwner < 8) ? snapC.world.localOwner : 0;
+    std::vector<cs::model::Cell> hermesImmediateReveals;
     if (detectSpawns) {
-      if (prevFowProbesAlive.size() < snapC.world.creatures.size())
+      if (prevFowProbesAlive.size() < snapC.world.creatures.size()) {
         prevFowProbesAlive.resize(snapC.world.creatures.size(), false);
+        prevFowProbePos.resize(snapC.world.creatures.size(), cs::model::Cell{0, 0, 0});
+      }
       for (std::size_t s = 0u; s < snapC.world.creatures.size(); ++s) {
         const auto &cr = snapC.world.creatures[s];
         const bool nowAlive =
@@ -1293,13 +1299,24 @@ int runMicroDiff(const fs::path &install,
           // request an immediate full FOW refresh (resetting fowSubTick -> 0), whereas
           // Hermes/story NPCs (species 27) stamp immediate reveal without resetting subTick.
           if (cr.ai.type == 27u) {
-            fowGrid->stampImmediateFowReveal(cr.ai.position.x, cr.ai.position.y,
-                                             cr.ai.position.z, mnm::render::kPe32FowRadiusIndex);
+            hermesImmediateReveals.push_back(cr.ai.position);
           } else {
             fowGrid->requestForceRefresh();
           }
+        } else if (nowAlive && prevFowProbesAlive[s] && cr.ai.type == 27u) {
+          // Dialogue EVT relocation/teleport of Hermes (species 27) also stamps an
+          // immediate FOW reveal at the new site without resetting fowSubTick.
+          const auto &prevPos = prevFowProbePos[s];
+          const int jump = std::max({std::abs(cr.ai.position.x - prevPos.x),
+                                     std::abs(cr.ai.position.y - prevPos.y),
+                                     std::abs(cr.ai.position.z - prevPos.z)});
+          if (jump > 2) {
+            hermesImmediateReveals.push_back(cr.ai.position);
+          }
         }
         prevFowProbesAlive[s] = nowAlive;
+        if (nowAlive)
+          prevFowProbePos[s] = cr.ai.position;
       }
     }
     if (fowGrid->fowSubTick() == 0 || fowGrid->forceRefreshPending())
@@ -1322,10 +1339,13 @@ int runMicroDiff(const fs::path &install,
     const auto rep = fowGrid->stepTick(probes, rel, {});
     if (rep.fowCommitted && fowStartedFullCycle)
       fowSnapshotValid = true;
+    for (const auto &hc : hermesImmediateReveals) {
+      fowGrid->stampPe32ImmediateFowReveal(hc.x, hc.y, hc.z, mnm::render::kPe32FowRadiusIndex);
+    }
     const auto &stamps = mission.illuminationStamps();
     while (consumedFowStamps < stamps.size()) {
       const auto &sc = stamps[consumedFowStamps++];
-      fowGrid->stampImmediateFowReveal(sc.x, sc.y, sc.z, mnm::render::kPe32FowRadiusIndex);
+      fowGrid->stampPe32ImmediateFowReveal(sc.x, sc.y, sc.z, mnm::render::kPe32FowRadiusIndex);
     }
   };
   bool fowGridSteppedOrLoaded = !mission.savedFowShroudGrid().empty();

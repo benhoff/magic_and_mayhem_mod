@@ -174,6 +174,10 @@ public:
     // Illuminate=True one-shot reveal: stamps FOW + explored shroud and updates
     // displayGrid immediately without introducing a persistent observation point.
     void stampImmediateFowReveal(int cx, int cy, int cz, int radiusIndex = kPe32FowRadiusIndex);
+    // Strict PE32 machine-exact 0x005670b1..0x005670d4 / 0x00567c7f..0x00567ca2:
+    // stamps into fowScratch_ + shroudGrid_ via stampFowAt() and then copies
+    // fowScratch_ -> displayGrid_ verbatim (matching rep movsd 0x6c5c68 -> 0x6c5c5c).
+    void stampPe32ImmediateFowReveal(int cx, int cy, int cz, int radiusIndex = kPe32FowRadiusIndex);
     void stampDynamicLightAt(int cx, int cy, int cz, int radiusIndex);
 
     // Cell queries (toroidal X/Y wrap, half-Z shift z >> 1 clamped to [0, halfDepth-1]).

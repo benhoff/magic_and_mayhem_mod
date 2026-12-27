@@ -97,9 +97,9 @@ void maintainCreature(AutonomousCreature &a, CreatureExecution &e,
     a.block71c = 0;
     e.dirtyValue = 1;
   }
-  if (m.status778 && --m.status778 == 0)
+  if (signedWord(m.status778) > 0 && --m.status778 == 0)
     e.dirtyValue = 1;
-  if (m.status77c && --m.status77c == 0) {
+  if (signedWord(m.status77c) > 0 && --m.status77c == 0) {
     s.color(a, MaintenanceColor::clear, 1);
     e.dirtyValue = 1;
   }

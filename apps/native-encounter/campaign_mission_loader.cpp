@@ -10,6 +10,7 @@
 #include "../../assets/region_recipe.hpp"
 #include "../../assets/ui_config_catalog.hpp"
 #include "../../reconstruction/motion/creature_profile.hpp"
+#include "../../reconstruction/pathfinding/route_search.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_visibility.hpp"
 #include <algorithm>
@@ -620,9 +621,9 @@ void restoreSavedCreatureStatuses(cs::Continuation &c, unsigned chosenSlot,
       maint.status74c = sc.status74c < 8u ? sc.status74c : 0u;
     }
     if (sc.status778 > 0u)
-      maint.status778 = std::min(sc.status778, 65535u);
+      maint.status778 = restoreSignedBuff(sc.status778);
     if (sc.status77c > 0u)
-      maint.status77c = std::min(sc.status77c, 65535u);
+      maint.status77c = restoreSignedBuff(sc.status77c);
     if (sc.status780 > 0u) {
       maint.status780 = std::min(sc.status780, 65535u);
       maint.statusEffect = 50u;
@@ -1062,17 +1063,87 @@ void restoreSavedActorsRuntimeState(
                 (airborne && td8[24] != 0u)
                     ? ((e.animationFacing & 1u) ? 36u : 24u)
                     : ((e.animationFacing & 1u) ? 12u : 0u);
-            for (unsigned i = 0u; i < 48u; ++i)
-              m.samples[i] = static_cast<int>(td8[i]);
-            if (sc.sampleCursorB8f >= 0 && sc.sampleCursorB8f < 48) {
-              m.sampleCursor = static_cast<unsigned>(sc.sampleCursorB8f);
+            const bool inlineAirborne =
+                (e.mode10c >= 1u && e.mode10c <= 3u && !actor.formCapability);
+            const bool forwardDiagFlight =
+                (!inlineAirborne && !e.block722 &&
+                 (sc.initialSampleCursorB93 == 36 ||
+                  (sc.initialSampleCursorB93 < 0 && fallbackBase == 36u)));
+            if (inlineAirborne && segValid) {
+              // Exact Chaos.exe full_segment_setup (0x0050e870) / native_providers.cpp:360:
+              // non-flyer airborne motion (e.g. Ornithopter / Levitate) uses logical bank
+              // 0x71e filled with inlineSample = ((defaultScalar * 4) / distance_metric) / 12.
+              const auto to = seg.route[cursor].position;
+              const int ddx = mnm::reconstruction::wrapped_difference(
+                  to.x, actor.ai.position.x, dims.x);
+              const int ddy = mnm::reconstruction::wrapped_difference(
+                  to.y, actor.ai.position.y, dims.y);
+              const int ddz = to.z - actor.ai.position.z;
+              const int dist = mnm::reconstruction::distance_metric(ddx * 2, ddy * 2, ddz);
+              const int inlineSample =
+                  (dist > 0)
+                      ? static_cast<int>(
+                            ((nativeProfile.defaultScalar * 4u) / static_cast<unsigned>(dist)) /
+                            12u)
+                      : (m.step > 0 ? m.step : 26);
+              m.samples.fill(inlineSample);
+              m.sampleCursor = 0u;
+              m.initialCursor = 0u;
+              if (slot < c.native.initialization.size()) {
+                c.native.initialization[slot].sampleBank = 0x71eu;
+                c.native.initialization[slot].initialSampleBank = 0x71eu;
+                c.native.initialization[slot].inlineSample = inlineSample;
+              }
+            } else if (forwardDiagFlight) {
+              // Exact Chaos.exe native_providers.cpp:378-384: forward diagonal flight
+              // (bank 0x168 -> base 36) reads aimXY at index 12 (CreatureType+0x198)
+              // before the flight ANI emits event 2 and rewinds sampleCursor to 0.
+              for (unsigned i = 0u; i < 48u; ++i)
+                m.samples[i] = static_cast<int>(td8[36u + (i % 12u)]);
+              m.samples[12] = static_cast<int>(actor.aimXY);
+              m.initialCursor = 0u;
+              if (sc.sampleCursorB8f >= 36 && sc.sampleCursorB8f <= 48) {
+                m.sampleCursor = static_cast<unsigned>(sc.sampleCursorB8f - 36);
+              } else {
+                m.sampleCursor = 0u;
+              }
+              if (slot < c.native.initialization.size()) {
+                c.native.initialization[slot].sampleBank = 0x168u;
+                c.native.initialization[slot].initialSampleBank = 0x168u;
+              }
             } else {
-              m.sampleCursor = fallbackBase;
-            }
-            if (sc.initialSampleCursorB93 >= 0 && sc.initialSampleCursorB93 < 48) {
-              m.initialCursor = static_cast<unsigned>(sc.initialSampleCursorB93);
-            } else {
-              m.initialCursor = fallbackBase;
+              const auto &markers = nativeProfile.types[actor.ai.type].markerOffsets;
+              const bool hasMarkers =
+                  std::any_of(markers.begin(), markers.end(), [](int v) { return v != 0; });
+              const bool reverseCardinal =
+                  (e.block722 != 0u && hasMarkers &&
+                   ((sc.initialSampleCursorB93 >= 0 && sc.initialSampleCursorB93 < 12) ||
+                    (sc.initialSampleCursorB93 < 0 && fallbackBase == 0u)));
+              if (reverseCardinal) {
+                for (unsigned i = 0u; i < 24u; ++i)
+                  m.samples[i] = markers[i];
+                for (unsigned i = 0u; i < 24u; ++i)
+                  m.samples[24u + i] = static_cast<int>(td8[i]);
+                const int curOff = sc.sampleCursorB8f + 24;
+                const int initOff = sc.initialSampleCursorB93 + 24;
+                m.sampleCursor =
+                    (curOff >= 0 && curOff < 48) ? static_cast<unsigned>(curOff) : 24u;
+                m.initialCursor =
+                    (initOff >= 0 && initOff < 48) ? static_cast<unsigned>(initOff) : 24u;
+              } else {
+                for (unsigned i = 0u; i < 48u; ++i)
+                  m.samples[i] = static_cast<int>(td8[i]);
+                if (sc.sampleCursorB8f >= 0 && sc.sampleCursorB8f < 48) {
+                  m.sampleCursor = static_cast<unsigned>(sc.sampleCursorB8f);
+                } else {
+                  m.sampleCursor = fallbackBase;
+                }
+                if (sc.initialSampleCursorB93 >= 0 && sc.initialSampleCursorB93 < 48) {
+                  m.initialCursor = static_cast<unsigned>(sc.initialSampleCursorB93);
+                } else {
+                  m.initialCursor = fallbackBase;
+                }
+              }
             }
           }
           e.actionRouteCounters[0] = sc.motionActiveB77;
@@ -1444,9 +1515,9 @@ void restoreSavedActiveEffects(
       }
       continue;
     }
-    // Restore in-flight creature ballistic projectile (ET 5, SPELL 93..102) directly into
+    // Restore in-flight creature ballistic projectile (ET 4/5, SPELL 93..102) directly into
     // c.native.projectiles with exact Chaos.exe origin, float velocity, and flightTick.
-    if (et == 5u && spellId >= 93u && spellId <= 102u) {
+    if ((et == 4u || et == 5u) && spellId >= 93u && spellId <= 102u) {
       cs::NativeCreatureProjectile *prSlot = nullptr;
       for (auto &pr : c.native.projectiles) {
         if (!pr.active) {
@@ -1525,7 +1596,7 @@ void restoreSavedActiveEffects(
         prSlot->remaining = 48u;
         prSlot->placement.active = true;
         prSlot->placement.initialized = true;
-        prSlot->placement.type = 5u;
+        prSlot->placement.type = et;
         prSlot->placement.next = mnm::reconstruction::NoEffect;
         prSlot->placement.units = {uFx, uFy, uFz};
         prSlot->placement.position = {cx, cy, cz};
