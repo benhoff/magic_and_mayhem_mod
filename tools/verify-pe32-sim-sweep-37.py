@@ -299,6 +299,72 @@ def summarize_div(div: dict[str, Any] | None) -> str:
     return f"{cat}.{fld}{slot_s} W={w_str} N={n_str}"
 
 
+def evaluate_locked_extra_channels(
+    wine_seg: dict[str, Any],
+    native_seg: dict[str, Any],
+    *,
+    micro_diff,
+    t_start: int,
+    t_end: int,
+    first_div_t: int | None,
+    compare_effect_positions: bool = True,
+    compare_anim_sequences: bool = True,
+    compare_sounds_2d: bool = True,
+) -> dict[str, Any]:
+    """Compare effectPositions, animSequences, and sounds2d on the AI-lock prefix [t_start+1..locked_end].
+
+    Bounding to locked_end = (first_div_t - 1) avoids false positives from rival-AI
+    drift at or after first_div_t while catching any trajectory, creature-animation, or
+    direct 2D sound parity bug occurring while the core simulation is bit-locked.
+    """
+    any_enabled = compare_effect_positions or compare_anim_sequences or compare_sounds_2d
+    locked_end = (first_div_t - 1) if first_div_t is not None else t_end
+    if not any_enabled or locked_end < (t_start + 1):
+        return {
+            "checkedTicks": 0,
+            "passed": True,
+            "firstDivergence": None,
+            "firstEffectPosDivergence": None,
+            "firstAnimDivergence": None,
+            "firstSound2dDivergence": None,
+        }
+    ex_diff = micro_diff.diff_micro_traces(
+        wine_seg,
+        native_seg,
+        min_tick=t_start,
+        delta_min_tick=t_start + 1,
+        max_ticks=locked_end,
+        compare_prng=False,
+        compare_fine=True,
+        compare_status_timers=False,
+        compare_world_summary=False,
+        compare_spell_sounds=False,
+        compare_sounds_3d=False,
+        compare_sounds_2d=compare_sounds_2d,
+        compare_effects=False,
+        compare_effect_positions=compare_effect_positions,
+        compare_anim_sequences=compare_anim_sequences,
+        compare_world_deltas=False,
+        compare_inventory=False,
+        compare_evt=False,
+    )
+    first_ep = ex_diff.get("firstEffectPosDivergence")
+    first_an = ex_diff.get("firstAnimDivergence")
+    first_s2 = ex_diff.get("firstSound2dDivergence")
+    first_ex = None
+    for cand in (first_ep, first_an, first_s2):
+        if cand is not None and (first_ex is None or int(cand["tick"]) < int(first_ex["tick"])):
+            first_ex = cand
+    return {
+        "checkedTicks": max(0, locked_end - t_start),
+        "passed": first_ex is None,
+        "firstDivergence": first_ex,
+        "firstEffectPosDivergence": first_ep,
+        "firstAnimDivergence": first_an,
+        "firstSound2dDivergence": first_s2,
+    }
+
+
 def process_one_region(
     realm: str,
     region_id: int,
@@ -316,6 +382,10 @@ def process_one_region(
     prune_passing: bool,
     segment_filter: set[int] | None,
     seg_workers: int = 4,
+    compare_effect_positions: bool = True,
+    compare_anim_sequences: bool = True,
+    compare_sounds_2d: bool = True,
+    fail_on_extra_channels: bool = True,
 ) -> dict[str, Any]:
     t0 = time.monotonic()
     rk = region_key(realm, region_id)
@@ -562,6 +632,19 @@ def process_one_region(
 
             first_div_t = d2.get("firstDivergingTick")
             sav_load_exact = (first_div_t != t_start)
+            extra_res = evaluate_locked_extra_channels(
+                wine_seg,
+                native_seg,
+                micro_diff=micro_diff,
+                t_start=t_start,
+                t_end=t_end,
+                first_div_t=first_div_t,
+                compare_effect_positions=compare_effect_positions,
+                compare_anim_sequences=compare_anim_sequences,
+                compare_sounds_2d=compare_sounds_2d,
+            )
+            eff_first_div = d2.get("firstDivergence")
+            eff_locked_ticks = int(d2.get("lockedTicks", 0))
             if d2["status"] == "PASS" and d1["status"] == "PASS":
                 seg_class = "EXACT"
             elif d2["status"] == "AI_DRIFT_ONLY" and d1["status"] == "PASS":
@@ -572,6 +655,12 @@ def process_one_region(
                 seg_class = "SIM_FAIL"
             else:
                 seg_class = "CMD_FAIL"
+
+            if not extra_res["passed"] and fail_on_extra_channels and seg_class in ("EXACT", "AI_DRIFT_ONLY"):
+                seg_class = "SIM_FAIL"
+                eff_first_div = extra_res["firstDivergence"]
+                first_div_t = int(eff_first_div["tick"])
+                eff_locked_ticks = max(0, first_div_t - t_start - 1)
 
             seg_wall = round(time.monotonic() - ts0, 2)
             seg_row = {
@@ -585,13 +674,18 @@ def process_one_region(
                 "reseedVal": sd["reseedVal"],
                 "status": seg_class,
                 "savLoadExact": sav_load_exact,
-                "lockedTicks": int(d2.get("lockedTicks", 0)),
+                "lockedTicks": eff_locked_ticks,
                 "firstDivergingTick": first_div_t,
-                "firstDivergence": d2.get("firstDivergence"),
+                "firstDivergence": eff_first_div,
                 "firstStateDivergence": d2.get("firstStateDivergence"),
                 "firstPrngDivergence": d2.get("firstPrngDivergence"),
                 "firstEvtDivergence": d2.get("firstEvtDivergence"),
                 "firstWorldDeltaDivergence": d2.get("firstWorldDeltaDivergence"),
+                "extraChannelsPassed": extra_res["passed"],
+                "extraChannelsCheckedTicks": extra_res["checkedTicks"],
+                "firstEffectPosDivergence": extra_res["firstEffectPosDivergence"],
+                "firstAnimDivergence": extra_res["firstAnimDivergence"],
+                "firstSound2dDivergence": extra_res["firstSound2dDivergence"],
                 "totalDivergences": int(d2.get("totalDivergences", 0)),
                 "winePrngDraws": int(d2.get("winePrngDraws", 0)),
                 "nativePrngDraws": int(d2.get("nativePrngDraws", 0)),
@@ -601,14 +695,18 @@ def process_one_region(
                 "wallSeconds": seg_wall,
             }
             div_desc = (
-                f" @t{first_div_t} ({summarize_div(d2.get('firstDivergence'))})"
+                f" @t{first_div_t} ({summarize_div(eff_first_div)})"
                 if first_div_t is not None
                 else ""
             )
+            ex_desc = ""
+            if not extra_res["passed"] and not fail_on_extra_channels:
+                ex_fd = extra_res["firstDivergence"]
+                ex_desc = f" [extra@t{ex_fd['tick']}:{summarize_div(ex_fd)}]"
             print(
                 f"  [{rk} seg {seg_idx:2d}] {t_start:5d}..{t_end:5d} ({sd['savPath'].name:10s}) -> "
                 f"{seg_class:13s} lock={seg_row['lockedTicks']:3d}/{seg_len:3d} "
-                f"D1={d1['status']}({d1['comparedCount']}){div_desc} [{seg_wall:.2f}s]",
+                f"D1={d1['status']}({d1['comparedCount']}){div_desc}{ex_desc} [{seg_wall:.2f}s]",
                 flush=True,
             )
             return seg_row
@@ -627,6 +725,7 @@ def process_one_region(
     n_sav_fail = sum(1 for s in segments_out if s["status"] == "SAV_LOAD_FAIL")
     n_sim_fail = sum(1 for s in segments_out if s["status"] == "SIM_FAIL")
     n_cmd_fail = sum(1 for s in segments_out if s["status"] == "CMD_FAIL")
+    n_extra_fail = sum(1 for s in segments_out if not s.get("extraChannelsPassed", True))
     fail_segs = n_sav_fail + n_sim_fail + n_cmd_fail
     total_seg_ticks = sum(int(s["ticks"]) for s in segments_out)
     total_locked_ticks = sum(int(s["lockedTicks"]) for s in segments_out)
@@ -659,6 +758,7 @@ def process_one_region(
         "savLoadFailSegments": n_sav_fail,
         "simFailSegments": n_sim_fail,
         "cmdFailSegments": n_cmd_fail,
+        "extraChannelFailSegments": n_extra_fail,
         "failSegments": fail_segs,
         "totalSegmentTicks": total_seg_ticks,
         "totalLockedTicks": total_locked_ticks,
@@ -691,6 +791,7 @@ def write_leaderboard(
     sav_fail_segs = sum(int(r.get("savLoadFailSegments", 0)) for r in ordered)
     sim_fail_segs = sum(int(r.get("simFailSegments", 0)) for r in ordered)
     cmd_fail_segs = sum(int(r.get("cmdFailSegments", 0)) for r in ordered)
+    extra_fail_segs = sum(int(r.get("extraChannelFailSegments", 0)) for r in ordered)
     total_ticks = sum(int(r.get("totalSegmentTicks", 0)) for r in ordered)
     locked_ticks = sum(int(r.get("totalLockedTicks", 0)) for r in ordered)
     total_disk_mb = round(sum(float(r.get("outputDiskMb", 0.0)) for r in ordered), 2)
@@ -707,6 +808,7 @@ def write_leaderboard(
         "savLoadFailSegments": sav_fail_segs,
         "simFailSegments": sim_fail_segs,
         "cmdFailSegments": cmd_fail_segs,
+        "extraChannelFailSegments": extra_fail_segs,
         "totalSegmentTicks": total_ticks,
         "totalLockedTicks": locked_ticks,
         "totalDiskMb": total_disk_mb,
@@ -721,7 +823,7 @@ def write_leaderboard(
         "",
         f"- **Updated:** {agg['updatedAt']} (elapsed {elapsed_s}s / {elapsed_s/3600.0:.2f}h)",
         f"- **Regions:** {agg['passRegions']} PASS, {agg['failRegions']} FAIL ({agg['completedRegions']} finished)",
-        f"- **Segments:** {total_segs} total — **{exact_segs} EXACT**, {ai_segs} AI_DRIFT_ONLY, **{sav_fail_segs} SAV_LOAD_FAIL**, **{sim_fail_segs} SIM_FAIL**, **{cmd_fail_segs} CMD_FAIL**",
+        f"- **Segments:** {total_segs} total — **{exact_segs} EXACT**, {ai_segs} AI_DRIFT_ONLY, **{sav_fail_segs} SAV_LOAD_FAIL**, **{sim_fail_segs} SIM_FAIL**, **{cmd_fail_segs} CMD_FAIL** (extra-channel fails: {extra_fail_segs})",
         f"- **Ticks:** {locked_ticks:,} locked / {total_ticks:,} segment ticks",
         f"- **Storage:** {total_disk_mb} MB used, {agg['freeDiskGib']} GiB free",
         "",
@@ -788,6 +890,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--resume", action="store_true", help="Skip regions that already have a completed region_result.json")
     ap.add_argument("--prune-passing", action="store_true", help="Delete cached oracle.bin.* and .sav files for 0-FAIL regions")
     ap.add_argument("--segments", default="", help="Optional comma list of segment indices to check (e.g. 0,4,10)")
+    ap.add_argument("--no-compare-effect-positions", dest="compare_effect_positions", action="store_false", default=True, help="Disable locked-prefix trajectory effectPositions checks")
+    ap.add_argument("--no-compare-anim-sequences", dest="compare_anim_sequences", action="store_false", default=True, help="Disable locked-prefix creature body animSequences checks")
+    ap.add_argument("--no-compare-sounds-2d", dest="compare_sounds_2d", action="store_false", default=True, help="Disable locked-prefix direct gameplay sounds2d checks")
+    ap.add_argument("--no-fail-on-extra-channels", dest="fail_on_extra_channels", action="store_false", default=True, help="Report locked-prefix extra-channel divergences without failing segments")
     ap.add_argument("--bot-bin", type=Path, default=None)
     ap.add_argument("--dump-bin", type=Path, default=None)
     args = ap.parse_args(argv)
@@ -900,6 +1006,10 @@ def main(argv: list[str] | None = None) -> int:
                     prune_passing=args.prune_passing,
                     segment_filter=segment_filter,
                     seg_workers=args.seg_workers,
+                    compare_effect_positions=args.compare_effect_positions,
+                    compare_anim_sequences=args.compare_anim_sequences,
+                    compare_sounds_2d=args.compare_sounds_2d,
+                    fail_on_extra_channels=args.fail_on_extra_channels,
                 ): (realm, rid)
                 for realm, rid in batch
             }
