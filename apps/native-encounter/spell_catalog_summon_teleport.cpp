@@ -806,6 +806,7 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
     consumeRegisteredCorpse(c, *consumedCorpseCell, &commands);
   cs::reuseNativeWorldSummon(c, profile.initial, slot);
   if (spPtr) {
+    c.native.actorMotionOverrides.erase(slot);
     applyLoadedSpeciesToActor(c, slot, owner, *spPtr);
   } else {
     auto &clone = c.world.creatures.at(slot);
@@ -827,6 +828,14 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
     clone.ai.allyRadius = src.ai.allyRadius;
     clone.ai.retaliateThreshold = src.ai.retaliateThreshold;
     clone.block7c = 1u;
+    if (const auto ovIt = c.native.actorMotionOverrides.find(target);
+        ovIt != c.native.actorMotionOverrides.end()) {
+      c.native.actorMotionOverrides[slot] = ovIt->second;
+      if (slot < c.native.animation.size() && !c.native.animation[slot].body.bound)
+        c.native.animation[slot].body.asset = ovIt->second.bodyAsset;
+    } else {
+      c.native.actorMotionOverrides.erase(slot);
+    }
   }
   at = c.world.creatures.begin() + std::ptrdiff_t(slot);
   if (c.native.ownerVisibility) {

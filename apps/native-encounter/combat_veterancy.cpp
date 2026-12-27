@@ -89,7 +89,7 @@ void initializeVeterancy(cs::Continuation &c) {
   c.backend.resize(xpOffset(c, unsigned(c.world.creatures.size())));
   for (unsigned i = 0; i < c.world.creatures.size(); ++i)
     resetVeterancy(c, i);
-  if (hadPickups && !preserved.empty())
+  if (hadPickups && (!preserved.empty() || nextId > 1u))
     savePickupsToBackend(c, preserved, nextId);
 }
 std::optional<Veterancy> veterancy(const cs::Continuation &c, game::Handle id) {

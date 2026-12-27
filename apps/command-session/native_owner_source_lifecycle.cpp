@@ -601,6 +601,7 @@ void reuseNativeWorldSummon(Continuation &c, const Continuation &initial,
   c.actions.motion.at(slot) = initial.actions.motion.at(slot);
   c.actions.segments.at(slot) = initial.actions.segments.at(slot);
   c.native.animation.at(slot) = {};
+  c.native.actorMotionOverrides.erase(slot);
   c.native.initialization.at(slot) = {};
   if (slot != 0u)
     c.native.search.at(slot) = {};

@@ -45,7 +45,7 @@ void savePickupsToBackend(cs::Continuation &c,
   const unsigned base = backendBaseSize(c);
   if (c.backend.size() < base)
     return;
-  if (pickups.empty()) {
+  if (pickups.empty() && nextPickupId <= 1u) {
     c.backend.resize(base);
     return;
   }

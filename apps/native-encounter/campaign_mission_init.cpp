@@ -191,13 +191,20 @@ CampaignMissionSession CampaignMissionSession::fromCheckpoint(
         if (!a.ai.active || a.ai.type != 0u)
           continue;
         const Profile::WizardAnimMotionEntry *matched = nullptr;
-        if (s < cont.native.animation.size() && cont.native.animation[s].body.bound) {
+        bool explicitBaseBody = false;
+        if (s < cont.native.animation.size() &&
+            (cont.native.animation[s].body.bound || cont.native.animation[s].body.asset != 0u)) {
           if (const auto it = assetToEntry.find(cont.native.animation[s].body.asset);
               it != assetToEntry.end()) {
             matched = it->second;
+          } else if (cont.native.animation[s].body.bound &&
+                     cont.native.animation[s].body.asset ==
+                         session.profile_.native.types[0].bodyAsset) {
+            explicitBaseBody = true;
           }
         }
-        if (!matched && s != 0u && a.ai.owner >= 0 &&
+        if (!matched && !explicitBaseBody && s != 0u && a.block7c == 0u && a.ai.owner >= 0 &&
+            a.ai.owner != cont.world.localOwner &&
             static_cast<std::size_t>(a.ai.owner) < session.profile_.allWizardAnimFiles.size()) {
           std::string animKey =
               trim(session.profile_.allWizardAnimFiles[static_cast<std::size_t>(a.ai.owner)]);

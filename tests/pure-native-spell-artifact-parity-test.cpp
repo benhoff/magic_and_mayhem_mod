@@ -13548,6 +13548,224 @@ void testGreekEarlyAiDriftParityFixes(const std::filesystem::path &install) {
   }
 }
 
+void testCmd1ChaosReloadParity(const std::filesystem::path &install) {
+  auto mutateViaCheckpoint = [](const encounter::LoadedCampaignMission &loaded,
+                                encounter::CampaignMissionSession &m, auto fn) {
+    auto cp = encounter::decodeMissionCheckpoint(m.exportCheckpointBytes());
+    auto cont = cs::decode(cp.simulationState.systems);
+    fn(cont);
+    for (std::size_t i = 0u;
+         i < cont.world.creatures.size() && i < cp.simulationState.slots.size(); ++i) {
+      if (cp.simulationState.slots[i].entity) {
+        cp.simulationState.slots[i].entity->x = cont.world.creatures[i].ai.position.x;
+        cp.simulationState.slots[i].entity->y = cont.world.creatures[i].ai.position.y;
+        cp.simulationState.slots[i].entity->z = cont.world.creatures[i].ai.position.z;
+      }
+    }
+    cp.simulationState.systems = cs::encode(cont);
+    m = loaded.resume(encounter::encodeMissionCheckpoint(cp));
+  };
+
+  // 1. nextPickupId must persist in the "PKUP" backend trailer even after
+  //    activePickups drains to empty, so a cold checkpoint reload before a
+  //    subsequent pickup preserves identical pickup IDs and CMD1 bytes.
+  {
+    encounter::InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1u;
+    opts.difficulty = 1u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.stitchFullRegion = true;
+    auto loaded = encounter::loadInstalledCampaignMission(install, opts);
+    auto sessRef = loaded.start(9911);
+    unsigned foodSlot = UINT32_MAX;
+    mutateViaCheckpoint(loaded, sessRef, [&](cs::Continuation &c) {
+      auto &w0 = c.world.creatures[0];
+      w0.ai.health = std::max(1u, w0.ai.maximumHealth / 2u);
+      for (unsigned i = 0u; i < w0.inventory.size(); ++i) {
+        if (!w0.inventory[i].available || w0.inventory[i].count == 0u) {
+          w0.inventory[i] = {0u, 20u, 3u, 1u};
+          ++w0.inventoryCount;
+          foodSlot = i;
+          break;
+        }
+      }
+    });
+    require(foodSlot != UINT32_MAX, "failed to seed test food inventory slot");
+    auto sessReload = loaded.resume(sessRef.exportCheckpointBytes());
+
+    // Trigger pickup #1 and step until it finishes (activePickups becomes empty).
+    require(sessRef.activateInventoryArtifact(0u, foodSlot) &&
+                sessReload.activateInventoryArtifact(0u, foodSlot),
+            "first food pickup activation failed");
+    require(!encounter::activeArtifactPickups(sessRef.continuation()).empty(),
+            "first food pickup should be active immediately after activation");
+    for (int t = 0; t < 200 && !encounter::activeArtifactPickups(sessRef.continuation()).empty();
+         ++t) {
+      sessRef.step();
+      sessReload.step();
+    }
+    require(encounter::activeArtifactPickups(sessRef.continuation()).empty(),
+            "first food pickup should have completed within 200 ticks");
+
+    // Cold-reload sessReload while activePickups is empty.
+    sessReload = loaded.resume(sessReload.exportCheckpointBytes());
+
+    // Trigger pickup #2 on both and step while pickup #2 is still active in backend.
+    require(sessRef.activateInventoryArtifact(0u, foodSlot) &&
+                sessReload.activateInventoryArtifact(0u, foodSlot),
+            "second food pickup activation failed");
+    for (int t = 0; t < 3; ++t) {
+      sessRef.step();
+      sessReload.step();
+    }
+    const auto pRef = encounter::activeArtifactPickups(sessRef.continuation());
+    const auto pRel = encounter::activeArtifactPickups(sessReload.continuation());
+    require(!pRef.empty() && pRef.size() == pRel.size() && pRef[0].id == pRel[0].id &&
+                pRef[0].id >= 2u,
+            "cold reload after completed pickup must preserve nextPickupId across PKUP trailer");
+    require(sessReload.exportCheckpointBytes() == sessRef.exportCheckpointBytes(),
+            "post-reload pickup #2 checkpoint must be 100% byte-exact with continuous run");
+  }
+
+  // 2. SPELL_86 (Illusion) cloning a rival wizard with ActorMotionOverride must
+  //    inherit the target's override/bodyAsset at spawn and preserve it identically
+  //    across cold reloads; cloning Cornelius (no override) must not inject one.
+  {
+    encounter::InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 6u;
+    opts.difficulty = 1u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = false;
+    opts.stitchFullRegion = true;
+    opts.extraSpells = {86u};
+    auto loaded = encounter::loadInstalledCampaignMission(install, opts);
+    auto sessRef = loaded.start(9912);
+    for (int t = 0; t < 2; ++t)
+      sessRef.step();
+
+    // Find rival wizard slot with an active ActorMotionOverride (Percival.ani).
+    unsigned rivalSlot = UINT32_MAX;
+    unsigned rivalBodyAsset = 0u;
+    {
+      const auto &c = sessRef.continuation();
+      for (const auto &[slot, ov] : c.native.actorMotionOverrides) {
+        if (slot != 0u && slot < c.world.creatures.size() &&
+            c.world.creatures[slot].ai.active && c.world.creatures[slot].ai.type == 0u) {
+          rivalSlot = slot;
+          rivalBodyAsset = ov.bodyAsset;
+          break;
+        }
+      }
+    }
+    require(rivalSlot != UINT32_MAX && rivalBodyAsset != 0u,
+            "Celtic R6 must expose a rival wizard with non-zero ActorMotionOverride bodyAsset");
+
+    mutateViaCheckpoint(loaded, sessRef, [&](cs::Continuation &c) {
+      auto &w0 = c.world.creatures[0];
+      auto &tgt = c.world.creatures[rivalSlot];
+      if (c.native.wizards) {
+        c.native.wizards->controllers[0].learned[86u] = true;
+        c.native.wizards->controllers[0].maximumMana =
+            std::max(c.native.wizards->controllers[0].maximumMana, 900u);
+        c.native.wizards->admission.resource[0] =
+            c.native.wizards->controllers[0].maximumMana * 256u;
+        c.native.wizards->controllers[0].spellbook.controlLimit = 24u;
+      }
+      const auto d = c.world.dimensions;
+      const m::Cell nearPos{(w0.ai.position.x + 2) % d.x, w0.ai.position.y, w0.ai.position.z};
+      cs::NativeCreatureGeometry geom(c, loaded.profile.native);
+      geom.reserve(tgt, tgt.ai.position, false);
+      tgt.ai.position = nearPos;
+      geom.snap(tgt, nearPos);
+      geom.reserve(tgt, nearPos, true);
+      if (tgt.ai.owner >= 0 && tgt.ai.owner < 8) {
+        c.world.relation[0][unsigned(tgt.ai.owner)] = 1;
+        c.world.relation[unsigned(tgt.ai.owner)][0] = 1;
+      }
+      for (int o = 0; o < 8; ++o) {
+        w0.ai.visible[unsigned(o)] = 30;
+        tgt.ai.visible[unsigned(o)] = 30;
+      }
+    });
+    auto sessReload = loaded.resume(sessRef.exportCheckpointBytes());
+
+    auto castIllusion = [](encounter::CampaignMissionSession &m, unsigned targetSlot) {
+      const auto &c = m.continuation();
+      game::CreatureIntent intent{};
+      intent.actor = game::Handle{0u, c.generations.at(0)};
+      intent.kind = game::CreatureOrderKind::cast;
+      intent.spell = 86u;
+      intent.target = game::Handle{targetSlot, c.generations.at(targetSlot)};
+      const auto tp = c.world.creatures.at(targetSlot).ai.position;
+      intent.position = {tp.x, tp.y, tp.z};
+      m.command(intent);
+    };
+
+    // Clone rival wizard (Percival) -> reload immediately after spawn -> step -> assert byte-exact!
+    castIllusion(sessRef, rivalSlot);
+    castIllusion(sessReload, rivalSlot);
+    unsigned rivalCloneSlot = UINT32_MAX;
+    for (int t = 0; t < 25 && rivalCloneSlot == UINT32_MAX; ++t) {
+      sessRef.step();
+      sessReload.step();
+      const auto &c = sessRef.continuation();
+      for (unsigned s = 1u; s < c.world.creatures.size(); ++s) {
+        if (s != rivalSlot && c.world.creatures[s].ai.active &&
+            c.world.creatures[s].ai.type == 0u && c.world.creatures[s].block7c != 0u) {
+          rivalCloneSlot = s;
+          break;
+        }
+      }
+    }
+    require(rivalCloneSlot != UINT32_MAX, "Illusion on rival wizard must spawn a wizard clone");
+    {
+      const auto &ovMap = sessRef.continuation().native.actorMotionOverrides;
+      const auto it = ovMap.find(rivalCloneSlot);
+      require(it != ovMap.end() && it->second.bodyAsset == rivalBodyAsset,
+              "Rival wizard illusion must inherit target ActorMotionOverride bodyAsset at spawn");
+    }
+    sessReload = loaded.resume(sessReload.exportCheckpointBytes());
+    for (int t = 0; t < 10; ++t) {
+      sessRef.step();
+      sessReload.step();
+    }
+    require(sessReload.exportCheckpointBytes() == sessRef.exportCheckpointBytes(),
+            "Rival wizard illusion must remain 100% CMD1 byte-exact across cold checkpoint reload");
+
+    // Clone Cornelius (slot 0, no override) -> reload immediately after spawn -> step -> assert byte-exact!
+    castIllusion(sessRef, 0u);
+    castIllusion(sessReload, 0u);
+    unsigned playerCloneSlot = UINT32_MAX;
+    for (int t = 0; t < 25 && playerCloneSlot == UINT32_MAX; ++t) {
+      sessRef.step();
+      sessReload.step();
+      const auto &c = sessRef.continuation();
+      for (unsigned s = 1u; s < c.world.creatures.size(); ++s) {
+        if (s != rivalSlot && s != rivalCloneSlot && c.world.creatures[s].ai.active &&
+            c.world.creatures[s].ai.type == 0u && c.world.creatures[s].block7c != 0u) {
+          playerCloneSlot = s;
+          break;
+        }
+      }
+    }
+    require(playerCloneSlot != UINT32_MAX, "Illusion on Cornelius must spawn a player-wizard clone");
+    require(sessRef.continuation().native.actorMotionOverrides.count(playerCloneSlot) == 0u,
+            "Cornelius illusion must not receive a rival ActorMotionOverride");
+    sessReload = loaded.resume(sessReload.exportCheckpointBytes());
+    require(sessReload.continuation().native.actorMotionOverrides.count(playerCloneSlot) == 0u,
+            "Cold reload must not inject a spurious ActorMotionOverride onto Cornelius illusion");
+    for (int t = 0; t < 10; ++t) {
+      sessRef.step();
+      sessReload.step();
+    }
+    require(sessReload.exportCheckpointBytes() == sessRef.exportCheckpointBytes(),
+            "Cornelius illusion must remain 100% CMD1 byte-exact across cold checkpoint reload");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -13625,7 +13843,8 @@ int main(int argc, char **argv) try {
   run("Dim2ThirtySevenRegionParityFixes", testDim2ThirtySevenRegionParityFixes);
   run("FuzzFrontier661To680Parity", testFuzzFrontier661To680Parity);
   run("GreekEarlyAiDriftParityFixes", testGreekEarlyAiDriftParityFixes);
-  std::cout << "pure-native-spell-artifact-parity-test: all 64 parity suites passed\n";
+  run("Cmd1ChaosReloadParity", testCmd1ChaosReloadParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 65 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

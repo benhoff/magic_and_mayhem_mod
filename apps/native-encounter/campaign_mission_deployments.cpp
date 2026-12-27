@@ -928,9 +928,11 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       if (cand + 1u > c.native.nextPe32PhaseSlot)
         c.native.nextPe32PhaseSlot = cand + 1u;
     }
-    if (isWiz && owner >= 0 &&
-        static_cast<std::size_t>(owner) < profile_.allWizardAnimFiles.size() &&
-        !profile_.native.types.empty()) {
+    if (!isWiz) {
+      c.native.actorMotionOverrides.erase(chosenSlot);
+    } else if (owner >= 0 &&
+               static_cast<std::size_t>(owner) < profile_.allWizardAnimFiles.size() &&
+               !profile_.native.types.empty()) {
       std::string animKey = trim(profile_.allWizardAnimFiles[static_cast<std::size_t>(owner)]);
       const auto slash = animKey.find_last_of("/\\");
       if (slash != std::string::npos)
