@@ -1519,7 +1519,10 @@ void testCampaignNoPassiveManaRegen(const std::filesystem::path &installRoot) {
     if (regionId == 1 && !sites.empty()) {
       auto popProf = loaded.profile;
       popProf.initial.native.wizards->admission.resource.at(0) = 20u * 256u;
-      popProf.initial.world.creatures.at(0).ai.position = sites.front().position;
+      const auto popPos = sites.front().position;
+      popProf.initial.world.creatures.at(0).ai.position = popPos;
+      popProf.initial.world.creatures.at(0).finePosition = {
+          popPos.x * 32, popPos.y * 32, popPos.z * 16};
       // Isolate Cornelius on the PoP so background skirmish creature deaths do not trigger
       // PE32 creature-death mana refunds before tick 32.
       for (std::size_t i = 1; i < popProf.initial.world.creatures.size(); ++i)

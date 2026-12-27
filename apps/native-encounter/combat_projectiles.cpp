@@ -427,7 +427,12 @@ void Combat::advanceScythianBow() {
         continue;
       game::Pe32ScythianBowCandidate cand;
       cand.slot = b.ai.slot;
-      cand.tileDist = m::creatureDistance(a.ai.position, b.ai.position, dims);
+      // Exact Chaos.exe 0x00491eee..0x00491efa: TileDist3D (0x004f4b30) measures
+      // from the hovering bow cell [ebp+0x8, +0xc, +0x10] = {sx>>5, sy>>5, sz>>4},
+      // not the wizard's ground cell a.ai.position.
+      const m::Cell bowTile{int(sx >> 5), int(sy >> 5), int(sz >> 4)};
+      cand.tileDist = m::creatureDistance(origRules ? bowTile : a.ai.position,
+                                          b.ai.position, dims);
       if (origRules) {
         // Exact Chaos.exe 0x00491e47..0x00491e7a -> 0x004e1400 (CheckFineRange3D):
         // measures from hovering bow (sx, sy, sz) = (wiz.fine + 16, wiz.fine + 16, wiz.fine.z + 64)
@@ -759,7 +764,12 @@ bool Combat::tickScythianBowDraw(cs::NativeCreatureProjectile &pr) {
   input[7] = pr.target;
   input[8] = 73u;
   input[9] = pr.placement.parameters[9] > 0u ? pr.placement.parameters[9] : 28u;
-  const unsigned rangeTiles = std::max(1u, pr.placement.parameters[20] / 32u);
+  // Exact Chaos.exe 0x00488b28..0x00488b3f: SPELL_98 (Magic Arrow) has Range=0,
+  // PixelRange=0, giving per-tick ray-distance cutoff (dist / 2) > (0 + 32) = 32.
+  const unsigned rangeTiles =
+      (c.native.wizards && c.native.wizards->economy.originalRules)
+          ? 0u
+          : std::max(1u, pr.placement.parameters[20] / 32u);
   initializeCreatureProjectile(c, *p, 98u, rangeTiles, input,
                                pr.placement, pr.movement.movement);
   recordSimulationCue(

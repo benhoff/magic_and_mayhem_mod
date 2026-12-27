@@ -202,7 +202,8 @@ class Combat {
       const m::AutonomousCreature &a, m::Entry entry, int amount, int source,
       int sourceSlot, bool rankAlreadyApplied);
   void applyCreatureDeathManaEconomy(const m::AutonomousCreature &a, int source,
-                                     int sourceSlot);
+                                     int sourceSlot,
+                                     bool allowSelfWithoutSlot = false);
   void triggerLucifersFarewellExplosion(m::AutonomousCreature &a,
                                         unsigned luciferSrc,
                                         unsigned luciferOwner,

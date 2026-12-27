@@ -443,10 +443,12 @@ void pulseStickyHazardZone(ZoneTickContext &ctx) {
         cex.remainingTicks = unsigned(std::max<int>(1, spread.childDuration));
         cex.appliedCount = 0u;
         cex.hopsRemaining = 0u;
-        // Exact Chaos.exe ET 25 (14-tick warmup): when child lands in a slot
-        // above ctx.effectSlot, the outer effects loop ticks freeSlot on this same
-        // spawn tick, so start at 14u instead of 13u to bloom at spawnTick + 14.
-        cex.pulseCounter = (freeSlot > ctx.effectSlot) ? 14u : 13u;
+        // Exact Chaos.exe ET 25 (14-tick warmup): initialize pulseCounter = 13u
+        // regardless of slot order. When freeSlot > ctx.effectSlot, the outer
+        // effects loop ticks freeSlot on the spawn tick (13 -> 12), blooming at
+        // spawnTick + 13; when freeSlot < ctx.effectSlot, it skips the spawn tick
+        // and blooms at spawnTick + 14.
+        cex.pulseCounter = 13u;
         cex.trailCells.clear();
         cex.trailCells.push_back(nextCell);
         child.extended = std::move(cex);
@@ -670,10 +672,14 @@ void pulsePestilenceZone(ZoneTickContext &ctx) {
       maint.status114 = 2u;
       maint.status118 = ctx.c.native.tick + game::simulation::kPe32PestilenceTickInterval;
       maint.status74c = ctx.ex.owner;
-      // Exact Chaos.exe 0x00516134: Pestilence infection plays 713 at victim.
-      recordSimulationCue(
-          ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue,
-                  713u, a.ai.slot, ctx.desc.spellId, a.ai.position});
+      // Exact Chaos.exe 0x00516104..0x00516134: Pestilence infection plays 713
+      // only when creature+0x120 (statusEffect) is 0, then stores the handle.
+      if (!maint.statusEffect.has_value()) {
+        maint.statusEffect = 0x2c9u;
+        recordSimulationCue(
+            ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue,
+                    713u, a.ai.slot, ctx.desc.spellId, a.ai.position});
+      }
       // Exact Chaos.exe 0x00490e1f (1-2KB #21 G08): record player spell-journal discovery.
       (void)recordAuraSpellJournalDiscovery(
           ctx.c, ctx.desc.spellId, a.ai.owner == ctx.c.world.localOwner,
@@ -683,14 +689,14 @@ void pulsePestilenceZone(ZoneTickContext &ctx) {
 }
 
 void pulseSlothZone(ZoneTickContext &ctx) {
-  // Exact Chaos.exe 0x00496e5e / 0x004930c0: Sloth cone activation plays 729 and
+  // Exact Chaos.exe 0x00496e5e / 0x004930c0 / 0x00499ae0: Sloth cone activation plays 729 and
   // sweeps ApplySlothCone (0x0052b230 -> 0x0052a150) ONCE on activation (ET 84 -> 81 -> 79);
-  // ET 79 then expires after its short 8-tick wave animation rather than occupying its
-  // EffectManager slot for the 500-tick creature debuff duration.
+  // ET 79 then flies at Speed=25 (0x19) via 0x004883f0 (12 ticks after spawn -> freed at t+12)
+  // rather than occupying its EffectManager slot for the 500-tick creature debuff duration.
   if (ctx.s.economy.originalRules) {
     if (ctx.ex.appliedCount > 0u)
       return;
-    ctx.ex.remainingTicks = std::min(ctx.ex.remainingTicks, 11u);
+    ctx.ex.remainingTicks = std::min(ctx.ex.remainingTicks, 13u);
   }
   if (ctx.ex.appliedCount == 0u) {
     recordSimulationCue(

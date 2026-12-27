@@ -953,13 +953,19 @@ void tickTotemEffect(cs::Continuation &c, const Profile &profile,
   } else {
     --ex.pulseCounter;
   }
-  if (ex.remainingTicks <= 1) {
-    setTotemColumnBlocked(c, profile, ex.aim, false, e.spell);
-    increment(s.expirations);
-    e.active = false;
-    e.extended.reset();
-  } else {
-    --ex.remainingTicks;
+  // Exact Chaos.exe 0x004908a0 / 0x00490ed0 / 0x004912d0: active totems (ET 0x21:
+  // 69 Totem of Life, 70 Guardian, 91 Totem of Fear, 92 Lorelei) never expire by
+  // duration timer; they persist until collapsed by blast/terrain/Disenchant or
+  // owner death (EffectManager::TeardownOwnerTotems, 0x0049e170).
+  if (!s.economy.originalRules) {
+    if (ex.remainingTicks <= 1) {
+      setTotemColumnBlocked(c, profile, ex.aim, false, e.spell);
+      increment(s.expirations);
+      e.active = false;
+      e.extended.reset();
+    } else {
+      --ex.remainingTicks;
+    }
   }
 }
 

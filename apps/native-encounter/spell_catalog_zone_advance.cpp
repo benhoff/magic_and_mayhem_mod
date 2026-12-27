@@ -501,8 +501,15 @@ void tickPestilenceZone(cs::Continuation &c, const Profile &profile, ZoneTickCon
   } else {
     --ex.pulseCounter;
   }
-  if (ex.remainingTicks <= 1u)
+  // Exact Chaos.exe 0x004908a0: active Pestilence totems (ET 0x21) never expire
+  // on a duration timer; they persist until collapsed by blast/terrain/Disenchant
+  // or owner death (EffectManager::TeardownOwnerTotems, 0x0049e170).
+  if (zctx.s.economy.originalRules) {
+    if (ex.remainingTicks < 2u)
+      ex.remainingTicks = 2u;
+  } else if (ex.remainingTicks <= 1u) {
     setTotemColumnBlocked(c, profile, ex.aim, false, e.spell);
+  }
 }
 
 } // namespace
@@ -634,14 +641,22 @@ void prepareSuperFireballDetonation(cs::Continuation &c, const Profile &profile,
     const unsigned castFireOrd = e.placement.parameters[kPe32FireClusterOrdParam];
     const unsigned freeOrdsBelow =
         castFireOrd > 0u ? countFreePe32FireClusterOrdsBelow(s, castFireOrd) : 0u;
+    unsigned freeEffectSlotsBelow = 0u;
+    if (slotIdx < 24u) {
+      for (unsigned j = 0u; j < slotIdx && j < s.effects.size(); ++j) {
+        if (!s.effects[j].active && !isPe32EffectSlotBusy(c, j))
+          ++freeEffectSlotsBelow;
+      }
+    }
+    const unsigned partialSlotsBelow = std::max(freeOrdsBelow, freeEffectSlotsBelow);
     if (admitted > 0u && freedBelow >= admitted) {
       ex.pulseCounter = 1u;
       ++ex.remainingTicks;
-    } else if (admitted > 0u && freeOrdsBelow > 0u) {
-      // Exact Chaos.exe 0x004a0455 + 0x0049cdb0: the first freeOrdsBelow ET 44
+    } else if (admitted > 0u && partialSlotsBelow > 0u) {
+      // Exact Chaos.exe 0x004a0455 + 0x0049cdb0: the first partialSlotsBelow ET 44
       // cells (in MSVC6 qsort blast order) recycle slots below ET 2/6's slot
       // and therefore skip their spawn-tick decrement (+1 tick delay).
-      ex.hopsRemaining = std::min(admitted, freeOrdsBelow);
+      ex.hopsRemaining = std::min(admitted, partialSlotsBelow);
       ++ex.remainingTicks;
     }
   }

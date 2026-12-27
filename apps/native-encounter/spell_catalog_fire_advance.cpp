@@ -454,6 +454,12 @@ void trySpreadClusterFireTile(cs::Continuation &c, const Profile &profile,
       ne.placement.parameters[0] =
           (tileBirth & 0x7ffu) |
           ((std::min(landedBurnC4, 0x7ffu) & 0x7ffu) << 11u);
+      if (s.economy.originalRules) {
+        const unsigned fireOrd =
+            allocatePe32FireClusterOrd(s, c.native.tick, 2u, &c.native.projectiles);
+        if (fireOrd > 0u)
+          ne.placement.parameters[kPe32FireClusterOrdParam] = fireOrd;
+      }
       if (landed.z + 1 < dims.z) {
         const std::size_t aboveIdx =
             (std::size_t(landed.z + 1) * std::size_t(dims.y) + std::size_t(landed.y)) *
@@ -574,7 +580,8 @@ void trySpreadClusterFireTile(cs::Continuation &c, const Profile &profile,
           if (ef.active && &ef != &e &&
               ((ef.placement.parameters[kPe32FireClusterOrdParam] > 0u &&
                 ef.placement.parameters[kPe32FireClusterOrdParam] < lowerOrdCeiling) ||
-               (&ef < &e && ef.placement.parameters[kPe32FireClusterOrdParam] == 0u))) {
+               (ex.radius > 0u && &ef < &e &&
+                ef.placement.parameters[kPe32FireClusterOrdParam] == 0u))) {
             ++usedLower;
           }
         }
@@ -616,6 +623,99 @@ void trySpreadClusterFireTile(cs::Continuation &c, const Profile &profile,
         }
       }
       if (ordZeroFree) {
+        // Exact Chaos.exe EffectManager::Alloc: when this Fire cluster detonated
+        // above a prior BlastWave cloud (priorBlastLowSlots > 0) and later
+        // bombardments (fireOrd == 1023u) occupy freed low slots in s.effects,
+        // a Fire spread recycling a free s.effects slot strictly BEFORE a higher
+        // 1023u bombardment interleaves between those bombardments in exact
+        // EffectManager slot order (e.g. slot 126 Meteor1 < slot 128 Fire < slot 129 Meteor2).
+        if (s.economy.originalRules && priorBlastLowSlots > 0u &&
+            &e >= s.effects.data() && &e < s.effects.data() + s.effects.size()) {
+          const unsigned mySlot = unsigned(&e - s.effects.data());
+          unsigned maxLowBombardSlot = 0u;
+          bool hasLowBombard = false;
+          for (unsigned j = 0u; j < s.effects.size(); ++j) {
+            const auto &ef = s.effects[j];
+            if (ef.active && ef.extended &&
+                ef.extended->kind == cs::NativeExtendedEffectKind::bombardment &&
+                ef.placement.parameters[kPe32FireClusterOrdParam] == 1023u) {
+              hasLowBombard = true;
+              maxLowBombardSlot = std::max(maxLowBombardSlot, j);
+            }
+          }
+          if (hasLowBombard) {
+            unsigned freeSlot = UINT32_MAX;
+            for (unsigned j = 0u; j < maxLowBombardSlot; ++j) {
+              if (j != mySlot && !s.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
+                freeSlot = j;
+                break;
+              }
+            }
+            if (freeSlot != UINT32_MAX) {
+              auto &ne = s.effects[freeSlot];
+              const unsigned ngen = ne.generation;
+              ne = {};
+              ne.generation = ngen;
+              increment(ne.generation);
+              ne.active = true;
+              ne.spell = 58u;
+              cs::NativeExtendedEffect nex{};
+              nex.kind = cs::NativeExtendedEffectKind::persistentZone;
+              nex.source = ex.source;
+              nex.target = UINT32_MAX;
+              nex.owner = ex.owner;
+              nex.origin = ex.origin;
+              nex.aim = landed;
+              nex.radius = 1u;
+              nex.damage = 0;
+              nex.remainingTicks = 600u;
+              nex.pulseInterval = 1u;
+              nex.pulseCounter = 0u;
+              nex.appliedCount = 17u;
+              nex.hopsRemaining = kFireBlastWaveSentinel;
+              nex.resolved = false;
+              nex.trailCells.push_back(landed);
+              ne.extended = std::move(nex);
+              unsigned landedBurnC4 = 1u;
+              std::uint16_t landedKind = 0u;
+              if (landed.x >= 0 && landed.x < dims.x && landed.y >= 0 &&
+                  landed.y < dims.y && landed.z >= 0 && landed.z < dims.z) {
+                const std::size_t lIdx =
+                    (std::size_t(landed.z) * std::size_t(dims.y) + std::size_t(landed.y)) *
+                        std::size_t(dims.x) +
+                    std::size_t(landed.x);
+                if (lIdx < c.native.cells.size()) {
+                  landedKind = c.native.cells[lIdx].kind;
+                  landedBurnC4 = std::max(1u, terrainBurnTimeC4(profile, landedKind));
+                }
+              }
+              if (landedKind != 0u) {
+                const auto fk = makeFireTileKey(freeSlot, ne.generation, landed);
+                if (s.fireTileSpawnKinds.size() < 4096u ||
+                    s.fireTileSpawnKinds.find(fk) != s.fireTileSpawnKinds.end()) {
+                  s.fireTileSpawnKinds[fk] = landedKind;
+                }
+              }
+              ne.placement.parameters[0] =
+                  (c.native.tick & 0x7ffu) |
+                  ((std::min(landedBurnC4, 0x7ffu) & 0x7ffu) << 11u);
+              ne.placement.parameters[kPe32FireClusterOrdParam] = 1023u;
+              if (landed.z + 1 < dims.z) {
+                const std::size_t aboveIdx =
+                    (std::size_t(landed.z + 1) * std::size_t(dims.y) + std::size_t(landed.y)) *
+                        std::size_t(dims.x) +
+                    std::size_t(landed.x);
+                if (aboveIdx < c.native.cells.size() &&
+                    c.native.cells[aboveIdx].occupant != 0xffffu) {
+                  const unsigned occSlot = unsigned(c.native.cells[aboveIdx].occupant - 1u);
+                  if (occSlot < c.world.creatures.size())
+                    igniteActorFromFireTile(c, profile, c.world.creatures[occSlot], ex.owner);
+                }
+              }
+              return;
+            }
+          }
+        }
         spreadSlotOrd = freeLowerOrd;
       } else {
         unsigned searchMin = pluggedMinOrd;
@@ -836,9 +936,11 @@ void advanceFireBlastWaveRingSchedule(cs::Continuation &c, const Profile &profil
     const int cy = wrapToroidal ? wrapCoord(ex.aim.y + off.y, dims.y) : (ex.aim.y + off.y);
     if (cx < 0 || cx >= dims.x || cy < 0 || cy >= dims.y)
       continue;
-    // Exact 0x00498779..0x0049885e: ignite any active creature (including corpses) whose base position matches (cx, cy, cz).
+    // Exact Chaos.exe 0x0049880e..0x0049885e: ET 45 Fire BlastWave looks up
+    // MapCell[cx, cy, cz].occupant (which Creature::Die clears to 0xffff on death,
+    // so corpses are never ignited) and checks creature.pos == (cx, cy, cz).
     for (auto &a : c.world.creatures) {
-      if (a.ai.active && a.ai.position.x == cx && a.ai.position.y == cy &&
+      if (a.ai.active && a.ai.health > 0 && a.ai.position.x == cx && a.ai.position.y == cy &&
           a.ai.position.z == cz)
         igniteActorFromFireTile(c, profile, a, ex.owner);
     }
@@ -1096,9 +1198,16 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
           stepSummonThrowAtSlot && *stepSummonThrowAtSlot &&
           other.extended->kind == cs::NativeExtendedEffectKind::summonThrow &&
           other.placement.parameters[kPe32FireClusterOrdParam] > 0u;
-      if (isGooey || isBombard || isTotem || isTornado || isSummonThrow) {
+      const bool isInterleavedSingleFire =
+          other.spell == 58u && other.extended->damage == 0 &&
+          other.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+          other.placement.parameters[kPe32FireClusterOrdParam] > 0u;
+      if (isGooey || isBombard || isTotem || isTornado || isSummonThrow ||
+          isInterleavedSingleFire) {
         const unsigned ord = other.placement.parameters[kPe32FireClusterOrdParam];
-        interleavedHigherBlobs.emplace_back(j, ord > 0u ? ord : (ex.radius + 1u));
+        const unsigned sortOrd =
+            (ord == 1023u) ? 0u : (ord > 0u ? ord : (ex.radius + 1u));
+        interleavedHigherBlobs.emplace_back(j, sortOrd);
       }
     }
     std::stable_sort(interleavedHigherBlobs.begin(), interleavedHigherBlobs.end(),
@@ -1300,7 +1409,9 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
         (*stepProjectilesAtSlot)(bestEffSlot);
       }
     }
-    if (liveTileIdx > 0u) {
+    if (liveTileIdx == 0u) {
+      tickInterleavedBlobsBeforeOrd(1u);
+    } else {
       tickInterleavedBlobsBeforeOrd(curFireOrd > 0u ? curFireOrd : 1u);
       tickSameTickPendingBeforeOrd(curFireOrd > 0u ? curFireOrd : 1u);
     }

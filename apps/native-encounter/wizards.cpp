@@ -523,9 +523,10 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
       !summoning && !groundTargeted && !intent.target.has_value() &&
       (spell == 71u || spell == 62u || spell == 89u ||
        (s.economy.originalRules &&
-        (spell == 44u || spell == 46u || spell == 50u || spell == 54u ||
-         spell == 60u || spell == 72u || spell == 73u || spell == 80u ||
-         spell == 85u || spell == 86u || spell == 87u)));
+        (spell == 41u || spell == 44u || spell == 46u || spell == 50u ||
+         spell == 54u || spell == 60u || spell == 72u || spell == 73u ||
+         spell == 80u || spell == 82u || spell == 85u || spell == 86u ||
+         spell == 87u)));
   const bool effectiveGround = groundTargeted || groundFallbackProjectile;
   const bool hasExplicitSummonAim =
       summoning && (intent.position.x != 0 || intent.position.y != 0 || intent.position.z != 0);
@@ -561,8 +562,8 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
         (hostile ? (s.economy.originalRules || recipient.owner != casterOwner) : isAllied);
     const bool allowDeadOrDestroyedTarget =
         s.economy.originalRules &&
-        (spell == 60u || spell == 80u || spell == 85u || spell == 87u ||
-         (spell == 89u && recipient.active));
+        (spell == 41u || spell == 60u || spell == 80u || spell == 82u ||
+         spell == 85u || spell == 87u || (spell == 89u && recipient.active));
     need((recipient.active || allowDeadOrDestroyedTarget) &&
              (recipient.health || allowDeadOrDestroyedTarget) &&
              (validTarget || (!recipient.active && allowDeadOrDestroyedTarget)),
@@ -668,6 +669,7 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
     }
   }
   const auto before = s.casts;
+  const unsigned manaBefore = s.admission.resource.at(actor);
   castSpell(actor, spell, target, aim);
   auto recordCastTick = [&]() {
     auto &ctrl = controller(actor);
@@ -682,7 +684,11 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
     recordCastTick();
     return;
   }
-  need(s.casts != before, summoning ? "Summon unavailable" : "Cast blocked");
+  const bool spell62UnrefundedArcFail =
+      s.economy.originalRules && spell == 62u && s.casts == before &&
+      s.admission.resource.at(actor) < manaBefore;
+  need(s.casts != before || spell62UnrefundedArcFail,
+       summoning ? "Summon unavailable" : "Cast blocked");
   recordCastTick();
   // Always synchronize mixed World planner sources after any successful cast so
   // immediate kills (e.g. Lightning/Chain Lightning/Unsummon/Creature Explode
@@ -745,31 +751,71 @@ void WizardFrame::runPreCreature() {
         s.economy.originalRules ? s.economy.manaRecoveryDelay : s.regenerationPeriod;
     const unsigned regenRate =
         s.economy.originalRules ? s.economy.manaRecovery : s.regenerationRate;
-    const unsigned producers = ownerManaProducers(a.ai.owner);
-    // Exact Chaos.exe Creature::Update PoP pulse (0x00509fb0..0x00509fcb):
-    // powerDeadline is armed at tick 1 to 1 + ManaRecoveryDelay (31); subsequent
-    // strict `g_gameTick > powerDeadline` checks fire at ticks 32, 63, 94...
-    // (period = ManaRecoveryDelay + 1).
-    const bool regenDue =
-        s.economy.originalRules
-            ? (s.tick > 1u && ((s.tick - 1u) % (regenPeriod + 1u) == 0u))
-            : (s.tick % regenPeriod == 0u);
-    if (regenDue) {
-      if (producers && regenRate > 0u) {
-        unsigned regenFixed = s.economy.originalRules
-                                  ? producers * game::pe32PowerPointPulseFp8(profile.pe32ManaSystemRules)
-                                  : regenRate * producers * 256u;
-        if (!s.economy.originalRules) {
-          const int regenPct = profile.aiDecisionProfile.difficulty.enemyManaRegenPct;
-          if (isEnemyAiOwner(a.ai.owner) && regenPct != 100) {
-            regenFixed = unsigned(std::max(1, game::scaleByPercent(int(regenFixed), regenPct)));
+    // Exact Chaos.exe Creature::Update PoP pulse (0x00509fa4..0x00509fd1):
+    // each creature standing on a Place of Power arms its own powerDeadline
+    // (`g_gameTick + ManaRecoveryDelay`) when entering the PoP; strict
+    // `g_gameTick > powerDeadline` fires at `allocTick + k * (ManaRecoveryDelay + 1)`.
+    unsigned dueProducers = 0u;
+    if (s.economy.originalRules && isRealmBattle(profile.bytes) && profile.mps &&
+        !s.popEffectAllocTick.empty() && a.ai.owner >= 0 && a.ai.owner < 8) {
+      const auto sites = realmPowerSites(c, profile);
+      for (std::size_t si = 0u; si < sites.size(); ++si) {
+        const auto &pt = sites[si].position;
+        bool ownedByWizard = false;
+        for (const auto &cr : c.world.creatures) {
+          if (!living(cr) || cr.block7c != 0u || cr.ai.type == 27u ||
+              cr.ai.owner != a.ai.owner)
+            continue;
+          const int span = std::max(1, int(cr.width));
+          if (pt.x >= cr.ai.position.x && pt.x < cr.ai.position.x + span &&
+              pt.y >= cr.ai.position.y && pt.y < cr.ai.position.y + span &&
+              pt.z == cr.ai.position.z) {
+            ownedByWizard = true;
+            break;
           }
         }
-        mana(v.actor, regenFixed);
-        increment(s.regeneration);
-        if (s.economy.originalRules)
-          ++s.economy.powerPointTicks;
+        if (!ownedByWizard)
+          continue;
+        if (si < s.popEffectAllocTick.size() && s.popEffectAllocTick[si] > 0u) {
+          const unsigned allocTick = s.popEffectAllocTick[si];
+          if (s.tick > allocTick &&
+              ((s.tick - allocTick) % (regenPeriod + 1u) == 0u)) {
+            ++dueProducers;
+          }
+        }
       }
+      if (!profile.powerPointsOnly && s.tick > 1u &&
+          ((s.tick - 1u) % (regenPeriod + 1u) == 0u)) {
+        for (const auto &other : s.controllers) {
+          if (other.producing && living(c.world.creatures.at(other.actor)) &&
+              c.world.creatures.at(other.actor).ai.owner == a.ai.owner) {
+            ++dueProducers;
+          }
+        }
+      }
+    } else {
+      const unsigned producers = ownerManaProducers(a.ai.owner);
+      const bool regenDue =
+          s.economy.originalRules
+              ? (s.tick > 1u && ((s.tick - 1u) % (regenPeriod + 1u) == 0u))
+              : (s.tick % regenPeriod == 0u);
+      if (regenDue)
+        dueProducers = producers;
+    }
+    if (dueProducers > 0u && regenRate > 0u) {
+      unsigned regenFixed = s.economy.originalRules
+                                ? dueProducers * game::pe32PowerPointPulseFp8(profile.pe32ManaSystemRules)
+                                : regenRate * dueProducers * 256u;
+      if (!s.economy.originalRules) {
+        const int regenPct = profile.aiDecisionProfile.difficulty.enemyManaRegenPct;
+        if (isEnemyAiOwner(a.ai.owner) && regenPct != 100) {
+          regenFixed = unsigned(std::max(1, game::scaleByPercent(int(regenFixed), regenPct)));
+        }
+      }
+      mana(v.actor, regenFixed);
+      increment(s.regeneration);
+      if (s.economy.originalRules)
+        ++s.economy.powerPointTicks;
     }
     if (s.mixed || (a.ai.owner >= 0 && unsigned(a.ai.owner) < c.world.human.size() &&
                     c.world.human[unsigned(a.ai.owner)]))

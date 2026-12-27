@@ -12609,7 +12609,10 @@ void testSavContinueAllDifficultyParity(const std::filesystem::path &install) {
             "0x0051ec80->0x005074f0: Subversion on Petrified (behavior=8) creature must preserve behavior=8");
   }
 
-  // (b) Gooey Blob child ET 25 spawned into freeSlot > parentSlot blooms after 14 ticks (not 13).
+  // (b) Gooey Blob child ET 25 (14-tick warmup): initializes pulseCounter=13 unconditionally.
+  //     When freeSlot > parentSlot, the outer effects loop ticks freeSlot on the spawn tick
+  //     (13 -> 12), blooming at spawnTick + 13; when freeSlot < parentSlot, it skips the
+  //     spawn tick (pulseCounter stays 13) and blooms at spawnTick + 14.
   {
     auto prof = makeTestProfile(install, {10u}, {{10u, 1}}, {33u});
     prof.initial.native.wizards->economy.originalRules = true;
@@ -12649,8 +12652,8 @@ void testSavContinueAllDifficultyParity(const std::filesystem::path &install) {
                 c1.native.wizards->effects[1].extended.has_value() &&
                 c1.native.wizards->effects[1].extended->appliedCount == 0u,
             "Gooey Blob parent in slot 0 must spawn child ET 25 in slot 1");
-    require(c1.native.wizards->effects[1].extended->pulseCounter == 13u,
-            "Gooey Blob child spawned into slot > parentSlot must have pulseCounter==13 after spawn tick (14-tick warmup)");
+    require(c1.native.wizards->effects[1].extended->pulseCounter == 12u,
+            "Gooey Blob child spawned into slot > parentSlot must tick 13->12 on spawn tick (14-tick ET 25 warmup)");
   }
 
   // (c) Lightning (72) 0x0048eb40(1, 100) roll [1..100]: even when nextRandom%100==0, morphs to Fire (58).
@@ -13766,6 +13769,251 @@ void testCmd1ChaosReloadParity(const std::filesystem::path &install) {
   }
 }
 
+void testFuzzFrontier681To700Parity(const std::filesystem::path &install) {
+  // 1. PRINTFX_8 damage invulnerability (0x00514870..0x0051487e): creatures with
+  //    status8cd < 0 reject defended damage, and Disenchant (43) on a living Illusion
+  //    immediately triggers vanish + 3D sound 733 (0x2dd) + death mana refund (0x00514a0f).
+  {
+    auto prof = makeTestProfile(install, {1u, 21u}, {{21u, 1}}, {43u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 70001);
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[1].ai.active = false;
+      c.native.wizards->admission.resource[0] = 50u * 256u;
+      c.world.creatures[2].block7c = 1u; // Illusion Troll
+      c.maintenance[2].status8cd = -3;   // Active PRINTFX_8 vanish
+      c.world.creatures[2].ai.health = 25u;
+    });
+    const unsigned hpBefore = live.continuation().world.creatures[2].ai.health;
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &cmds) {
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(cmds);
+      fx.damage(c.world.creatures[2], 10, 0, 0u);
+    });
+    require(live.continuation().world.creatures[2].ai.health == hpBefore,
+            "PRINTFX_8 (status8cd < 0) must reject defended damage (0x00514870)");
+
+    // Disenchant (43) vs living Illusion (block7c != 0): kills immediately, emits 3D
+    // Disbelieve sound 733 (0x2dd) BEFORE the hyperbolic MR PRNG check, and awards death mana refund.
+    live.mutate([&](cs::Continuation &c) {
+      c.maintenance[2].status8cd = 0; // living Illusion, not yet vanishing
+      c.world.creatures[2].ai.health = 25u;
+      if (prof.mps)
+        c.native.wizards->strategic.powerPoints.clear();
+      c.native.wizards->admission.resource[0] = 50u * 256u;
+    });
+    const auto prngBefore = live.continuation().native.random;
+    const unsigned manaBefore = live.continuation().native.wizards->admission.resource[0];
+    bool dispelled = false;
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &cmds) {
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(cmds);
+      dispelled = encounter::spell_detail::applyDisenchantToSlot(
+          c, prof, fx, *c.native.wizards, 0u, 2u, 100u);
+    });
+    const auto &afterDis = live.continuation();
+    bool sawCue733 = false;
+    for (const auto &cue : encounter::simulationCues(afterDis)) {
+      if (cue.spellOrCueId == 0x2ddu && cue.actorSlot == 2u)
+        sawCue733 = true;
+    }
+    require(dispelled, "Disenchant (43) on Illusion must return dispelled=true");
+    require(afterDis.native.random.left == prngBefore.left &&
+                afterDis.native.random.right == prngBefore.right,
+            "Disenchant (43) on Illusion must skip hyperbolic MR PRNG draw (0x0048ba03)");
+    require(sawCue733, "Disenchant (43) on Illusion must emit 3D Disbelieve sound 733 (0x0048ba03)");
+    require(afterDis.maintenance[2].status8cd < 0,
+            "Disenchant (43) on Illusion must immediately trigger PRINTFX_8 vanish");
+    require(afterDis.native.wizards->admission.resource[0] > manaBefore,
+            "Disenchant (43) Illusion vanish must award death mana refund to killer (0x00514a0f -> 0x0050796e)");
+  }
+
+  // 2. SPELL_90 Creature Explode (0x00520100) vanishes friendly creature WITHOUT paying
+  //    death mana refund under originalRules, while self-owned Pestilence DOT DOES pay refund.
+  {
+    auto prof = makeTestProfile(install, {1u, 21u}, {{21u, 0}, {21u, 0}, {1u, 1}}, {90u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    if (prof.mps)
+      prof.mps->powerPoints.clear();
+    prof.initial.native.wizards->strategic.powerPoints.clear();
+    auto live = encounter::createLive(prof, 70002);
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[1].ai.active = false;
+      c.world.creatures[4].ai.active = false;
+      c.native.wizards->admission.resource[0] = 50u * 256u;
+      c.world.creatures[2].ai.health = 20u;
+      c.world.creatures[3].ai.health = 1u;
+    });
+    const unsigned manaStart = live.continuation().native.wizards->admission.resource[0];
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &cmds) {
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(cmds);
+      mnm::reconstruction::casting::CastEffectDescriptor d{};
+      const auto p2 = c.world.creatures[2].ai.position;
+      d[3] = unsigned(p2.x * 32 + 16);
+      d[4] = unsigned(p2.y * 32 + 16);
+      d[5] = unsigned(p2.z * 16 + 8);
+      d[6] = 0u;
+      d[7] = 2u;
+      d[8] = 90u;
+      encounter::createExtendedSpellEffect(c, prof, cmds, fx, 0u, 11u, d);
+    });
+    live.step();
+    require(!live.continuation().world.creatures[2].ai.active,
+            "SPELL_90 Creature Explode must vanish sacrificed creature immediately");
+    require(live.continuation().native.wizards->admission.resource[0] == manaStart,
+            "SPELL_90 Creature Explode must NOT award death mana refund under originalRules (0x00520100)");
+
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &cmds) {
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(cmds);
+      fx.maintenance.health(c.world.creatures[3], -10, 0, true);
+    });
+    require(live.continuation().native.wizards->admission.resource[0] > manaStart,
+            "Self-owned Pestilence DOT lethal damage must award death mana refund (0x00507cd0 -> 0x0050796e)");
+  }
+
+  // 3. Active totems (ET 0x21: 65 Pestilence, 91 Totem of Fear) never expire by duration timer
+  //    under originalRules (0x004908a0 / 0x00490ed0).
+  {
+    auto prof = makeTestProfile(install, {1u}, {}, {65u, 91u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 70003);
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[1].ai.active = false;
+      auto &s = *c.native.wizards;
+      for (auto &ef : s.effects) {
+        ef.active = false;
+        ef.extended.reset();
+      }
+      if (s.effects.size() < 4u)
+        s.effects.resize(4u);
+      const auto p0 = c.world.creatures[0].ai.position;
+      auto &pe = s.effects[0];
+      pe.active = true;
+      pe.generation = 1u;
+      pe.spell = 65u;
+      cs::NativeExtendedEffect pex{};
+      pex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      pex.source = 0u;
+      pex.owner = 0u;
+      pex.aim = {p0.x + 2, p0.y, p0.z};
+      pex.origin = pex.aim;
+      pex.pulseInterval = 100u;
+      pex.pulseCounter = 10u;
+      pex.remainingTicks = 1u;
+      pe.extended = pex;
+
+      auto &fe = s.effects[1];
+      fe.active = true;
+      fe.generation = 1u;
+      fe.spell = 91u;
+      cs::NativeExtendedEffect fex{};
+      fex.kind = cs::NativeExtendedEffectKind::totem;
+      fex.source = 0u;
+      fex.owner = 0u;
+      fex.aim = {p0.x + 3, p0.y, p0.z};
+      fex.origin = fex.aim;
+      fex.pulseInterval = 100u;
+      fex.pulseCounter = 10u;
+      fex.remainingTicks = 1u;
+      fe.extended = fex;
+    });
+    for (int t = 0; t < 5; ++t)
+      live.step();
+    const auto &s = *live.continuation().native.wizards;
+    require(s.effects[0].active && s.effects[0].spell == 65u,
+            "Active Pestilence totem (65) must not expire by duration timer under originalRules (0x004908a0)");
+    require(s.effects[1].active && s.effects[1].spell == 91u,
+            "Active Totem of Fear (91) must not expire by duration timer under originalRules (0x00490ed0)");
+  }
+
+  // 4. ET 45 Fire BlastWave does not ignite dead corpses (0x0049880e..0x0049885e).
+  {
+    auto prof = makeTestProfile(install, {1u, 21u}, {{21u, 1}}, {58u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 70004);
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[1].ai.active = false;
+      const auto p0 = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 2u, {p0.x + 2, p0.y, p0.z});
+      c.world.creatures[2].ai.health = 0u;
+      c.world.creatures[2].ai.corpseA = 200u;
+      c.world.creatures[2].ai.corpseB = 1u;
+      c.maintenance[2].status744 = 0u;
+      auto &s = *c.native.wizards;
+      for (auto &ef : s.effects) {
+        ef.active = false;
+        ef.extended.reset();
+      }
+      if (s.effects.size() < 4u)
+        s.effects.resize(4u);
+      auto &e = s.effects[0];
+      e.active = true;
+      e.generation = 1u;
+      e.spell = 58u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex.source = 0u;
+      ex.owner = 0u;
+      ex.aim = c.world.creatures[2].ai.position;
+      ex.origin = ex.aim;
+      ex.radius = 2u;
+      ex.damage = 10;
+      ex.hopsRemaining = 64u;
+      ex.appliedCount = 0u;
+      ex.remainingTicks = 20u;
+      ex.trailCells.push_back(ex.aim);
+      e.extended = ex;
+    });
+    for (int t = 0; t < 4; ++t)
+      live.step();
+    require(live.continuation().maintenance[2].status744 == 0u,
+            "ET 45 Fire BlastWave must not ignite dead corpse (0x0049880e..0x0049885e)");
+  }
+
+  // 5. Sloth (68) ET 79 flies at Speed=25 (0x004883f0) and frees its EffectManager
+  //    slot after 12 ticks (clamped to remainingTicks=13 on activation), while the
+  //    creature's status77c debuff persists for the full SPELL[68].Duration (500 ticks).
+  {
+    auto prof = makeTestProfile(install, {1u, 21u}, {{21u, 1}}, {68u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 70005);
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[1].ai.active = false;
+      const auto p0 = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 2u, {p0.x + 2, p0.y, p0.z});
+      auto &s = *c.native.wizards;
+      for (auto &ef : s.effects) {
+        ef.active = false;
+        ef.extended.reset();
+      }
+      if (s.effects.size() < 4u)
+        s.effects.resize(4u);
+      auto &e = s.effects[0];
+      e.active = true;
+      e.generation = 1u;
+      e.spell = 68u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex.source = 0u;
+      ex.owner = 0u;
+      ex.origin = p0;
+      ex.aim = c.world.creatures[2].ai.position;
+      ex.pulseInterval = 1u;
+      ex.pulseCounter = 0u;
+      ex.remainingTicks = 500u;
+      e.extended = ex;
+    });
+    for (int t = 0; t < 15; ++t)
+      live.step();
+    require(!live.continuation().native.wizards->effects[0].active,
+            "Sloth (68) ET 79 must free its EffectManager slot within 13 ticks (0x004883f0)");
+    require(live.continuation().maintenance[2].status77c > 400u,
+            "Sloth (68) creature debuff status77c must persist after ET 79 slot frees");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -13844,7 +14092,8 @@ int main(int argc, char **argv) try {
   run("FuzzFrontier661To680Parity", testFuzzFrontier661To680Parity);
   run("GreekEarlyAiDriftParityFixes", testGreekEarlyAiDriftParityFixes);
   run("Cmd1ChaosReloadParity", testCmd1ChaosReloadParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 65 parity suites passed\n";
+  run("FuzzFrontier681To700Parity", testFuzzFrontier681To700Parity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 66 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

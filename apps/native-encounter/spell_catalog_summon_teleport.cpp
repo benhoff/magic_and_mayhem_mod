@@ -484,7 +484,10 @@ void performCreatureExplosion(cs::Continuation &c, const Profile &profile,
     c.maintenance[victim].status790 = 0u;
     c.maintenance[victim].damageEffect.reset();
   }
-  fx.maintenance.health(target, -int(target.ai.health), int(owner), true);
+  // Exact Chaos.exe 0x00520100 (Creature::Explode): vanishes the target without
+  // awarding a killer death mana refund to the caster.
+  fx.maintenance.health(target, -int(target.ai.health),
+                        s.economy.originalRules ? -1 : int(owner), true);
   // Exact Chaos.exe 0x00520100 (Creature::Explode): plays 0x3ff (1023) without
   // calling TakeDamage's PlayCreatureDeathSound (0x00514ab3 -> 0x00570bd0).
   cancelPendingDeathCue(c, victim);

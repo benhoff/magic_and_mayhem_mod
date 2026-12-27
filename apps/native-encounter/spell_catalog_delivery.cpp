@@ -526,9 +526,39 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
 
   if (cat == cs::NativeSpellCategory::bombardment) {
     configureBombardmentEffect(desc, sp, ex);
-    if (s.economy.originalRules)
+    if (s.economy.originalRules) {
+      // Exact Chaos.exe 0x0049cdb0: if an active Fire cluster detonated behind a
+      // prior BlastWave cloud (units[1] > 0) and that prior cloud has since expired,
+      // new bombardment casts recycle a free slot strictly below Fire tile 0 (ord 1023 -> 0).
+      unsigned bombardOrd = 0u;
+      bool liveLease = false;
+      for (const auto &lease : s.blastPoolLeases) {
+        for (unsigned dt = 0u; dt < lease.expireHistogram.size(); ++dt) {
+          if (lease.expireHistogram[dt] > 0u && lease.startTick + dt > c.native.tick) {
+            liveLease = true;
+            break;
+          }
+        }
+        if (liveLease)
+          break;
+      }
+      if (!hasActivePe32BlastCloud(s) && !liveLease) {
+        for (auto &ef : s.effects) {
+          if (ef.active && ef.extended && ef.spell == 58u &&
+              ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+              ef.extended->hopsRemaining == 64u && ef.extended->damage > 0 &&
+              !ef.extended->trailCells.empty() && ef.placement.units[1] > 0u) {
+            --ef.placement.units[1];
+            bombardOrd = 1023u;
+            break;
+          }
+        }
+      }
       e.placement.parameters[kPe32FireClusterOrdParam] =
-          allocatePe32FireClusterOrd(s, c.native.tick, 2u, &c.native.projectiles);
+          bombardOrd != 0u
+              ? bombardOrd
+              : allocatePe32FireClusterOrd(s, c.native.tick, 2u, &c.native.projectiles);
+    }
     if ((desc.kind == Pe32SpellHandlerKind::stormLightning ||
          desc.kind == Pe32SpellHandlerKind::meteorShower) &&
         s.economy.originalRules && c.native.tick <= 7u && slot == 0u) {
@@ -791,9 +821,39 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
 
   if (cat == cs::NativeSpellCategory::bombardment) {
     configureBombardmentEffect(desc, sp, ex);
-    if (s.economy.originalRules)
+    if (s.economy.originalRules) {
+      // Exact Chaos.exe 0x0049cdb0: if an active Fire cluster detonated behind a
+      // prior BlastWave cloud (units[1] > 0) and that prior cloud has since expired,
+      // new bombardment casts recycle a free slot strictly below Fire tile 0 (ord 1023 -> 0).
+      unsigned bombardOrd = 0u;
+      bool liveLease = false;
+      for (const auto &lease : s.blastPoolLeases) {
+        for (unsigned dt = 0u; dt < lease.expireHistogram.size(); ++dt) {
+          if (lease.expireHistogram[dt] > 0u && lease.startTick + dt > c.native.tick) {
+            liveLease = true;
+            break;
+          }
+        }
+        if (liveLease)
+          break;
+      }
+      if (!hasActivePe32BlastCloud(s) && !liveLease) {
+        for (auto &ef : s.effects) {
+          if (ef.active && ef.extended && ef.spell == 58u &&
+              ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+              ef.extended->hopsRemaining == 64u && ef.extended->damage > 0 &&
+              !ef.extended->trailCells.empty() && ef.placement.units[1] > 0u) {
+            --ef.placement.units[1];
+            bombardOrd = 1023u;
+            break;
+          }
+        }
+      }
       e.placement.parameters[kPe32FireClusterOrdParam] =
-          allocatePe32FireClusterOrd(s, c.native.tick, 2u, &c.native.projectiles);
+          bombardOrd != 0u
+              ? bombardOrd
+              : allocatePe32FireClusterOrd(s, c.native.tick, 2u, &c.native.projectiles);
+    }
     e.extended = std::move(ex);
     return true;
   }

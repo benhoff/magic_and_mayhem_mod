@@ -941,12 +941,30 @@ void Combat::updateActorColor(unsigned slot, m::MaintenanceColor op, unsigned ke
             }
             ex.resolved = true;
             ++ex.appliedCount;
+            if (ex.hopsRemaining > 0u) {
+              // Exact Chaos.exe 0x0054ddab -> 0x0054dba0: top PRINTFX_9 fades
+              // back in for 10 ticks, pops to the stacked underneath PRINTFX_9,
+              // which then fades out for 10 ticks and fires Event 9 again (+20t).
+              ex.pulseCounter = 9u;
+            }
+          }
+        } else if (ex.hopsRemaining > 0u) {
+          if (ex.pulseCounter > 0u) {
+            --ex.pulseCounter;
+          } else {
+            --ex.hopsRemaining;
+            ex.resolved = false;
+            ex.pulseCounter = 9u;
           }
         }
-        if (ex.remainingTicks <= 1u) {
-          ef.active = false;
-          ef.extended.reset();
-        } else {
+        if (ex.resolved && ex.hopsRemaining == 0u) {
+          if (ex.remainingTicks <= 1u || ex.appliedCount >= 2u) {
+            ef.active = false;
+            ef.extended.reset();
+          } else {
+            --ex.remainingTicks;
+          }
+        } else if (ex.remainingTicks > 1u) {
           --ex.remainingTicks;
         }
       }

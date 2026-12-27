@@ -2740,14 +2740,18 @@ def diff_micro_traces(
     n_sounds3d_by_tick: dict[int, list[int]] = {}
     # Compare ALL 3D SFX IDs (both <700 creature strikes/impacts/flinches/taunts/deaths/
     # wing-beats/ranged casts AND >=700 spells/effects/totems/artifacts/portals).
-    # Exclude FOW/off-screen loop-retry 3D sounds that retry PlaySound3D every tick
-    # in headless Wine whenever DirectSound returns handle 0 due to camera cutoff:
+    # Exclude FOW/off-screen/voice-steal loop-retry 3D sounds that retry PlaySound3D
+    # in headless Wine whenever DirectSound returns handle 0 or steals a looping
+    # voice (Sounds.ini MaxSimultaneousSounds=12 + wall-clock timeGetTime() 0x00571cee):
     #   - 1029 ('Mana recharge' EffectType 0x11 at 0x00496228/0x0049907d)
     #   - 710  ('Magic Sphere' looping hum EffectType 0x03 at 0x00497601)
+    #   - 713  ('Pestilence' 51-tick looping retry at 0x0050a146; initial infection
+    #           at 0x00516134 remains compared)
     _FOW_LOOP_RETRY_3D_CALLERS = {
         (1029, "0x00496228"),
         (1029, "0x0049907d"),
         (710, "0x00497601"),
+        (713, "0x0050a146"),
     }
     if compare_sounds_3d:
         for ev in wine_trace.get("sounds3d") or []:

@@ -494,6 +494,13 @@ std::optional<int> Combat::resolveEffectiveDamageAmount(
       entry == m::Entry::defendedDamage ||
       !(c.native.wizards && c.native.wizards->economy.originalRules);
   if (applyDefendedMitigation) {
+    // Exact Chaos.exe 0x00514870..0x0051487e: Creature::ApplyDamage rejects
+    // damage when top PrintFx is PRINTFX_8 (status8cd < 0, e.g. Unsummon / Illusion vanish).
+    if (c.native.wizards && c.native.wizards->economy.originalRules &&
+        a.ai.slot < c.maintenance.size() &&
+        c.maintenance[a.ai.slot].status8cd < 0) {
+      return std::nullopt;
+    }
     const auto defMods = unitArtifactMods(a.ai.slot);
     // Chaos.exe 0x00514884: Amulet of Protection (+0x8c5) grants 100% damage invulnerability.
     if (defMods.damageImmune)
@@ -539,15 +546,17 @@ std::optional<int> Combat::resolveEffectiveDamageAmount(
 }
 
 void Combat::applyCreatureDeathManaEconomy(const m::AutonomousCreature &a,
-                                           int source, int sourceSlot) {
+                                           int source, int /*sourceSlot*/,
+                                           bool /*allowSelfWithoutSlot*/) {
   // Original mana economy (Chaos.exe 0x0050796e..0x005079c8, chaos.cfg [MANA_SYSTEM]):
   // pay ManaGeneration% of summon cost on combat creature death to the KILLER's
-  // living wizard (source >= 0), while optional healthReductionPercent applies to
-  // the victim's own living wizard. Exclude self-banish/Unsummon (source == owner && sourceSlot < 0)
-  // which already pays its own proportional HP refund (0x0048c589).
+  // living wizard (source >= 0), including self-inflicted Pestilence DOT (0x00507cd0)
+  // and Disenchant/AoE Illusion vanish (0x00514a0f -> 0x0050796e), while optional
+  // healthReductionPercent applies to the victim's own living wizard. Unsummon
+  // (0x0048c589) vanishes without calling TakeDamage/health(), so it pays only its
+  // proportional HP refund.
   if (!isCombatCreature(a.ai.type) || !c.native.wizards ||
-      !c.native.wizards->economy.originalRules ||
-      (source == a.ai.owner && sourceSlot < 0)) {
+      !c.native.wizards->economy.originalRules) {
     return;
   }
   auto &ws = *c.native.wizards;
@@ -1054,14 +1063,18 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
   const unsigned savedRank = st.rank;
   st.rank = 0u;
   auto r = m::apply(st, input, entry, *effectiveAmount);
-  // Exact Chaos.exe 0x00514a0f..0x00514a44: lethal damage to an Illusion (+0x7c != 0)
-  // triggers PRINTFX_8 (status8cd = -1, 9-tick vanish fade) and preserves HP until fade ends.
+  // Exact Chaos.exe 0x00514a0f..0x00514a44 -> 0x00514af1 -> 0x0050796e:
+  // lethal damage to an Illusion (+0x7c != 0) triggers PRINTFX_8 (status8cd = -1,
+  // 9-tick vanish fade), preserves HP until fade ends, and still credits death mana
+  // economy to the killer when entering vanish (0x00514a16 +0x80 == 0).
   if (c.native.wizards && c.native.wizards->economy.originalRules &&
       before > 0u && r.state.health == 0u && a.block7c != 0u &&
       a.ai.slot < c.maintenance.size()) {
     auto &mt = c.maintenance[a.ai.slot];
-    if (mt.status8cd >= 0)
+    if (mt.status8cd >= 0) {
       mt.status8cd = -2;
+      applyCreatureDeathManaEconomy(a, source, sourceSlot, true);
+    }
     return;
   }
   // Exact Chaos.exe 0x00514a8b -> 0x0056c290 (0x0056c32a scriptStatus == 4) -> 0x00514af1:

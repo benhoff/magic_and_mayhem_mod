@@ -433,9 +433,32 @@ bool WizardFrame::summon(unsigned actor, unsigned spell, m::Cell aim) {
     c.execution.at(slot).roamHome = *point;
     geometry.snap(*at, *point);
     geometry.reserve(*at, *point, true);
-    // Exact Chaos.exe 0x005065c9 -> 0x0051aa30: Creature::Init morphs trampled
-    // terrain (+0xc8 morphKind) under the summoned creature's footprint.
+    // Exact Chaos.exe 0x005065c9 -> 0x0051aa30: Creature::Init checks fire
+    // hazard flag 0x10 (0x0051aaab..0x0051ac5b) and morphs trampled terrain
+    // (+0xc8 morphKind) under the summoned creature's footprint.
     morphTerrainUnderCreatureFootprint(c, profile, *at);
+    if (s.economy.originalRules && !c.native.cells.empty()) {
+      const auto d = c.world.dimensions;
+      const unsigned span = std::max(1u, at->width);
+      bool onBurningCell = false;
+      for (unsigned dy = 0u; dy < span && !onBurningCell; ++dy) {
+        for (unsigned dx = 0u; dx < span && !onBurningCell; ++dx) {
+          const int nx = wrap(point->x + int(dx), d.x);
+          const int ny = wrap(point->y + int(dy), d.y);
+          for (int z = point->z; z >= point->z - 1 && !onBurningCell; --z) {
+            if (z < 0 || z >= d.z)
+              continue;
+            const std::size_t idx =
+                (std::size_t(z) * std::size_t(d.y) + std::size_t(ny)) * std::size_t(d.x) +
+                std::size_t(nx);
+            if (idx < c.native.cells.size() && (c.native.cells[idx].flags & 0x10u) != 0u)
+              onBurningCell = true;
+          }
+        }
+      }
+      if (onBurningCell)
+        spell_detail::igniteActorFromFireTile(c, profile, *at, UINT32_MAX);
+    }
     if (s.economy.originalRules && slot < c.actions.motion.size()) {
       // Exact Chaos.exe 0x00506ac9..0x00506af2 (Creature::Init):
       // If the owner has a wizard, face toward the wizard's cell (0x00508250);
@@ -545,6 +568,31 @@ bool WizardFrame::summon(unsigned actor, unsigned spell, m::Cell aim) {
   geometry.snap(*at, *point);
   geometry.reserve(*at, *point, true);
   commands.reset(*at);
+  if (s.economy.originalRules && !c.native.cells.empty()) {
+    // Exact Chaos.exe 0x0051aaab..0x0051ac5b (Creature::PlaceOnMap / MoveTo):
+    // placing a newly summoned creature onto a cell with fire hazard flag 0x10
+    // (at z or z-1) immediately ignites it with CreatureDef.burnTime and SPELL_58.Data1.
+    const auto d = c.world.dimensions;
+    const unsigned span = std::max(1u, at->width);
+    bool onBurningCell = false;
+    for (unsigned dy = 0u; dy < span && !onBurningCell; ++dy) {
+      for (unsigned dx = 0u; dx < span && !onBurningCell; ++dx) {
+        const int nx = wrap(point->x + int(dx), d.x);
+        const int ny = wrap(point->y + int(dy), d.y);
+        for (int z = point->z; z >= point->z - 1 && !onBurningCell; --z) {
+          if (z < 0 || z >= d.z)
+            continue;
+          const std::size_t idx =
+              (std::size_t(z) * std::size_t(d.y) + std::size_t(ny)) * std::size_t(d.x) +
+              std::size_t(nx);
+          if (idx < c.native.cells.size() && (c.native.cells[idx].flags & 0x10u) != 0u)
+            onBurningCell = true;
+        }
+      }
+    }
+    if (onBurningCell)
+      spell_detail::igniteActorFromFireTile(c, profile, *at, UINT32_MAX);
+  }
   if (!c.native.worldSummonGenerations && c.native.mixedSummonSources &&
       !c.world.human.at(unsigned(owner))) {
     auto &sources = *c.native.mixedSummonSources;

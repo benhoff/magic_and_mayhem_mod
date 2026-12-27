@@ -27,6 +27,20 @@ bool applyDisenchantToSlot(cs::Continuation &c, const Profile &profile,
   auto &a = c.world.creatures.at(slot);
   if (!living(a))
     return false;
+  // Exact Chaos.exe 0x0048ba03..0x0048ba58: ET 45 checks creature +0x7c (illusion flag)
+  // BEFORE the hyperbolic MR check (0x0048ba74). If set, it calls AdjustHealth(-health,
+  // owner, pos, 1), plays 3D sound 733 (0x2dd Disbelieve) at the ET 45 cell
+  // (x, y, z + (height >> 1)), destroys the ET 45 tile, and skips the MR PRNG draw.
+  if (s.economy.originalRules && a.block7c != 0u && !m::isWizardKind(a.ai.kind)) {
+    fx.maintenance.health(a, -int(a.ai.health), int(owner), true);
+    const m::Cell disbelieveCell{
+        a.ai.position.x, a.ai.position.y,
+        a.ai.position.z + int(std::max(1u, a.height) >> 1)};
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::effectCue, 0x2ddu,
+            a.ai.slot, 43u, disbelieveCell});
+    return true;
+  }
   // Exact 0x0048ba74..0x0048bb67 hyperbolic MR check on all creatures in wave (DoMRCheck = TRUE):
   // draws from world simulation PRNG (0x006e1ac8 = c.native.random).
   if (s.economy.originalRules) {

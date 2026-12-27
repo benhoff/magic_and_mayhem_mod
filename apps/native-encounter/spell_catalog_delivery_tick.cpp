@@ -947,7 +947,7 @@ void activateFireTileBlastWaveDelivery(cs::Continuation &c,
     }
     if (totalPositive > freePool)
       e.placement.units[2] = std::max(1u, freePool);
-    if (hasActivePe32BlastCloud(s))
+    if (hasActivePe32BlastCloud(s) || !s.blastPoolLeases.empty())
       e.placement.units[1] = poolUsed;
     registerPe32BlastPoolLease(c, profile, s, wave, 10u);
     // Exact Chaos.exe 0x0048dc7f: ET 6 parent frees itself AFTER BlastWave::SpawnEffects,
@@ -1269,11 +1269,13 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     recordSimulationCue(
         c, {0u, c.native.tick, SimulationCueKind::effectCue,
             game::kPe32SoundBlastExplode, ex.source, spell, ex.aim});
-    // Exact Chaos.exe 0x0048d679: Magic Mist stores its mist columns in the global
-    // MagicMistManager (0x6a49c0) and frees its ET 6 EffectManager slot immediately
-    // on detonation. Relocate our internal ring-tracker to a high slot (>= 24) so
-    // subsequent allocations reuse the freed low slot in exact PE32 order.
-    if (desc.kind == Pe32SpellHandlerKind::magicMist && slotIdx < 24u) {
+    // Exact Chaos.exe 0x0048d679 / 0x0048bcab: Magic Mist and Disenchant free
+    // their parent ET 6 EffectManager slot immediately on BlastWave detonation.
+    // Relocate our internal ring-tracker to a high slot (>= 24) so subsequent
+    // allocations reuse the freed low slot in exact PE32 order.
+    if ((desc.kind == Pe32SpellHandlerKind::magicMist ||
+         desc.kind == Pe32SpellHandlerKind::disenchant) &&
+        slotIdx < 24u) {
       const unsigned minHi = std::min<unsigned>(
           s.effects.size() > 4u ? unsigned(s.effects.size() - 4u) : 0u, 24u);
       unsigned hiSlot = UINT32_MAX;
@@ -1298,8 +1300,11 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
         ne.spell = movedSpell;
         ne.placement = movedPlacement;
         ne.extended = std::move(movedEx);
-        if (hiSlot > slotIdx && ne.extended)
+        if (hiSlot > slotIdx && ne.extended) {
           ++ne.extended->pulseCounter;
+          if (desc.kind == Pe32SpellHandlerKind::disenchant)
+            ++ne.extended->remainingTicks;
+        }
         return;
       }
     }

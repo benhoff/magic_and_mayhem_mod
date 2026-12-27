@@ -228,10 +228,42 @@ void Combat::bindMovementAndSegmentServices(const std::shared_ptr<Combat> &self,
   // [ALT-PHASE] 0x0050f850 -> 0x004f35d0 (Creature::CheckAdjacentDoorsAndKeys): adjacent door/gate auto-open
   // and Door Key (51) / Hand of Glory (16) unlock runs in CampaignMissionSession::step() -> DoorGateSystem.
   f.completion.animation = noop;
+  auto rearmPoPOnTileEntry = [self](auto &a) {
+    // Exact Chaos.exe 0x0051a8f0 -> 0x004684cb -> 0x0051e7d0 (SetOnPoP(1)):
+    // whenever a creature completes a tile step onto a cell overlapping a Place
+    // of Power (including a 2x2 creature moving between tiles of the same PoP),
+    // SetOnPoP(1) re-allocates ET 17 glow and resets powerDeadline (+0x100) to
+    // g_gameTick + ManaRecoveryDelay.
+    if (self->c.native.wizards && self->c.native.wizards->economy.originalRules &&
+        !a.block7c && a.ai.type != 27u && self->p) {
+      auto &ws = *self->c.native.wizards;
+      const auto sites = mnm::encounter::realmPowerSites(self->c, *self->p);
+      if (ws.popEffectAllocTick.size() < sites.size())
+        ws.popEffectAllocTick.resize(sites.size(), 0u);
+      const int span = std::max(1, int(a.width));
+      for (std::size_t si = 0u; si < sites.size(); ++si) {
+        const auto &pt = sites[si].position;
+        if (pt.x >= a.ai.position.x && pt.x < a.ai.position.x + span &&
+            pt.y >= a.ai.position.y && pt.y < a.ai.position.y + span &&
+            pt.z == a.ai.position.z && a.finePosition.z >= pt.z * 16) {
+          a.ai.gateFC = 1u;
+          ws.popEffectAllocTick[si] = std::max(1u, self->c.native.tick);
+          if (a.ai.slot < self->c.maintenance.size()) {
+            self->c.maintenance[a.ai.slot].upkeepDeadline =
+                self->c.native.tick + self->p->native.maintenance.upkeepInterval;
+          }
+          break;
+        }
+      }
+    }
+  };
   // [IMPL] 0x0051aa30 (Creature::CheckStepTileFireAndCrush) + 0x004eb820 (TerrainCell::MorphKind):
   // stepping onto active SPELL_58 fire tile ignites creature (+0x744/+0x748/+0x74c), and
   // stepping onto a crushable terrain tile (+0xc8 != -1) morphs cell.kind + flags in-place.
-  f.completion.terrain = [self](auto &a) { self->checkStepTileFireAndCrush(a); };
+  f.completion.terrain = [self, rearmPoPOnTileEntry](auto &a) {
+    self->checkStepTileFireAndCrush(a);
+    rearmPoPOnTileEntry(a);
+  };
   if (self->c.native.ownerPlanner && self->c.native.ownerPlanner->grouped &&
       self->c.native.ownerPlanner->grouped->replanning &&
       self->c.native.ownerPlanner->grouped->replanning->eventInputs) {
@@ -262,14 +294,16 @@ void Combat::bindMovementAndSegmentServices(const std::shared_ptr<Combat> &self,
     }
     self->checkStepTileFireAndCrush(a);
   };
-  // [IMPL] 0x0051a8f0 (0x005103d1 -> 0x00468470): latch post-landing tile-entry pickup trigger.
-  f.movement.settle = [self](auto &a) {
+  // [IMPL] 0x0051a8f0 (0x005103d1 -> 0x00468470): latch post-landing tile-entry pickup trigger
+  // and re-arm Place-of-Power deadline/glow (0x004684cb -> 0x0051e7d0 SetOnPoP(1)).
+  f.movement.settle = [self, rearmPoPOnTileEntry](auto &a) {
     if (self->aux) {
       std::lock_guard<std::mutex> lock(auxRegistryMutex());
       if (a.ai.slot >= self->aux->tilePickupAnchors.size())
         self->aux->tilePickupAnchors.resize(a.ai.slot + 1u);
       self->aux->tilePickupAnchors[a.ai.slot].pendingTrigger = true;
     }
+    rearmPoPOnTileEntry(a);
   };
   // [ALT-PHASE] 0x0050f850 (0x005103d8 -> 0x004f35d0): post-landing adjacent door/key unlock handled by DoorGateSystem.
   f.movement.refresh = noop;
@@ -396,17 +430,14 @@ void Combat::bindMaintenanceServices(const std::shared_ptr<Combat> &self,
   };
   f.maintenance.effect = [self](auto &a, std::optional<unsigned> &token, unsigned soundId) {
     if (!token.has_value() && soundId > 0u) {
-      // Exact Chaos.exe 0x0050a146 (0x2c9 = 713 Pestilence cure/expiry when status114 == 0),
-      // 0x0050a5c4 (0x2ee = 750 Ornithopter takeoff loop), and 0x0050a750 (0x2f1 = 753 fuel-out).
-      if (soundId == 0x2c9u) {
-        if (a.ai.slot < self->c.maintenance.size() &&
-            self->c.maintenance[a.ai.slot].status114 == 0u) {
-          recordSimulationCue(
-              self->c, {0u, self->c.native.tick, SimulationCueKind::effectCue,
-                        soundId, a.ai.slot, 65u, a.ai.position});
-        }
-      } else {
-        token = soundId;
+      // Exact Chaos.exe 0x0050a146 (0x2c9 = 713 Pestilence DirectSound loop-retry
+      // when [esi+0x120] == 0 due to voice-steal/cure/death), 0x0050a5c4 (0x2ee = 750
+      // Ornithopter takeoff loop), and 0x0050a750 (0x2f1 = 753 fuel-out).
+      // Always populate token ([esi+0x120]) so subsequent Pestilence re-infection
+      // checks (0x00516104..0x00516112) match retail handle state, while skipping
+      // the DirectSound voice-pool-dependent 0x0050a146 retry cue.
+      token = soundId;
+      if (soundId != 0x2c9u) {
         recordSimulationCue(
             self->c, {0u, self->c.native.tick, SimulationCueKind::effectCue,
                       soundId, a.ai.slot, 0u, a.ai.position});

@@ -1719,8 +1719,9 @@ int runMicroDiff(const fs::path &install,
             intent.position = {cmd.args[6], cmd.args[7], cmd.args[8]};
             if (cmd.args[2] >= 0) {
               intent.target = makeHandle(cmd.args[2]);
-              if (intent.target && intent.spell != 52u && intent.spell != 60u &&
-                  intent.spell != 80u && intent.spell != 85u &&
+              if (intent.target && intent.spell != 41u && intent.spell != 52u &&
+                  intent.spell != 60u && intent.spell != 80u &&
+                  intent.spell != 82u && intent.spell != 85u &&
                   intent.spell != 87u && intent.spell != 89u &&
                   intent.target->slot < c.world.creatures.size() &&
                   c.world.creatures[intent.target->slot].ai.health == 0u) {
@@ -1744,7 +1745,8 @@ int runMicroDiff(const fs::path &install,
                   const auto &dp = c.world.creatures[*deadIdx].ai.position;
                   if (dp.x > 0 || dp.y > 0 || dp.z > 0)
                     intent.position = {dp.x, dp.y, dp.z};
-                  if ((intent.spell == 60u || intent.spell == 80u ||
+                  if ((intent.spell == 41u || intent.spell == 60u ||
+                       intent.spell == 80u || intent.spell == 82u ||
                        intent.spell == 85u || intent.spell == 87u) &&
                       *deadIdx < c.generations.size() && c.generations[*deadIdx] != 0u) {
                     intent.target = game::Handle{*deadIdx, c.generations[*deadIdx]};

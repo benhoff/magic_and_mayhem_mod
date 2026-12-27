@@ -620,7 +620,8 @@ inline unsigned allocatePe32FireClusterOrd(
     const cs::NativeWizardState &s,
     unsigned /*tick*/ = 0u,
     unsigned minOrd = 2u,
-    const std::vector<cs::NativeCreatureProjectile> *projectiles = nullptr) {
+    const std::vector<cs::NativeCreatureProjectile> *projectiles = nullptr,
+    unsigned callerOrd = UINT32_MAX) {
   constexpr std::size_t kOrdParam = 58u;
   if (!s.economy.originalRules)
     return 0u;
@@ -682,7 +683,8 @@ inline unsigned allocatePe32FireClusterOrd(
       }
       if (ef.spell == 34u && ef.extended &&
           ef.extended->kind == cs::NativeExtendedEffectKind::lightning &&
-          ef.extended->resolved && ef.extended->remainingTicks <= 1u) {
+          ef.extended->resolved && ef.extended->remainingTicks <= 1u &&
+          ord < callerOrd) {
         continue;
       }
       used = true;

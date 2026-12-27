@@ -904,7 +904,8 @@ void advanceExtendedWizardEffects(
         alreadyTicked[i] = true;
       break;
     case cs::NativeExtendedEffectKind::persistentZone:
-      if (s.economy.originalRules && e.spell == 75u &&
+      if (s.economy.originalRules &&
+          (e.spell == 75u || (e.spell == 58u && e.extended->damage == 0)) &&
           e.placement.parameters[kPe32FireClusterOrdParam] > 0u) {
         bool deferToLaterFireCluster = false;
         for (unsigned j = i + 1u; j < s.effects.size(); ++j) {

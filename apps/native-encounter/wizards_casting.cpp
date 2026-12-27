@@ -421,9 +421,10 @@ bool WizardFrame::checkImmediateCastPath(
     bool isGround, bool isSummon, bool isThrowArcSpell,
     std::optional<m::Cell> aimFineOverride) const {
   // Exact Chaos.exe 0x0053919a -> 0x0057b710 (CastSpell): human NetClient opcode 4
-  // invokes CastSpell directly without CheckCastAdmissible (0x0057c730), so it does
-  // not perform a 3D sub-tile range check for non-summon non-throw-arc spells;
-  // AI wizards still gate on CheckCastAdmissible (0x0057c730) before casting.
+  // invokes CastSpell directly without CheckCastAdmissible (0x0057c730), so it never
+  // performs a 3D sub-tile range check (0x004e1400); only LOF_THROWCAST parabolic
+  // throw-arc obstruction (0x004e1db0) runs inside CastSpell. AI wizards still gate
+  // on CheckCastAdmissible (0x0057c730) before casting.
   const int casterOwner = c.world.creatures.at(actor).ai.owner;
   const bool humanCaster =
       casterOwner >= 0 && casterOwner < int(c.world.human.size()) &&
@@ -432,39 +433,41 @@ bool WizardFrame::checkImmediateCastPath(
     return true;
   if (s.economy.originalRules && spell == 60u)
     return true;
-  bool rangeOk = false;
-  if (isSummon) {
-    const auto &w = c.world.creatures.at(actor);
-    const unsigned spellRange =
-        spell < s.spells.size() && s.spells[spell].range > 0
-            ? unsigned(s.spells[spell].range)
-            : 7u;
-    rangeOk = summonCellInRange(w.ai.position, aim, c.world.dimensions, spellRange);
-  } else if (s.economy.originalRules && target < c.world.creatures.size() &&
-             living(c.world.creatures.at(target))) {
-    // Exact Chaos.exe 0x0057b9b9..0x0057ba20: whenever target != -1 and alive
-    // (even for ground-capable spells like SPELL_38 Bury), CastSpell replaces
-    // dst with target's live position before range and throw-arc checks.
-    rangeOk = inRange(actor, spell, target);
-  } else if (isGround || target >= c.world.creatures.size()) {
-    const int r = s.spells.at(spell).range;
-    if (r <= 0) {
-      rangeOk = true;
-    } else {
+  bool rangeOk = (s.economy.originalRules && humanCaster);
+  if (!rangeOk) {
+    if (isSummon) {
       const auto &w = c.world.creatures.at(actor);
-      rangeOk =
-          s.economy.originalRules
-              ? game::pe32IsWithinSubTileRange3D(
-                    {w.finePosition.x + w.aimXY, w.finePosition.y + w.aimXY,
-                     w.finePosition.z + w.aimZ},
-                    {aim.x * 32 + 16, aim.y * 32 + 16, aim.z * 16 + 8},
-                    r * 32, c.world.dimensions.x, c.world.dimensions.y)
-              : (unsigned(m::creatureDistance(w.ai.position, aim,
-                                              c.world.dimensions)) <=
-                 unsigned(r) * 2u);
+      const unsigned spellRange =
+          spell < s.spells.size() && s.spells[spell].range > 0
+              ? unsigned(s.spells[spell].range)
+              : 7u;
+      rangeOk = summonCellInRange(w.ai.position, aim, c.world.dimensions, spellRange);
+    } else if (s.economy.originalRules && target < c.world.creatures.size() &&
+               living(c.world.creatures.at(target))) {
+      // Exact Chaos.exe 0x0057b9b9..0x0057ba20: whenever target != -1 and alive
+      // (even for ground-capable spells like SPELL_38 Bury), CastSpell replaces
+      // dst with target's live position before range and throw-arc checks.
+      rangeOk = inRange(actor, spell, target);
+    } else if (isGround || target >= c.world.creatures.size()) {
+      const int r = s.spells.at(spell).range;
+      if (r <= 0) {
+        rangeOk = true;
+      } else {
+        const auto &w = c.world.creatures.at(actor);
+        rangeOk =
+            s.economy.originalRules
+                ? game::pe32IsWithinSubTileRange3D(
+                      {w.finePosition.x + w.aimXY, w.finePosition.y + w.aimXY,
+                       w.finePosition.z + w.aimZ},
+                      {aim.x * 32 + 16, aim.y * 32 + 16, aim.z * 16 + 8},
+                      r * 32, c.world.dimensions.x, c.world.dimensions.y)
+                : (unsigned(m::creatureDistance(w.ai.position, aim,
+                                                c.world.dimensions)) <=
+                   unsigned(r) * 2u);
+      }
+    } else {
+      rangeOk = inRange(actor, spell, target);
     }
-  } else {
-    rangeOk = inRange(actor, spell, target);
   }
   if (!rangeOk)
     return false;
@@ -512,6 +515,26 @@ void WizardFrame::relocateWizardForTeleport(unsigned actor, unsigned spell,
                                             m::AutonomousCreature &a,
                                             m::Cell dest) {
   if (s.economy.originalRules) {
+    // Exact Chaos.exe 0x0051e850..0x0051e880 (Creature::StartTeleport) +
+    // 0x0054dad0/0x0054dba0 (ColorEffect stack): a creature has a single teleport
+    // destination (+0x70c..+0x718) but pushes PRINTFX_9 onto its ColorEffect stack.
+    // Re-casting Teleport while already fading overwrites the destination, resets
+    // the active fade timer, and queues the underneath PRINTFX_9 (hopsRemaining)
+    // to fire Event 9 again after the top PRINTFX_9's 10t fade-in + 10t fade-out.
+    for (auto &ef : s.effects) {
+      if (ef.active && ef.spell == 55u && ef.extended &&
+          ef.extended->target == a.ai.slot) {
+        ef.extended->origin = a.ai.position;
+        ef.extended->aim = dest;
+        ef.extended->resolved = false;
+        ++ef.extended->hopsRemaining;
+        ef.extended->pulseCounter = pe32SpellDescriptor(55u).warmupTicks;
+        ef.extended->remainingTicks = (ef.extended->hopsRemaining + 1u) * 20u + 2u;
+        applySpellAlignmentBalance(s, actor, spell);
+        increment(s.casts);
+        return;
+      }
+    }
     for (auto &ef : s.effects) {
       if (!ef.active) {
         const unsigned gen = ef.generation;
@@ -748,12 +771,22 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
   lower.areaEffect = [&](auto &victim, unsigned, unsigned) {
     applyImmediateCastAreaEffect(actor, spell, victim);
   };
+  const unsigned manaBefore = s.admission.resource.at(actor);
   cast::admitCast(descriptor, c.world, s.admission, lower);
   if (overrideTravelKind)
     s.admission.spells[spell].travelKind = savedTravelKind;
-  if (s.casts == before) {
+  // Exact Chaos.exe 0x0057bf90..0x0057bf97 -> 0x0057c618: when SPELL_62 (Super Fireball)
+  // fails the 0x004e1db0 parabolic throw-arc check, CastSpell exits WITHOUT refunding
+  // the 50 mana deducted before the switch, after playing cast sound and starting
+  // the wizard cast animation.
+  const bool spell62UnrefundedArcFail =
+      s.economy.originalRules && spell == 62u && s.casts == before &&
+      s.admission.resource.at(actor) < manaBefore;
+  if (s.casts == before && !spell62UnrefundedArcFail) {
     increment(s.refusedCasts);
   } else {
+    if (spell62UnrefundedArcFail)
+      increment(s.refusedCasts);
     propagateImmediateCastObservation(actor, spell, target, aim);
     const m::Cell castLookAim =
         (target < c.world.creatures.size() && target != actor &&
@@ -845,6 +878,15 @@ void WizardFrame::bloodLust(cs::NativeWizardEffect &e) {
 }
 
 void WizardFrame::cure(cs::NativeWizardEffect &e) {
+  if (s.economy.originalRules && e.cure.type == 11u &&
+      e.cure.target == UINT32_MAX) {
+    // Exact Chaos.exe 0x0048b552 -> 0x00494ab0(0x4d): Cure cast on a dead/removed
+    // creature slot still morphs ET 11 -> ET 77 on arrival, then ET 77 silently
+    // destroys itself on the next tick (0x00499a4a..0x00499bcf).
+    e.cure.type = 77u;
+    startAnimation(e, s.cureAsset, s.cureSequence);
+    return;
+  }
   if (s.economy.originalRules && e.cure.type == 77u &&
       (e.cure.target >= c.world.creatures.size() ||
        !living(c.world.creatures.at(e.cure.target)))) {

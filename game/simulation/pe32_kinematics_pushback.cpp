@@ -675,7 +675,11 @@ Pe32RicochetTrajectoryResult pe32ComputeRicochetTrajectory(Pe32IntVec3 prevOpenS
     (void)hitSub;
     const auto refl = pe32ReflectVelocityOnVoxels(
         prevOpenSub, restitution, inVx, inVy, inVz, mapWidthTiles, mapHeightTiles, mapDepthTiles, isSubSolid, minSubZ);
-    if (!refl.reflected)
+    // Exact Chaos.exe 0x0048f003..0x0048f008: Effect::Bounce ignores the return
+    // value of 0x004f6ae0, so when the voxel walk exits early without reflecting,
+    // (vx, vy, vz) remain the unmodified incoming vector and the bounce still
+    // projects + re-initializes the ray instead of immediately destroying ET 3.
+    if (!refl.reflected && !strictPe32ZeroNormalNan)
         return out;
 
     if (strictPe32ZeroNormalNan && refl.zeroNormalDegenerate) {

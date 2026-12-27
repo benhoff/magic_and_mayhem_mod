@@ -381,7 +381,7 @@ unsigned stepBallisticPoolProjectile(r::EffectPlacementRecord &cur,
         break;
       if (x == txEnd && y == tyEnd && z == tzEnd)
         break;
-      if (maxSubRange > 0 && (dist / 2) > (maxSubRange + 32)) {
+      if ((dist / 2) > (maxSubRange + 32)) {
         result = 4u;
         break;
       }
@@ -609,7 +609,8 @@ bool bounceType3Projectile(const cs::Continuation &c, const Profile &profile,
   // Also preserve +0x1de/+0x1e2/+0x1e6 (parameters[22..25]) which 0x0048ee40
   // never overwrites on bounce (only written at spawn 0x0048a9b9).
   bool reflectedUpdated = false;
-  if (ricochet.reflected && ricochet.nextTargetSub != ricochet.nextStartSub) {
+  if (ricochet.reflected &&
+      (strictZeroNormal || ricochet.nextTargetSub != ricochet.nextStartSub)) {
     const unsigned startTx = unsigned(ricochet.nextStartSub.x) >> 5;
     const unsigned startTy = unsigned(ricochet.nextStartSub.y) >> 5;
     const unsigned startTz = unsigned(ricochet.nextStartSub.z) >> 4;
@@ -664,7 +665,11 @@ bool initializeCreatureProjectile(
   initializeType3Projectile(c, input, placement, movement);
   const std::uint32_t effectType = game::pe32CreatureProjectileEffectType(spell);
   placement.type = effectType;
-  const unsigned maxSubRange = std::max(1u, rangeTiles) * 32u;
+  const bool allowZeroPixelRange =
+      c.native.wizards && c.native.wizards->economy.originalRules &&
+      spell == 98u && rangeTiles == 0u;
+  const unsigned maxSubRange =
+      allowZeroPixelRange ? 0u : (std::max(1u, rangeTiles) * 32u);
   placement.parameters[20] = maxSubRange;
   placement.parameters[21] = 0u;
   placement.parameters[11] = 2u; // default level pitch frame

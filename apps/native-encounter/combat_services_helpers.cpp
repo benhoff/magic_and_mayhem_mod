@@ -558,8 +558,11 @@ void Combat::expireCreatureStatus(m::AutonomousCreature &a) {
       nm.status114 = 2u;
       nm.status118 = c.native.tick + game::simulation::kPe32PestilenceTickInterval;
       nm.status74c = mt.status74c;
-      // Exact Chaos.exe 0x00516134: Pestilence contagion plays 713 at newly infected neighbor.
-      if (neighborSlots[idx] < c.world.creatures.size()) {
+      // Exact Chaos.exe 0x00516104..0x00516134: Pestilence contagion plays 713
+      // only when creature+0x120 (statusEffect) is 0, then stores the handle.
+      if (neighborSlots[idx] < c.world.creatures.size() &&
+          !nm.statusEffect.has_value()) {
+        nm.statusEffect = 0x2c9u;
         recordSimulationCue(
             c, {0u, c.native.tick, SimulationCueKind::effectCue, 713u,
                 neighborSlots[idx], 65u, c.world.creatures[neighborSlots[idx]].ai.position});

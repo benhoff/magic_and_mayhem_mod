@@ -763,15 +763,20 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
   const bool targetInBounds = ex.target < c.world.creatures.size();
   const bool targetAlive = targetInBounds && living(c.world.creatures.at(ex.target));
   if (!targetAlive) {
-    // Exact Chaos.exe 0x0050a3af vs 0x0048bd56 / 0x0048b697 -> 0x0048cbb0:
+    // Exact Chaos.exe 0x0050a3af vs 0x0048bd56 / 0x0048b697 -> 0x0048cbb0 /
+    // 0x0048c671 -> ET 72 (0x00499a4a..0x00499bcf):
     // - If a Levitate target dies AFTER arming the 13-tick platform warmup
     //   (ex.appliedCount > 0), 0x0050a3af aborts silently with no mana refund.
+    // - Haste (82) morphs ET 11 -> ET 72 (0x48) on arrival and ET 72 checks
+    //   target->active && target->health at 0x00499a4a, aborting silently with
+    //   no mana refund and no 1011 cue when the target is dead/removed.
     // - If Levitate (ET 11) or Invisibility (ET 30) arrives at a dead/missing
     //   target (0x0048cbb0), refund mana and emit kPe32SoundSpellFail (1011).
-    const bool postWarmupLevitateAbort =
-        s.economy.originalRules && desc.kind == Pe32SpellHandlerKind::levitate &&
-        ex.appliedCount > 0u;
-    if (!postWarmupLevitateAbort) {
+    const bool postWarmupSilentAbort =
+        s.economy.originalRules &&
+        ((desc.kind == Pe32SpellHandlerKind::levitate && ex.appliedCount > 0u) ||
+         desc.kind == Pe32SpellHandlerKind::haste);
+    if (!postWarmupSilentAbort) {
       if (const auto refundFn = missingTargetRefundTable()[kindIdx(desc.kind)]) {
         const unsigned refundFp8 = refundFn(c, spell, manaCost, wizCaster);
         if (refundFp8 > 0u)

@@ -45,11 +45,21 @@ void advanceSecondaryStatusesAndAlignment(cs::Continuation &c,
         // (status8cd = -1 -> -10, 9-tick fade-out) before removing the creature.
         if (maint.status8cd < 0) {
           if (maint.status8cd <= -10) {
-            unreserveOwnedActorOccupancy(c, profile, a);
-            a.ai.motion = false;
             a.ai.health = 0;
-            a.ai.active = false;
+            a.ai.corpseA = 0u;
+            a.ai.corpseB = 0u;
+            a.ai.action = 0u;
+            a.ai.behavior = 0u;
             maint.status8cd = 0;
+            if (fx.maintenance.repairReference)
+              fx.maintenance.repairReference(a.ai.slot);
+            if (fx.movement.remove) {
+              fx.movement.remove(a);
+            } else {
+              unreserveOwnedActorOccupancy(c, profile, a);
+              a.ai.motion = false;
+              a.ai.active = false;
+            }
             if (c.native.ownerSources)
               cs::updateNativeWorldPlannerSources(c);
             continue;
@@ -303,6 +313,17 @@ void tickTargetedExtendedEffect(cs::Continuation &c, const Profile &profile,
       if (ex.remainingTicks > 1u)
         --ex.remainingTicks;
     }
+    return;
+  }
+  if (s.economy.originalRules && desc.kind == Pe32SpellHandlerKind::haste &&
+      !ex.resolved &&
+      (ex.target >= c.world.creatures.size() ||
+       !living(c.world.creatures.at(ex.target)))) {
+    // Exact Chaos.exe 0x00499a4a..0x00499bcf: ET 72 (Haste swirl) checks
+    // target->active && target->health every tick and destroys itself silently
+    // without refunding mana or holding its EffectManager slot.
+    e.active = false;
+    e.extended.reset();
     return;
   }
   if (!ex.resolved) {
@@ -729,8 +750,12 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
           s.effects.emplace_back();
         }
         if (childSlot != UINT32_MAX) {
+          const unsigned parentOrd = e.placement.parameters[kPe32FireClusterOrdParam];
+          const unsigned effCallerOrd =
+              (parentOrd > 0u && parentOrd < 1023u) ? parentOrd : UINT32_MAX;
           const unsigned childOrd =
-              allocatePe32FireClusterOrd(s, c.native.tick, 2u, &c.native.projectiles);
+              allocatePe32FireClusterOrd(s, c.native.tick, 2u, &c.native.projectiles,
+                                         effCallerOrd);
           auto &ce = s.effects[childSlot];
           const unsigned gen = ce.generation;
           ce = {};
@@ -794,8 +819,12 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
           s.effects.emplace_back();
         }
         if (childSlot != UINT32_MAX) {
+          const unsigned parentOrd = e.placement.parameters[kPe32FireClusterOrdParam];
+          const unsigned effCallerOrd =
+              (parentOrd > 0u && parentOrd < 1023u) ? parentOrd : UINT32_MAX;
           const unsigned childOrd =
-              allocatePe32FireClusterOrd(s, c.native.tick, 2u, &c.native.projectiles);
+              allocatePe32FireClusterOrd(s, c.native.tick, 2u, &c.native.projectiles,
+                                         effCallerOrd);
           auto &ce = s.effects[childSlot];
           const unsigned gen = ce.generation;
           ce = {};
@@ -921,18 +950,21 @@ void stepFallingTerrainCollapse(cs::Continuation &c, const Profile &profile,
     }
     for (auto &a : c.world.creatures) {
       // Exact Chaos.exe 0x00488f1e..0x00488ff7: ET 23 tests cell occupants (including
-      // active corpses still stamped on the map grid) against 0x4e1200 hitbox.
+      // active corpses still stamped on the map grid) against exact 0x4e1200 hitbox.
       if (!a.ai.active)
         continue;
       // Exact 0x00488cd1 (G02): skip caster self-hit when casterId is set.
       if (ex.source != UINT32_MAX && ex.source < c.world.creatures.size() &&
           a.ai.slot == ex.source && ex.hopsRemaining == 1u)
         continue;
-      const int w = int(std::max(1u, a.width));
-      const int h = int(std::max(1u, a.height));
-      if (ex.aim.x >= a.ai.position.x && ex.aim.x < a.ai.position.x + w &&
-          ex.aim.y >= a.ai.position.y && ex.aim.y < a.ai.position.y + w &&
-          ex.aim.z >= a.ai.position.z && ex.aim.z < a.ai.position.z + h) {
+      const int fxSub = ex.aim.x * 32 + 16;
+      const int fySub = ex.aim.y * 32 + 16;
+      const int dx = game::pe32TorusSignedDelta(fxSub, a.finePosition.x, dims.x * 32);
+      const int dy = game::pe32TorusSignedDelta(fySub, a.finePosition.y, dims.y * 32);
+      const int dz = ex.strength - a.finePosition.z;
+      const auto hb = game::Pe32CreatureHitbox::init(
+          int(std::max(1u, a.height)), a.width > 1u);
+      if (hb.contains(dx, dy, dz)) {
         const int dmg = (ex.damage / 2) * int((ex.pulseCounter >> 5) + 1u);
         if (dmg > 0 && a.ai.health > 0u)
           fx.damage(a, dmg, -1, UINT32_MAX);
