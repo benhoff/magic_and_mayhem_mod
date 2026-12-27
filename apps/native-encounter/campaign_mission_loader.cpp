@@ -987,8 +987,16 @@ void restoreSavedActorsRuntimeState(
           }
         }
         if (routeInBounds) {
-          actor.destination = clampSavedTileToArena(
-              config, dims, toSigned(w[0]), toSigned(w[1]), toSigned(w[2]));
+          const int dstX = toSigned(w[0]);
+          const int dstY = toSigned(w[1]);
+          const int dstZ = toSigned(w[2]);
+          if (config.coordTransform.scriptWidth <= 0 &&
+              dstX >= 0 && dstX < dims.x && dstY >= 0 && dstY < dims.y &&
+              dstZ >= 0 && dstZ < dims.z) {
+            actor.destination = {dstX, dstY, dstZ};
+          } else {
+            actor.destination = clampSavedTileToArena(config, dims, dstX, dstY, dstZ);
+          }
           actor.chosenDestination = actor.destination;
           seg.cursor = cursor;
           seg.count = count;
@@ -3524,26 +3532,42 @@ CampaignMissionSession::applyOriginalSavedWorld(
         c.native.ownerVisibility->scan.phase = savedWorld.schedulerVisPhase % 30u;
       }
       if (!c.world.creatures.empty()) {
-        const auto curIt = pe32IdToSlot.find(savedWorld.schedulerCursor);
+        auto curIt = pe32IdToSlot.find(savedWorld.schedulerCursor);
+        if (curIt == pe32IdToSlot.end() && !pe32IdToSlot.empty()) {
+          curIt = pe32IdToSlot.lower_bound(savedWorld.schedulerCursor);
+          if (curIt == pe32IdToSlot.end())
+            curIt = pe32IdToSlot.begin();
+        }
         c.scheduler.cursor = static_cast<std::int32_t>(
             (curIt != pe32IdToSlot.end() && curIt->second < c.world.creatures.size())
                 ? curIt->second
                 : (savedWorld.schedulerCursor % c.world.creatures.size()));
         const auto &curActor = c.world.creatures[static_cast<std::size_t>(c.scheduler.cursor)];
-        if (curActor.ai.active && curActor.ai.health > 0 && curActor.routePhase == 2u &&
+        if (curActor.ai.active && curActor.ai.health > 0 &&
+            (curActor.routePhase == 1u || curActor.routePhase == 2u) &&
             savedWorld.schedulerRouteBudget > 0 && savedWorld.schedulerRouteBudget < 210 &&
             savedWorld.schedulerRouteMode <= 1u) {
           const auto dims = c.world.dimensions;
-          const auto schedOrigin = clampSavedTileToArena(
-              config_, dims, savedWorld.schedulerRouteOriginX,
+          auto exactOrClamp = [&](int rx, int ry, int rz) -> cs::model::Cell {
+            if (config_.coordTransform.scriptWidth <= 0 &&
+                rx >= 0 && rx < dims.x && ry >= 0 && ry < dims.y &&
+                rz >= 0 && rz < dims.z) {
+              return {rx, ry, rz};
+            }
+            return clampSavedTileToArena(config_, dims, rx, ry, rz);
+          };
+          const auto schedOrigin = exactOrClamp(
+              savedWorld.schedulerRouteOriginX,
               savedWorld.schedulerRouteOriginY, savedWorld.schedulerRouteOriginZ);
-          const auto schedDest = clampSavedTileToArena(
-              config_, dims, savedWorld.schedulerRouteDestX,
+          const auto schedDest = exactOrClamp(
+              savedWorld.schedulerRouteDestX,
               savedWorld.schedulerRouteDestY, savedWorld.schedulerRouteDestZ);
           if (curActor.ai.position == schedOrigin) {
             c.native.route.active = 1u;
             c.scheduler.continuation = true;
             c.native.route.mode = savedWorld.schedulerRouteMode;
+            c.native.route.displacementContinuation =
+                (savedWorld.schedulerDisplacementContinuation != 0u);
             c.native.route.requestBudget = savedWorld.schedulerRouteBudget;
             c.native.route.destination = schedDest;
             c.native.route.origin = schedOrigin;

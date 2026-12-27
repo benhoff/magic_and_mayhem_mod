@@ -593,12 +593,16 @@ int main(int argc, char** argv) try {
         zero(b, 8); word(b, 0); word(b, 0);
         zero(b, 8*4 + 4); // eight-state-slots
         zero(b, 8); word(b, 0); word(b, 0); zero(b, 28*4); word(b, 0);
-        // CreatureManager::Save trailing 16 DWORDs: cursor(+48), phase20(+52), visPhase(+56), phase90(+60).
-        zero(b, 12*4);
-        word(b, 3);  // cursor
-        word(b, 9);  // phase20
-        word(b, 14); // visPhase
-        word(b, 69); // phase90
+        // CreatureManager::Save trailing 16 DWORDs: routeBudget(+12), dispCont(+32), cursor(+48), phase20(+52), visPhase(+56), phase90(+60).
+        zero(b, 3*4);
+        word(b, 51); // routeBudget (+12)
+        zero(b, 4*4);
+        word(b, 1);  // displacementContinuation (+32)
+        zero(b, 3*4);
+        word(b, 3);  // cursor (+48)
+        word(b, 9);  // phase20 (+52)
+        word(b, 14); // visPhase (+56)
+        word(b, 69); // phase90 (+60)
         zero(b, 12);
         // missiles (EffectManager): 2 active effects:
         //   0: portal effect (id=126, ET=62 at (81,79,2))
@@ -724,8 +728,10 @@ int main(int argc, char** argv) try {
         check(std::holds_alternative<SavedWorld>(res));
         const auto& w = std::get<SavedWorld>(res);
         check(w.counter == 249 && w.mapWidth == 2 && w.mapHeight == 2 && w.mapDepth == 1);
-        check(w.hasCreatureScheduler && w.schedulerCursor == 3u && w.schedulerPhase20 == 9u &&
-              w.schedulerVisPhase == 14u && w.schedulerPhase90 == 69u);
+        check(w.hasCreatureScheduler && w.schedulerRouteBudget == 51 &&
+              w.schedulerDisplacementContinuation == 1u && w.schedulerCursor == 3u &&
+              w.schedulerPhase20 == 9u && w.schedulerVisPhase == 14u &&
+              w.schedulerPhase90 == 69u);
         check(w.mapCells.size() == 4 && w.mapCells[0].tileKind == 50 &&
               w.mapCells[0].links == 0x8005 && w.mapCells[0].flags == 0x4100 &&
               w.mapCells[1].tileKind == 0 && w.mapCells[1].links == 0x0080 &&

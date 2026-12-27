@@ -533,6 +533,15 @@ def classify_sim_prng_diff(
             and int(a.get("speciesOrType", -1)) in (24, 25, 26)
             for a in (wine_trace.get("animSequences") or [])
         )
+        ai_idle_callers = {"0x0050dbee", "0x0051687a", "0x0051674a"}
+        ai_idle_prng_draws_at_t = sum(
+            1
+            for pd in (wine_trace.get("prngDraws") or [])
+            if int(pd.get("tick", -1)) == first_tick
+            and str(pd.get("instance", "")).lower() == "0x006e1ac8"
+            and str(pd.get("callerVa", "")).lower() in ai_idle_callers
+        )
+        non_prng_divs_at_t = any(d.get("category") != "prng" for d in first_divs_at_t)
         def _is_cbrain_command_evt_only(div: dict[str, Any]) -> bool:
             if not cbrain_goal_prng_present:
                 return False
@@ -585,7 +594,16 @@ def classify_sim_prng_diff(
                     or has_ai_actor_div_at_t
                     or (
                         ai_wiz_anim_at_t
-                        and set(d.get("wineCallers") or []).issubset({"0x0050dbee", "0x0051687a", "0x0051674a"})
+                        and (
+                            set(d.get("wineCallers") or []).issubset(ai_idle_callers)
+                            or (
+                                not non_prng_divs_at_t
+                                and d.get("field") == "drawCount"
+                                and isinstance(d.get("wine"), int)
+                                and isinstance(d.get("native"), int)
+                                and 0 < (d["wine"] - d["native"]) <= ai_idle_prng_draws_at_t
+                            )
+                        )
                     )
                 )
             )

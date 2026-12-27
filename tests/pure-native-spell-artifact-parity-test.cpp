@@ -12859,6 +12859,101 @@ void testSavContinueAllDifficultyParity(const std::filesystem::path &install) {
     require(saw85 && saw62 && saw72 && saw88,
             "applyOriginalSavedWorld must restore ET 30 (85), ET 5 (62), pre-strike ET 21 (72), and ET 31 (88)");
   }
+
+  // (e) applyOriginalSavedWorld restores mid-search schedulerRouteBudget for routePhase == 1u
+  //     (normal move/attack searches), maps inactive schedulerCursor via lower_bound, restores
+  //     schedulerDisplacementContinuation (+0x248), and preserves raw z == 0 route destinations
+  //     on 1:1 stitched maps (preventing false footprint collisions at z == 1..3).
+  {
+    encounter::InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 1;
+    opts.stitchFullRegion = true;
+    auto loaded = encounter::loadInstalledCampaignMission(install, opts);
+    auto sess = loaded.start(9815u);
+    const auto basePos = sess.continuation().world.creatures[0].ai.position;
+    mnm::assets::SavedCampaignProgress scamp{};
+    scamp.realmName = "Celtic";
+    scamp.activeBattleRegionId = 1u;
+    scamp.difficulty = 1u;
+    mnm::assets::SavedWorld sw{};
+    sw.counter = 5525u;
+    mnm::assets::SavedWorldStateSlot s0{};
+    s0.slot = 0u;
+    s0.isHuman = true;
+    s0.name = "Cornelius";
+    sw.stateSlots.push_back(s0);
+    sw.hasCreatureScheduler = true;
+    sw.schedulerCursor = 3u; // Inactive slot 3 -> must advance via lower_bound to PE32 id 5
+    sw.schedulerPhase20 = 5u;
+    sw.schedulerVisPhase = 5u;
+    sw.schedulerPhase90 = 25u;
+    sw.schedulerRouteBudget = 51;
+    sw.schedulerRouteMode = 1u;
+    sw.schedulerDisplacementContinuation = 1u;
+    sw.schedulerRouteOriginX = basePos.x + 1;
+    sw.schedulerRouteOriginY = basePos.y;
+    sw.schedulerRouteOriginZ = basePos.z;
+    sw.schedulerRouteDestX = 0;
+    sw.schedulerRouteDestY = 0;
+    sw.schedulerRouteDestZ = 0;
+    mnm::assets::SavedWorldCreature wiz{};
+    wiz.active = true;
+    wiz.creatureId = 0u;
+    wiz.speciesId = 0u;
+    wiz.owner = 0;
+    wiz.health = 200;
+    wiz.maxHealth = 205;
+    wiz.tileX = basePos.x;
+    wiz.tileY = basePos.y;
+    wiz.tileZ = basePos.z;
+    sw.creatures.push_back(wiz);
+    mnm::assets::SavedWorldCreature mover{};
+    mover.active = true;
+    mover.creatureId = 5u;
+    mover.speciesId = 1u;
+    mover.owner = 0;
+    mover.health = 50;
+    mover.maxHealth = 50;
+    mover.tileX = basePos.x + 1;
+    mover.tileY = basePos.y;
+    mover.tileZ = basePos.z;
+    mover.behavior = 3u;
+    mover.action = 15u;
+    mover.routePhase688 = 1u;
+    mover.hasRouteSnapshot = true;
+    mover.routeSnapshot[0] = 0u; // raw destination (0, 0, 0)
+    mover.routeSnapshot[1] = 0u;
+    mover.routeSnapshot[2] = 0u;
+    mover.routeSnapshot[3] = 0u;
+    mover.routeSnapshot[4] = 1u;
+    mover.routeSnapshot[5] = static_cast<std::uint32_t>(basePos.x + 1);
+    mover.routeSnapshot[6] = static_cast<std::uint32_t>(basePos.y);
+    mover.routeSnapshot[7] = static_cast<std::uint32_t>(basePos.z);
+    sw.creatures.push_back(mover);
+
+    (void)sess.applyOriginalSavedWorld(sw, scamp);
+    const auto &cAfter = sess.continuation();
+    unsigned moverSlot = UINT32_MAX;
+    for (unsigned i = 1u; i < cAfter.world.creatures.size(); ++i) {
+      if (cAfter.world.creatures[i].ai.active && cAfter.world.creatures[i].ai.type == 1u) {
+        moverSlot = i;
+        break;
+      }
+    }
+    require(moverSlot != UINT32_MAX, "restored routePhase==1 mover must be active");
+    require(cAfter.scheduler.cursor == static_cast<std::int32_t>(moverSlot),
+            "inactive schedulerCursor must map via pe32IdToSlot.lower_bound to next active PE32 id");
+    require(cAfter.scheduler.continuation && cAfter.native.route.active == 1u &&
+                cAfter.native.route.mode == 1u &&
+                cAfter.native.route.displacementContinuation &&
+                cAfter.native.route.requestBudget == 51,
+            "applyOriginalSavedWorld must restore mid-search requestBudget & displacementContinuation for routePhase==1");
+    require(cAfter.world.creatures[moverSlot].destination == cs::model::Cell{0, 0, 0} &&
+                cAfter.native.route.destination == cs::model::Cell{0, 0, 0},
+            "applyOriginalSavedWorld must preserve raw z==0 route destination on 1:1 stitched maps");
+  }
 }
 
 void testDim2ThirtySevenRegionParityFixes(const std::filesystem::path &install) {

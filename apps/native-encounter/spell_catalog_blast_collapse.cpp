@@ -241,15 +241,8 @@ std::uint64_t spellBlastTerrainFingerprint(const TerrainVec &terrain) noexcept {
     mix(rec.blastResistance);
     mix(rec.destroyedMorphKind);
   };
-  if (n <= 64u) {
-    for (std::size_t i = 0u; i < n; ++i)
-      mixRec(i);
-  } else {
-    const std::size_t stride = std::max<std::size_t>(1u, n / 64u);
-    for (std::size_t i = 0u; i < n; i += stride)
-      mixRec(i);
-    mixRec(n - 1u);
-  }
+  for (std::size_t i = 0u; i < n; ++i)
+    mixRec(i);
   return h;
 }
 

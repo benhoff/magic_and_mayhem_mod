@@ -264,6 +264,7 @@ void Reader::parse() {
             result.schedulerRouteDestY=persistence_detail::signedWord(c.b,schedOff+20u);
             result.schedulerRouteDestZ=persistence_detail::signedWord(c.b,schedOff+24u);
             result.schedulerRouteMode=persistence_detail::word(c.b,schedOff+28u);
+            result.schedulerDisplacementContinuation=persistence_detail::word(c.b,schedOff+32u);
             result.schedulerRouteOriginX=persistence_detail::signedWord(c.b,schedOff+36u);
             result.schedulerRouteOriginY=persistence_detail::signedWord(c.b,schedOff+40u);
             result.schedulerRouteOriginZ=persistence_detail::signedWord(c.b,schedOff+44u);
