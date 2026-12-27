@@ -437,7 +437,7 @@ void EncounterScene::trackExtendedEffectAndProjectileVisuals(
         const unsigned prevApplied = newlySeen ? 0u : prevIt->second.appliedCount;
         const std::size_t prevTrail = newlySeen ? 0u : prevIt->second.trailCount;
         if (ex.kind == command_session::NativeExtendedEffectKind::lightning) {
-          if (ef.spell == 72u) {
+          if (ef.spell == 72u || ef.spell == 88u) {
             // Exact Chaos.exe 0x00497c12..0x00497cb8 + 0x00491810:
             // ET 0x15 Lightning flashes SPELL[72].SpellStrength (3) crackling forked
             // sky strikes during its 6-tick descent (pulseCounter 0, 2, 4; lifetime=2)

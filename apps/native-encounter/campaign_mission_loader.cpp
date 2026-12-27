@@ -387,6 +387,7 @@ CampaignMissionSession LoadedCampaignMission::resume(const game::Bytes &checkpoi
 void populateWizardAnimMotionBanks(
     const std::filesystem::path &installRoot,
     Profile &profile) {
+  syncPlayerWizardAnimFile(profile);
   auto normalizeAnimKey = [](std::string name) {
     name = trim(name);
     const auto slash = name.find_last_of("/\\");
@@ -2438,11 +2439,10 @@ void CampaignMissionSession::restoreSavedWizards(
       ++report.skippedUnplacedCreatures;
       continue;
     }
-    applySavedActorPlacementAndCommand(c, geom, commands, config_, chosenSlot,
-                                       *stand, sc, report, savedMoveDest);
     // Exact Chaos.exe CreatureType[24..26]+0xd8: rival wizards (Percival.ani,
     // Ariadne.ani, Lucan.ani, etc.) carry per-ANI walk sample banks that differ
-    // from Cornelius's CREATURE_0 wizard1/3/5.ani.
+    // from Cornelius's CREATURE_0 wizard1/3/5.ani. Populate BEFORE
+    // applySavedActorPlacementAndCommand so restored m.samples uses ov.type_d8.
     {
       auto normalizeAnimKey = [](std::string name) {
         name = trim(name);
@@ -2477,6 +2477,8 @@ void CampaignMissionSession::restoreSavedWizards(
         }
       }
     }
+    applySavedActorPlacementAndCommand(c, geom, commands, config_, chosenSlot,
+                                       *stand, sc, report, savedMoveDest);
     pe32IdToSlot[sc.creatureId] = chosenSlot;
     if (nativeOwner >= 0 &&
         static_cast<std::size_t>(nativeOwner) < c.environment.ownerController.size()) {

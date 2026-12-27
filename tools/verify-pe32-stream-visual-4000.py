@@ -620,7 +620,18 @@ def main(argv: list[str] | None = None) -> int:
                 len(sav_bytes),
                 len(bgrx),
             )
-            frame_queue.put(hdr + sav_bytes + bgrx)
+            payload = hdr + sav_bytes + bgrx
+            while True:
+                if fifo_writer_err:
+                    raise RuntimeError(f"Native stream consumer failed: {fifo_writer_err[0]}")
+                try:
+                    frame_queue.put(payload, timeout=0.5)
+                    break
+                except queue.Full:
+                    if kwin_proc is not None and kwin_proc.poll() is not None:
+                        raise RuntimeError(
+                            f"Native/KWin session exited early (rc={kwin_proc.returncode})"
+                        )
             streamed += 1
             now = time.monotonic()
             if streamed == 1 or reanchor_sav is not None or (now - last_log_wall) >= 15.0:

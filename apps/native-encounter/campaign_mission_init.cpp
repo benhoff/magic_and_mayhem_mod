@@ -7,8 +7,10 @@
 #include "../../reconstruction/creature-ai/regional_navigation.hpp"
 #include "species.hpp"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <limits>
+#include <unordered_map>
 
 namespace mnm::encounter {
 using namespace mission_detail;
@@ -176,6 +178,56 @@ CampaignMissionSession CampaignMissionSession::fromCheckpoint(
   for (const auto &obj : session.session_.continuation().native.worldObjects) {
     if (obj.active)
       session.knownActiveWorldObjects_.insert(obj.id);
+  }
+  if (!session.profile_.wizardAnimMotionSamples.empty() &&
+      !session.profile_.native.types.empty()) {
+    session.session_.mutate([&](cs::Continuation &cont) {
+      std::unordered_map<unsigned, const Profile::WizardAnimMotionEntry *> assetToEntry;
+      for (const auto &[k, entry] : session.profile_.wizardAnimMotionSamples)
+        assetToEntry[entry.animationAsset] = &entry;
+      const auto &baseD8 = session.profile_.native.types[0].scalar.type_d8;
+      for (std::size_t s = 0u; s < cont.world.creatures.size(); ++s) {
+        const auto &a = cont.world.creatures[s];
+        if (!a.ai.active || a.ai.type != 0u)
+          continue;
+        const Profile::WizardAnimMotionEntry *matched = nullptr;
+        if (s < cont.native.animation.size() && cont.native.animation[s].body.bound) {
+          if (const auto it = assetToEntry.find(cont.native.animation[s].body.asset);
+              it != assetToEntry.end()) {
+            matched = it->second;
+          }
+        }
+        if (!matched && s != 0u && a.ai.owner >= 0 &&
+            static_cast<std::size_t>(a.ai.owner) < session.profile_.allWizardAnimFiles.size()) {
+          std::string animKey =
+              trim(session.profile_.allWizardAnimFiles[static_cast<std::size_t>(a.ai.owner)]);
+          const auto slash = animKey.find_last_of("/\\");
+          if (slash != std::string::npos)
+            animKey = animKey.substr(slash + 1u);
+          for (char &ch : animKey)
+            ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+          if (animKey.size() > 4u && animKey.substr(animKey.size() - 4u) == ".ani")
+            animKey.resize(animKey.size() - 4u);
+          if (const auto it = session.profile_.wizardAnimMotionSamples.find(animKey);
+              it != session.profile_.wizardAnimMotionSamples.end()) {
+            matched = &it->second;
+          }
+        }
+        if (!matched)
+          continue;
+        const bool diffSamples = matched->type_d8 != baseD8;
+        const bool diffRivalBody =
+            (s != 0u && matched->animationAsset < session.profile_.native.animation.size());
+        if (diffSamples || diffRivalBody) {
+          cs::NativeProviderState::ActorMotionOverride ov;
+          ov.type_d8 = matched->type_d8;
+          ov.type_3c = reconstruction::groundMovementMaximum(ov.type_d8);
+          ov.routeCostFactor = std::max(1, int(ov.type_3c));
+          ov.bodyAsset = matched->animationAsset;
+          cont.native.actorMotionOverrides[static_cast<unsigned>(s)] = ov;
+        }
+      }
+    });
   }
   // Preserve exact persisted relation, vision sharing, and actor visibility timers
   // already stored inside cp.simulationState (including live friendly-fire betrayals

@@ -4318,7 +4318,14 @@ void testPe32CfgGuardRegressionsA(const std::filesystem::path &installRoot) {
           "Complete1 = 4\r\n"
           "Speech = Focus player redcap\r\n"
           "TutorialCommand = CREATURE_SELECTED\r\n"
-          "TutorialSelected = 10\r\n";
+          "TutorialSelected = 10\r\n"
+          "[EVENT_6]\r\n"
+          "Valid = True\r\n"
+          "EventType = DIALOGUE\r\n"
+          "Complete1 = 5\r\n"
+          "SpeakingCharacter = PetrifiedStatue\r\n"
+          "Speech = Already visible speaker illuminate check\r\n"
+          "Illuminate = True\r\n";
 
       mnm::encounter::InstalledMissionLoadOptions gapOpts;
       gapOpts.realm = "Celtic";
@@ -4421,6 +4428,19 @@ void testPe32CfgGuardRegressionsA(const std::filesystem::path &installRoot) {
                   gapMission.pendingDialogue()->eventId == 5u &&
                   gapMission.pendingDialogue()->action.resolvedLocation.has_value(),
               "0x00567cfe tutorial CREATURE_SELECTED dialogue must resolve living player creature position");
+      const std::size_t stampsBeforeVisibleSpeaker = gapMission.illuminationStamps().size();
+      require(gapMission.acknowledgeDialogue(5u), "acknowledge EVENT_5");
+
+      // Exact Chaos.exe 0x00567075..0x0056707b (Celtic R1 EVENT_9 Camulos regression):
+      // when a living speaking character is ALREADY visible (visible[0] != 0),
+      // Illuminate = True skips Map::StampFowCircle and emits no illumination stamp.
+      gapMission.step();
+      require(gapMission.pausedForDialogue() &&
+                  gapMission.pendingDialogue().has_value() &&
+                  gapMission.pendingDialogue()->eventId == 6u,
+              "EVENT_6 already-visible speaker dialogue must trigger");
+      require(gapMission.illuminationStamps().size() == stampsBeforeVisibleSpeaker,
+              "0x0056707b Illuminate=True must skip Map::StampFowCircle when living speaker is already visible");
 
       // GAP-09: verify suppressDialogues=true auto-completes without pausing/emitting.
       auto loadedSup = mnm::encounter::loadInstalledCampaignMission(installRoot, gapOpts);

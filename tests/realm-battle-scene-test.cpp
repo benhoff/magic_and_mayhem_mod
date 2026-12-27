@@ -3512,6 +3512,59 @@ int main(int argc, char **argv) try {
         require(sawFixedTransient,
                 "TransientEffectSpriteVisual with fixedFrame must emit direct SPR frame without ANI continuation");
       }
+
+      // Regression (Celtic_R1 reanchor_ms_10_t541.sav): openMissionFromBytes when
+      // loaded.profile.bytes != cp.simulationState.campaign (e.g. different extraSpells)
+      // must re-populate wizardAnimMotionSamples and map appended wizard ANI indices in
+      // realmSceneManifest so rival wizard body.asset >= stampedAnimationCount never throws
+      // "Native scene ANI asset registry", and must restore actorMotionOverrides.
+      {
+        encounter::InstalledMissionLoadOptions wizOpts;
+        wizOpts.realm = "Celtic";
+        wizOpts.regionId = 1;
+        wizOpts.difficulty = 1;
+        wizOpts.seed = 18u;
+        wizOpts.stitchFullRegion = true;
+        wizOpts.loadCampaignWizardProfiles = true;
+        wizOpts.extraSpells = {72u};
+        auto loadedWiz = encounter::loadInstalledCampaignMission(install, wizOpts);
+        require(!loadedWiz.profile.wizardAnimMotionSamples.empty() &&
+                    loadedWiz.profile.native.stampedAnimationCount > 0u &&
+                    loadedWiz.profile.native.animation.size() >
+                        loadedWiz.profile.native.stampedAnimationCount,
+                "Campaign mission profile must append rival wizard ANI banks after stampedAnimationCount");
+        auto wizSess = loadedWiz.start(wizOpts.seed);
+        const auto sampleIt = loadedWiz.profile.wizardAnimMotionSamples.begin();
+        const unsigned appendedAsset = sampleIt->second.animationAsset;
+        require(appendedAsset >= loadedWiz.profile.native.stampedAnimationCount,
+                "Rival wizard animationAsset must sit past stampedAnimationCount");
+        auto wizCp = wizSess.exportCheckpoint();
+        // Force slot 0's body animation asset to an appended rival-wizard ANI index
+        // inside the checkpoint state, then resume with mismatched options (no extraSpells)
+        // so openMissionFromBytes takes the decodeInputs(cp.simulationState.campaign) branch.
+        auto &simCont = wizSess.session().continuation();
+        auto mutatedCp = wizCp;
+        auto rt = encounter::runtime(loadedWiz.profile, {}, {}, true);
+        auto live = command_session::LiveSession::fromState(mutatedCp.simulationState, rt);
+        live.mutate([&](command_session::Continuation &c) {
+          require(!c.native.animation.empty(), "Continuation animation array must be non-empty");
+          c.native.animation[0].body.bound = true;
+          c.native.animation[0].body.asset = appendedAsset;
+          c.native.animation[0].body.sequence = 0u;
+        });
+        mutatedCp.simulationState = live.exportState();
+        (void)simCont;
+        const auto wizBytes = encounter::encodeMissionCheckpoint(mutatedCp);
+        encounter::InstalledMissionLoadOptions mismatchedOpts = wizOpts;
+        mismatchedOpts.extraSpells.clear();
+        auto resumedScene = scene::EncounterScene::openMissionFromBytes(
+            install, mismatchedOpts, wizBytes);
+        require(resumedScene != nullptr && resumedScene->missionSession() != nullptr,
+                "EncounterScene::openMissionFromBytes must survive appended wizard ANI asset across campaign bytes mismatch");
+        const QImage img = resumedScene->present();
+        require(!img.isNull() && img.width() > 0 && img.height() > 0,
+                "Resumed scene with appended wizard ANI asset must render cleanly");
+      }
     }
   }
 

@@ -1111,11 +1111,13 @@ void CampaignMissionSession::applyDialogue(const game::ScenarioAction &action,
     }
   }
 
-  // Exact Chaos.exe 0x00567065..0x005670d4 & 0x00567c6a..0x00567ca2:
-  // Illuminate = True reveals an unseen speaking character (visible[0] = 30)
-  // and executes a one-shot Map::StampFowCircle(x, y, z, 0x21) + immediate
-  // display commit (no persistent 30-tick observation point, so unguarded
-  // speakers naturally drop to explored shroud on the next 8-tick FOW cycle).
+  // Exact Chaos.exe 0x00567065..0x005670de & 0x00567c6a..0x00567ca2:
+  // Illuminate = True reveals an unseen living speaking character (visible[0] == 0
+  // -> visible[0] = 30) and executes a one-shot Map::StampFowCircle(x, y, z, 0x21) +
+  // immediate display commit. When the living speaker is ALREADY visible to the local
+  // player (0x00567075..0x0056707b: visible[localOwner] != 0 -> jne 0x5670de),
+  // Chaos.exe skips Map::StampFowCircle entirely so unexplored terrain behind the
+  // speaker stays shrouded (e.g. Celtic R1 EVENT_9 Camulos dialogue).
   if (recordedDlg.illuminate) {
     const MissionActorBinding *speaker = rosterSpeaker;
     std::optional<cs::model::Cell> revealCell;
@@ -1123,12 +1125,14 @@ void CampaignMissionSession::applyDialogue(const game::ScenarioAction &action,
       if (speaker && !speaker->exited && speaker->slot < c.world.creatures.size()) {
         auto &spActor = c.world.creatures[speaker->slot];
         if (isLiving(spActor)) {
-          if (spActor.ai.visible[0] == 0)
+          if (spActor.ai.visible[0] == 0) {
             spActor.ai.visible[0] = 30;
-          revealCell = spActor.ai.position;
+            revealCell = spActor.ai.position;
+          }
+          return;
         }
       }
-      if (!revealCell && recordedDlg.resolvedLocation) {
+      if (recordedDlg.resolvedLocation) {
         revealCell = config_.coordTransform.toArena(
             *recordedDlg.resolvedLocation, c.world.dimensions.z);
       }

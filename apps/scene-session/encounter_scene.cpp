@@ -144,8 +144,10 @@ SceneManifest realmSceneManifest(const encounter::Profile &profile,
   }
   std::unordered_map<unsigned, std::string> assetToWizardAnim;
   for (const auto &[key, entry] : profile.wizardAnimMotionSamples) {
-    if (entry.animationAsset < profile.native.animation.size())
-      assetToWizardAnim.emplace(entry.animationAsset, key);
+    if (entry.animationAsset < profile.native.animation.size()) {
+      assetToWizardAnim[entry.animationAsset] =
+          entry.animBase.empty() ? key : entry.animBase;
+    }
   }
   auto addManifestAssetOnce = [&](const assets::ResourceId &id,
                                   const assets::ResourceRecipe &recipe) {
@@ -157,14 +159,6 @@ SceneManifest realmSceneManifest(const encounter::Profile &profile,
     if (!alreadyPresent)
       manifest.assets.push_back({id, recipe});
   };
-
-  std::unordered_map<unsigned, std::string> assetToWizardAnim;
-  for (const auto &[key, entry] : profile.wizardAnimMotionSamples) {
-    if (entry.animationAsset < profile.native.animation.size()) {
-      assetToWizardAnim[entry.animationAsset] =
-          entry.animBase.empty() ? key : entry.animBase;
-    }
-  }
 
   for (unsigned i = 0; i < profile.native.animation.size(); ++i) {
     if (encounter::isRealmBattle(profile.bytes) && i == 0) {
@@ -186,22 +180,6 @@ SceneManifest realmSceneManifest(const encounter::Profile &profile,
       addManifestAssetOnce(
           id, {assets::ResourceImageFormat::sprite, "Creatures/" + animBase + ".spr",
                "Creatures/" + animBase + ".ani", {}, {}});
-      continue;
-    }
-    if (const auto wit = assetToWizardAnim.find(i); wit != assetToWizardAnim.end()) {
-      const std::string animBase = trimWizardAnimBase(wit->second);
-      const assets::ResourceId id = wizardResourceIdForAnim(animBase);
-      manifest.nativeAnimations.push_back(id);
-      const bool alreadyPresent = std::any_of(
-          manifest.assets.begin(), manifest.assets.end(),
-          [&](const auto &entry) {
-            return entry.id.kind == id.kind && entry.id.name == id.name;
-          });
-      if (!alreadyPresent) {
-        manifest.assets.push_back(
-            {id, {assets::ResourceImageFormat::sprite, "Creatures/" + animBase + ".spr",
-                  "Creatures/" + animBase + ".ani", {}, {}}});
-      }
       continue;
     }
     if (const auto it = assetToSpecies.find(i); it != assetToSpecies.end()) {
@@ -1674,8 +1652,13 @@ void EncounterScene::prewarmEncounterResources() {
     if (!id.name.empty() && boundInManifest.count(id) != 0 && seen.insert(id).second)
       prewarm.push_back(id);
   };
-  for (const auto &res : bindings_.animations)
-    add(res);
+  const std::size_t prewarmAnimCount =
+      (encounterProfile_ && encounterProfile_->native.stampedAnimationCount > 0u &&
+       encounterProfile_->native.stampedAnimationCount <= bindings_.animations.size())
+          ? encounterProfile_->native.stampedAnimationCount
+          : bindings_.animations.size();
+  for (std::size_t i = 0; i < prewarmAnimCount; ++i)
+    add(bindings_.animations[i]);
   for (const auto &res : bindings_.wizardOwnerResources)
     if (res) add(*res);
   for (const auto &[spell, vis] : bindings_.creatureProjectileVisuals)
