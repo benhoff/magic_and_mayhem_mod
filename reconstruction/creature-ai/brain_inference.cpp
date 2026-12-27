@@ -73,41 +73,70 @@ CompiledBrainInference compileBrainInference(const BrainInferenceModel &m) {
     cl.observations = l.observations;
     cl.outside = l.outside;
     cl.nodes = l.nodes;
+    cl.binEquiv.resize(m.dimension);
+    for (unsigned i = 0; i < m.dimension; ++i) {
+      const auto &n = l.nodes[i];
+      std::array<std::uint32_t, 12> bits{};
+      auto floatBits = [](float f) {
+        std::uint32_t b = 0;
+        std::memcpy(&b, &f, sizeof(b));
+        return b;
+      };
+      bits[0] = floatBits(-l.outside);
+      for (unsigned b = 0; b < 10u; ++b)
+        bits[b + 1u] = floatBits(n[b + 2u]);
+      bits[11] = floatBits(l.outside);
+      for (unsigned b = 0; b < 12u; ++b) {
+        std::uint8_t cls = std::uint8_t(b);
+        for (unsigned prev = 0; prev < b; ++prev) {
+          if (bits[prev] == bits[b]) {
+            cls = std::uint8_t(prev);
+            break;
+          }
+        }
+        cl.binEquiv[i][b] = cls;
+      }
+    }
     cl.rows.resize(m.dimension);
     // Exact CSR representation of non-zero entries in ascending (row, column) order.
     std::size_t nnz = 0;
     for (float w : l.matrix)
       if (w != 0.0f)
         ++nnz;
-    cl.entries.reserve(nnz);
-    for (unsigned row = 0; row < m.dimension; ++row) {
-      const unsigned begin = unsigned(cl.entries.size());
-      const float *matrixRow = l.matrix.data() + std::size_t(row) * m.dimension;
-      for (unsigned column = 0; column < m.dimension; ++column) {
-        const float w = matrixRow[column];
-        if (w != 0.0f)
-          cl.entries.push_back({column, static_cast<double>(w)});
+    if (nnz == std::size_t(m.dimension) * m.dimension) {
+      cl.dense = true;
+      cl.denseMatrix = l.matrix;
+    } else {
+      cl.entries.reserve(nnz);
+      for (unsigned row = 0; row < m.dimension; ++row) {
+        const unsigned begin = unsigned(cl.entries.size());
+        const float *matrixRow = l.matrix.data() + std::size_t(row) * m.dimension;
+        for (unsigned column = 0; column < m.dimension; ++column) {
+          const float w = matrixRow[column];
+          if (w != 0.0f)
+            cl.entries.push_back({column, static_cast<double>(w)});
+        }
+        cl.rows[row] = {begin, unsigned(cl.entries.size())};
       }
-      cl.rows[row] = {begin, unsigned(cl.entries.size())};
     }
     compiled.layers.push_back(std::move(cl));
   }
   return compiled;
 }
-std::vector<float> inferOwnerTaskCompiled(const CompiledBrainInference &m,
-                                          const std::int32_t *features,
-                                          std::size_t count) {
+void quantizeCompiledBrainFeatures(const CompiledBrainInference &m,
+                                   const std::int32_t *features,
+                                   std::size_t count,
+                                   std::uint8_t *eqBinsOut,
+                                   float *valuesOut) {
   if (count != m.dimension || m.dimension == 0 || m.dimension > 128u ||
       m.layers.empty())
     throw std::invalid_argument("owner brain feature dimensions");
-  if (m.activeLayers < 2u)
-    return std::vector<float>(m.layers.size(), float(1.L / m.layers.size()));
-  std::vector<float> scores;
-  scores.reserve(m.layers.size());
-  std::array<InferenceReal, 128> values{};
-  float minimum = 1e10f;
-  for (const auto &l : m.layers) {
-    for (unsigned i = 0; i < m.dimension; ++i) {
+  const unsigned dim = m.dimension;
+  for (std::size_t li = 0; li < m.layers.size(); ++li) {
+    const auto &l = m.layers[li];
+    std::uint8_t *bins = eqBinsOut ? (eqBinsOut + li * dim) : nullptr;
+    float *vals = valuesOut + li * dim;
+    for (unsigned i = 0; i < dim; ++i) {
       const auto &n = l.nodes[i];
       const InferenceReal scaled =
           (static_cast<InferenceReal>(features[i]) - n[0]) / n[1] * InferenceReal(10);
@@ -115,29 +144,83 @@ std::vector<float> inferOwnerTaskCompiled(const CompiledBrainInference &m,
           scaled >= InferenceReal(0x1p31))
         throw std::invalid_argument("owner brain feature conversion bound");
       const int bin = int(scaled);
-      const float fv = bin < 0     ? -l.outside
-                       : bin >= 10 ? l.outside
-                                   : n[unsigned(bin) + 2];
-      values[i] = static_cast<InferenceReal>(fv);
+      const unsigned slot = bin < 0 ? 0u : (bin >= 10 ? 11u : unsigned(bin) + 1u);
+      if (bins)
+        bins[i] = l.binEquiv[i][slot];
+      vals[i] = bin < 0     ? -l.outside
+                : bin >= 10 ? l.outside
+                            : n[unsigned(bin) + 2];
+    }
+  }
+}
+std::vector<float> inferOwnerTaskCompiledFromValues(
+    const CompiledBrainInference &m, const float *layerValues) {
+  if (m.dimension == 0 || m.dimension > 128u || m.layers.empty())
+    throw std::invalid_argument("owner brain feature dimensions");
+  if (m.activeLayers < 2u)
+    return std::vector<float>(m.layers.size(), float(1.L / m.layers.size()));
+  const unsigned dim = m.dimension;
+  std::vector<float> scores;
+  scores.reserve(m.layers.size());
+  std::array<InferenceReal, 128> values{};
+  std::array<unsigned, 128> nzIdx{};
+  std::array<InferenceReal, 128> nzVal{};
+  float minimum = 1e10f;
+  for (std::size_t li = 0; li < m.layers.size(); ++li) {
+    const auto &l = m.layers[li];
+    const float *vals = layerValues + li * dim;
+    unsigned nzCount = 0;
+    for (unsigned i = 0; i < dim; ++i) {
+      const InferenceReal v = static_cast<InferenceReal>(vals[i]);
+      values[i] = v;
+      if (v != InferenceReal(0)) {
+        nzIdx[nzCount] = i;
+        nzVal[nzCount] = v;
+        ++nzCount;
+      }
     }
 #if defined(__i386__) || defined(__x86_64__)
     volatile float score = 0;
 #else
     float score = 0;
 #endif
-    const auto *entries = l.entries.data();
-    for (unsigned row = 0; row < m.dimension; ++row) {
-      const InferenceReal rowValue = values[row];
-      if (rowValue == InferenceReal(0))
-        continue;
-      const auto span = l.rows[row];
-      for (unsigned k = span.begin; k < span.end; ++k) {
-        const InferenceReal cv = values[entries[k].column];
-        if (cv == InferenceReal(0))
-          continue;
-        score = float(
-            static_cast<InferenceReal>(entries[k].weight) * cv * rowValue +
-            static_cast<InferenceReal>(score));
+    if (l.dense) {
+      const float *mat = l.denseMatrix.data();
+      if (nzCount == dim) {
+        for (unsigned row = 0; row < dim; ++row) {
+          const InferenceReal rowValue = values[row];
+          const float *mRow = mat + std::size_t(row) * dim;
+          for (unsigned col = 0; col < dim; ++col) {
+            score = float(
+                static_cast<InferenceReal>(mRow[col]) * values[col] * rowValue +
+                static_cast<InferenceReal>(score));
+          }
+        }
+      } else {
+        for (unsigned r = 0; r < nzCount; ++r) {
+          const InferenceReal rowValue = nzVal[r];
+          const float *mRow = mat + std::size_t(nzIdx[r]) * dim;
+          for (unsigned c = 0; c < nzCount; ++c) {
+            score = float(
+                static_cast<InferenceReal>(mRow[nzIdx[c]]) * nzVal[c] * rowValue +
+                static_cast<InferenceReal>(score));
+          }
+        }
+      }
+    } else {
+      const auto *entries = l.entries.data();
+      for (unsigned r = 0; r < nzCount; ++r) {
+        const unsigned row = nzIdx[r];
+        const InferenceReal rowValue = nzVal[r];
+        const auto span = l.rows[row];
+        for (unsigned k = span.begin; k < span.end; ++k) {
+          const InferenceReal cv = values[entries[k].column];
+          if (cv == InferenceReal(0))
+            continue;
+          score = float(
+              static_cast<InferenceReal>(entries[k].weight) * cv * rowValue +
+              static_cast<InferenceReal>(score));
+        }
       }
     }
     if (!std::isfinite(float(score)))
@@ -158,6 +241,18 @@ std::vector<float> inferOwnerTaskCompiled(const CompiledBrainInference &m,
   for (auto &score : scores)
     score = float(static_cast<InferenceReal>(score) / sum);
   return scores;
+}
+std::vector<float> inferOwnerTaskCompiled(const CompiledBrainInference &m,
+                                          const std::int32_t *features,
+                                          std::size_t count) {
+  if (count != m.dimension || m.dimension == 0 || m.dimension > 128u ||
+      m.layers.empty())
+    throw std::invalid_argument("owner brain feature dimensions");
+  if (m.activeLayers < 2u)
+    return std::vector<float>(m.layers.size(), float(1.L / m.layers.size()));
+  std::vector<float> layerValues(m.layers.size() * m.dimension);
+  quantizeCompiledBrainFeatures(m, features, count, nullptr, layerValues.data());
+  return inferOwnerTaskCompiledFromValues(m, layerValues.data());
 }
 std::vector<float> inferOwnerTask(const BrainInferenceModel &m,
                                   const std::vector<std::int32_t> &features) {

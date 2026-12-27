@@ -25,8 +25,14 @@ struct CompiledBrainInference {
   struct Layer {
     float observations = 0.0f, outside = 0.0f;
     std::vector<std::array<float, 12>> nodes;
+    // Canonical equivalence class (0..11) for each of the 12 quantized bins
+    // (<0, 0..9, >=10) per feature: equal float bit-patterns map to the same
+    // class so bin-keyed memoization maximizes hit rate while staying bit-exact.
+    std::vector<std::array<std::uint8_t, 12>> binEquiv;
     std::vector<RowSpan> rows;
     std::vector<NonZeroEntry> entries;
+    bool dense = false;
+    std::vector<float> denseMatrix;
   };
   unsigned dimension = 0;
   unsigned activeLayers = 0;
@@ -34,6 +40,15 @@ struct CompiledBrainInference {
 };
 void validateBrainInference(const BrainInferenceModel &);
 CompiledBrainInference compileBrainInference(const BrainInferenceModel &);
+// Quantizes features into per-layer float values and canonical equivalence-class
+// bin keys (size = m.layers.size() * m.dimension).
+void quantizeCompiledBrainFeatures(const CompiledBrainInference &,
+                                   const std::int32_t *features,
+                                   std::size_t count,
+                                   std::uint8_t *eqBinsOut,
+                                   float *valuesOut);
+std::vector<float> inferOwnerTaskCompiledFromValues(
+    const CompiledBrainInference &, const float *layerValues);
 std::vector<float> inferOwnerTaskCompiled(const CompiledBrainInference &,
                                           const std::int32_t *features,
                                           std::size_t count);

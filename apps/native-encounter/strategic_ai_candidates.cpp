@@ -19,7 +19,8 @@ struct ConcealedEvadePlan {
 std::optional<ConcealedEvadePlan> findConcealedEvadeDestination(
     cs::Continuation &c, const Profile &profile,
     cs::NativeCreatureGeometry &geometry, unsigned owner,
-    const std::vector<unsigned> &members) {
+    const std::vector<unsigned> &members,
+    cs::NativeCampaignScoreCache *scoreCache) {
   if (members.empty() || owner >= 8u)
     return std::nullopt;
   const auto &lead = c.world.creatures.at(members.front());
@@ -43,7 +44,7 @@ std::optional<ConcealedEvadePlan> findConcealedEvadeDestination(
 
   auto probeMetrics = [&](m::Cell dest) {
     return cs::probeNativeCampaignTailMetrics(
-        c, profile.native, owner, members, dest, true, 150);
+        c, profile.native, owner, members, dest, true, 150, scoreCache);
   };
 
   std::optional<ConcealedEvadePlan> best;
@@ -348,7 +349,8 @@ void evaluateEvadeDetection(StrategicCandidateContext &ctx,
   if (!anyDetected && !hostileClosing)
     return;
   if (auto evadePlan = findConcealedEvadeDestination(
-          ctx.c, ctx.profile, ctx.geometry, ctx.owner, ctx.members)) {
+          ctx.c, ctx.profile, ctx.geometry, ctx.owner, ctx.members,
+          &ctx.scoreCache)) {
     const auto brainScore = cs::scoreNativeCampaignTask(
         ctx.c, ctx.profile.native, 10u, ctx.owner, ctx.members,
         evadePlan->destination,

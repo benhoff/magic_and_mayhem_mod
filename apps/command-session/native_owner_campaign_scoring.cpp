@@ -53,15 +53,17 @@ std::uint64_t brainModelFingerprint(const model::BrainInferenceModel &m) noexcep
 
 struct CompiledBrainCacheSlot {
   static constexpr std::size_t kMaxMemoDim = 80u;
+  static constexpr std::size_t kMemoLayers = 3u;
+  static constexpr std::size_t kMaxBinBytes = kMaxMemoDim * kMemoLayers;
   static constexpr std::size_t kMemoWays = 4u;
   static constexpr std::size_t kMemoSets = 512u; // 2048 total entries (power of 2)
   static constexpr std::size_t kMemoSize = kMemoSets * kMemoWays;
   struct MemoEntry {
     std::uint64_t hash = 0;
-    std::uint8_t count = 0;
+    std::uint16_t binBytes = 0;
     bool valid = false;
     std::array<float, 3> probs{};
-    std::array<std::int32_t, kMaxMemoDim> features{};
+    std::array<std::uint8_t, kMaxBinBytes> eqBins{};
   };
   const model::BrainInferenceModel *ptr = nullptr;
   std::uint64_t fingerprint = 0;
@@ -101,24 +103,38 @@ CompiledBrainCacheSlot &cachedCompiledBrainSlot(
 bool inferMemoizedCompiledBrain3(
     CompiledBrainCacheSlot &slot, const std::int32_t *features,
     std::size_t count, std::array<float, 3> &out) {
-  if (!features || slot.compiled.layers.size() != 3u || count == 0u ||
-      count > CompiledBrainCacheSlot::kMaxMemoDim ||
+  if (!features || slot.compiled.layers.size() != CompiledBrainCacheSlot::kMemoLayers ||
+      count == 0u || count > CompiledBrainCacheSlot::kMaxMemoDim ||
       count != slot.compiled.dimension) {
     return false;
   }
-  std::uint64_t h = 14695981039346656037ull ^ count;
-  const std::size_t pairs = count / 2u;
-  for (std::size_t i = 0; i < pairs; ++i) {
+  if (slot.compiled.activeLayers < 2u) {
+    const float uniform = float(1.L / slot.compiled.layers.size());
+    out = {uniform, uniform, uniform};
+    return true;
+  }
+  const std::size_t binBytes = count * CompiledBrainCacheSlot::kMemoLayers;
+  std::array<std::uint8_t, CompiledBrainCacheSlot::kMaxBinBytes> eqBins{};
+  std::array<float, CompiledBrainCacheSlot::kMaxBinBytes> layerValues{};
+  // Quantize to canonical equivalence-class bins first: two feature vectors
+  // that map to identical per-layer quantized float values produce bit-exact
+  // identical probabilities, collapsing dozens of nearby-travel misses into
+  // memo hits.
+  model::quantizeCompiledBrainFeatures(
+      slot.compiled, features, count, eqBins.data(), layerValues.data());
+  std::uint64_t h = 14695981039346656037ull ^ binBytes;
+  const std::size_t words = binBytes / 8u;
+  for (std::size_t i = 0; i < words; ++i) {
     std::uint64_t word = 0;
-    std::memcpy(&word, features + i * 2u, sizeof(word));
+    std::memcpy(&word, eqBins.data() + i * 8u, sizeof(word));
     h ^= word;
     h *= 1099511628211ull;
   }
-  if ((count & 1u) != 0u) {
-    h ^= std::uint64_t(std::uint32_t(features[count - 1u]));
+  for (std::size_t i = words * 8u; i < binBytes; ++i) {
+    h ^= eqBins[i];
     h *= 1099511628211ull;
   }
-  // SplitMix64 avalanche so differences in upper-32-bit tail features spread across all set bits.
+  // SplitMix64 avalanche so differences in upper tail bins spread across all set bits.
   h ^= h >> 30;
   h *= 0xbf58476d1ce4e5b9ull;
   h ^= h >> 27;
@@ -134,23 +150,23 @@ bool inferMemoizedCompiledBrain3(
   const std::size_t base = setIdx * CompiledBrainCacheSlot::kMemoWays;
   for (std::size_t w = 0; w < CompiledBrainCacheSlot::kMemoWays; ++w) {
     const auto &e = table[base + w];
-    if (e.valid && e.hash == h && e.count == count &&
-        std::memcmp(e.features.data(), features, count * sizeof(std::int32_t)) ==
-            0) {
+    if (e.valid && e.hash == h && e.binBytes == binBytes &&
+        std::memcmp(e.eqBins.data(), eqBins.data(), binBytes) == 0) {
       out = e.probs;
       return true;
     }
   }
-  const auto probs = model::inferOwnerTaskCompiled(slot.compiled, features, count);
+  const auto probs = model::inferOwnerTaskCompiledFromValues(
+      slot.compiled, layerValues.data());
   if (probs.size() != 3u)
     return false;
   for (std::size_t w = CompiledBrainCacheSlot::kMemoWays - 1u; w > 0u; --w)
     table[base + w] = table[base + w - 1u];
   auto &dst = table[base];
   dst.hash = h;
-  dst.count = std::uint8_t(count);
+  dst.binBytes = std::uint16_t(binBytes);
   dst.probs = {probs[0], probs[1], probs[2]};
-  std::memcpy(dst.features.data(), features, count * sizeof(std::int32_t));
+  std::memcpy(dst.eqBins.data(), eqBins.data(), binBytes);
   dst.valid = true;
   out = dst.probs;
   return true;
@@ -1085,10 +1101,61 @@ struct NativeCampaignScoreCache::Impl {
     unsigned slot = 0u;
     int fromRegion = -1;
     int speed = 1;
+    std::array<std::uint8_t, sizeof(reconstruction::CreatureMovementParameters)> movBytes{};
     reconstruction::CreatureMovementParameters movement{};
   };
+  struct NearestRegionKey {
+    int x = 0, y = 0, z = 0;
+    std::array<std::uint8_t, sizeof(reconstruction::CreatureMovementParameters)> movBytes{};
+    bool operator==(const NearestRegionKey &o) const noexcept {
+      return x == o.x && y == o.y && z == o.z && movBytes == o.movBytes;
+    }
+  };
+  struct NearestRegionKeyHash {
+    std::size_t operator()(const NearestRegionKey &k) const noexcept {
+      std::uint64_t h = 14695981039346656037ull;
+      auto mix = [&](std::uint64_t v) noexcept { h ^= v; h *= 1099511628211ull; };
+      mix(std::uint64_t(std::uint32_t(k.x)));
+      mix(std::uint64_t(std::uint32_t(k.y)));
+      mix(std::uint64_t(std::uint32_t(k.z)));
+      for (std::uint8_t b : k.movBytes)
+        mix(b);
+      return std::size_t(h);
+    }
+  };
   std::vector<CachedMemberRegionalInfo> memberRegionalInfo;
+  std::unordered_map<NearestRegionKey, int, NearestRegionKeyHash> nearestRegionCache;
   std::unordered_map<std::uint64_t, SingleMemberRegionalProbe> regionalProbeCache;
+  std::unordered_map<unsigned, model::OwnerPlannerActor> plannerActorCache;
+  std::unordered_map<std::uint64_t, model::OwnerTask6ResourceActor> resourceActorCache;
+
+  const model::OwnerPlannerActor &getPlannerActor(
+      const Continuation &c, const NativeCreatureProfile &p, unsigned slot) {
+    if (const auto it = plannerActorCache.find(slot); it != plannerActorCache.end())
+      return it->second;
+    return plannerActorCache.emplace(slot, campaignPlannerActor(c, p, slot)).first->second;
+  }
+
+  const model::OwnerTask6ResourceActor &getResourceActor(
+      const Continuation &c, unsigned slot, unsigned observerOwner) {
+    const std::uint64_t key = (std::uint64_t(observerOwner) << 32) | slot;
+    if (const auto it = resourceActorCache.find(key); it != resourceActorCache.end())
+      return it->second;
+    return resourceActorCache
+        .emplace(key, group_planner_detail::buildNativeTaskResourceActor(c, slot, observerOwner))
+        .first->second;
+  }
+
+  int getNearestRegion(const Continuation &c, model::Cell dest,
+                       const CachedMemberRegionalInfo &info) {
+    const NearestRegionKey key{dest.x, dest.y, dest.z, info.movBytes};
+    if (const auto it = nearestRegionCache.find(key);
+        it != nearestRegionCache.end())
+      return it->second;
+    const int reg = nearestRegionForCell(c, dest, &info.movement);
+    nearestRegionCache.emplace(key, reg);
+    return reg;
+  }
 
   struct ScoreResultEntry {
     unsigned kind = 0u;
@@ -1158,6 +1225,7 @@ struct NativeCampaignScoreCache::Impl {
     CachedMemberRegionalInfo info;
     info.slot = slot;
     info.movement = memberRegionalMovement(c, p, slot);
+    std::memcpy(info.movBytes.data(), &info.movement, sizeof(info.movement));
     info.fromRegion =
         (member.region >= 0 && unsigned(member.region) < count)
             ? member.region
@@ -1290,11 +1358,9 @@ struct NativeCampaignScoreCache::Impl {
         if (slot < c.world.creatures.size() &&
             c.world.creatures[slot].ai.active &&
             c.world.creatures[slot].ai.health != 0u) {
-          sourceStats.push_back(campaignPlannerActor(c, p, slot));
+          sourceStats.push_back(getPlannerActor(c, p, slot));
           if (useSpellWeights)
-            sourceRes.push_back(
-                group_planner_detail::buildNativeTaskResourceActor(c, slot,
-                                                                   owner));
+            sourceRes.push_back(getResourceActor(c, slot, owner));
           if (sourceStats.size() >= 125u)
             break;
         }
@@ -1309,11 +1375,9 @@ struct NativeCampaignScoreCache::Impl {
         if (slot < c.world.creatures.size() &&
             c.world.creatures[slot].ai.active &&
             c.world.creatures[slot].ai.health != 0u) {
-          targetStats.push_back(campaignPlannerActor(c, p, slot));
+          targetStats.push_back(getPlannerActor(c, p, slot));
           if (useSpellWeights)
-            targetRes.push_back(
-                group_planner_detail::buildNativeTaskResourceActor(c, slot,
-                                                                   owner));
+            targetRes.push_back(getResourceActor(c, slot, owner));
           if (targetStats.size() >= 125u)
             break;
         }
@@ -1443,7 +1507,7 @@ SingleMemberRegionalProbe probeMemberRegionalPathWithCache(
   auto &impl = *cache->impl;
   const auto &info = impl.getMemberRegionalInfo(c, p, slot);
   const int from = info.fromRegion;
-  const int to = nearestRegionForCell(c, destination, &info.movement);
+  const int to = impl.getNearestRegion(c, destination, info);
   if (from < 0 || to < 0)
     return {};
   if (from == to) {

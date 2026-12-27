@@ -119,7 +119,7 @@ void buildOwnerMemoryGroups(
   }
   auto &roots = s.nodes[0].children;
   for (;;) {
-    int best = INT_MAX, middle = -1;
+    int best = services.skipUnmergeablePairs ? 101 : INT_MAX, middle = -1;
     unsigned first = 0, second = 0;
     for (unsigned i = 0; i < roots.size(); ++i)
       for (unsigned j = i + 1; j < roots.size(); ++j) {

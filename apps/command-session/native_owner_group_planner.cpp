@@ -235,6 +235,7 @@ void prepareHostileGroupEvaluator(Continuation &c, NativeOwnerPlanner &s,
   }
 
   model::OwnerMemoryGroupServices lower;
+  lower.skipUnmergeablePairs = true;
   const reconstruction::CreatureMovementParameters shape{4, 1, 1, 3, 0, 0, 0};
   lower.regional = [&](int a, int b, int &middle) {
     return model::regionalDangerCenter(c.native.regions, a, b, shape,

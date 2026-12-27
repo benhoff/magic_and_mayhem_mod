@@ -15,6 +15,10 @@ struct OwnerMemoryGroups {
 struct OwnerMemoryGroupServices {
   std::function<bool(int, int, int &)> regional;
   std::function<bool(Cell, Cell)> line;
+  // When true, skip reachability queries for pairs whose distance metric
+  // already exceeds the 100-unit merge threshold (preserves identical output
+  // groups while avoiding wasted cross-map regional A* searches).
+  bool skipUnmergeablePairs = false;
 };
 // 413330: clear nodes at the knowledge epoch boundary; a nonempty cache is
 // reused. Node0 owns ordered top-level groups. Leaves retain anonymous keys.
