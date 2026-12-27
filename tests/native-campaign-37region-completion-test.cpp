@@ -217,6 +217,123 @@ std::optional<cs::model::Cell> findStandInBox(const enc::CampaignMissionSession 
   return std::nullopt;
 }
 
+// Unweighted full-map 3D walkable BFS pathfinder over the map's native geometry
+// (|dz| <= 1 ground steps, toroidal XY wrap). Escapes arbitrarily deep concave cliffs,
+// mountain trails, labyrinths, and castle walls in ~1-2 ms.
+std::vector<cs::model::Cell> findWalkablePath(const enc::CampaignMissionSession &session,
+                                              unsigned actorSlot,
+                                              cs::model::Cell start,
+                                              cs::model::Cell goal,
+                                              int maxVisited = 25000,
+                                              bool *reachedGoalOut = nullptr) {
+  if (reachedGoalOut)
+    *reachedGoalOut = false;
+  std::vector<cs::model::Cell> result;
+  auto cont = session.continuation();
+  const auto dims = cont.world.dimensions;
+  if (actorSlot >= cont.world.creatures.size() || dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+    return result;
+  if (start.x < 0 || start.x >= dims.x || start.y < 0 || start.y >= dims.y ||
+      start.z < 1 || start.z >= dims.z - 1)
+    return result;
+  const auto &actor = cont.world.creatures[actorSlot];
+  cs::NativeCreatureGeometry geom(cont, session.profile().native);
+  const int waterLevel = int(session.profile().waterLevel);
+  const bool allowWater = (start.z <= waterLevel || goal.z <= waterLevel);
+
+  const int xy = dims.x * dims.y;
+  const int total = xy * dims.z;
+  auto idxOf = [&](int x, int y, int z) -> int { return (z * dims.y + y) * dims.x + x; };
+  auto distGoal = [&](int x, int y, int z) -> int {
+    int dx = std::abs(x - goal.x);
+    if (dx > dims.x / 2)
+      dx = dims.x - dx;
+    int dy = std::abs(y - goal.y);
+    if (dy > dims.y / 2)
+      dy = dims.y - dy;
+    return std::max(dx, dy) + 2 * std::abs(z - goal.z);
+  };
+
+  std::vector<int> parent(std::size_t(total), -2);
+  std::queue<int> q;
+  const int startIdx = idxOf(start.x, start.y, start.z);
+  parent[std::size_t(startIdx)] = -1;
+  q.push(startIdx);
+  int bestIdx = startIdx;
+  int bestH = distGoal(start.x, start.y, start.z);
+  bool reached = (bestH <= 1);
+
+  int visited = 0;
+  while (!q.empty() && visited < maxVisited && !reached) {
+    const int cur = q.front();
+    q.pop();
+    ++visited;
+    const int cz = cur / xy;
+    const int rem = cur % xy;
+    const int cy = rem / dims.x;
+    const int cx = rem % dims.x;
+    for (int dy = -1; dy <= 1; ++dy) {
+      const int ny = (cy + dy + dims.y) % dims.y;
+      for (int dx = -1; dx <= 1; ++dx) {
+        if (dx == 0 && dy == 0)
+          continue;
+        const int nx = (cx + dx + dims.x) % dims.x;
+        for (int dz : {0, 1, -1}) {
+          const int nz = cz + dz;
+          if (nz < 1 || nz >= dims.z - 1)
+            continue;
+          if (!allowWater && nz <= waterLevel)
+            continue;
+          const int nIdx = idxOf(nx, ny, nz);
+          if (parent[std::size_t(nIdx)] != -2)
+            continue;
+          const cs::model::Cell nCell{nx, ny, nz};
+          if (!geom.legal(actor, nCell) || !geom.ground(actor, nCell))
+            continue;
+          parent[std::size_t(nIdx)] = cur;
+          const int nh = distGoal(nx, ny, nz);
+          if (nh < bestH) {
+            bestH = nh;
+            bestIdx = nIdx;
+            if (nh <= 1) {
+              reached = true;
+              break;
+            }
+          }
+          q.push(nIdx);
+          break;
+        }
+        if (reached)
+          break;
+      }
+      if (reached)
+        break;
+    }
+  }
+  if (reachedGoalOut)
+    *reachedGoalOut = reached;
+  if (bestIdx == startIdx)
+    return result;
+  for (int v = bestIdx; v >= 0 && v != startIdx; v = parent[std::size_t(v)])
+    result.push_back(cs::model::Cell{(v % xy) % dims.x, (v % xy) / dims.x, v / xy});
+  std::reverse(result.begin(), result.end());
+  return result;
+}
+
+std::optional<cs::model::Cell> findWalkableWaypointToward(const enc::CampaignMissionSession &session,
+                                                          unsigned actorSlot,
+                                                          cs::model::Cell start,
+                                                          cs::model::Cell goal,
+                                                          int stepDist = 14,
+                                                          int maxVisited = 15000,
+                                                          bool *reachedGoalOut = nullptr) {
+  auto path = findWalkablePath(session, actorSlot, start, goal, maxVisited, reachedGoalOut);
+  if (path.empty())
+    return std::nullopt;
+  const std::size_t pick = std::min<std::size_t>(path.size() - 1u, std::size_t(std::max(1, stepDist - 1)));
+  return path[pick];
+}
+
 std::optional<cs::model::Cell> findLegalStandNearCell(const enc::CampaignMissionSession &session,
                                                       unsigned actorSlot,
                                                       cs::model::Cell center,
@@ -1057,6 +1174,14 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
   int bestRechargePoPDist = INT32_MAX;
   std::uint32_t rechargeSpriteIdx = UINT32_MAX;
   std::uint32_t rechargeSpriteWalkTicks = 0u;
+  std::map<unsigned, std::uint32_t> savSummonMarchUntil;
+  unsigned savSiegeLastTarget = UINT32_MAX;
+  unsigned savSiegeLastHp = UINT32_MAX;
+  std::uint32_t savSiegeStallTicks = 0u;
+  std::uint32_t savSiegeSuspendUntilTick = 0u;
+  std::vector<cs::model::Cell> bfsPortalPath;
+  cs::model::Cell bfsPortalGoal{-1, -1, -1};
+  std::uint32_t bfsPortalRecomputeTick = 0u;
   bool didCheckpoint = false;
   bool startedZeroManaArmy = false;
   bool marchingToFreshHugeBoss = false;
@@ -1853,6 +1978,12 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
     }
     std::vector<unsigned> combatSummons;
     for (unsigned s : playerSummons) {
+      // Reserve any ledge-switch summon (z >= 12 during hasPortalCollapseTrap open-portal switch)
+      // from being pulled off the battlement switch to fight ground Trolls!
+      if (fromSav && hasPortalCollapseTrap && !session.portals().empty() &&
+          s < session.continuation().world.creatures.size() &&
+          session.continuation().world.creatures[s].ai.position.z >= 12)
+        continue;
       if (popHolderSlots.count(s) == 0u)
         combatSummons.push_back(s);
     }
@@ -2096,8 +2227,8 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
                                                       : wantHoldersCount))) &&
                  !(woundedKeyNeedsCure && cm < 35u &&
                    !(carleonSecondBrownie || medSecondBrownie ||
-                     (maxManaFn() > 600u && rechargingMana && popHolderSummonCount == 0u &&
-                      otherFreePoPCount > 0u))) &&
+                     (maxManaFn() > 600u && wizPos.z >= 4 && rechargingMana &&
+                      popHolderSummonCount == 0u && otherFreePoPCount > 0u))) &&
                  !((!rechargingMana || maxManaFn() <= 600u || hasFlat5PoPKnightEscort) &&
                    marchingToFreshHugeBoss &&
                    cm < ((maxManaFn() > 600u && mapPopCount == 5u && !hasFlat5PoPKnightEscort &&
@@ -2155,13 +2286,18 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
                    nearCombatSummons < 2u && combatSummons.size() < 5u))) {
         const unsigned combatSp = pickCombatSummonSpell(allyNearForSummon);
         if (combatSp != 0u) {
+          const bool savOpenPortalReserve =
+              (fromSav && !session.portals().empty() && spellLearned(84u));
           const unsigned savReserve =
-              spellLearned(84u)
-                  ? (spellCost(84u) + (spellLearned(41u) ? spellCost(41u) : 0u) + 6u)
-                  : (spellLearned(41u) ? (spellCost(41u) + 12u) : 6u);
+              savOpenPortalReserve
+                  ? 120u
+                  : (spellLearned(84u)
+                         ? (spellCost(84u) + (spellLearned(41u) ? spellCost(41u) : 0u) + 6u)
+                         : (spellLearned(41u) ? (spellCost(41u) + 12u) : 6u));
           const unsigned reserveNear = fromSav ? savReserve : 95u;
           const unsigned reserveMore = fromSav ? (savReserve + 8u) : 150u;
-          if ((nearCombatSummons < 2u || fromSav) && cm >= spellCost(combatSp) + reserveNear)
+          if ((nearCombatSummons < 2u || fromSav) && cm >= spellCost(combatSp) + reserveNear &&
+              (!savOpenPortalReserve || combatSummons.size() < 2u))
             summonSpell = combatSp;
           else if (combatSummons.size() <
                        (hasFlat5PoPKnightEscort ? 3u : (unguardedPoPCount <= 1u ? 2u : 3u)) &&
@@ -2279,7 +2415,8 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
 
     // If a portal-wall COLLAPSE trap (e.g. Medieval R4 E113/E132 MS00 Shut In Portal) just
     // completed while portal bypass was active, stop bypassing immediately and walk into the portal!
-    if (maxMana > 600u && !exitGateBlocked && tick < portalBypassUntilTick) {
+    if ((maxMana > 600u || (fromSav && hasPortalCollapseTrap)) && !exitGateBlocked &&
+        tick < portalBypassUntilTick) {
       for (const auto &ev : events) {
         if (ev.valid && session.runner().isCompleted(ev.id) &&
             ev.type == ScenarioEventType::trap && ev.trap.terrainEvent &&
@@ -2357,14 +2494,15 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
             break;
         }
         const bool bypassPortalNow =
-            (hasPortalSwitchTrap && portalStallTicks >= 160u &&
-             chebDistXY(wizPos, *stand, dims) >= 2) ||
-            (fromSav && !spellLearned(84u) && !spellLearned(55u) &&
-             portalStallTicks >= 160u && chebDistXY(wizPos, *stand, dims) >= 2) ||
-            (portalStallTicks >= 160u && std::abs(wizPos.z - stand->z) >= 4 &&
-             chebDistXY(wizPos, *stand, dims) <= 10) ||
-            (portalStallTicks >= 360u && nearestHostileDist > 2 &&
-             chebDistXY(wizPos, *stand, dims) > 5);
+            !(fromSav && (wiz.ai.flying != 0 || wiz.flag104 != 0u)) &&
+            ((hasPortalSwitchTrap && portalStallTicks >= (fromSav && !hasPortalCollapseTrap && spellLearned(84u) ? 360u : 160u) &&
+              chebDistXY(wizPos, *stand, dims) >= 2) ||
+             (fromSav && !spellLearned(84u) && !spellLearned(55u) &&
+              portalStallTicks >= 160u && chebDistXY(wizPos, *stand, dims) >= 2) ||
+             (portalStallTicks >= 160u && std::abs(wizPos.z - stand->z) >= 4 &&
+              chebDistXY(wizPos, *stand, dims) <= 10) ||
+             (portalStallTicks >= 360u && nearestHostileDist > 2 &&
+              chebDistXY(wizPos, *stand, dims) > 5));
         if (bypassPortalNow) {
           portalBypassUntilTick = tick + (maxMana < 500u ? 2600u : 1200u);
           portalStallTicks = 0u;
@@ -2433,13 +2571,13 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
               continue;
             if (!completeDepsReady(ev))
               continue;
-            if (pass < 3) {
+            if (pass < 3 || fromSav) {
               const auto cdIt = triggerCooldownUntil.find(ev.id);
               if (cdIt != triggerCooldownUntil.end() && tick < cdIt->second)
                 continue;
             }
             const auto &cond = ev.conditions;
-            if (maxMana > 600u && cond.triggerArmy && !cond.triggerArmy->empty() &&
+            if ((maxMana > 600u || fromSav) && cond.triggerArmy && !cond.triggerArmy->empty() &&
                 !iequals(*cond.triggerArmy, loaded.missionConfig.playerArmy))
               continue; // Skip enemy-only trap switches (e.g. Medieval R4 E131 KreepinSocks)!
             const std::optional<std::string> locOpt =
@@ -2478,7 +2616,7 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
               if (!opensDoor)
                 continue;
             }
-            if (pass <= 1 && maxMana > 600u) {
+            if (pass <= 1 && (maxMana > 600u || (fromSav && hasPortalCollapseTrap))) {
               // On Medieval switch puzzles (e.g. R4 Altaripa: E99 Floor Switch 3 -> E100 PoP Gate
               // frees KreepinSocks to hit E131 -> E132 Shut In Portal!), skip decoy switches
               // (E101/E104) and already-collapsed targets (e.g. E112/E113 after E132 collapsed Shut In Portal).
@@ -2525,7 +2663,7 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
                 continue;
             }
             if (pass == 0) {
-              if (maxMana <= 600u) {
+              if (!(maxMana > 600u || (fromSav && hasPortalCollapseTrap))) {
                 if (locOpt->find("Portal") == std::string::npos &&
                     locOpt->find("portal") == std::string::npos)
                   continue; // Always hit Portal Switches (E101/E104/E112) before optional gates!
@@ -2542,7 +2680,8 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
                       chebDistXY(*stand, wizPos, dims) - (ev.id == lastGoalId ? 12 : 0) -
                       (unlocksGateWall ? 500
                                        : (unlocksPortalWall ? 300 : (unlocksPopGate ? 100 : 0)));
-                  if (maxMana <= 600u || swDist < bestSwDist) {
+                  const bool scoreAllSwitches = (maxMana > 600u || (fromSav && hasPortalCollapseTrap));
+                  if (!scoreAllSwitches || swDist < bestSwDist) {
                     bestSwDist = swDist;
                     goalKind = GoalKind::moveCell;
                     goalCell = *stand;
@@ -2551,17 +2690,17 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
                         (cond.excludeCreatureType && *cond.excludeCreatureType == 0) ||
                         (cond.triggerCreatureType && *cond.triggerCreatureType > 0);
                   }
-                  if (maxMana <= 600u)
+                  if (!scoreAllSwitches)
                     break;
                 }
               }
             }
-            if (maxMana <= 600u && goalKind != GoalKind::none)
+            if (!(maxMana > 600u || (fromSav && hasPortalCollapseTrap)) && goalKind != GoalKind::none)
               break;
           }
         }
-        if (maxMana < 500u && goalKind == GoalKind::none) {
-          // All portal-local bunker switches have completed (Celtic R7) -> head straight into portal!
+        if ((maxMana < 500u || fromSav) && goalKind == GoalKind::none) {
+          // All portal-local bunker switches have completed or cooled down -> head straight into portal!
           portalBypassUntilTick = 0u;
           portalStallTicks = 0u;
           bestPortalDist = INT32_MAX;
@@ -2762,13 +2901,13 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
               continue;
             if (!completeDepsReady(ev))
               continue;
-            if (pass < 3) {
+            if (pass < 3 || fromSav) {
               const auto cdIt = triggerCooldownUntil.find(ev.id);
               if (cdIt != triggerCooldownUntil.end() && tick < cdIt->second)
                 continue;
             }
             const auto &cond = ev.conditions;
-            if (maxMana > 600u && cond.triggerArmy && !cond.triggerArmy->empty() &&
+            if ((maxMana > 600u || fromSav) && cond.triggerArmy && !cond.triggerArmy->empty() &&
                 !iequals(*cond.triggerArmy, loaded.missionConfig.playerArmy))
               continue; // Skip enemy-only trap switches (e.g. Medieval R4 E131 KreepinSocks)!
             const std::optional<std::string> locOpt =
@@ -2807,7 +2946,7 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
               if (!opensDoor)
                 continue;
             }
-            if (pass <= 1 && maxMana > 600u) {
+            if (pass <= 1 && (maxMana > 600u || (fromSav && hasPortalCollapseTrap))) {
               // On Medieval switch puzzles (e.g. R4 Altaripa: E99 Floor Switch 3 -> E100 PoP Gate
               // frees KreepinSocks to hit E131 -> E132 Shut In Portal!), skip decoy switches
               // (E101/E104) and already-collapsed targets (e.g. E112/E113 after E132 collapsed Shut In Portal).
@@ -2854,7 +2993,7 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
                 continue;
             }
             if (pass == 0) {
-              if (maxMana <= 600u) {
+              if (!(maxMana > 600u || (fromSav && hasPortalCollapseTrap))) {
                 if (locOpt->find("Portal") == std::string::npos &&
                     locOpt->find("portal") == std::string::npos)
                   continue; // Always hit Portal Switches (E101/E104/E112) before optional gates!
@@ -2871,7 +3010,8 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
                       chebDistXY(*stand, wizPos, dims) - (ev.id == lastGoalId ? 12 : 0) -
                       (unlocksGateWall ? 500
                                        : (unlocksPortalWall ? 300 : (unlocksPopGate ? 100 : 0)));
-                  if (maxMana <= 600u || swDist < bestSwDist) {
+                  const bool scoreAllSwitches = (maxMana > 600u || (fromSav && hasPortalCollapseTrap));
+                  if (!scoreAllSwitches || swDist < bestSwDist) {
                     bestSwDist = swDist;
                     goalKind = GoalKind::moveCell;
                     goalCell = *stand;
@@ -2880,12 +3020,12 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
                         (cond.excludeCreatureType && *cond.excludeCreatureType == 0) ||
                         (cond.triggerCreatureType && *cond.triggerCreatureType > 0);
                   }
-                  if (maxMana <= 600u)
+                  if (!scoreAllSwitches)
                     break;
                 }
               }
             }
-            if (maxMana <= 600u && goalKind != GoalKind::none)
+            if (!(maxMana > 600u || (fromSav && hasPortalCollapseTrap)) && goalKind != GoalKind::none)
               break;
           }
         }
@@ -3741,23 +3881,48 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
                    ? std::min<unsigned>(rechargeHigh, std::max<unsigned>(34u, maxMana * 82u / 100u))
                    : std::min<unsigned>(rechargeHigh, std::max<unsigned>(28u, maxMana * 72u / 100u)))
             : rechargeHigh;
+    const bool savFinishingWeakBoss =
+        (fromSav && goalKind == GoalKind::killActor && goalActorSlot < c.world.creatures.size() &&
+         c.world.creatures[goalActorSlot].ai.type == 0u &&
+         c.world.creatures[goalActorSlot].ai.health <= 180u);
     const bool savUrgentAllySave =
         (fromSav && spellLearned(41u) &&
          !(!session.portals().empty() && !exitGateBlocked) &&
          urgentAllyToHeal < c.world.creatures.size() &&
          curMana >= spellCost(41u) &&
          c.world.creatures[urgentAllyToHeal].ai.health * 100u <
-             c.world.creatures[urgentAllyToHeal].ai.maximumHealth * 82u);
+             c.world.creatures[urgentAllyToHeal].ai.maximumHealth *
+                 (savFinishingWeakBoss ? 55u : 82u));
     const bool savSiegeEligible =
-        (fromSav && !isTutorial && !savUrgentAllySave && mapPopCount > 0u &&
-         wiz.ai.maximumHealth <= 400u && (spellLearned(21u) || spellLearned(6u)) &&
+        (fromSav && !isTutorial && !savUrgentAllySave && tick >= savSiegeSuspendUntilTick &&
+         mapPopCount > 0u && wiz.ai.maximumHealth <= 400u &&
+         (spellLearned(21u) || spellLearned(6u)) &&
          goalKind == GoalKind::killActor && goalActorSlot < c.world.creatures.size() &&
          c.world.creatures[goalActorSlot].ai.maximumHealth < 5000u &&
-         (spellLearned(21u) ||
-          c.world.creatures[goalActorSlot].ai.type == 0u ||
+         (c.world.creatures[goalActorSlot].ai.type == 0u ||
           c.world.creatures[goalActorSlot].ai.health >= 150u) &&
          pickCombatSummonSpell(false) != 0u);
     const bool savCommanderSiege = savSiegeEligible;
+    if (savCommanderSiege && spellLearned(84u)) {
+      const unsigned curTgtHp = c.world.creatures[goalActorSlot].ai.health;
+      if (goalActorSlot == savSiegeLastTarget && curTgtHp >= savSiegeLastHp) {
+        ++savSiegeStallTicks;
+      } else {
+        savSiegeLastTarget = goalActorSlot;
+        savSiegeLastHp = curTgtHp;
+        savSiegeStallTicks = 0u;
+      }
+      if (savSiegeStallTicks >= 360u &&
+          (curTgtHp <= 180u || !combatSummons.empty()) &&
+          curMana >= spellCost(84u) + spellCost(34u) + 35u &&
+          wiz.ai.health * 100u >= wiz.ai.maximumHealth * 80u) {
+        savSiegeSuspendUntilTick = tick + 360u;
+        savSiegeStallTicks = 0u;
+        rechargingMana = false;
+      }
+    } else if (goalKind != GoalKind::killActor) {
+      savSiegeStallTicks = 0u;
+    }
     if (!rechargingMana &&
         (curMana < effectiveRechargeLow || zeroManaEmergency || ornithopterLowOverBoss ||
          savCommanderSiege)) {
@@ -4061,9 +4226,78 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
           if (defCast)
             lastCombatCastTick = tick;
         }
-        for (unsigned s : combatSummons) {
-          if (s != bodyguardSlot)
-            (void)tryTarget(s, goalActorSlot);
+        if (spellLearned(21u)) {
+          auto orderSavSiegeSummon = [&](unsigned s, unsigned tgtSlot) {
+            if (s >= c.world.creatures.size() || tgtSlot >= c.world.creatures.size())
+              return;
+            const auto &sa = c.world.creatures[s];
+            const auto &ta = c.world.creatures[tgtSlot];
+            if (!isLiving(sa) || !isLiving(ta))
+              return;
+            const int sd = chebDistXY(sa.ai.position, ta.ai.position, dims);
+            if (sa.ai.target == int(tgtSlot) &&
+                (sa.ai.behavior == 3 || sa.ai.behavior == 9 ||
+                 sa.ai.behavior == 10 || sa.ai.behavior == 11))
+              return;
+            if (sa.ai.behavior == 2 && sa.ai.motion != 0 && sd > 10)
+              return;
+            if (sa.ai.target == int(tgtSlot) && sa.ai.behavior == 1 && sa.ai.motion == 0 &&
+                sd > 14 && tick >= savSummonMarchUntil[s]) {
+              savSummonMarchUntil[s] = tick + 32u;
+              if (auto wp = findWalkableWaypointToward(session, s, sa.ai.position, ta.ai.position, 14, 15000)) {
+                (void)tryMove(s, *wp);
+                return;
+              }
+            }
+            (void)tryTarget(s, tgtSlot);
+          };
+          unsigned siegeBlockerSlot = UINT32_MAX;
+          if (savSiegeStallTicks >= 200u) {
+            const auto &bp = c.world.creatures[goalActorSlot].ai.position;
+            int bestBd = 5;
+            for (unsigned h : curHostiles) {
+              if (h == goalActorSlot || h >= c.world.creatures.size() || !isLiving(c.world.creatures[h]))
+                continue;
+              const auto &hc = c.world.creatures[h];
+              if (hc.ai.maximumHealth >= 5000u)
+                continue;
+              const int bd = chebDistXY(bp, hc.ai.position, dims);
+              if (bd < bestBd) {
+                bestBd = bd;
+                siegeBlockerSlot = h;
+              }
+            }
+            if (savSiegeStallTicks >= 320u && (savSiegeStallTicks % 96u == 0u)) {
+              for (unsigned s : playerSummons) {
+                if (s >= c.world.creatures.size() || !isLiving(c.world.creatures[s]))
+                  continue;
+                const auto &sa = c.world.creatures[s];
+                if (sa.ai.motion == 0 && (sa.ai.type == 19u || sa.ai.type == 1u || popHolderSlots.count(s) > 0u) &&
+                    chebDistXY(sa.ai.position, bp, dims) <= 3) {
+                  const int ox = ((bp.x + 5) % dims.x + dims.x) % dims.x;
+                  const int oy = ((bp.y + 5) % dims.y + dims.y) % dims.y;
+                  if (auto away = findLegalStandNearCell(session, s, {ox, oy, sa.ai.position.z}, 3, false))
+                    (void)tryMove(s, *away);
+                }
+              }
+            }
+          }
+          unsigned sentCount = 0u;
+          for (unsigned s : combatSummons) {
+            if (s == bodyguardSlot)
+              continue;
+            const unsigned tgtForS =
+                (siegeBlockerSlot != UINT32_MAX && (sentCount % 2u == 0u))
+                    ? siegeBlockerSlot
+                    : goalActorSlot;
+            ++sentCount;
+            orderSavSiegeSummon(s, tgtForS);
+          }
+        } else {
+          for (unsigned s : combatSummons) {
+            if (s != bodyguardSlot)
+              (void)tryTarget(s, goalActorSlot);
+          }
         }
       } else {
       // Defend Cornelius on his recharge PoP (and defend threatened allies!) FIRST before
@@ -4694,16 +4928,19 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
                      ? 30u
                      : 40u)
               : 0u;
-      const unsigned cureReserve = std::max(
-          freshFlightFloor,
-          (isTutorial || tgt.ai.health <= 30u ||
-           (tgt.ai.type == 0u && tgt.ai.health <= 340u &&
-            wiz.ai.health * 100u >= wiz.ai.maximumHealth * 80u))
+      const unsigned cureReserve =
+          (fromSav && !spellLearned(41u))
               ? 0u
-              : ((maxMana >= 500u && playerSummons.size() >= 4u &&
-                  wiz.ai.health * 100u < wiz.ai.maximumHealth * 85u)
-                     ? 30u
-                     : 10u));
+              : std::max(
+                    freshFlightFloor,
+                    (isTutorial || tgt.ai.health <= 30u ||
+                     (tgt.ai.type == 0u && tgt.ai.health <= 340u &&
+                      wiz.ai.health * 100u >= wiz.ai.maximumHealth * 80u))
+                        ? 0u
+                        : ((maxMana >= 500u && playerSummons.size() >= 4u &&
+                            wiz.ai.health * 100u < wiz.ai.maximumHealth * 85u)
+                               ? 30u
+                               : 10u));
       // Save mana on weak non-wizard trash minions (<= 150 HP Goblins/Fauns in Greek R7 &
       // Medieval R2): when combatSummons are alive, let summons kill them for 0 mana; even
       // without summons, use 6-mp Fireball (71), NEVER 30-mp Lightning (72) on flat ground!
@@ -4905,6 +5142,7 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
         // the wizard is actively moving (motion != 0)!
         const bool fastMovingFarWizard =
             (tgtMovingWiz &&
+             !(fromSav && !spellLearned(89u) && spellLearned(71u)) &&
              d > ((maxMana > 600u && mapPopCount == 8u &&
                    (wiz.ai.flying != 0 || wiz.flag104 != 0u))
                       ? 7
@@ -5362,8 +5600,11 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
                (combatSummons.empty() || wiz.ai.behavior == 8)) ||
               (hasFlat5PoPKnightEscort && nearestHostileDist <= 1 && curMana >= 40u) ||
               (maxMana > 600u && !hasFlat5PoPKnightEscort && stagnantMoveTicks >= 24u &&
-               nearestHostileDist <= 1 && curMana >= spellCost(71u) + 20u)) &&
-             curMana >= spellCost(71u) + 14u);
+               nearestHostileDist <= 1 && curMana >= spellCost(71u) + 10u)) &&
+             curMana >= spellCost(71u) + ((maxMana > 600u && stagnantMoveTicks >= 24u &&
+                                           nearestHostileDist <= 1 && !(wizPos == goalCell))
+                                              ? 10u
+                                              : 14u));
         const bool saveForCure = (!isTutorial && rechargingMana && !weakPoPHarasser);
         const bool r4ReserveForLedgeSummon =
             (maxMana > 600u && hasPortalCollapseTrap && openPortalWaiting &&
@@ -5414,7 +5655,8 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
           (nearestHostileDist <= 6 ||
            (!needUrgentSelfCure &&
             (savUrgentAllySave ||
-             (goalKind == GoalKind::portal && (stagnantMoveTicks >= 24u || std::abs(goalCell.z - wizPos.z) >= 3)) ||
+             (goalKind == GoalKind::portal && bfsPortalPath.empty() &&
+              ((stagnantMoveTicks >= 36u && wizPos.z >= 2) || std::abs(goalCell.z - wizPos.z) >= 3)) ||
              ((goalKind == GoalKind::pickupObject || goalKind == GoalKind::dropArtifact) && d >= 10) ||
              (goalKind == GoalKind::rechargePoP && savCommanderSiege &&
               curMana >= 85u)))) &&
@@ -5572,7 +5814,8 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
           }
         }
       } else if (goalKind == GoalKind::moveCell &&
-                 ((maxMana > 600u && openPortalWaiting && tick < portalBypassUntilTick)
+                 (((maxMana > 600u || (fromSav && hasPortalCollapseTrap)) && openPortalWaiting &&
+                   tick < portalBypassUntilTick)
                       ? (wizPos == goalCell)
                       : (d <= 1 && (maxMana <= 600u || std::abs(wizPos.z - goalCell.z) <= 2))) &&
                  goalEventId != 0u) {
@@ -5853,6 +6096,47 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
           if (bestEsc)
             moveGoal = *bestEsc;
         }
+        // Persistent full-map 3D walkable BFS route follower strictly for stalled fromSav
+        // open-portal walks (e.g. Medieval R15 chamber walls blocking direct line to (81,79,2)):
+        if (fromSav && goalKind == GoalKind::portal && !wiz.ai.flying && wiz.flag104 == 0u) {
+          if (!(bfsPortalGoal == moveGoal) ||
+              (chebDistXY(wizPos, moveGoal, dims) <= 2 && std::abs(wizPos.z - moveGoal.z) <= 1)) {
+            bfsPortalPath.clear();
+          }
+          while (!bfsPortalPath.empty() &&
+                 chebDistXY(wizPos, bfsPortalPath.front(), dims) <= 3 &&
+                 std::abs(wizPos.z - bfsPortalPath.front().z) <= 1) {
+            bfsPortalPath.erase(bfsPortalPath.begin());
+          }
+          if (!bfsPortalPath.empty() && stagnantMoveTicks >= 36u &&
+              tick >= bfsPortalRecomputeTick + 48u) {
+            bfsPortalPath.clear();
+          }
+          if (bfsPortalPath.empty() &&
+              (stagnantMoveTicks >= 24u || goalStallTicks >= 48u) &&
+              tick >= bfsPortalRecomputeTick + 48u) {
+            bool reachedBfs = false;
+            auto fullPath = findWalkablePath(session, 0u, wizPos, moveGoal, 25000, &reachedBfs);
+            bfsPortalRecomputeTick = tick;
+            if (!fullPath.empty() &&
+                (reachedBfs ||
+                 (fullPath.size() >= 6u &&
+                  dist3D(fullPath.back(), moveGoal, dims) + 6 < dist3D(wizPos, moveGoal, dims)))) {
+              bfsPortalPath = std::move(fullPath);
+              bfsPortalGoal = moveGoal;
+            } else {
+              // Truly sealed off from the open portal by a closed door/wall -> accelerate
+              // portal-bypass switch discovery instead of wiggling against the closed door!
+              portalStallTicks += 80u;
+            }
+          }
+          if (!bfsPortalPath.empty()) {
+            const std::size_t look = std::min<std::size_t>(bfsPortalPath.size() - 1u, 10u);
+            moveGoal = bfsPortalPath[look];
+          }
+        } else {
+          bfsPortalPath.clear();
+        }
         bool exactPoPTrigger = false;
         if (goalKind == GoalKind::moveCell && loaded.profile.mps) {
           for (const auto &pp : loaded.profile.mps->powerPoints) {
@@ -5868,8 +6152,8 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
                  ? (wiz.destination == moveGoal)
                  : (dist3D(wiz.destination, moveGoal, dims) <= 2));
         const bool exactSwitchGround =
-            (maxMana > 600u && hasPortalCollapseTrap && openPortalWaiting &&
-             tick < portalBypassUntilTick && goalKind == GoalKind::moveCell);
+            ((maxMana > 600u || (fromSav && hasPortalCollapseTrap)) && hasPortalCollapseTrap &&
+             openPortalWaiting && tick < portalBypassUntilTick && goalKind == GoalKind::moveCell);
         // Medieval R4 (Altaripa) authentic 3D puzzle (Hermes Tip, EVENT_84):
         // High z=14 floor switches (E99 -> E100 PoP Gate -> KreepinSocks -> E132 Shut In Portal)
         // have no stairs from z=4; summon a 7-mp Brownie (SPELL_1) from the z=8 podium onto the
@@ -5909,7 +6193,12 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
                         << goalCell.z << ") mot=" << int(lsa.ai.motion) << "\n";
             }
           } else {
-            const unsigned ledgeSp = pickGroundSummonSpell();
+            const unsigned ledgeSp =
+                (fromSav && spellLearned(21u) && curMana >= spellCost(21u) + 20u)
+                    ? 21u
+                    : ((fromSav && spellLearned(8u) && curMana >= spellCost(8u) + 20u)
+                           ? 8u
+                           : pickGroundSummonSpell());
             if (ledgeSp != 0u && curMana >= spellCost(ledgeSp) && tick >= lastSummonTick + 48u) {
               bool castLedgeOk = false;
               cs::model::Cell castTarget{};
@@ -6011,11 +6300,16 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
               }
             }
           }
-          if (trigSummon != UINT32_MAX) {
+          if (trigSummon != UINT32_MAX && goalStallTicks < 120u) {
             const auto &tsa = c.world.creatures[trigSummon];
             if (!(tsa.destination == goalCell) || tsa.ai.motion == 0u)
               (void)tryMove(trigSummon, goalCell);
           } else {
+            if (trigSummon != UINT32_MAX) {
+              const auto &tsa = c.world.creatures[trigSummon];
+              if (!(tsa.destination == goalCell) || tsa.ai.motion == 0u)
+                (void)tryMove(trigSummon, goalCell);
+            }
             const unsigned trigSp = pickGroundSummonSpell();
             if (trigSp != 0u && curMana >= spellCost(trigSp) && tick >= lastSummonTick + 48u) {
               bool castTrigOk =
