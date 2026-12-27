@@ -111,6 +111,7 @@ struct Profile {
   struct WizardAnimMotionEntry {
     std::array<std::uint32_t, 48> type_d8{};
     unsigned animationAsset = UINT32_MAX;
+    std::string animBase; // Case-preserved Creatures/<animBase>.{ani,spr} stem
   };
   std::map<std::string, WizardAnimMotionEntry> wizardAnimMotionSamples;
   std::vector<unsigned> wizardTeams;

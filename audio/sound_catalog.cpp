@@ -2038,6 +2038,11 @@ bool SoundCatalogPlayer::playSoundIdAt(std::int32_t soundId,
     const auto mix = computeSpatialMix(catalog_.tuning(), listener_, emitter);
     if (!mix.audible) {
         ++culledDistanceCount_;
+        if (playTraceCallback_) {
+            playTraceCallback_(PlayTraceRecord{
+                soundId, soundId, /*is3D=*/true, /*isLoop=*/false,
+                mix.volumeAttenuation, mix.pan, channel, /*culled=*/true});
+        }
         return false;
     }
     return playSoundIdImpl(soundId, nowMs, mix.volumeAttenuation, mix.pan, cooldownMs, channel, true);
@@ -2084,6 +2089,11 @@ bool SoundCatalogPlayer::playPe32SoundIdAt(std::int32_t soundId,
     const auto mix = computePe32SpatialMix(catalog_.tuning(), listener_, emitter);
     if (!mix.audible) {
         ++culledDistanceCount_;
+        if (playTraceCallback_) {
+            playTraceCallback_(PlayTraceRecord{
+                soundId, soundId, /*is3D=*/true, /*isLoop=*/false,
+                mix.volumeAttenuation, mix.pan, channel, /*culled=*/true});
+        }
         return false;
     }
     return playSoundIdImpl(soundId, nowMs, mix.volumeAttenuation, mix.pan, cooldownMs, channel,

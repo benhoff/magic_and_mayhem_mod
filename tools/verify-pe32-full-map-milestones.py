@@ -168,8 +168,9 @@ def _build_medieval6_commands() -> str:
     lines.extend([
         f"attack_owner {t} 0 2",
         f"cast_owner {t+35} 41 0 1",
-        f"move {t+48} 0 11 8 7",
-        f"move {t+280} 0 11 8 7",
+        f"move {t+48} 0 45 14 7",
+        f"move {t+140} 0 11 8 7",
+        f"move {t+320} 0 11 8 7",
         f"move {t+520} 0 11 8 7",
         f"move_portal {t+660} 0",
         f"move_portal {t+800} 0",

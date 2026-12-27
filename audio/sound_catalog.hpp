@@ -558,6 +558,7 @@ public:
         std::int32_t volume = 0;          // Effective attenuation in millibels [-10000, 0]
         std::int32_t pan = 0;             // Stereo pan [-10000, 10000]
         AudioChannel channel = AudioChannel::spells;
+        bool culled = false;              // True when authentically culled by PE32 distance/FOW
     };
     using PlayTraceCallback = std::function<void(const PlayTraceRecord&)>;
     void setPlayTraceCallback(PlayTraceCallback cb) { playTraceCallback_ = std::move(cb); }

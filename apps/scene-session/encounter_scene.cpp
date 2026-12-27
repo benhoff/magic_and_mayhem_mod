@@ -158,6 +158,14 @@ SceneManifest realmSceneManifest(const encounter::Profile &profile,
       manifest.assets.push_back({id, recipe});
   };
 
+  std::unordered_map<unsigned, std::string> assetToWizardAnim;
+  for (const auto &[key, entry] : profile.wizardAnimMotionSamples) {
+    if (entry.animationAsset < profile.native.animation.size()) {
+      assetToWizardAnim[entry.animationAsset] =
+          entry.animBase.empty() ? key : entry.animBase;
+    }
+  }
+
   for (unsigned i = 0; i < profile.native.animation.size(); ++i) {
     if (encounter::isRealmBattle(profile.bytes) && i == 0) {
       const std::string animBase =
@@ -178,6 +186,22 @@ SceneManifest realmSceneManifest(const encounter::Profile &profile,
       addManifestAssetOnce(
           id, {assets::ResourceImageFormat::sprite, "Creatures/" + animBase + ".spr",
                "Creatures/" + animBase + ".ani", {}, {}});
+      continue;
+    }
+    if (const auto wit = assetToWizardAnim.find(i); wit != assetToWizardAnim.end()) {
+      const std::string animBase = trimWizardAnimBase(wit->second);
+      const assets::ResourceId id = wizardResourceIdForAnim(animBase);
+      manifest.nativeAnimations.push_back(id);
+      const bool alreadyPresent = std::any_of(
+          manifest.assets.begin(), manifest.assets.end(),
+          [&](const auto &entry) {
+            return entry.id.kind == id.kind && entry.id.name == id.name;
+          });
+      if (!alreadyPresent) {
+        manifest.assets.push_back(
+            {id, {assets::ResourceImageFormat::sprite, "Creatures/" + animBase + ".spr",
+                  "Creatures/" + animBase + ".ani", {}, {}}});
+      }
       continue;
     }
     if (const auto it = assetToSpecies.find(i); it != assetToSpecies.end()) {
@@ -286,8 +310,10 @@ EncounterScene EncounterScene::openMission(const std::filesystem::path &install,
   auto loaded = encounter::loadInstalledCampaignMission(install, options);
   const auto bytes = encounter::readMissionCheckpointFile(checkpointPath);
   const auto cp = encounter::decodeMissionCheckpoint(bytes);
-  if (!cp.simulationState.campaign.empty() && loaded.profile.bytes != cp.simulationState.campaign)
+  if (!cp.simulationState.campaign.empty() && loaded.profile.bytes != cp.simulationState.campaign) {
     loaded.profile = encounter::decodeInputs(cp.simulationState.campaign);
+    encounter::populateWizardAnimMotionBanks(install, loaded.profile);
+  }
   auto mission = loaded.resume(bytes);
   return EncounterScene(MissionTag{}, install, std::move(loaded), std::move(mission),
                         shareContext, externalSurface);
@@ -315,8 +341,10 @@ std::unique_ptr<EncounterScene> EncounterScene::openMissionUnique(
   auto loaded = encounter::loadInstalledCampaignMission(install, options);
   const auto bytes = encounter::readMissionCheckpointFile(checkpointPath);
   const auto cp = encounter::decodeMissionCheckpoint(bytes);
-  if (!cp.simulationState.campaign.empty() && loaded.profile.bytes != cp.simulationState.campaign)
+  if (!cp.simulationState.campaign.empty() && loaded.profile.bytes != cp.simulationState.campaign) {
     loaded.profile = encounter::decodeInputs(cp.simulationState.campaign);
+    encounter::populateWizardAnimMotionBanks(install, loaded.profile);
+  }
   auto mission = loaded.resume(bytes);
   return std::unique_ptr<EncounterScene>(new EncounterScene(
       MissionTag{}, install, std::move(loaded), std::move(mission), shareContext, externalSurface));
@@ -331,8 +359,10 @@ std::unique_ptr<EncounterScene> EncounterScene::openMissionFromBytes(
     std::optional<reconstruction::TerrainViewport> viewportOverride) {
   auto loaded = encounter::loadInstalledCampaignMission(install, options);
   const auto cp = encounter::decodeMissionCheckpoint(checkpointBytes);
-  if (!cp.simulationState.campaign.empty() && loaded.profile.bytes != cp.simulationState.campaign)
+  if (!cp.simulationState.campaign.empty() && loaded.profile.bytes != cp.simulationState.campaign) {
     loaded.profile = encounter::decodeInputs(cp.simulationState.campaign);
+    encounter::populateWizardAnimMotionBanks(install, loaded.profile);
+  }
   auto mission = loaded.resume(checkpointBytes);
   return std::unique_ptr<EncounterScene>(new EncounterScene(
       MissionTag{}, install, std::move(loaded), std::move(mission),
@@ -451,6 +481,8 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
         const bool speciesSkirmish = encounter::isSpeciesSkirmish(saved.campaign);
         if (realmBattle || realmMap || speciesSkirmish) {
           auto profile = encounter::decodeInputs(saved.campaign);
+          if (realmBattle)
+            encounter::populateWizardAnimMotionBanks(install, profile);
           manifest_ = realmSceneManifest(profile);
           bindings_ = nativeSceneBindings(profile.native, manifest_.nativeAnimations,
                                           profile.initial.native.profileStamp);

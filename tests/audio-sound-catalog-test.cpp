@@ -873,6 +873,10 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
     require(player.playPe32SpellCast(1u, std::nullopt, true, 20100, 0) &&
                 player.lastPlayedSoundId() == 701,
             "playPe32SpellCast(1, global) must play 701 ('Generic spell cast')");
+    std::vector<mnm::audio::SoundCatalogPlayer::PlayTraceRecord> traceRecs;
+    player.setPlayTraceCallback([&](const mnm::audio::SoundCatalogPlayer::PlayTraceRecord& rec) {
+        traceRecs.push_back(rec);
+    });
     require(player.playPe32SpellCast(71u, mnm::audio::SpatialEmitter2D{10.0f, 0.0f, false, 0, std::int8_t(0)},
                                      false, 20200, 0) &&
                 player.lastPlayedSoundId() == 708,
@@ -880,6 +884,11 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
     require(!player.playPe32SpellCast(71u, mnm::audio::SpatialEmitter2D{0.0f, 0.0f, true, 0, std::int8_t(-127)},
                                       false, 20300, 0),
             "playPe32SpellCast in unexplored darkness (-127) must be silenced");
+    require(traceRecs.size() == 2u &&
+                traceRecs[0].soundId == 708 && traceRecs[0].is3D && !traceRecs[0].culled &&
+                traceRecs[1].soundId == 708 && traceRecs[1].is3D && traceRecs[1].culled,
+            "PlayTraceCallback must report culled=false for audible 3D casts and culled=true for PE32-culled 3D casts");
+    player.setPlayTraceCallback({});
 
     // Exercise exact 0x00570e10 player-owned special order sounds (Hero 5 -> 284, Faun 19 -> 263).
     require(mnm::audio::pe32SpecialOrderSoundId(5u, 0, 0) == 284,

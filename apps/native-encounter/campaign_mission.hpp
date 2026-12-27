@@ -747,6 +747,14 @@ LoadedCampaignMission loadInstalledCampaignMission(
     const std::filesystem::path &installRoot,
     const InstalledMissionLoadOptions &options = {});
 
+// Populates profile.wizardAnimMotionSamples and appends the deterministic per-wizard
+// Creatures/*.ani banks to profile.native.animation (preserving stampedAnimationCount).
+// Must be called after encounter::decodeInputs() when rehydrating a mission checkpoint
+// so rival-wizard bodyAsset indices match the serialized checkpoint animation channels.
+void populateWizardAnimMotionBanks(
+    const std::filesystem::path &installRoot,
+    Profile &profile);
+
 // Populates InstalledMissionLoadOptions player progression, spellbook, talismans,
 // ingredients, stats, and pool capacity from a decoded retail .SAV so callers
 // that load + applyOriginalSavedWorld directly get the exact player spellbook

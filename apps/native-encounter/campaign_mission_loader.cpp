@@ -384,6 +384,65 @@ CampaignMissionSession LoadedCampaignMission::resume(const game::Bytes &checkpoi
   return CampaignMissionSession::fromCheckpoint(profile, std::move(runner), cp);
 }
 
+void populateWizardAnimMotionBanks(
+    const std::filesystem::path &installRoot,
+    Profile &profile) {
+  auto normalizeAnimKey = [](std::string name) {
+    name = trim(name);
+    const auto slash = name.find_last_of("/\\");
+    if (slash != std::string::npos)
+      name = name.substr(slash + 1u);
+    std::string low = asciiLower(name);
+    if (low.size() > 4u && low.substr(low.size() - 4u) == ".ani")
+      low.resize(low.size() - 4u);
+    return low;
+  };
+  std::set<std::string> candidateAnis = {
+      "wizard1", "wizard2", "wizard3", "wizard4", "wizard5", "wizard6",
+      "percival", "celticwizard", "greek male", "greek female",
+      "ariadne", "lucan", "medwizard01", "med02", "overlord"};
+  for (const auto &a : profile.allWizardAnimFiles) {
+    const auto k = normalizeAnimKey(a);
+    if (!k.empty())
+      candidateAnis.insert(k);
+  }
+  if (profile.native.stampedAnimationCount == 0u) {
+    profile.native.stampedAnimationCount = profile.native.animation.size();
+  }
+  std::map<std::string, std::string> diskStems;
+  std::error_code ec;
+  const auto creaturesDir = installRoot / "Creatures";
+  if (std::filesystem::is_directory(creaturesDir, ec)) {
+    for (const auto &de : std::filesystem::directory_iterator(creaturesDir, ec)) {
+      if (!de.is_regular_file(ec))
+        continue;
+      if (asciiLower(de.path().extension().string()) == ".ani") {
+        const auto stem = de.path().stem().string();
+        diskStems[asciiLower(stem)] = stem;
+      }
+    }
+  }
+  for (const auto &key : candidateAnis) {
+    if (profile.wizardAnimMotionSamples.count(key) != 0u)
+      continue;
+    try {
+      const auto bytes = readFileCaseInsensitive(creaturesDir / (key + ".ani"));
+      const auto decoded = assets::decodeAnimation(bytes);
+      if (const auto *ani = std::get_if<assets::Animation>(&decoded)) {
+        Profile::WizardAnimMotionEntry entry;
+        entry.type_d8 = reconstruction::groundMovementSamples(*ani);
+        entry.animationAsset = static_cast<unsigned>(profile.native.animation.size());
+        const auto stemIt = diskStems.find(key);
+        entry.animBase = (stemIt != diskStems.end()) ? stemIt->second : key;
+        profile.native.animation.push_back(*ani);
+        profile.wizardAnimMotionSamples[key] = std::move(entry);
+      }
+    } catch (...) {
+      // Optional wizard ANI not present or non-standard; keep default CREATURE_0 bank.
+    }
+  }
+}
+
 LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &installRoot,
                                                    const InstalledMissionLoadOptions &options) {
   const std::filesystem::path realmDir = installRoot / "Realms" / options.realm;
@@ -454,45 +513,7 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
   loadOptionalMissionDoorCatalog(installRoot, loaded.terrainSpriteDir,
                                  loaded.missionConfig);
   resolveMissionPlayerAndRivalArmies(inputs.region, loaded.profile, loaded.missionConfig);
-  {
-    auto normalizeAnimKey = [](std::string name) {
-      name = trim(name);
-      const auto slash = name.find_last_of("/\\");
-      if (slash != std::string::npos)
-        name = name.substr(slash + 1u);
-      std::string low = asciiLower(name);
-      if (low.size() > 4u && low.substr(low.size() - 4u) == ".ani")
-        low.resize(low.size() - 4u);
-      return low;
-    };
-    std::set<std::string> candidateAnis = {
-        "wizard1", "wizard2", "wizard3", "wizard4", "wizard5", "wizard6",
-        "percival", "celticwizard", "greek male", "greek female",
-        "ariadne", "lucan", "medwizard01", "med02", "overlord"};
-    for (const auto &a : loaded.profile.allWizardAnimFiles) {
-      const auto k = normalizeAnimKey(a);
-      if (!k.empty())
-        candidateAnis.insert(k);
-    }
-    if (loaded.profile.native.stampedAnimationCount == 0u) {
-      loaded.profile.native.stampedAnimationCount = loaded.profile.native.animation.size();
-    }
-    for (const auto &key : candidateAnis) {
-      try {
-        const auto bytes = readFileCaseInsensitive(installRoot / "Creatures" / (key + ".ani"));
-        const auto decoded = assets::decodeAnimation(bytes);
-        if (const auto *ani = std::get_if<assets::Animation>(&decoded)) {
-          Profile::WizardAnimMotionEntry entry;
-          entry.type_d8 = reconstruction::groundMovementSamples(*ani);
-          entry.animationAsset = static_cast<unsigned>(loaded.profile.native.animation.size());
-          loaded.profile.native.animation.push_back(*ani);
-          loaded.profile.wizardAnimMotionSamples[key] = std::move(entry);
-        }
-      } catch (...) {
-        // Optional wizard ANI not present or non-standard; keep default CREATURE_0 bank.
-      }
-    }
-  }
+  populateWizardAnimMotionBanks(installRoot, loaded.profile);
   if (options.stitchFullRegion) {
     // Exact 1:1 stitched region coordinates (identity transform).
     loaded.missionConfig.coordTransform = {};

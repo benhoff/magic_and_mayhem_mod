@@ -1222,6 +1222,8 @@ int main(int argc, char **argv) try {
   opts.seed = seed;
   opts.regionSeed = seed;
   opts.autoCompleteDialogue = !respectTutorialDialogue;
+  if (!savPath.empty() && opts.autoCompleteDialogue)
+    opts.autoDialogueDismissDelayTicks = 2u;
   opts.startEnemyWizardDormant = true;
   opts.stitchFullRegion = true;
   opts.loadCampaignWizardProfiles = true;
@@ -1581,6 +1583,7 @@ int main(int argc, char **argv) try {
     std::int32_t volume = 0;
     std::int32_t pan = 0;
     mnm::audio::AudioChannel channel = mnm::audio::AudioChannel::spells;
+    bool culled = false;
   };
   const bool traceAudio = !audioTracePath.empty();
   std::unique_ptr<mnm::shell::PureNativeBattleAudio> battleAudio;
@@ -1635,6 +1638,7 @@ int main(int argc, char **argv) try {
               rec.volume,
               rec.pan,
               rec.channel,
+              rec.culled,
           });
         });
     syncAudioListenerFromScene();
@@ -2101,7 +2105,8 @@ int main(int argc, char **argv) try {
            << ",\"isLoop\":" << (ev.isLoop ? "true" : "false")
            << ",\"volume\":" << ev.volume
            << ",\"pan\":" << ev.pan
-           << ",\"channel\":\"" << audioChannelName(ev.channel) << "\"}";
+           << ",\"channel\":\"" << audioChannelName(ev.channel) << "\""
+           << ",\"culled\":" << (ev.culled ? "true" : "false") << "}";
     }
     aout << "\n  ]\n}\n";
   }
