@@ -890,6 +890,27 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
     at->ai.flying = 1u;
   geometry.snap(*at, *point);
   geometry.reserve(*at, *point, true);
+  if (s.economy.originalRules && slot < c.actions.motion.size()) {
+    // Exact Chaos.exe 0x00506ac9..0x00506af2 (Creature::Init):
+    // Face newly summoned/cloned/raised creature toward its owner's wizard (default 3 SE).
+    unsigned initDir = 3u;
+    const auto dims = c.world.dimensions;
+    for (const auto &w : c.world.creatures) {
+      if (w.ai.active && w.ai.health && w.ai.owner == owner &&
+          m::isWizardKind(w.ai.kind)) {
+        const int dx = game::pe32TorusSignedDelta(w.ai.position.x, point->x, dims.x);
+        const int dy = game::pe32TorusSignedDelta(w.ai.position.y, point->y, dims.y);
+        if (const auto f = cs::nativeFacingFromDelta(
+                dx, dy, profile.native.cameraTurn, false)) {
+          initDir = f->direction;
+        }
+        break;
+      }
+    }
+    c.actions.motion[slot].direction = initDir;
+    c.execution.at(slot).animationFacing =
+        (initDir - 2u * profile.native.cameraTurn) & 7u;
+  }
   commands.reset(*at);
   increment(s.summons);
   // Exact Chaos.exe 0x0048cd9b (Illusion 86 -> 726) / 0x0048cb4b (Raise Dead 52 -> 736).

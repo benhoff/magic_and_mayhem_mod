@@ -22,8 +22,24 @@ bool advanceCastDeliveryFlight(const cs::Continuation &c,
                                const cs::NativeWizardState &s,
                                const Pe32SpellDescriptor &desc,
                                cs::NativeWizardEffect &e) {
-  (void)s;
   auto &ex = *e.extended;
+  if (ex.hopsRemaining == 30u && s.economy.originalRules) {
+    // Exact Chaos.exe 0x004980e8 (Effect::Tick case 0x1e ET 30 AGENT3):
+    // pure countdown held stationary at its spawn-tick target aim position;
+    // keep ex.aim synced to a living tracked target for delivery arrival.
+    if (desc.tracksTargetActor && ex.target < c.world.creatures.size() &&
+        living(c.world.creatures.at(ex.target))) {
+      ex.aim = c.world.creatures.at(ex.target).ai.position;
+    }
+    const unsigned effTotal = std::max(1u, ex.pulseInterval);
+    ++ex.pulseCounter;
+    if (ex.pulseCounter < effTotal) {
+      if (ex.remainingTicks > 1u)
+        --ex.remainingTicks;
+      return false;
+    }
+    return true;
+  }
   const auto dims = c.world.dimensions;
   const int spanFx = std::max(1, dims.x * 32);
   const int spanFy = std::max(1, dims.y * 32);

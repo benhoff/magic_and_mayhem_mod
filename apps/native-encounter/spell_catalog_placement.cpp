@@ -237,7 +237,10 @@ void setCastDeliveryPlacement(const cs::Continuation &c,
   auto &p = e.placement;
   p.active = true;
   p.initialized = true;
-  p.type = e.extended ? e.extended->hopsRemaining : 6u;
+  p.type = e.extended
+               ? (e.spell == 89u ? 2u
+                                 : (e.spell == 62u ? 5u : e.extended->hopsRemaining))
+               : 6u;
   p.units = {uFx, uFy, uFz};
   p.position = {cx, cy, cz};
   p.cell = (cz * unsigned(dims.y) + cy) * unsigned(dims.x) + cx;
@@ -955,6 +958,19 @@ bool initCastDeliveryFlight(const cs::Continuation &c,
     // 0x004980e8 tests `timer > 0` before decrementing (timer..1 = timer ticks), then
     // fires 0x0048b0f0 when timer == 0 on tick (spawnTick + timer + 1).
     const unsigned et30Ticks = std::max(1u, unsigned(num / 12) + 4u);
+    // Exact Chaos.exe 0x0057b9eb..0x0057ba26 + 0x0049422e..0x00494272:
+    // ET 30 (AGENT3) spawns stationary at target's aim center
+    // (target.fine + [aimXY, aimXY, aimZ]), not at the caster's origin.
+    const int maxFz = std::max(0, dims.z * 16 - 1);
+    std::array<int, 3> et30Pos = endFine;
+    if (ex.target < c.world.creatures.size() && c.world.creatures.at(ex.target).ai.active) {
+      const auto &tgt = c.world.creatures.at(ex.target);
+      const int tAimXY = tgt.aimXY > 0 ? tgt.aimXY : int(tgt.width) * 16;
+      const int tAimZ = tgt.aimZ > 0 ? tgt.aimZ : int(tgt.height) * 8;
+      et30Pos = {wrapCoord(tgt.finePosition.x + tAimXY, spanFx),
+                 wrapCoord(tgt.finePosition.y + tAimXY, spanFy),
+                 std::clamp(tgt.finePosition.z + tAimZ, 0, maxFz)};
+    }
     ex.kind = cs::NativeExtendedEffectKind::castDelivery;
     ex.hopsRemaining = 30u;
     ex.pulseInterval = et30Ticks;
@@ -962,8 +978,8 @@ bool initCastDeliveryFlight(const cs::Continuation &c,
     ex.remainingTicks = et30Ticks + 1u;
     ex.trailCells.clear();
     ex.trailCells.push_back(ex.origin);
-    setCastDeliveryPlacement(c, e, startFine[0], startFine[1], startFine[2],
-                             startFine, endFine, 0);
+    setCastDeliveryPlacement(c, e, et30Pos[0], et30Pos[1], et30Pos[2],
+                             startFine, et30Pos, 0);
     return true;
   }
   const auto &sp = s.spells.at(e.spell);

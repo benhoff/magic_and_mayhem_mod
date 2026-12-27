@@ -2644,7 +2644,10 @@ def diff_micro_traces(
     compare_world_summary: bool = True,
     compare_spell_sounds: bool = False,
     compare_sounds_3d: bool = False,
+    compare_sounds_2d: bool = False,
     compare_effects: bool = False,
+    compare_effect_positions: bool = False,
+    compare_anim_sequences: bool = False,
     compare_world_deltas: bool = False,
     compare_inventory: bool = False,
     compare_evt: bool = False,
@@ -2731,8 +2734,50 @@ def diff_micro_traces(
                 continue
             n_sounds3d_by_tick.setdefault(int(ev.get("tick", 0)), []).append(snd)
 
+    w_sounds2d_by_tick: dict[int, list[int]] = {}
+    n_sounds2d_by_tick: dict[int, list[int]] = {}
+    # Direct deterministic gameplay 2D PlaySound2D calls (e.g. 1044 portal open @
+    # 0x00496741, 802 non-ManaSprite inventory add @ 0x005099c5).
+    # Exclude PlaySound3D internal forwarding (0x005713bd), footsteps/wing-flaps
+    # (0x00571085), ambient per-tick loops (0x004ff000..0x004fffff), and UI-only
+    # HUD/SpeechBox sounds (801 button click, 808 dialogue scroll suppressed under
+    # headless auto-dismiss).
+    _UI_ONLY_SOUNDS_2D = {801, 808}
+    if compare_sounds_2d:
+        def _parse_caller_va(raw) -> int:
+            if isinstance(raw, int):
+                return raw
+            if isinstance(raw, str):
+                try:
+                    return int(raw, 0)
+                except ValueError:
+                    return 0
+            return 0
+
+        for ev in wine_trace.get("sounds2d") or []:
+            t = int(ev.get("tick", 0))
+            snd = int(ev.get("soundId", 0))
+            va = _parse_caller_va(ev.get("callerVa", 0))
+            if t < eff_delta_min or (max_ticks is not None and t > max_ticks) or snd <= 0:
+                continue
+            if va in (0x005713BD, 0x00571085) or (0x004FF000 <= va < 0x00500000):
+                continue
+            if snd in _UI_ONLY_SOUNDS_2D:
+                continue
+            w_sounds2d_by_tick.setdefault(t, []).append(snd)
+        for ev in native_trace.get("sounds2d") or []:
+            t = int(ev.get("tick", 0))
+            snd = int(ev.get("soundId", 0))
+            if t < eff_delta_min or (max_ticks is not None and t > max_ticks) or snd <= 0:
+                continue
+            if snd in _UI_ONLY_SOUNDS_2D:
+                continue
+            n_sounds2d_by_tick.setdefault(t, []).append(snd)
+
     w_effects_by_tick: dict[int, set[int]] = {}
     n_effects_by_tick: dict[int, set[int]] = {}
+    w_effect_pos_by_tick: dict[int, list[tuple[int, int, tuple[int, int, int], tuple[int, int, int]]]] = {}
+    n_effect_pos_by_tick: dict[int, list[tuple[int, int, tuple[int, int, int], tuple[int, int, int]]]] = {}
     # Cosmetic/ambient PE32 EffectTypes whose +0x4c field holds speciesId, -1, or post-detonation
     # explosion puffs rather than an active in-flight wizard spell/hazard:
     #   8=CREATESPELL (EVT deployment puff), 13=EXPLODE, 17=PLACEOFPOWER,
@@ -2742,6 +2787,10 @@ def diff_micro_traces(
     # (stationary post-delivery totems/equips/BlastWaves/buffs have effectType=0 in native and
     # are excluded by oracle_observer.c in Wine).
     _TRAJECTORY_EFFECT_TYPES = {1, 2, 3, 5, 6, 7, 11, 14, 21, 30, 35, 41, 47, 77}
+    # Exclude ET 14 (Fire tiles) from full trajectory position comparison because
+    # oracle_observer.c caps ET 14 emissions at 8 tiles/tick (Fire tiles are covered by
+    # compare_effects and compare_world_deltas).
+    _TRAJECTORY_POS_EFFECT_TYPES = _TRAJECTORY_EFFECT_TYPES - {14}
     # Targeted-debuff warmup effects whose post-bolt PE32 EffectType (74=Earthbind,
     # 67=Gorgon Stare) is stationary and excluded from oracle_observer.c's
     # is_trajectory_effect_type() filter, so Wine emits no effectPositions while active.
@@ -2765,6 +2814,42 @@ def diff_micro_traces(
                 and sid not in _NON_TRAJECTORY_WARMUP_SPELLS
             ):
                 n_effects_by_tick.setdefault(int(ev.get("tick", 0)), set()).add(sid)
+
+    if compare_effect_positions:
+        for src_trace, dst_map in ((wine_trace, w_effect_pos_by_tick), (native_trace, n_effect_pos_by_tick)):
+            for ev in src_trace.get("effectPositions") or []:
+                t = int(ev.get("tick", 0))
+                etype = int(ev.get("effectType", 0))
+                sid = int(ev.get("spellId", 0))
+                if (
+                    t < eff_delta_min
+                    or (max_ticks is not None and t > max_ticks)
+                    or etype not in _TRAJECTORY_POS_EFFECT_TYPES
+                    or not (1 <= sid <= 102)
+                    or sid in _NON_TRAJECTORY_WARMUP_SPELLS
+                ):
+                    continue
+                cell_raw = ev.get("cell") or [0, 0, 0]
+                fine_raw = ev.get("fine") or [0, 0, 0]
+                cell_t = (int(cell_raw[0]), int(cell_raw[1]), int(cell_raw[2]))
+                fine_t = (int(fine_raw[0]), int(fine_raw[1]), int(fine_raw[2]))
+                dst_map.setdefault(t, []).append((etype, sid, cell_t, fine_t))
+
+    # Pre-index per-tick creature body animation sequence updates (ownerKind=1, fieldOff=0xb0=176).
+    w_anim_by_tick_slot: dict[int, dict[int, int]] = {}
+    n_anim_by_tick_slot: dict[int, dict[int, int]] = {}
+    if compare_anim_sequences:
+        for src_trace, dst_map in ((wine_trace, w_anim_by_tick_slot), (native_trace, n_anim_by_tick_slot)):
+            for ev in src_trace.get("animSequences") or []:
+                t = int(ev.get("tick", 0))
+                if t < eff_delta_min or (max_ticks is not None and t > max_ticks):
+                    continue
+                if int(ev.get("ownerKind", 0)) != 1 or int(ev.get("fieldOff", 0)) != 176:
+                    continue
+                sl = int(ev.get("slot", -1))
+                seq = int(ev.get("seq", -1))
+                if sl >= 0 and seq >= 0:
+                    dst_map.setdefault(t, {})[sl] = seq
 
     w_terrain_by_tick: dict[int, dict[tuple[int, int, int], dict]] = {}
     n_terrain_by_tick: dict[int, dict[tuple[int, int, int], dict]] = {}
@@ -2948,10 +3033,14 @@ def diff_micro_traces(
     first_prng_div = None
     first_status_timer_div = None
     first_sound_div = None
+    first_sound_2d_div = None
     first_effect_div = None
+    first_effect_pos_div = None
+    first_anim_div = None
     first_world_delta_div = None
     first_inventory_div = None
     first_evt_div = None
+    w_known_anim_seq: dict[tuple[int, int, int], int] = {}
 
     w_inv_events_by_tick: dict[int, list[dict]] = {}
     n_inv_events_by_tick: dict[int, list[dict]] = {}
@@ -3161,6 +3250,24 @@ def diff_micro_traces(
                 if first_sound_div is None:
                     first_sound_div = div
 
+        # 3c. Optional per-tick direct 2D gameplay sound comparison (REC_SOUND_2D)
+        if compare_sounds_2d and tick >= eff_delta_min:
+            w_s2 = sorted(w_sounds2d_by_tick.get(tick, []))
+            n_s2 = sorted(n_sounds2d_by_tick.get(tick, []))
+            if w_s2 != n_s2:
+                div = {
+                    "tick": tick,
+                    "category": "sound",
+                    "field": "sounds2d",
+                    "wine": w_s2,
+                    "native": n_s2,
+                }
+                all_divergences.append(div)
+                if first_sound_2d_div is None:
+                    first_sound_2d_div = div
+                if first_sound_div is None:
+                    first_sound_div = div
+
         # 4. Optional per-tick active spell-effect presence comparison
         if compare_effects and tick >= eff_delta_min:
             w_ef = sorted(w_effects_by_tick.get(tick, set()))
@@ -3176,6 +3283,89 @@ def diff_micro_traces(
                 all_divergences.append(div)
                 if first_effect_div is None:
                     first_effect_div = div
+
+        # 4b. Optional per-tick trajectory effect position comparison (effectType, spellId, cell[, fine])
+        if compare_effect_positions and tick >= eff_delta_min:
+            w_ep = w_effect_pos_by_tick.get(tick, [])
+            n_ep = n_effect_pos_by_tick.get(tick, [])
+            w_ep_cells = sorted([et, sp, list(c)] for et, sp, c, _ in w_ep)
+            n_ep_cells = sorted([et, sp, list(c)] for et, sp, c, _ in n_ep)
+            if w_ep_cells != n_ep_cells:
+                div = {
+                    "tick": tick,
+                    "category": "effect_pos",
+                    "field": "effectPositions",
+                    "wine": w_ep_cells,
+                    "native": n_ep_cells,
+                }
+                all_divergences.append(div)
+                if first_effect_pos_div is None:
+                    first_effect_pos_div = div
+            elif compare_fine:
+                w_ep_fines = sorted([et, sp, list(f)] for et, sp, _, f in w_ep)
+                n_ep_fines = sorted([et, sp, list(f)] for et, sp, _, f in n_ep)
+                if w_ep_fines != n_ep_fines:
+                    div = {
+                        "tick": tick,
+                        "category": "effect_pos",
+                        "field": "effectPositionsFine",
+                        "wine": w_ep_fines,
+                        "native": n_ep_fines,
+                    }
+                    all_divergences.append(div)
+                    if first_effect_pos_div is None:
+                        first_effect_pos_div = div
+
+        # 4c. Optional per-tick creature body animation sequence comparison (REC_ANIM_SEQ, fieldOff=0xb0)
+        if compare_anim_sequences and tick >= eff_delta_min:
+            w_tick_anims = w_anim_by_tick_slot.get(tick, {})
+            n_tick_anims = n_anim_by_tick_slot.get(tick, {})
+            w_key_anims: dict[tuple[int, int, int], int] = {}
+            for w_sl, w_seq in w_tick_anims.items():
+                ak = w_slot_to_key.get(w_sl)
+                if ak is not None:
+                    w_key_anims[ak] = w_seq
+                    w_known_anim_seq[ak] = w_seq
+            n_key_state: dict[tuple[int, int, int], int] = {}
+            for ak, na in n_actors.items():
+                aseq = int(na.get("animSeq", -1))
+                if aseq >= 0:
+                    n_key_state[ak] = aseq
+            n_key_updates: dict[tuple[int, int, int], int] = {}
+            for n_sl, n_seq in n_tick_anims.items():
+                ak = n_slot_to_key.get(n_sl)
+                if ak is not None:
+                    n_key_state[ak] = n_seq
+                    n_key_updates[ak] = n_seq
+            for ak in sorted(set(w_key_anims) | set(n_key_updates)):
+                if ak not in n_key_state:
+                    continue
+                if ak in w_key_anims:
+                    w_seq = w_key_anims[ak]
+                elif ak in w_known_anim_seq:
+                    w_seq = w_known_anim_seq[ak]
+                else:
+                    continue
+                n_seq = n_key_state[ak]
+                if w_seq != n_seq:
+                    owner, sp, ordinal = ak
+                    div = {
+                        "tick": tick,
+                        "category": "anim",
+                        "actor": {
+                            "owner": owner,
+                            "species": sp,
+                            "ordinal": ordinal,
+                            "wineSlot": w_actors[ak].get("slot") if ak in w_actors else None,
+                            "nativeSlot": n_actors[ak].get("slot") if ak in n_actors else None,
+                        },
+                        "field": "bodyAnimSeq",
+                        "wine": w_seq,
+                        "native": n_seq,
+                    }
+                    all_divergences.append(div)
+                    if first_anim_div is None:
+                        first_anim_div = div
 
         # 5. Optional per-tick terrain cell (kind/door/hazard flags) & WorldObject/artifact delta comparison
         if compare_world_deltas and tick >= eff_delta_min:
@@ -3295,7 +3485,10 @@ def diff_micro_traces(
         first_prng_div,
         first_status_timer_div,
         first_sound_div,
+        first_sound_2d_div,
         first_effect_div,
+        first_effect_pos_div,
+        first_anim_div,
         first_world_delta_div,
         first_inventory_div,
         first_evt_div,
@@ -3318,7 +3511,10 @@ def diff_micro_traces(
         "firstPrngDivergence": first_prng_div,
         "firstStatusTimerDivergence": first_status_timer_div,
         "firstSoundDivergence": first_sound_div,
+        "firstSound2dDivergence": first_sound_2d_div,
         "firstEffectDivergence": first_effect_div,
+        "firstEffectPosDivergence": first_effect_pos_div,
+        "firstAnimDivergence": first_anim_div,
         "firstWorldDeltaDivergence": first_world_delta_div,
         "firstInventoryDivergence": first_inventory_div,
         "firstEvtDivergence": first_evt_div,
@@ -3793,7 +3989,10 @@ def run_micro_suite(
     compare_world_summary: bool = True,
     compare_spell_sounds: bool = False,
     compare_sounds_3d: bool = False,
+    compare_sounds_2d: bool = False,
     compare_effects: bool = False,
+    compare_effect_positions: bool = False,
+    compare_anim_sequences: bool = False,
     compare_world_deltas: bool = False,
     compare_inventory: bool = False,
     compare_evt: bool = False,
@@ -3856,7 +4055,10 @@ def run_micro_suite(
             compare_world_summary=compare_world_summary,
             compare_spell_sounds=compare_spell_sounds,
             compare_sounds_3d=compare_sounds_3d,
+            compare_sounds_2d=compare_sounds_2d,
             compare_effects=compare_effects,
+            compare_effect_positions=compare_effect_positions,
+            compare_anim_sequences=compare_anim_sequences,
             compare_world_deltas=compare_world_deltas,
             compare_inventory=compare_inventory,
             compare_evt=compare_evt,
@@ -3975,10 +4177,28 @@ def main() -> int:
                 help="Also compare per-tick spell/effect/ranged/artifact 3D SFX triggers (REC_SOUND_3D)",
             )
             sp.add_argument(
+                "--compare-sounds-2d",
+                action="store_true",
+                default=False,
+                help="Also compare per-tick direct gameplay 2D SFX triggers (REC_SOUND_2D: portal 1044, item add 802)",
+            )
+            sp.add_argument(
                 "--compare-effects",
                 action="store_true",
                 default=False,
                 help="Also compare per-tick active effect spell IDs (REC_EFFECT_POS)",
+            )
+            sp.add_argument(
+                "--compare-effect-positions",
+                action="store_true",
+                default=False,
+                help="Also compare per-tick trajectory effect (effectType, spellId, cell[, fine]) positions (REC_EFFECT_POS)",
+            )
+            sp.add_argument(
+                "--compare-anim-sequences",
+                action="store_true",
+                default=False,
+                help="Also compare per-tick creature body animation sequence IDs (REC_ANIM_SEQ, fieldOff 0xb0)",
             )
             sp.add_argument(
                 "--compare-world-deltas",
@@ -4067,7 +4287,10 @@ def main() -> int:
         compare_world_summary=getattr(args, "compare_world_summary", True),
         compare_spell_sounds=getattr(args, "compare_spell_sounds", False),
         compare_sounds_3d=getattr(args, "compare_sounds_3d", False),
+        compare_sounds_2d=getattr(args, "compare_sounds_2d", False),
         compare_effects=getattr(args, "compare_effects", False),
+        compare_effect_positions=getattr(args, "compare_effect_positions", False),
+        compare_anim_sequences=getattr(args, "compare_anim_sequences", False),
         compare_world_deltas=getattr(args, "compare_world_deltas", False),
         compare_inventory=getattr(args, "compare_inventory", False),
         compare_evt=getattr(args, "compare_evt", False),

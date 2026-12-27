@@ -246,6 +246,10 @@ void writeCreatureSnapshotJson(std::ostream &os,
   const int fineX = a.finePosition.x;
   const int fineY = a.finePosition.y;
   const int fineZ = a.finePosition.z;
+  const int bodyAnimSeq =
+      (slot < c.native.animation.size() && c.native.animation[slot].body.bound)
+          ? int(c.native.animation[slot].body.sequence)
+          : -1;
 
   unsigned pe32Species =
       (isWiz && slot > 0u && slot <= 3u) ? (23u + slot) : a.ai.type;
@@ -279,6 +283,7 @@ void writeCreatureSnapshotJson(std::ostream &os,
      << ",\"destination\":[" << a.destination.x << "," << a.destination.y << "," << a.destination.z << "]"
      << ",\"cell\":[" << a.ai.position.x << "," << a.ai.position.y << "," << a.ai.position.z << "]"
      << ",\"fine\":[" << fineX << "," << fineY << "," << fineZ << "]"
+     << ",\"animSeq\":" << bodyAnimSeq
      << ",\"statusMask\":" << statusMask
      << ",\"statuses\":{"
      << "\"magicResist\":" << stMr
@@ -948,6 +953,8 @@ int runMicroDiff(const fs::path &install,
   std::ostringstream effectPosJson;
   std::ostringstream spellSoundsJson;
   std::ostringstream sounds3dJson;
+  std::ostringstream sounds2dJson;
+  std::ostringstream animSeqJson;
   std::ostringstream audioCuesJson;
   std::ostringstream terrainDeltasJson;
   std::ostringstream worldObjectDeltasJson;
@@ -959,6 +966,8 @@ int runMicroDiff(const fs::path &install,
   bool firstEffectPos = true;
   bool firstSpellSound = true;
   bool firstSound3d = true;
+  bool firstSound2d = true;
+  bool firstAnimSeq = true;
   bool firstAudioCue = true;
   bool firstTerrainDelta = true;
   bool firstWorldObjDelta = true;
@@ -971,6 +980,69 @@ int runMicroDiff(const fs::path &install,
   std::array<std::uint8_t, 42> prevInvAvail{};
   std::array<std::uint32_t, 42> prevInvCharges{};
   prevInvObj.fill(-1);
+  // Seed pre-loop baseline for 2D sound triggers (802 item add, 808 dialogue open)
+  // and creature body animation sequence transition tracking (fieldOff 0xb0).
+  std::array<std::int32_t, 42> prevSndInvObj{};
+  std::array<std::uint8_t, 42> prevSndInvAvail{};
+  std::array<std::uint32_t, 42> prevSndInvCharges{};
+  prevSndInvObj.fill(-1);
+  if (!mission.continuation().world.creatures.empty()) {
+    const auto &corn0 = mission.continuation().world.creatures[0];
+    for (std::size_t k = 0u; k < corn0.inventory.size() && k < 42u; ++k) {
+      const auto &inv = corn0.inventory[k];
+      prevSndInvAvail[k] = inv.available ? 1u : 0u;
+      prevSndInvObj[k] = inv.available ? static_cast<std::int32_t>(inv.kind) : -1;
+      prevSndInvCharges[k] = inv.available ? inv.count : 0u;
+    }
+  }
+  std::size_t prevDialogueCount = mission.dialogueHistory().size();
+  std::vector<int> prevCreatureBodySeq(mission.continuation().world.creatures.size(), -1);
+  for (std::size_t s = 0u; s < mission.continuation().world.creatures.size(); ++s) {
+    if (mission.continuation().world.creatures[s].ai.active &&
+        s < mission.continuation().native.animation.size() &&
+        mission.continuation().native.animation[s].body.bound) {
+      prevCreatureBodySeq[s] = int(mission.continuation().native.animation[s].body.sequence);
+    }
+  }
+  auto recordBodyAnimTransitions = [&](const cs::Continuation &snapC, unsigned stampTick) {
+    if (prevCreatureBodySeq.size() < snapC.world.creatures.size())
+      prevCreatureBodySeq.resize(snapC.world.creatures.size(), -1);
+    for (std::size_t s = 0u; s < snapC.world.creatures.size(); ++s) {
+      const auto &cr = snapC.world.creatures[s];
+      if (!cr.ai.active) {
+        prevCreatureBodySeq[s] = -1;
+        continue;
+      }
+      if (s >= snapC.native.animation.size() || !snapC.native.animation[s].body.bound)
+        continue;
+      const int curSeq = int(snapC.native.animation[s].body.sequence);
+      if (curSeq != prevCreatureBodySeq[s]) {
+        prevCreatureBodySeq[s] = curSeq;
+        unsigned pe32Sp = cr.ai.type;
+        if (cs::model::isWizardKind(cr.ai.kind) && s > 0u) {
+          pe32Sp = (s <= 3u) ? (23u + unsigned(s)) : cr.ai.type;
+          for (const auto &binding : mission.actors()) {
+            if (binding.isWizard && binding.slot == s &&
+                binding.speciesId >= 24 && binding.speciesId <= 26) {
+              pe32Sp = static_cast<unsigned>(binding.speciesId);
+              break;
+            }
+          }
+        }
+        if (!firstAnimSeq) animSeqJson << ",\n";
+        firstAnimSeq = false;
+        animSeqJson << "    {\"tick\":" << stampTick
+                    << ",\"ownerKind\":1"
+                    << ",\"speciesOrType\":" << pe32Sp
+                    << ",\"owner\":" << cr.ai.owner
+                    << ",\"pe32Owner\":" << mission.pe32OwnerForNativeOwner(cr.ai.owner)
+                    << ",\"slot\":" << s
+                    << ",\"seq\":" << curSeq
+                    << ",\"actionOrSpell\":" << cr.ai.action
+                    << ",\"fieldOff\":176}";
+      }
+    }
+  };
   std::optional<unsigned> victoryTick;
   std::optional<unsigned> defeatTick;
   unsigned postOutcomeTicks = 0u;
@@ -1594,6 +1666,7 @@ int runMicroDiff(const fs::path &install,
         const unsigned phase1Tick = (t > 0u) ? (t - 1u) : t;
         extractR250Draws(phase1Tick, "main", beforeCmdMain,
                          mission.continuation().native.random, allDraws);
+        recordBodyAnimTransitions(mission.continuation(), phase1Tick);
         auto pe32CastSoundId = [](unsigned sid) -> unsigned {
           if (sid >= 1u && sid <= 23u) return 701u;
           switch (sid) {
@@ -1883,14 +1956,29 @@ int runMicroDiff(const fs::path &install,
         unsigned reportedEffectType = fx.placement.type;
         if (reportedEffectType == 0u) {
           if (!fx.extended && fx.spell == 41u && fx.cure.type != 0u) {
-            reportedEffectType = fx.cure.type; // ET 77 (0x4d) Cure swirl
+            reportedEffectType = fx.cure.type; // ET 77 (0x4d) Cure swirl or ET 11 warmup
+            if (fxFineX == 0 && fxFineY == 0 && fxFineZ == 0) {
+              fxFineX = fx.cure.position.x;
+              fxFineY = fx.cure.position.y;
+              fxFineZ = fx.cure.position.z;
+            }
             if (ex == 0 && ey == 0 && ez == 0) {
-              ex = fx.cure.position.x;
-              ey = fx.cure.position.y;
-              ez = fx.cure.position.z;
+              ex = fxFineX >> 5;
+              ey = fxFineY >> 5;
+              ez = fxFineZ >> 4;
             }
           } else if (!fx.extended && fx.spell == 42u && fx.cure.type != 0u) {
-            reportedEffectType = 76u; // ET 76 (0x4c) Blood Lust swirl
+            reportedEffectType = (fx.cure.type == 11u) ? 11u : 76u; // ET 11 warmup / ET 76 Blood Lust swirl
+            if (fxFineX == 0 && fxFineY == 0 && fxFineZ == 0) {
+              fxFineX = fx.cure.position.x;
+              fxFineY = fx.cure.position.y;
+              fxFineZ = fx.cure.position.z;
+            }
+            if (ex == 0 && ey == 0 && ez == 0) {
+              ex = fxFineX >> 5;
+              ey = fxFineY >> 5;
+              ez = fxFineZ >> 4;
+            }
           } else if (fx.extended && fx.spell == 58u &&
                      fx.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
                      (fx.extended->hopsRemaining != 64u || !fx.extended->trailCells.empty())) {
@@ -1921,12 +2009,59 @@ int runMicroDiff(const fs::path &install,
         }
       }
     }
+    // Snapshot active creature ranged projectiles (ET 5/3 arrows, bolts, darts, etc.)
+    // stored in c.native.projectiles so effectPositions covers ballistic projectiles too.
+    for (std::size_t pi = 0; pi < afterC.native.projectiles.size(); ++pi) {
+      const auto &pr = afterC.native.projectiles[pi];
+      if (!pr.active)
+        continue;
+      if (pr.spell == 98u && pr.placement.parameters[62] > 0u)
+        continue; // Scythian Bow draw-phase pending release, not yet an in-flight arrow
+      const unsigned reportedEffectType =
+          (pr.placement.type != 0u) ? pr.placement.type : 5u;
+      const int px = int(pr.placement.position[0]);
+      const int py = int(pr.placement.position[1]);
+      const int pz = int(pr.placement.position[2]);
+      const int pFineX = int(pr.placement.units[0]);
+      const int pFineY = int(pr.placement.units[1]);
+      const int pFineZ = int(pr.placement.units[2]);
+      if (!firstEffectPos) effectPosJson << ",\n";
+      firstEffectPos = false;
+      effectPosJson << "    {\"tick\":" << afterC.native.tick
+                    << ",\"slot\":" << (10000u + unsigned(pi))
+                    << ",\"effectType\":" << reportedEffectType
+                    << ",\"spellId\":" << pr.spell
+                    << ",\"extendedKind\":0"
+                    << ",\"remainingTicks\":" << pr.remaining
+                    << ",\"cell\":[" << px << "," << py << "," << pz << "]"
+                    << ",\"fine\":[" << pFineX << "," << pFineY << "," << pFineZ << "]}";
+    }
+    // Emit direct 2D gameplay sound triggers (matching Chaos.exe PlaySound2D callers):
+    //   1044 (0x00496741): Portal opened
+    //   808  (0x004da059): Dialogue/SpeechBox opened
+    //   802  (0x005099c5): Non-ManaSprite item added to local player's inventory
+    auto emitSound2d = [&](unsigned tickVal, unsigned soundId, const char *sourceStr) {
+      if (!firstSound2d) sounds2dJson << ",\n";
+      firstSound2d = false;
+      sounds2dJson << "    {\"tick\":" << tickVal
+                   << ",\"soundId\":" << soundId
+                   << ",\"source\":\"" << sourceStr << "\"}";
+    };
     for (std::uint32_t pid : stepRep.newlyOpenedPortals) {
+      emitSound2d(afterC.native.tick, 1044u, "portal_open");
       if (!firstEffectLog) effectsJson << ",\n";
       firstEffectLog = false;
       effectsJson << "    {\"tick\":" << afterC.native.tick
                   << ",\"effectType\":62,\"spellId\":0,\"portalEventId\":" << pid << "}";
     }
+    if (mission.dialogueHistory().size() > prevDialogueCount) {
+      for (std::size_t di = prevDialogueCount; di < mission.dialogueHistory().size(); ++di) {
+        emitSound2d(afterC.native.tick, 808u, "dialogue_open");
+      }
+      prevDialogueCount = mission.dialogueHistory().size();
+    }
+    // Track creature body animation sequence transitions (fieldOff 0xb0 = 176).
+    recordBodyAnimTransitions(afterC, afterC.native.tick);
     // Track player inventory items & per-slot deltas on Cornelius (slot 0).
     if (!afterC.world.creatures.empty()) {
       const auto &corn = afterC.world.creatures[0];
@@ -1959,6 +2094,13 @@ int runMicroDiff(const fs::path &install,
                           << ",\"invCount\":" << invCnt
                           << ",\"charges\":0}";
         }
+        if (avail && oid != 19 &&
+            (!prevSndInvAvail[k] || oid != prevSndInvObj[k] || chg > prevSndInvCharges[k])) {
+          emitSound2d(afterC.native.tick, 802u, "inventory_add");
+        }
+        prevSndInvObj[k] = oid;
+        prevSndInvAvail[k] = avail;
+        prevSndInvCharges[k] = chg;
         prevInvObj[k] = oid;
         prevInvAvail[k] = avail;
         prevInvCharges[k] = chg;
@@ -2206,6 +2348,8 @@ int runMicroDiff(const fs::path &install,
   *os << "  \"effectPositions\": [\n" << effectPosJson.str() << "\n  ],\n";
   *os << "  \"spellSounds\": [\n" << spellSoundsJson.str() << "\n  ],\n";
   *os << "  \"sounds3d\": [\n" << sounds3dJson.str() << "\n  ],\n";
+  *os << "  \"sounds2d\": [\n" << sounds2dJson.str() << "\n  ],\n";
+  *os << "  \"animSequences\": [\n" << animSeqJson.str() << "\n  ],\n";
   *os << "  \"audioCues\": [\n" << audioCuesJson.str() << "\n  ],\n";
   *os << "  \"terrainDeltas\": [\n" << terrainDeltasJson.str() << "\n  ],\n";
   *os << "  \"worldObjectDeltas\": [\n" << worldObjectDeltasJson.str() << "\n  ],\n";

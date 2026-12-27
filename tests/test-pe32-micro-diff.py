@@ -202,6 +202,74 @@ def test_exact_first_tick_first_field_divergence(micro_mod):
     assert d_wo["firstWorldDeltaDivergence"]["tick"] == 3
     assert d_wo["firstWorldDeltaDivergence"]["category"] == "world_object"
 
+    # Optional full trajectory effectPositions comparison (effectType, spellId, cell[, fine])
+    ep_w = copy.deepcopy(wine)
+    ep_n = copy.deepcopy(wine)
+    ep_w["effectPositions"] = [
+        {"tick": 2, "effectType": 30, "spellId": 85, "cell": [8, 67, 6], "fine": [272, 2160, 97]},
+        {"tick": 2, "effectType": 14, "spellId": 58, "cell": [1, 1, 1], "fine": [48, 48, 24]},
+    ]
+    ep_n["effectPositions"] = [
+        {"tick": 2, "effectType": 30, "spellId": 85, "cell": [10, 68, 5], "fine": [336, 2192, 92]},
+    ]
+    # Default mode ignores effectPositions; opt-in catches exact cell divergence (and ignores ET 14 cap)
+    assert micro_mod.diff_micro_traces(ep_w, ep_n)["exactMatch"] is True
+    d_ep = micro_mod.diff_micro_traces(ep_w, ep_n, compare_effect_positions=True)
+    assert d_ep["exactMatch"] is False
+    assert d_ep["firstEffectPosDivergence"]["tick"] == 2
+    assert d_ep["firstEffectPosDivergence"]["category"] == "effect_pos"
+    assert d_ep["firstEffectPosDivergence"]["field"] == "effectPositions"
+    # Matching cells with differing fine coords passes without compare_fine and fails with compare_fine
+    ep_n["effectPositions"][0]["cell"] = [8, 67, 6]
+    ep_n["effectPositions"][0]["fine"] = [272, 2160, 98]
+    assert micro_mod.diff_micro_traces(ep_w, ep_n, compare_effect_positions=True)["exactMatch"] is True
+    d_epf = micro_mod.diff_micro_traces(ep_w, ep_n, compare_fine=True, compare_effect_positions=True)
+    assert d_epf["exactMatch"] is False
+    assert d_epf["firstEffectPosDivergence"]["field"] == "effectPositionsFine"
+    ep_n["effectPositions"][0]["fine"] = [272, 2160, 97]
+    assert micro_mod.diff_micro_traces(ep_w, ep_n, compare_fine=True, compare_effect_positions=True)["exactMatch"] is True
+
+    # Optional creature body animSequences comparison (ownerKind=1, fieldOff=0xb0=176, slot-independent)
+    an_w = copy.deepcopy(wine)
+    an_n = copy.deepcopy(wine)
+    an_w["animSequences"] = [
+        {"tick": 2, "ownerKind": 1, "fieldOff": 176, "slot": 0, "seq": 68},
+        {"tick": 2, "ownerKind": 2, "fieldOff": 352, "slot": 5, "seq": 999},  # effect ANI ignored
+    ]
+    an_n["simSnapshots"][1]["creatures"][0]["animSeq"] = 64
+    an_n["animSequences"] = [{"tick": 2, "ownerKind": 1, "fieldOff": 176, "slot": 0, "seq": 64}]
+    assert micro_mod.diff_micro_traces(an_w, an_n)["exactMatch"] is True
+    d_an = micro_mod.diff_micro_traces(an_w, an_n, compare_anim_sequences=True)
+    assert d_an["exactMatch"] is False
+    assert d_an["firstAnimDivergence"]["tick"] == 2
+    assert d_an["firstAnimDivergence"]["category"] == "anim"
+    assert d_an["firstAnimDivergence"]["field"] == "bodyAnimSeq"
+    assert d_an["firstAnimDivergence"]["wine"] == 68 and d_an["firstAnimDivergence"]["native"] == 64
+    an_n["simSnapshots"][1]["creatures"][0]["animSeq"] = 68
+    an_n["animSequences"][0]["seq"] = 68
+    assert micro_mod.diff_micro_traces(an_w, an_n, compare_anim_sequences=True)["exactMatch"] is True
+
+    # Optional direct gameplay sounds2d comparison (1044 portal open, 802 item add; filters 3D/footstep/ambient/UI)
+    s2_w = copy.deepcopy(wine)
+    s2_n = copy.deepcopy(wine)
+    s2_w["sounds2d"] = [
+        {"tick": 2, "soundId": 701, "callerVa": "0x005713bd"},  # PlaySound3D forwarder ignored
+        {"tick": 2, "soundId": 500, "callerVa": "0x00571085"},  # footstep helper ignored
+        {"tick": 2, "soundId": 721, "callerVa": "0x004ff3dc"},  # ambient loop ignored
+        {"tick": 2, "soundId": 801, "callerVa": "0x004ceef2"},  # UI click ignored
+        {"tick": 2, "soundId": 808, "callerVa": "0x004da059"},  # UI dialogue scroll ignored
+        {"tick": 3, "soundId": 1044, "callerVa": "0x00496741"},  # Portal open (gameplay!)
+    ]
+    s2_n["sounds2d"] = []
+    assert micro_mod.diff_micro_traces(s2_w, s2_n)["exactMatch"] is True
+    d_s2 = micro_mod.diff_micro_traces(s2_w, s2_n, compare_sounds_2d=True)
+    assert d_s2["exactMatch"] is False
+    assert d_s2["firstSound2dDivergence"]["tick"] == 3
+    assert d_s2["firstSound2dDivergence"]["wine"] == [1044]
+    assert d_s2["firstSound2dDivergence"]["native"] == []
+    s2_n["sounds2d"] = [{"tick": 3, "soundId": 1044, "source": "portal_open"}]
+    assert micro_mod.diff_micro_traces(s2_w, s2_n, compare_sounds_2d=True)["exactMatch"] is True
+
 
 def test_native_micro_determinism_and_commands(micro_mod):
     """Run headless native-pe32-parity-dump --micro-diff twice on move_stop and assert byte-exact determinism."""
@@ -214,8 +282,12 @@ def test_native_micro_determinism_and_commands(micro_mod):
         realm=sc["realm"], region_id=sc["regionId"], seed=sc["seed"], ticks=sc["ticks"],
         script_override=sc["customScript"], command_script=sc["commands"],
     )
-    d = micro_mod.diff_micro_traces(t1, t2, max_ticks=sc["ticks"], compare_fine=True)
+    d = micro_mod.diff_micro_traces(
+        t1, t2, max_ticks=sc["ticks"], compare_fine=True,
+        compare_effect_positions=True, compare_anim_sequences=True, compare_sounds_2d=True,
+    )
     assert d["exactMatch"] is True, f"Native micro-diff non-deterministic: {d['firstDivergence']}"
+    assert len(t1.get("animSequences") or []) > 0, "expected native animSequences telemetry"
     assert d["ticksCompared"] == sc["ticks"]
     assert len(t1["commandsInjected"]) == 3
     assert all(c["accepted"] for c in t1["commandsInjected"])
