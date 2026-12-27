@@ -113,6 +113,10 @@ target_link_libraries(native-campaign-script-verifier PRIVATE mnm-native-encount
 target_compile_options(native-campaign-script-verifier PRIVATE -Wall -Wextra -Werror -pedantic)
 add_executable(native-campaign-37region-completion-test
   ../../tests/native-campaign-37region-completion-test.cpp
+  ../../tests/completion_bot/bot_navigation.cpp
+  ../../tests/completion_bot/bot_policies.cpp
+  ../../tests/completion_bot/bot_driver.cpp
+  ../../tests/completion_bot/bot_search.cpp
   ../../assets/save_loader.cpp
   ../../assets/save_world.cpp
   ../../assets/save_campaign.cpp)
