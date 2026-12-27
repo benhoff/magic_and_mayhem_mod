@@ -518,10 +518,12 @@ void configureLightningEffect(const cs::Continuation &c,
                               const Profile &profile,
                               const Pe32SpellDescriptor &desc,
                               const cs::NativeWizardSpell &sp,
-                              cs::NativeExtendedEffect &ex);
+                              cs::NativeExtendedEffect &ex,
+                              reconstruction::EffectPlacementRecord *placement = nullptr);
 void resolvePe32SkyLightningColumn(const cs::Continuation &c,
                                    const Profile &profile,
-                                   cs::NativeExtendedEffect &ex);
+                                   cs::NativeExtendedEffect &ex,
+                                   reconstruction::EffectPlacementRecord *placement = nullptr);
 void configureBombardmentEffect(const Pe32SpellDescriptor &desc,
                                 const cs::NativeWizardSpell &sp,
                                 cs::NativeExtendedEffect &ex);

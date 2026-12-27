@@ -8317,6 +8317,9 @@ def evaluate_ai_duel_parity(
     compare_status_timers: bool = True,
     compare_world_summary: bool = True,
     compare_world_deltas: bool = True,
+    compare_effect_positions: bool = False,
+    compare_anim_sequences: bool = False,
+    compare_sounds_2d: bool = False,
 ) -> dict:
     """Evaluate strict opening exact-match + full-horizon AI duel parity invariants."""
     failures: list[str] = []
@@ -8339,6 +8342,9 @@ def evaluate_ai_duel_parity(
             compare_status_timers=compare_status_timers,
             compare_world_summary=compare_world_summary,
             compare_world_deltas=compare_world_deltas,
+            compare_effect_positions=compare_effect_positions,
+            compare_anim_sequences=compare_anim_sequences,
+            compare_sounds_2d=compare_sounds_2d,
         )
         opening_exact = bool(opening_diff.get("exactMatch")) and opening_diff.get("ticksCompared", 0) >= opening_ticks
         opening_first_div = opening_diff.get("firstDivergence")
@@ -8398,7 +8404,10 @@ def run_paired_case(
     compare_world_summary: bool = True,
     compare_spell_sounds: bool = False,
     compare_sounds_3d: bool = False,
+    compare_sounds_2d: bool = False,
     compare_effects: bool = False,
+    compare_effect_positions: bool = False,
+    compare_anim_sequences: bool = False,
     compare_world_deltas: bool = True,
     compare_inventory: bool = False,
     compare_evt: bool = False,
@@ -8516,7 +8525,10 @@ def run_paired_case(
         compare_world_summary=compare_world_summary,
         compare_spell_sounds=compare_spell_sounds,
         compare_sounds_3d=compare_sounds_3d,
+        compare_sounds_2d=compare_sounds_2d,
         compare_effects=compare_effects,
+        compare_effect_positions=compare_effect_positions,
+        compare_anim_sequences=compare_anim_sequences,
         compare_world_deltas=compare_world_deltas,
         compare_inventory=compare_inventory,
         compare_evt=compare_evt,
@@ -8545,6 +8557,9 @@ def run_paired_case(
             compare_status_timers=compare_status_timers,
             compare_world_summary=compare_world_summary,
             compare_world_deltas=compare_world_deltas,
+            compare_effect_positions=compare_effect_positions,
+            compare_anim_sequences=compare_anim_sequences,
+            compare_sounds_2d=compare_sounds_2d,
         )
     return diff
 
@@ -8600,7 +8615,19 @@ def main() -> int:
         sp.add_argument("--no-compare-world-summary", dest="compare_world_summary", action="store_false", default=True)
         sp.add_argument("--compare-spell-sounds", action="store_true", default=False)
         sp.add_argument("--compare-sounds-3d", action="store_true", default=False)
+        sp.add_argument("--compare-sounds-2d", action="store_true", default=False)
+        sp.add_argument("--no-compare-sounds-2d", dest="compare_sounds_2d", action="store_false")
         sp.add_argument("--compare-effects", action="store_true", default=False)
+        sp.add_argument("--compare-effect-positions", action="store_true", default=False)
+        sp.add_argument("--no-compare-effect-positions", dest="compare_effect_positions", action="store_false")
+        sp.add_argument("--compare-anim-sequences", action="store_true", default=False)
+        sp.add_argument("--no-compare-anim-sequences", dest="compare_anim_sequences", action="store_false")
+        sp.add_argument(
+            "--compare-all-channels",
+            action="store_true",
+            default=False,
+            help="Enable all optional diff channels (spell_sounds, sounds_3d, sounds_2d, effects, effect_positions, anim_sequences, world_deltas)",
+        )
         sp.add_argument("--compare-world-deltas", action="store_true", default=True)
         sp.add_argument("--no-compare-world-deltas", dest="compare_world_deltas", action="store_false")
         sp.add_argument("--compare-inventory", action="store_true", default=None)
@@ -8613,6 +8640,14 @@ def main() -> int:
             sp.add_argument("--timeout-s", type=int, default=45)
 
     args = ap.parse_args()
+    if args.compare_all_channels:
+        args.compare_spell_sounds = True
+        args.compare_sounds_3d = True
+        args.compare_sounds_2d = True
+        args.compare_effects = True
+        args.compare_effect_positions = True
+        args.compare_anim_sequences = True
+        args.compare_world_deltas = True
     micro_mod = _load_micro_diff_module()
 
     cases: list[FuzzCase] = []
@@ -8925,7 +8960,10 @@ def main() -> int:
                 compare_world_summary=args.compare_world_summary,
                 compare_spell_sounds=args.compare_spell_sounds,
                 compare_sounds_3d=args.compare_sounds_3d,
+                compare_sounds_2d=args.compare_sounds_2d,
                 compare_effects=args.compare_effects,
+                compare_effect_positions=args.compare_effect_positions,
+                compare_anim_sequences=args.compare_anim_sequences,
                 compare_world_deltas=args.compare_world_deltas,
                 compare_inventory=(
                     args.compare_inventory
@@ -8967,7 +9005,10 @@ def main() -> int:
             compare_world_summary=args.compare_world_summary,
             compare_spell_sounds=args.compare_spell_sounds,
             compare_sounds_3d=args.compare_sounds_3d,
+            compare_sounds_2d=args.compare_sounds_2d,
             compare_effects=args.compare_effects,
+            compare_effect_positions=args.compare_effect_positions,
+            compare_anim_sequences=args.compare_anim_sequences,
             compare_world_deltas=args.compare_world_deltas,
             compare_inventory=eff_compare_inventory,
             compare_evt=compare_evt,
@@ -9023,7 +9064,10 @@ def main() -> int:
                     compare_world_summary=args.compare_world_summary,
                     compare_spell_sounds=args.compare_spell_sounds,
                     compare_sounds_3d=args.compare_sounds_3d,
+                    compare_sounds_2d=args.compare_sounds_2d,
                     compare_effects=args.compare_effects,
+                    compare_effect_positions=args.compare_effect_positions,
+                    compare_anim_sequences=args.compare_anim_sequences,
                     compare_world_deltas=args.compare_world_deltas,
                     compare_inventory=eff_compare_inventory,
                     compare_evt=compare_evt,

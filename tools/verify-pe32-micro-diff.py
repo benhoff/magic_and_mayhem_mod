@@ -2796,12 +2796,18 @@ def diff_micro_traces(
     # is_trajectory_effect_type() filter, so Wine emits no effectPositions while active.
     _NON_TRAJECTORY_WARMUP_SPELLS = {44, 46}
     if compare_effects:
+        w_is_native = wine_trace.get("mode") == "native_micro_diff"
         for ev in wine_trace.get("effectPositions") or []:
             sid = int(ev.get("spellId", 0))
             etype = int(ev.get("effectType", 0))
+            etype_ok = (
+                (etype in _TRAJECTORY_EFFECT_TYPES)
+                if w_is_native
+                else (etype not in _COSMETIC_EFFECT_TYPES)
+            )
             if (
                 1 <= sid <= 92
-                and etype not in _COSMETIC_EFFECT_TYPES
+                and etype_ok
                 and sid not in _NON_TRAJECTORY_WARMUP_SPELLS
             ):
                 w_effects_by_tick.setdefault(int(ev.get("tick", 0)), set()).add(sid)

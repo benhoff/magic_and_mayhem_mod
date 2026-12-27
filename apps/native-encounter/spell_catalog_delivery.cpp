@@ -503,7 +503,8 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
   }
 
   if (cat == cs::NativeSpellCategory::lightning) {
-    configureLightningEffect(c, profile, desc, sp, ex);
+    configureLightningEffect(c, profile, desc, sp, ex,
+                             spell == 72u ? &e.placement : nullptr);
     if (spell == 72u)
       e.placement.type = 21u; // Exact ET 21 LIGHTNING
     // Exact Chaos.exe 0x00495441 (Lightning 72) / 0x00495ea6 (Chain Lightning 87):
@@ -771,7 +772,8 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
   }
 
   if (cat == cs::NativeSpellCategory::lightning) {
-    configureLightningEffect(c, profile, desc, sp, ex);
+    configureLightningEffect(c, profile, desc, sp, ex,
+                             spell == 72u ? &e.placement : nullptr);
     if (spell == 72u)
       e.placement.type = 21u; // Exact ET 21 LIGHTNING
     if (spell == 72u || spell == 87u) {

@@ -22,7 +22,8 @@ void configureLightningEffect(const cs::Continuation &c,
                               const Profile &profile,
                               const Pe32SpellDescriptor &desc,
                               const cs::NativeWizardSpell &sp,
-                              cs::NativeExtendedEffect &ex) {
+                              cs::NativeExtendedEffect &ex,
+                              reconstruction::EffectPlacementRecord *placement) {
   ex.kind = cs::NativeExtendedEffectKind::lightning;
   if (desc.kind == Pe32SpellHandlerKind::lightning) {
     // Chaos.exe SPELL_72 Lightning (EffectType 0x15, 0x00494221 -> 0x0048a270):
@@ -32,7 +33,7 @@ void configureLightningEffect(const cs::Continuation &c,
     // targets and receive the impact + fire morph instead of the sheltered target.
     const auto dims = c.world.dimensions;
     if (c.native.wizards && c.native.wizards->economy.originalRules) {
-      resolvePe32SkyLightningColumn(c, profile, ex);
+      resolvePe32SkyLightningColumn(c, profile, ex, placement);
     } else if (dims.x > 0 && dims.y > 0 && dims.z > 0 && !c.native.cells.empty()) {
       game::Pe32IntVec3 targetSub{
           wrapCoord(ex.aim.x, dims.x) * 32 + 16,
@@ -92,10 +93,21 @@ void configureLightningEffect(const cs::Continuation &c,
           targetSub, casterSlot, dims.x, dims.y, dims.z, getSkyCell,
           isSkyVoxelSolid, lookupSkyCreature);
       if (sky.valid) {
+        const int impactFx = wrapCoord(targetSub.x, dims.x * 32);
+        const int impactFy = wrapCoord(targetSub.y, dims.y * 32);
+        const int impactFz = std::clamp(sky.impactFineZ, 0, dims.z * 16 - 1);
         const m::Cell impactCell{
-            wrapCoord(targetSub.x >> 5, dims.x),
-            wrapCoord(targetSub.y >> 5, dims.y),
-            std::clamp(sky.impactFineZ >> 4, 0, dims.z - 1)};
+            impactFx >> 5,
+            impactFy >> 5,
+            std::clamp(impactFz >> 4, 0, dims.z - 1)};
+        if (placement != nullptr) {
+          placement->units = {unsigned(impactFx), unsigned(impactFy), unsigned(impactFz)};
+          placement->position = {unsigned(impactCell.x), unsigned(impactCell.y),
+                                 unsigned(impactCell.z)};
+          placement->cell = (unsigned(impactCell.z) * unsigned(dims.y) + unsigned(impactCell.y)) *
+                                unsigned(dims.x) +
+                            unsigned(impactCell.x);
+        }
         if (sky.hitCreatureSlot >= 0 &&
             std::size_t(sky.hitCreatureSlot) < c.world.creatures.size()) {
           ex.target = unsigned(sky.hitCreatureSlot);
@@ -127,7 +139,8 @@ void configureLightningEffect(const cs::Continuation &c,
 
 void resolvePe32SkyLightningColumn(const cs::Continuation &c,
                                    const Profile &profile,
-                                   cs::NativeExtendedEffect &ex) {
+                                   cs::NativeExtendedEffect &ex,
+                                   reconstruction::EffectPlacementRecord *placement) {
   // Exact Chaos.exe 0x0048a270 (Effect::Init ET 21 sky-down raycast):
   // Delegates to game::pe32TraceSkyDropImpact so direct Lightning shares one
   // voxel/hitbox raymarcher with Storm Lightning (including living(cr) gating),
@@ -199,8 +212,18 @@ void resolvePe32SkyLightningColumn(const cs::Continuation &c,
     return;
   const int tx = targetSub.x >> 5;
   const int ty = targetSub.y >> 5;
-  const int impactZ = std::clamp(sky.impactFineZ >> 4, 0, dims.z - 1);
+  const int impactFz = std::clamp(sky.impactFineZ, 0, maxFz);
+  const int impactZ = std::clamp(impactFz >> 4, 0, dims.z - 1);
   ex.aim = {tx, ty, impactZ};
+  if (placement != nullptr) {
+    // Exact Chaos.exe 0x0049422e..0x0049426f: record ET 21 sky-drop strike fine/cell
+    // coordinates ([ebp+0x14..0x1c] / [ebp+0x08..0x10]) from 0x0048a270 without
+    // setting placement.active so the renderer's forked-bolt VFX path stays unchanged.
+    placement->units = {unsigned(targetSub.x), unsigned(targetSub.y), unsigned(impactFz)};
+    placement->position = {unsigned(tx), unsigned(ty), unsigned(impactZ)};
+    placement->cell =
+        (unsigned(impactZ) * unsigned(dims.y) + unsigned(ty)) * unsigned(dims.x) + unsigned(tx);
+  }
   if (sky.hitCreatureSlot >= 0 &&
       std::size_t(sky.hitCreatureSlot) < c.world.creatures.size()) {
     ex.target = unsigned(sky.hitCreatureSlot);

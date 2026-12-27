@@ -400,6 +400,63 @@ def main() -> int:
     de_late = verify_mod.diff_micro_traces(w_evt, n_evt_late, compare_evt=True)
     assert not de_late["exactMatch"] and de_late["firstEvtDivergence"] is not None
 
+    # Verify fuzzer wiring of the 3 extra oracle channels (effectPositions, animSequences, sounds2d)
+    # including CLI acceptance (--compare-all-channels) and AI-duel opening propagation.
+    import copy
+    import inspect
+
+    sig_run = inspect.signature(mod.run_paired_case)
+    for param in ("compare_effect_positions", "compare_anim_sequences", "compare_sounds_2d"):
+        assert param in sig_run.parameters, f"run_paired_case missing {param}"
+    sig_duel = inspect.signature(mod.evaluate_ai_duel_parity)
+    for param in ("compare_effect_positions", "compare_anim_sequences", "compare_sounds_2d"):
+        assert param in sig_duel.parameters, f"evaluate_ai_duel_parity missing {param}"
+
+    # Negative/positive check on evaluate_ai_duel_parity with compare_anim_sequences enabled
+    duel_arena = mod.ARENAS["celtic1_enemy_wizard_duel"]
+    duel_case = mod.FuzzCase(
+        name="synthetic_extra_channels",
+        arena="celtic1_enemy_wizard_duel",
+        seed=1,
+        ticks=3,
+        commands=("reseed 1 1",),
+        difficulty=2,
+    )
+    duel_snaps = [
+        {"tick": t, "maxPoP": 1, "creatures": [
+            {"slot": 0, "owner": 0, "species": 0, "isWizard": True, "hp": 200, "manaFp8": 2560, "cell": [1, 1, 1], "fine": [32, 32, 16], "onPoP": 0, "airborne": False, "behavior": 0, "action": 1, "targetSlot": -1, "statusMask": 0, "magicResist": 0, "animSeq": 68},
+        ]}
+        for t in (1, 2, 3)
+    ]
+    w_duel = {
+        "simSnapshots": duel_snaps,
+        "prngDraws": [],
+        "commandsInjected": [],
+        "animSequences": [{"tick": 2, "ownerKind": 1, "fieldOff": 176, "slot": 0, "seq": 68}],
+        "effectPositions": [{"tick": 2, "effectType": 30, "spellId": 85, "cell": [8, 67, 6], "fine": [272, 2160, 97]}],
+        "sounds2d": [{"tick": 2, "soundId": 1044, "callerVa": "0x00496741"}],
+    }
+    n_duel_ok = {
+        "simSnapshots": duel_snaps,
+        "prngDraws": [],
+        "commandsInjected": [],
+        "animSequences": [{"tick": 2, "ownerKind": 1, "fieldOff": 176, "slot": 0, "seq": 68}],
+        "effectPositions": [{"tick": 2, "effectType": 30, "spellId": 85, "cell": [8, 67, 6], "fine": [272, 2160, 97]}],
+        "sounds2d": [{"tick": 2, "soundId": 1044, "source": "portal_open"}],
+    }
+    res_ok = mod.evaluate_ai_duel_parity(
+        w_duel, n_duel_ok, micro_mod=verify_mod, arena=duel_arena, case=duel_case,
+        compare_effect_positions=True, compare_anim_sequences=True, compare_sounds_2d=True,
+    )
+    assert res_ok["passed"] and res_ok["openingExact"], f"expected extra-channel duel pass, got {res_ok}"
+    n_duel_bad = copy.deepcopy(n_duel_ok)
+    n_duel_bad["effectPositions"][0]["cell"] = [10, 68, 5]
+    res_bad = mod.evaluate_ai_duel_parity(
+        w_duel, n_duel_bad, micro_mod=verify_mod, arena=duel_arena, case=duel_case,
+        compare_effect_positions=True, compare_anim_sequences=True, compare_sounds_2d=True,
+    )
+    assert not res_bad["passed"] and not res_bad["openingExact"], "expected effectPositions mismatch to fail opening"
+
     print("test-fuzz-pe32-micro-diff: all checks passed")
     return 0
 
