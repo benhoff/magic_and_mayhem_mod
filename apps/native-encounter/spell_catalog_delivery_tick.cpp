@@ -1076,11 +1076,60 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
              (e.placement.parameters[0] != e.placement.parameters[3] ||
               e.placement.parameters[1] != e.placement.parameters[4] ||
               e.placement.parameters[2] != e.placement.parameters[5])) {
-    if (!stepLiveStraightMeteorDelivery(c, profile, s, e)) {
-      if (pe32DynamicEffectPoolUsed(s, c.native.tick) + 1u >= 1875u)
+    auto spawnEt19SuperFireballTrail = [&]() {
+      if (spell != 89u)
+        return;
+      if (pe32DynamicEffectPoolUsed(s, c.native.tick, &c) >= 1875u) {
         evictPe32EffectsOnPoolFull(c, profile, s);
+        return;
+      }
+      unsigned trailSlot = UINT32_MAX;
+      for (unsigned j = 0u; j < s.effects.size(); ++j) {
+        if (!s.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
+          trailSlot = j;
+          break;
+        }
+      }
+      if (trailSlot == UINT32_MAX)
+        return;
+      const unsigned trailOrd =
+          allocatePe32FireClusterOrd(s, c.native.tick, 2u, &c.native.projectiles);
+      auto &te = s.effects[trailSlot];
+      const unsigned gen = te.generation;
+      te = {};
+      te.generation = gen + 1u;
+      if (te.generation == 0u)
+        te.generation = 1u;
+      te.active = true;
+      te.spell = 50u;
+      te.placement.type = 19u;
+      if (trailOrd > 0u)
+        te.placement.parameters[kPe32FireClusterOrdParam] = trailOrd;
+      cs::NativeExtendedEffect tex;
+      tex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+      tex.resolved = true;
+      tex.source = ex.source;
+      tex.target = UINT32_MAX;
+      tex.owner = 0u;
+      tex.origin = {0, 0, 0};
+      tex.aim = {0, 0, 0};
+      tex.pulseInterval = 1u;
+      tex.hopsRemaining = 19u;
+      // Exact Chaos.exe 0x004953fd (ET 19 default ANI_29 = EFFECTS2 seq 48):
+      // 9 animation frames -> frees on t+9 (9u if trailSlot < slotIdx, 10u if > slotIdx).
+      tex.remainingTicks = (trailSlot < slotIdx) ? 9u : 10u;
+      te.extended = std::move(tex);
+    };
+    if (!stepLiveStraightMeteorDelivery(c, profile, s, e)) {
+      if (spell == 89u) {
+        spawnEt19SuperFireballTrail();
+      } else if (pe32DynamicEffectPoolUsed(s, c.native.tick, &c) + 1u >= 1875u) {
+        evictPe32EffectsOnPoolFull(c, profile, s);
+      }
       return;
     }
+    if (spell == 89u && ex.appliedCount == 0u)
+      spawnEt19SuperFireballTrail();
     liveBallisticArrived = true;
   }
   if (!liveBallisticArrived && !advanceCastDeliveryFlight(c, s, desc, e)) {
@@ -1088,7 +1137,7 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     // tick; if the 1875-slot dynamic EffectManager pool is saturated, 0x0049ce4e evicts
     // active ET 26 Gooey Blobs to ET 27.
     if (s.economy.originalRules && (ex.hopsRemaining == 6u || ex.hopsRemaining == 7u) &&
-        pe32DynamicEffectPoolUsed(s, c.native.tick) + 1u >= 1875u) {
+        pe32DynamicEffectPoolUsed(s, c.native.tick, &c) + 1u >= 1875u) {
       evictPe32EffectsOnPoolFull(c, profile, s);
     }
     return;

@@ -466,6 +466,10 @@ struct NativeWizardState {
   // v42: Spawn-time TileDef kind captured at ET 14 creation (Chaos.exe 0x004951fe /
   // 0x004952ef / 0x00497f44), keyed by (slotIdx<<40)|(generation<<24)|(x<<16)|(y<<8)|z.
   std::unordered_map<std::uint64_t, std::uint16_t> fireTileSpawnKinds;
+  // Exact Chaos.exe 0x0049ce33 (EffectManager::Alloc pool-full scan): earliest tick
+  // at which pool exhaustion forced anim.breakFlag = 1 on an active ET 14 Fire tile
+  // (keyed identically to fireTileSpawnKinds; transient runtime state).
+  std::unordered_map<std::uint64_t, unsigned> fireTileCullTicks;
   // v42: Place-of-Power ET 17 (0x11) glow allocation tick per site and freed low-slot credits.
   std::vector<unsigned> popEffectAllocTick;
   unsigned preClusterLowSlotCredits = 0u;

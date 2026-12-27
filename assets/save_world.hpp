@@ -236,6 +236,7 @@ struct SavedWorldEffect {
     std::int32_t spellId=-1;        // +0x4c (fcOff+0x20)
     std::int32_t owner=-1;          // +0x50 (fcOff+0x24)
     std::int32_t aux58=0;           // +0x58 (fcOff+0x2c: TangleVine wingDir -1 or 0..7)
+    std::uint32_t tileKind58=0;     // +0x58 (fcOff+0x2c: ET 23 falling terrain tile ID)
     std::uint32_t flag5c=0;         // +0x5c (fcOff+0x30)
     std::int32_t aux60=0;           // +0x60 (fcOff+0x34: ballistic originX or BlastWave cell power)
     std::int32_t originY64=0;       // +0x64 (fcOff+0x38: ballistic originY)
@@ -252,6 +253,8 @@ struct SavedWorldEffect {
     std::array<std::int32_t,3> lastBlast1f6{};    // +0x1f6..+0x1fe (tail9a+0x62..+0x6a)
     std::array<std::int32_t,3> prevCell202{};     // +0x202..+0x20a (tail9a+0x6e..+0x76)
     std::int32_t armyOwner212=-1;                 // +0x212 (tail9a+0x7e): PE32 army owner index (0..7 or -1)
+    std::uint32_t gravityArmed222=0;              // +0x222 (tail9a+0x8e: ET 23 gravity armed)
+    std::uint32_t fallSpeed226=0;                 // +0x226 (tail9a+0x92: ET 23 fall speed)
 };
 // Semantic PE32 active world object extracted from ObjectManager::Save (0x00544ee0 / 0x00544350).
 struct SavedWorldObject {

@@ -14473,6 +14473,243 @@ void testVisualParityTop3AiFixes(const std::filesystem::path &install) {
   }
 }
 
+void testFuzzFrontier701To720Parity(const std::filesystem::path &install) {
+  // 1. Exact Chaos.exe 0x0049ce33 (pool-full ET 14 Fire eviction) vs 0x0049d020
+  //    (non-evicting BlastWave pool lease) + pe32DynamicEffectPoolUsed projectile counting.
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{10u, 1}}, {58u, 77u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 7201u);
+    live.mutate([&](cs::Continuation &c) {
+      auto &s = *c.native.wizards;
+      const auto wp = c.world.creatures[0].ai.position;
+      const m::Cell fireCell{wp.x + 2, wp.y, wp.z};
+      // Seed an active SPELL_58 Fire cluster (hopsRemaining == 64).
+      auto &ef = s.effects.at(0);
+      ef = {};
+      ef.generation = 1u;
+      ef.active = true;
+      ef.spell = 58u;
+      ef.placement.type = 14u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex.source = 0u;
+      ex.owner = 0u;
+      ex.origin = fireCell;
+      ex.aim = fireCell;
+      ex.hopsRemaining = 64u;
+      ex.remainingTicks = 200u;
+      ex.pulseInterval = 1u;
+      ex.trailCells.push_back(fireCell);
+      ef.extended = std::move(ex);
+
+      // Verify pe32DynamicEffectPoolUsed counts active native.projectiles when &c is passed.
+      const unsigned usedBefore = encounter::pe32DynamicEffectPoolUsed(s, c.native.tick, &c);
+      auto &pr = c.native.projectiles.emplace_back();
+      pr.active = true;
+      pr.spell = 93u;
+      pr.placement.type = 5u;
+      const unsigned usedAfter = encounter::pe32DynamicEffectPoolUsed(s, c.native.tick, &c);
+      require(usedAfter == usedBefore + 1u,
+              "pe32DynamicEffectPoolUsed(&c) must count active native.projectiles");
+      c.native.projectiles.pop_back();
+
+      // BlastWave (0x0049d020) saturating the 1875-slot pool must NOT populate fireTileCullTicks.
+      auto &filler = s.blastPoolLeases.emplace_back();
+      filler.startTick = c.native.tick;
+      filler.admitted = 1870u;
+      filler.expireHistogram[20] = 1870u;
+      game::Pe32BlastWaveGrid wave{};
+      wave.center = {fireCell.x, fireCell.y, fireCell.z};
+      for (int dx = -1; dx <= 1; ++dx)
+        for (int dy = -1; dy <= 1; ++dy)
+          for (int dz = -1; dz <= 1; ++dz)
+            wave.power[game::Pe32BlastWaveGrid::index(
+                game::kPe32BlastGridCenter + dx,
+                game::kPe32BlastGridCenter + dy,
+                game::kPe32BlastGridCenter + dz)] = 40;
+      (void)encounter::spell_detail::registerPe32BlastPoolLease(c, prof, s, wave, 10u);
+      require(s.fireTileCullTicks.empty(),
+              "0x0049d020: BlastWave saturation must not trigger pool-full Fire eviction");
+
+      // Direct evictPe32EffectsOnPoolFull (0x0049cdb0 -> 0x0049ce33) must stamp fireTileCullTicks.
+      encounter::evictPe32EffectsOnPoolFull(c, prof, s);
+      require(!s.fireTileCullTicks.empty(),
+              "0x0049ce33: pool-full eviction must stamp fireTileCullTicks on active ET 14 Fire tiles");
+    });
+  }
+
+  // 2. Exact Chaos.exe 0x0049a105..0x0049a14e: ET 23 falling terrain block morphs in-place
+  //    into ET 85 (0x55) rubble holder when tileDef.field_f8 != 0 && (flags_b0 & 0x08) != 0,
+  //    and frees its EffectManager slot otherwise.
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{10u, 1}}, {});
+    prof.initial.native.wizards->economy.originalRules = true;
+    std::uint16_t rubbleTileKind = 0u;
+    std::uint16_t plainTileKind = 0u;
+    for (std::size_t k = 1u; k < prof.native.terrain.size(); ++k) {
+      const auto &tr = prof.native.terrain[k];
+      std::uint32_t animF8 = 0u;
+      std::memcpy(&animF8, tr.unknown_b1.data() + (0xf8 - 0xb1), sizeof(animF8));
+      const bool hasRubble = (animF8 != 0u && (tr.flags_b0 & 0x08u) != 0u);
+      if (hasRubble && rubbleTileKind == 0u)
+        rubbleTileKind = static_cast<std::uint16_t>(k);
+      if (!hasRubble && plainTileKind == 0u)
+        plainTileKind = static_cast<std::uint16_t>(k);
+    }
+    require(rubbleTileKind != 0u && plainTileKind != 0u,
+            "Expected both rubble-morphing and non-morphing TileDefs in retail install");
+
+    auto runLanding = [&](std::uint16_t tileKind, bool expectMorph) {
+      auto live = encounter::createLive(prof, 7202u);
+      live.mutate([&](cs::Continuation &c) {
+        auto &s = *c.native.wizards;
+        const auto wp = c.world.creatures[0].ai.position;
+        const m::Cell landCell{wp.x + 2, wp.y, std::min(c.world.dimensions.z - 1, wp.z + 1)};
+        auto &ef = s.effects.at(0);
+        ef = {};
+        ef.generation = 1u;
+        ef.active = true;
+        ef.spell = 38u;
+        ef.placement.active = true;
+        ef.placement.type = 23u;
+        ef.placement.position = {unsigned(landCell.x), unsigned(landCell.y), unsigned(landCell.z)};
+        ef.placement.units = {unsigned(landCell.x * 32 + 16),
+                              unsigned(landCell.y * 32 + 16),
+                              unsigned(landCell.z * 16 + 4)};
+        ef.placement.parameters[0] = tileKind;
+        cs::NativeExtendedEffect ex{};
+        ex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+        ex.resolved = true;
+        ex.source = UINT32_MAX;
+        ex.target = UINT32_MAX;
+        ex.owner = 0u;
+        ex.origin = landCell;
+        ex.aim = landCell;
+        ex.radius = 0x17u;
+        ex.strength = landCell.z * 16 + 4; // fineZ
+        ex.appliedCount = 1u;              // gravityArmed
+        ex.pulseCounter = 8u;              // fallSpeed
+        ex.hopsRemaining = 0u;
+        ex.pulseInterval = 1u;
+        ex.remainingTicks = 120u;
+        ef.extended = std::move(ex);
+      });
+      for (int t = 0; t < 12; ++t)
+        live.step();
+      const auto &ef = live.continuation().native.wizards->effects.at(0);
+      if (expectMorph) {
+        require(ef.active && ef.placement.type == 85u && ef.extended &&
+                    ef.extended->hopsRemaining == 85u &&
+                    ef.extended->remainingTicks >= 999990u,
+                "0x0049a105: ET 23 with field_f8!=0 && flags_b0&8 must morph in-place to ET 85");
+      } else {
+        require(!ef.active,
+                "0x0049a105: ET 23 without rubble animation flags must free slot on landing");
+      }
+    };
+    runLanding(rubbleTileKind, true);
+    runLanding(plainTileKind, false);
+  }
+
+  // 3. Exact Chaos.exe 0x00467eed / 0x00498f30 / 0x00498dfd / 0x0049276e:
+  //    ITEM_60 Tangle Seed spawns ET 56 (hopsRemaining=3, pulseCounter=100) +
+  //    ET 40 glow (remainingTicks=100), sprouts after 100 ticks (pre-decrement),
+  //    and allocates a real 1200-tick ET 49 (0x31) slot holder.
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{10u, 1}}, {35u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 7203u);
+    require(encounter::giveInventoryItem(live, prof, 0u, 60u, false), "give Tangle Seed 60");
+    require(encounter::activateInventoryArtifact(live, prof, 0u, 0u), "activate Tangle Seed 60");
+    bool sawEt56 = false;
+    bool sawEt40 = false;
+    for (const auto &ef : live.continuation().native.wizards->effects) {
+      if (!ef.active || !ef.extended)
+        continue;
+      if (ef.spell == 35u &&
+          ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone) {
+        require(ef.extended->hopsRemaining == 3u && ef.extended->pulseCounter == 100u,
+                "0x00467eed: Tangle Seed ET 56 must start with hopsRemaining=3 and pulseCounter=100");
+        sawEt56 = true;
+      } else if (ef.placement.type == 0x28u && ef.spell == 35u) {
+        require(ef.extended->remainingTicks == 100u,
+                "0x00498dfd: Tangle Seed ET 40 glow must live for full 100-tick fuse");
+        sawEt40 = true;
+      }
+    }
+    require(sawEt56 && sawEt40, "Tangle Seed must spawn both ET 56 and ET 40");
+    for (int t = 0; t < 102; ++t)
+      live.step();
+    bool sawEt49 = false;
+    for (const auto &ef : live.continuation().native.wizards->effects) {
+      if (ef.active && ef.placement.type == 49u && ef.extended &&
+          ef.extended->hopsRemaining == 49u && ef.extended->remainingTicks >= 1190u) {
+        sawEt49 = true;
+        break;
+      }
+    }
+    require(sawEt49, "0x0049276e: sprouted Tangle Vine must allocate real 1200-tick ET 49 slot");
+  }
+
+  // 4. Exact Chaos.exe 0x00468700 (ET 88 26-tick wizard pickup slot holder) &
+  //    0x00499a1a (ET 77 Cure tracks target creature's finePosition each tick).
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{10u, 0}, {10u, 1}}, {41u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 7204u);
+    live.mutate([&](cs::Continuation &c) {
+      const auto wp = c.world.creatures[0].ai.position;
+      // Place a ground collectible (Fruit 2) directly on wizard 0's tile.
+      cs::NativeWorldObject obj{};
+      obj.active = true;
+      obj.id = 999u;
+      obj.objectType = 2u;
+      obj.owner = -1;
+      obj.position = wp;
+      c.native.worldObjects.push_back(obj);
+      // Wound ally slot 2 slightly so SPELL_41 Cure spawns ET 77 cleanly.
+      c.world.creatures[2].ai.health = std::max(1u, c.world.creatures[2].ai.maximumHealth / 2u);
+    });
+    live.step();
+    const auto &c1 = live.continuation();
+    bool sawEt88 = false;
+    for (const auto &ef : c1.native.wizards->effects) {
+      if (ef.active && ef.placement.type == 0x58u && ef.extended &&
+          ef.extended->hopsRemaining == 0x58u &&
+          ef.extended->remainingTicks >= 24u && ef.extended->remainingTicks <= 26u) {
+        sawEt88 = true;
+        break;
+      }
+    }
+    require(sawEt88, "0x00468700: direct wizard pickup must allocate 26-tick ET 88 slot holder");
+
+    live.command(makeActorCast(live, 0u, 41u, 2u));
+    bool sawTrackedCure = false;
+    int et77Ticks = 0;
+    for (int t = 0; t < 30 && !sawTrackedCure; ++t) {
+      live.step();
+      for (const auto &ef : live.continuation().native.wizards->effects) {
+        if (ef.active && !ef.extended && ef.spell == 41u && ef.cure.type == 77u) {
+          if (++et77Ticks < 2)
+            break;
+          const auto &cCur = live.continuation();
+          const auto &ally = cCur.world.creatures[2];
+          const int maxFz = std::max(0, cCur.world.dimensions.z * 16 - 1);
+          const int expZ = std::clamp(
+              ally.finePosition.z + int(std::max(1u, ally.height)) * 16, 0, maxFz);
+          require(std::abs(ef.cure.position.z - expZ) <= 16 &&
+                      (ef.cure.position.x != 0 || ef.cure.position.y != 0),
+                  "0x00499a1a: ET 77 Cure must track target creature finePosition");
+          sawTrackedCure = true;
+          break;
+        }
+      }
+    }
+    require(sawTrackedCure, "0x00499a1a: expected active ET 77 Cure tracking target");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -14553,7 +14790,8 @@ int main(int argc, char **argv) try {
   run("Cmd1ChaosReloadParity", testCmd1ChaosReloadParity);
   run("FuzzFrontier681To700Parity", testFuzzFrontier681To700Parity);
   run("VisualParityTop3AiFixes", testVisualParityTop3AiFixes);
-  std::cout << "pure-native-spell-artifact-parity-test: all 67 parity suites passed\n";
+  run("FuzzFrontier701To720Parity", testFuzzFrontier701To720Parity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 68 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

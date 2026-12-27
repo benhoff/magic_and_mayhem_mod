@@ -532,7 +532,10 @@ void tickTerrainEditEffect(cs::Continuation &c, const Profile &profile,
   auto &ex = *e.extended;
   if (ex.resolved &&
       (ex.hopsRemaining == 8u || ex.hopsRemaining == 0x22u ||
-       ex.hopsRemaining == 0x3bu || ex.hopsRemaining == 0x52u)) {
+       ex.hopsRemaining == 0x28u || ex.hopsRemaining == 0x31u ||
+       ex.hopsRemaining == 0x3bu || ex.hopsRemaining == 0x3cu ||
+       ex.hopsRemaining == 0x45u || ex.hopsRemaining == 0x52u ||
+       ex.hopsRemaining == 0x55u || ex.hopsRemaining == 0x58u)) {
     // Exact Chaos.exe EffectType 8 (summon puff) / 0x22 (ET 34 gaze beam) /
     // 0x3b (ET 59 melee hit spark) / 0x52 (ET 82 floating XP digit):
     // hold EffectManager slot for the animation lifetime.
@@ -1166,6 +1169,20 @@ void advanceExtendedWizardEffects(
         const std::size_t excess = cKeys.size() - 1024u;
         for (std::size_t i = 0u; i < excess; ++i)
           cols.erase(cKeys[i]);
+      }
+    }
+    if (ws.fireTileCullTicks.size() > 1024u) {
+      for (auto it = ws.fireTileCullTicks.begin(); it != ws.fireTileCullTicks.end();) {
+        const std::size_t fSlot = static_cast<std::size_t>((it->first >> 40u) & 0xffu);
+        const unsigned fGen = static_cast<unsigned>((it->first >> 24u) & 0xffffu);
+        const bool activeFire =
+            fSlot < ws.effects.size() && ws.effects[fSlot].active &&
+            ws.effects[fSlot].extended && ws.effects[fSlot].spell == 58u &&
+            (ws.effects[fSlot].generation & 0xffffu) == fGen;
+        if (!activeFire)
+          it = ws.fireTileCullTicks.erase(it);
+        else
+          ++it;
       }
     }
     if (ws.fireTileSpawnKinds.size() > 1024u) {

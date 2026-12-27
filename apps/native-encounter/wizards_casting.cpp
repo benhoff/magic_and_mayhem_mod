@@ -55,8 +55,11 @@ int checkPe32CastAdmissible(const cs::Continuation &c, const Profile &profile,
   std::int32_t tz = std::clamp(aim.z * 16 + 8, 0, maxZ);
   if (hasTarget) {
     const auto &targetA = c.world.creatures.at(*target);
-    // G01 (0x0057c827): Spell 52 (Raise Dead) on dead corpse snaps to corpse tile center.
-    if (spell == 52u && targetA.ai.health == 0u) {
+    // Exact Chaos.exe 0x0057b9dd..0x0057ba2c (CastSpell): when target->health == 0
+    // (corpse), snap target fine coordinates to the corpse's tile center (x*32+16,
+    // y*32+16, z*16+8) rather than adding targetA.aimXY / targetA.aimZ.
+    if ((spell == 52u || (c.native.wizards && c.native.wizards->economy.originalRules)) &&
+        targetA.ai.health == 0u) {
       aim = targetA.ai.position;
       tx = wrapSub(aim.x * 32 + 16, wSub);
       ty = wrapSub(aim.y * 32 + 16, hSub);
@@ -643,7 +646,8 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
   const bool isThrowArcSpell = isPe32ThrowArcSpell(spell);
   const bool hasActorTarget =
       !isSummon && spell != 55u &&
-      (!isGround || spell == 52u || (s.economy.originalRules && isThrowArcSpell)) &&
+      (!isGround || spell == 52u ||
+       (s.economy.originalRules && (isThrowArcSpell || spell == 71u))) &&
       target < c.world.creatures.size();
 
   // Exact Chaos.exe 0x0057c827 (G01): Spell 52 (Raise Dead) snaps aim coordinates
@@ -775,6 +779,19 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
   cast::admitCast(descriptor, c.world, s.admission, lower);
   if (overrideTravelKind)
     s.admission.spells[spell].travelKind = savedTravelKind;
+  if (s.economy.originalRules && spell == 90u && s.casts == before &&
+      target == UINT32_MAX && s.admission.resource.at(actor) >= costs[spell] * 256u) {
+    // Exact Chaos.exe 0x0057c5ee..0x0057c613 -> 0x00520174: SPELL_90 does not
+    // guard target->active or target->health; re-casting at an already-exploded
+    // slot (not serialized in .sav) still deducts mana and plays 1023 (0x3ff).
+    if (s.admission.resource.at(actor) == manaBefore)
+      mana(actor, unsigned(-int(costs[spell] * 256u)));
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::effectCue,
+            1023u, actor, spell, aim});
+    applySpellAlignmentBalance(s, actor, spell);
+    increment(s.casts);
+  }
   // Exact Chaos.exe 0x0057bf90..0x0057bf97 -> 0x0057c618: when SPELL_62 (Super Fireball)
   // fails the 0x004e1db0 parabolic throw-arc check, CastSpell exits WITHOUT refunding
   // the 50 mana deducted before the switch, after playing cast sound and starting
@@ -961,6 +978,27 @@ void WizardFrame::cure(cs::NativeWizardEffect &e) {
     // emitting 1011 or refunding mana if the target died or was unsummoned mid-swirl.
     e.active = false;
     return;
+  }
+  if (s.economy.originalRules && e.cure.type == 77u &&
+      e.cure.target < c.world.creatures.size() &&
+      living(c.world.creatures.at(e.cure.target))) {
+    // Exact Chaos.exe 0x00499a1a..0x00499a22 -> 0x004896b0(target, 0):
+    // ET 77 Cure follows the target creature at (fineX + aimXY, fineY + aimXY,
+    // fineZ + height * 16) on every tick before advancing its animation.
+    const auto &tgt = c.world.creatures.at(e.cure.target);
+    const auto d = c.world.dimensions;
+    const int spanFx = std::max(1, d.x * 32);
+    const int spanFy = std::max(1, d.y * 32);
+    const int maxFz = std::max(0, d.z * 16 - 1);
+    auto wrapFine = [](int v, int span) {
+      int r = v % span;
+      return r < 0 ? r + span : r;
+    };
+    const int aimXY = tgt.aimXY > 0 ? tgt.aimXY : int(std::max(1u, tgt.width)) * 16;
+    e.cure.position = {
+        wrapFine(tgt.finePosition.x + aimXY, spanFx),
+        wrapFine(tgt.finePosition.y + aimXY, spanFy),
+        std::clamp(tgt.finePosition.z + int(std::max(1u, tgt.height)) * 16, 0, maxFz)};
   }
   if (e.cure.type == 77 && animate(e) != 1)
     return;

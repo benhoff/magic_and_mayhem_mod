@@ -792,7 +792,7 @@ public:
       if(!s.terrain)s.terrain=fx_.completion.terrain?fx_.completion.terrain:[](auto &){};
       if(!s.stun)s.stun=[this](auto &a,unsigned dur,unsigned mode,unsigned){if(fx_.callbacks.stun)fx_.callbacks.stun(a,dur,mode);};
       if(!s.regionAt)s.regionAt=[this](const auto &a,model::Cell p){if(!c_.native.route.useRegions||c_.native.regions.empty())return -1;return model::lookupNavigationRegion(c_.native.regions,normalized(p),nativeRegionalQuery(geometry_,a,{a.ai.slot,a.ai.owner,0,0}),c_.world.dimensions,p_->boundary,0,0,nativeRegionalServices(c_,*p_,geometry_,a));};
-      if(!s.regionRoute)s.regionRoute=[this](const auto &a,int from,int to){if(!c_.native.route.useRegions||c_.native.regions.empty())return true;std::array<int,50> path{};path.fill(-1);int budget=32;auto copy=c_.native.regionalSearch;return model::searchNavigationRegions(c_.native.regions,from,to,nativeRegionalQuery(geometry_,a,{a.ai.slot,a.ai.owner,0,0}),c_.world.dimensions,path,budget,true,copy,nativeRegionalServices(c_,*p_,geometry_,a))==1;};
+      if(!s.regionRoute)s.regionRoute=[this](const auto &a,int from,int to){if(!c_.native.route.useRegions||c_.native.regions.empty())return true;std::array<int,50> path{};path.fill(-1);int budget=100;auto copy=c_.native.regionalSearch;return model::searchNavigationRegions(c_.native.regions,from,to,nativeRegionalQuery(geometry_,a,{a.ai.slot,a.ai.owner,0,0}),c_.world.dimensions,path,budget,true,copy,nativeRegionalServices(c_,*p_,geometry_,a))==1;};
       if(!s.diagnostic)s.diagnostic=[](unsigned){};
       if(!s.adjustedLanding)s.adjustedLanding=[this](const auto &a,model::Cell &cand,unsigned mode,bool allowRestricted){
         return adjustNearestLegalCell(a,cand,mode,allowRestricted);

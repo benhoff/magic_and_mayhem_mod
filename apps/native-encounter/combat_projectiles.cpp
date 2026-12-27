@@ -24,7 +24,8 @@ unsigned allocatePe32FireClusterOrdForSlot(const cs::Continuation &c,
                                            unsigned allocSlot,
                                            const cs::NativeCreatureProjectile *skipProj,
                                            unsigned skipEffSlot = UINT32_MAX,
-                                           bool ignoreSlotOrder = false) {
+                                           bool ignoreSlotOrder = false,
+                                           unsigned callerOrd = UINT32_MAX) {
   if (!c.native.wizards || !c.native.wizards->economy.originalRules ||
       hasActivePe32BlastCloud(*c.native.wizards)) {
     return 0u;
@@ -80,6 +81,10 @@ unsigned allocatePe32FireClusterOrdForSlot(const cs::Continuation &c,
         }
         if (ef.placement.parameters[58] > 0u &&
             ef.placement.parameters[58] == ord) {
+          if (ef.placement.type == 19u && ef.extended &&
+              ef.extended->remainingTicks <= 1u && ord < callerOrd) {
+            continue;
+          }
           used = true;
           break;
         }
@@ -120,7 +125,7 @@ void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
   // Fireball + Fire BlastWaves), creature ranged spell allocation fails cleanly
   // before emitting PlaySpellCastSound (0x0057bdd2).
   if (originalRules && !scythianBowShot &&
-      pe32DynamicEffectPoolUsed(*c.native.wizards, c.native.tick) >= 1875u) {
+      pe32DynamicEffectPoolUsed(*c.native.wizards, c.native.tick, &c) >= 1875u) {
     return;
   }
   const auto dims = c.world.dimensions;
@@ -229,7 +234,7 @@ void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
   // when Blast Wave / dense effects saturate the dynamic pool, creature ranged
   // casts fail before playing cast audio or spawning the projectile.
   if (originalRules && c.native.wizards &&
-      pe32DynamicEffectPoolUsed(*c.native.wizards, c.native.tick) >= 1875u) {
+      pe32DynamicEffectPoolUsed(*c.native.wizards, c.native.tick, &c) >= 1875u) {
     evictPe32EffectsOnPoolFull(c, *p, *c.native.wizards);
     return;
   }
@@ -719,7 +724,7 @@ bool Combat::tickScythianBowDraw(cs::NativeCreatureProjectile &pr) {
   // validate pool capacity and attacker/target liveness BEFORE initializing the arrow and
   // playing 0x407 (1031) so cancelled shots never emit phantom bow-fire audio.
   if (c.native.wizards && c.native.wizards->economy.originalRules &&
-      pe32DynamicEffectPoolUsed(*c.native.wizards, c.native.tick) >= 1875u) {
+      pe32DynamicEffectPoolUsed(*c.native.wizards, c.native.tick, &c) >= 1875u) {
     pr.active = false;
     return true;
   }
@@ -1052,6 +1057,20 @@ void Combat::advanceCreatureProjectilesAtEffectSlot(unsigned effSlot) {
         pr.placement.parameters[kPe32ProjectileSteppedTickParam] = c.native.tick + 1u;
     }
   }
+  if (c.native.wizards && c.native.wizards->economy.originalRules) {
+    // Exact Chaos.exe 0x0048e5ca (EffectType 0x22): Black Dog (97) / Champion of Law (101)
+    // instant beams resolve in EffectManager::Update slot order, interleaved with
+    // other effects (e.g. ET 14 Fire tiles in higher slots).
+    for (unsigned i = 0; i < cap; ++i) {
+      auto &pr = c.native.projectiles[i];
+      if (pr.active && (pr.spell == 97u || pr.spell == 101u) && pr.placement.type == 34u &&
+          pr.placement.parameters[kPe32ProjectileEffSlotParam] == effSlot + 1u &&
+          pr.placement.parameters[kPe32ProjectileSteppedTickParam] != c.native.tick + 1u) {
+        pr.placement.parameters[kPe32ProjectileSteppedTickParam] = c.native.tick + 1u;
+        resolveInstantBeamProjectile(pr);
+      }
+    }
+  }
   bool anyMatching = false;
   for (unsigned i = 0; i < cap; ++i) {
     const auto &pr = c.native.projectiles[i];
@@ -1129,7 +1148,7 @@ void Combat::advanceCreatureProjectilesAtEffectSlot(unsigned effSlot) {
         (pr.spell == 93u || pr.spell == 94u || pr.spell == 96u ||
          pr.spell == 98u || pr.spell == 99u || pr.spell == 102u) &&
         c.native.wizards && c.native.wizards->economy.originalRules) {
-      if (pe32DynamicEffectPoolUsed(*c.native.wizards, c.native.tick) >= 1875u) {
+      if (pe32DynamicEffectPoolUsed(*c.native.wizards, c.native.tick, &c) >= 1875u) {
         // Exact Chaos.exe 0x00497666 -> 0x0049cdb0 -> 0x0049ce4e:
         // ET 19 trail allocation failing on a saturated 1875-slot dynamic pool
         // triggers pool-full eviction (morphing active ET 26 Gooey Blobs to ET 27).
@@ -1153,8 +1172,11 @@ void Combat::advanceCreatureProjectilesAtEffectSlot(unsigned effSlot) {
           te.active = true;
           te.spell = 50u;
           te.placement.type = 19u;
+          const unsigned projOrd1 =
+              pr.placement.parameters[kPe32ProjectileFireClusterOrdParam];
+          const unsigned callerOrd = (projOrd1 > 1u) ? (projOrd1 - 1u) : UINT32_MAX;
           const unsigned trailFireOrd1 =
-              allocatePe32FireClusterOrdForSlot(c, trailSlot, nullptr, trailSlot, true);
+              allocatePe32FireClusterOrdForSlot(c, trailSlot, nullptr, trailSlot, true, callerOrd);
           if (trailFireOrd1 > 1u)
             te.placement.parameters[58] = trailFireOrd1 - 1u;
           cs::NativeExtendedEffect tex;
@@ -1186,7 +1208,11 @@ void Combat::advanceCreatureProjectilesAtEffectSlot(unsigned effSlot) {
           const bool willTickSameTick =
               (activeFireSlot != UINT32_MAX) ? (trailSlot > activeFireSlot)
                                              : (trailSlot != effSlot);
-          tex.remainingTicks = willTickSameTick ? 8u : 7u;
+          const bool pe32RecycledBeforeCaller =
+              (activeFireSlot != UINT32_MAX && trailFireOrd1 > 1u &&
+               callerOrd != UINT32_MAX && (trailFireOrd1 - 1u) < callerOrd);
+          tex.remainingTicks = (willTickSameTick ? 8u : 7u) +
+                               (pe32RecycledBeforeCaller ? 1u : 0u);
           te.extended = std::move(tex);
         }
       }

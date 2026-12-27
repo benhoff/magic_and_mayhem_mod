@@ -310,8 +310,8 @@ inline bool hasActivePe32BlastCloud(const cs::NativeWizardState &s) {
   for (const auto &ef : s.effects) {
     if (ef.active && ef.extended &&
         ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
-        (ef.spell == 89u || ef.spell == 62u) &&
-        ef.extended->appliedCount <= 8u) {
+        ((ef.spell == 62u && ef.extended->appliedCount <= 8u) ||
+         (ef.spell == 89u && ef.extended->appliedCount < 5u))) {
       return true;
     }
   }
@@ -327,6 +327,39 @@ inline bool isPe32EffectSlotBusy(const cs::Continuation &c, unsigned slot) {
     if (pr.active &&
         pr.placement.parameters[kPe32ProjectileEffSlotParam] == slot + 1u) {
       return true;
+    }
+  }
+  if (c.native.wizards && c.native.wizards->economy.originalRules) {
+    const auto &effs = c.native.wizards->effects;
+    for (unsigned fi = slot + 1u; fi < effs.size(); ++fi) {
+      const auto &fef = effs[fi];
+      if (fef.active && fef.extended && fef.spell == 58u &&
+          fef.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+          fef.extended->hopsRemaining == 64u && fef.extended->damage > 0 &&
+          !fef.extended->trailCells.empty() && fef.placement.units[0] > 0u) {
+        if (fef.cure.attribution != 0u) {
+          if (slot < 32u && (fef.cure.attribution & (1u << slot)) != 0u)
+            return true;
+          break;
+        }
+        unsigned activeLower = 0u;
+        for (unsigned k = 0u; k < fi; ++k) {
+          if (effs[k].active) {
+            ++activeLower;
+          } else {
+            for (const auto &pr : c.native.projectiles) {
+              if (pr.active &&
+                  pr.placement.parameters[kPe32ProjectileEffSlotParam] == k + 1u) {
+                ++activeLower;
+                break;
+              }
+            }
+          }
+        }
+        if (activeLower + fef.placement.units[0] >= fi)
+          return true;
+        break;
+      }
     }
   }
   return false;

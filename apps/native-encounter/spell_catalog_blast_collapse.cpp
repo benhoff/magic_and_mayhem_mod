@@ -934,7 +934,7 @@ std::size_t drainPendingTerrainCollapses(
       }
       const bool poolHasRoom =
           !ws.economy.originalRules ||
-          pe32DynamicEffectPoolUsed(ws, c.native.tick) < 1875u;
+          pe32DynamicEffectPoolUsed(ws, c.native.tick, &c) < 1875u;
       std::size_t chosen = ws.effects.size();
       if (poolHasRoom) {
         for (std::size_t slot = 0u; slot < ws.effects.size(); ++slot) {
@@ -957,6 +957,8 @@ std::size_t drainPendingTerrainCollapses(
           ef.generation = 1u;
         ef.active = true;
         ef.spell = 38u;
+        ef.placement.type = 23u;
+        ef.placement.parameters[0] = oldKind;
         ef.movement.candidate = reconstruction::NoCreature;
         ef.placement.parameters[kPe32FireClusterOrdParam] = fireOrd;
         cs::NativeExtendedEffect ex;

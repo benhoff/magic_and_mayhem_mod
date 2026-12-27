@@ -242,7 +242,6 @@ void tickTargetedExtendedEffect(cs::Continuation &c, const Profile &profile,
         }
         if (living(tgt) && !tgt.block7c &&
             mt.status819 == 0u && mt.flight110 == 0u && tgt.mode == 0u &&
-            tgt.ai.flying == 0u &&
             tgt.block723 == 0u && mt.status114 == 0u && mt.status8cd == 0 &&
             !isTargetMagicImmune(c, ex.target)) {
           commands.reset(tgt);
@@ -616,7 +615,8 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
     if (s.economy.originalRules &&
         (desc.kind == Pe32SpellHandlerKind::meteorShower ||
          desc.kind == Pe32SpellHandlerKind::stormLightning) &&
-        pe32DynamicEffectPoolUsed(s, c.native.tick) >= 1875u) {
+        pe32DynamicEffectPoolUsed(s, c.native.tick, &c) >= 1875u) {
+      evictPe32EffectsOnPoolFull(c, profile, s);
       return;
     }
     // Exact Chaos.exe 0x00484150 + 0x004840c0 (0x0048dec7 Storm Lightning,
@@ -750,12 +750,54 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
           s.effects.emplace_back();
         }
         if (childSlot != UINT32_MAX) {
+          unsigned fireClusterSlot = UINT32_MAX;
+          unsigned fireLowerUsed = 0u;
+          if (s.economy.originalRules) {
+            for (unsigned fi = 0u; fi < s.effects.size(); ++fi) {
+              const auto &fef = s.effects[fi];
+              if (fef.active && fef.extended && fef.spell == 58u &&
+                  fef.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+                  fef.extended->hopsRemaining == 64u && fef.extended->damage > 0 &&
+                  !fef.extended->trailCells.empty()) {
+                fireClusterSlot = fi;
+                fireLowerUsed = fef.placement.units[0];
+                break;
+              }
+            }
+            if (fireClusterSlot != UINT32_MAX && childSlot < fireClusterSlot &&
+                fireLowerUsed > 0u) {
+              unsigned activeLower = 0u;
+              for (unsigned fi = 0u; fi < fireClusterSlot; ++fi) {
+                if (s.effects[fi].active)
+                  ++activeLower;
+              }
+              if (activeLower + fireLowerUsed >= fireClusterSlot) {
+                // All slots below the Fire cluster are occupied by active effects
+                // plus lower-slot Fire spread tiles (units[0]): place above cluster.
+                unsigned highSlot = UINT32_MAX;
+                for (unsigned j = fireClusterSlot + 1u; j < s.effects.size(); ++j) {
+                  if (!s.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
+                    highSlot = j;
+                    break;
+                  }
+                }
+                if (highSlot == UINT32_MAX && s.effects.size() < cap) {
+                  highSlot = unsigned(s.effects.size());
+                  s.effects.emplace_back();
+                }
+                if (highSlot != UINT32_MAX)
+                  childSlot = highSlot;
+              }
+            }
+          }
           const unsigned parentOrd = e.placement.parameters[kPe32FireClusterOrdParam];
           const unsigned effCallerOrd =
               (parentOrd > 0u && parentOrd < 1023u) ? parentOrd : UINT32_MAX;
           const unsigned childOrd =
-              allocatePe32FireClusterOrd(s, c.native.tick, 2u, &c.native.projectiles,
-                                         effCallerOrd);
+              (fireClusterSlot != UINT32_MAX && childSlot < fireClusterSlot)
+                  ? 0u
+                  : allocatePe32FireClusterOrd(s, c.native.tick, 2u, &c.native.projectiles,
+                                               effCallerOrd);
           auto &ce = s.effects[childSlot];
           const unsigned gen = ce.generation;
           ce = {};
@@ -764,6 +806,14 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
           ce.active = true;
           ce.spell = 72u;
           ce.placement.type = 21u; // Exact ET 21 LIGHTNING
+          const int impactFx = wrapCoord(targetSub.x, dims.x * 32);
+          const int impactFy = wrapCoord(targetSub.y, dims.y * 32);
+          const int impactFz = std::clamp(sky.impactFineZ, 0, dims.z * 16 - 1);
+          ce.placement.units = {unsigned(impactFx), unsigned(impactFy), unsigned(impactFz)};
+          ce.placement.position = {unsigned(strike.x), unsigned(strike.y), unsigned(impactZ)};
+          ce.placement.cell =
+              (unsigned(impactZ) * unsigned(dims.y) + unsigned(strike.y)) * unsigned(dims.x) +
+              unsigned(strike.x);
           ce.placement.parameters[kPe32FireClusterOrdParam] = childOrd;
           cs::NativeExtendedEffect cex;
           cex.kind = cs::NativeExtendedEffectKind::lightning;
@@ -776,8 +826,16 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
           cex.damage = dmg;
           cex.hopsRemaining = 1u;
           cex.pulseCounter = 0u;
-          cex.pulseInterval = 6u;
-          cex.remainingTicks = 8u;
+          // Exact Chaos.exe 0x00495441..0x00497c12: Storm child ET 21 lives 5 world ticks
+          // (morphing to ET 14 Fire or expiring on T+5). Account for same-tick stepping
+          // when allocated above the parent ET 31 slot (childSlot > slotIdx).
+          if (s.economy.originalRules) {
+            cex.pulseInterval = 6u;
+            cex.remainingTicks = 6u;
+          } else {
+            cex.pulseInterval = 6u;
+            cex.remainingTicks = 8u;
+          }
           ce.extended = std::move(cex);
           // Exact Chaos.exe 0x00495441: Storm Lightning bolt spawn plays 903 (Thunder)
           // and 743 (Shocker) if striking a living non-magic-immune creature; on ground
@@ -819,12 +877,54 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
           s.effects.emplace_back();
         }
         if (childSlot != UINT32_MAX) {
+          unsigned fireClusterSlot = UINT32_MAX;
+          unsigned fireLowerUsed = 0u;
+          if (s.economy.originalRules) {
+            for (unsigned fi = 0u; fi < s.effects.size(); ++fi) {
+              const auto &fef = s.effects[fi];
+              if (fef.active && fef.extended && fef.spell == 58u &&
+                  fef.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+                  fef.extended->hopsRemaining == 64u && fef.extended->damage > 0 &&
+                  !fef.extended->trailCells.empty()) {
+                fireClusterSlot = fi;
+                fireLowerUsed = fef.placement.units[0];
+                break;
+              }
+            }
+            if (fireClusterSlot != UINT32_MAX && childSlot < fireClusterSlot &&
+                fireLowerUsed > 0u) {
+              unsigned activeLower = 0u;
+              for (unsigned fi = 0u; fi < fireClusterSlot; ++fi) {
+                if (s.effects[fi].active)
+                  ++activeLower;
+              }
+              if (activeLower + fireLowerUsed >= fireClusterSlot) {
+                // All slots below the Fire cluster are occupied by active effects
+                // plus lower-slot Fire spread tiles (units[0]): place above cluster.
+                unsigned highSlot = UINT32_MAX;
+                for (unsigned j = fireClusterSlot + 1u; j < s.effects.size(); ++j) {
+                  if (!s.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
+                    highSlot = j;
+                    break;
+                  }
+                }
+                if (highSlot == UINT32_MAX && s.effects.size() < cap) {
+                  highSlot = unsigned(s.effects.size());
+                  s.effects.emplace_back();
+                }
+                if (highSlot != UINT32_MAX)
+                  childSlot = highSlot;
+              }
+            }
+          }
           const unsigned parentOrd = e.placement.parameters[kPe32FireClusterOrdParam];
           const unsigned effCallerOrd =
               (parentOrd > 0u && parentOrd < 1023u) ? parentOrd : UINT32_MAX;
           const unsigned childOrd =
-              allocatePe32FireClusterOrd(s, c.native.tick, 2u, &c.native.projectiles,
-                                         effCallerOrd);
+              (fireClusterSlot != UINT32_MAX && childSlot < fireClusterSlot)
+                  ? 0u
+                  : allocatePe32FireClusterOrd(s, c.native.tick, 2u, &c.native.projectiles,
+                                               effCallerOrd);
           auto &ce = s.effects[childSlot];
           const unsigned gen = ce.generation;
           ce = {};
@@ -999,6 +1099,27 @@ void stepFallingTerrainCollapse(cs::Continuation &c, const Profile &profile,
   }
   const bool terminated =
       fallOut.landingDispatch != game::Pe32FallingLandingDispatch::none;
+  if (terminated && gravityStepResult == 0u && c.native.wizards &&
+      c.native.wizards->economy.originalRules) {
+    // Exact Chaos.exe 0x0049a105..0x0049a14e: when a falling collapsed terrain
+    // block (ET 23) hits solid terrain (case 1 -> 0x0049a0b0) and its source
+    // terrain record has field_f8 != 0 && (flags_b0 & 0x08) != 0, morph in-place
+    // into ET 85 (0x55) debris animation holding the EffectManager slot.
+    const unsigned tileKind = e.placement.parameters[0];
+    if (tileKind > 0u && tileKind < profile.native.terrain.size()) {
+      const auto &tr = profile.native.terrain[tileKind];
+      std::uint32_t animF8 = 0u;
+      static_assert(0xf8 - 0xb1 + sizeof(animF8) <= sizeof(tr.unknown_b1));
+      std::memcpy(&animF8, tr.unknown_b1.data() + (0xf8 - 0xb1), sizeof(animF8));
+      if (animF8 != 0u && (tr.flags_b0 & 0x08u) != 0u) {
+        e.placement.type = 85u;
+        ex.radius = 0u;
+        ex.hopsRemaining = 85u;
+        ex.remainingTicks = 1000000u;
+        return;
+      }
+    }
+  }
   if (terminated || ex.remainingTicks <= 1u) {
     if (c.native.wizards && c.native.wizards->economy.originalRules) {
       const unsigned freedOrd = e.placement.parameters[kPe32FireClusterOrdParam];

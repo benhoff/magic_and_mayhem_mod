@@ -159,6 +159,7 @@ public:
             eff.spellId=persistence_detail::signedWord(c.b,fcOff+0x20);
             eff.owner=persistence_detail::signedWord(c.b,fcOff+0x24);
             eff.aux58=persistence_detail::signedWord(c.b,fcOff+0x2c);
+            eff.tileKind58=persistence_detail::word(c.b,fcOff+0x2c);
             eff.flag5c=persistence_detail::word(c.b,fcOff+0x30);
             eff.aux60=persistence_detail::signedWord(c.b,fcOff+0x34);
             eff.originY64=persistence_detail::signedWord(c.b,fcOff+0x38);
@@ -187,6 +188,8 @@ public:
                 persistence_detail::signedWord(c.b,tail9aOff+0x72),
                 persistence_detail::signedWord(c.b,tail9aOff+0x76)};
             eff.armyOwner212=persistence_detail::signedWord(c.b,tail9aOff+0x7e);
+            eff.gravityArmed222=persistence_detail::word(c.b,tail9aOff+0x8e);
+            eff.fallSpeed226=persistence_detail::word(c.b,tail9aOff+0x92);
             result.effects.push_back(eff);
         });
     }

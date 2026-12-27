@@ -321,6 +321,88 @@ void Combat::spawnArtifactPickupEffect(ArtifactPickupKind kind, unsigned objectT
     nextId = aux->nextPickupId;
   }
   savePickupsToBackend(c, snapshot, nextId);
+  // Exact Chaos.exe 0x00468700 -> EffectManager::Alloc(0x58 / ET 88):
+  // wizard world pickup spawns a 26-tick floating icon effect in the lowest
+  // free EffectManager slot (or above an active BlastWave/Magic Mist cloud).
+  if (kind == ArtifactPickupKind::wizardPickup && c.native.wizards &&
+      c.native.wizards->economy.originalRules &&
+      pe32DynamicEffectPoolUsed(*c.native.wizards, c.native.tick, &c) < 1875u) {
+    auto &ws = *c.native.wizards;
+    bool blastLeasePlugged = hasActivePe32BlastCloud(ws);
+    if (!blastLeasePlugged) {
+      unsigned prevPlugEndTick = 0u;
+      for (const auto &lease : ws.blastPoolLeases) {
+        if (lease.admitted < 64u)
+          continue;
+        unsigned firstExpireDt = 32u;
+        for (unsigned dt = 0u; dt < lease.expireHistogram.size(); ++dt) {
+          if (lease.expireHistogram[dt] > 0u) {
+            firstExpireDt = dt;
+            break;
+          }
+        }
+        if (lease.startTick < prevPlugEndTick)
+          continue; // Stacked above an earlier active cloud; does not plug low slots.
+        prevPlugEndTick = lease.startTick + firstExpireDt;
+        if (c.native.tick >= lease.startTick && c.native.tick < prevPlugEndTick) {
+          blastLeasePlugged = true;
+          break;
+        }
+      }
+    }
+    const unsigned minSlot =
+        blastLeasePlugged
+            ? std::min<unsigned>(
+                  ws.effects.size() > 8u ? unsigned(ws.effects.size() - 8u) : 0u,
+                  32u)
+            : 0u;
+    unsigned efSlot = UINT32_MAX;
+    for (unsigned j = minSlot; j < ws.effects.size(); ++j) {
+      if (!ws.effects[j].active && !isPe32EffectSlotBusy(c, j) &&
+          ws.effects[j].placement.parameters[63] != c.native.tick + 1u) {
+        efSlot = j;
+        break;
+      }
+    }
+    if (efSlot == UINT32_MAX && minSlot > 0u) {
+      for (unsigned j = 0u; j < minSlot && j < ws.effects.size(); ++j) {
+        if (!ws.effects[j].active && !isPe32EffectSlotBusy(c, j) &&
+            ws.effects[j].placement.parameters[63] != c.native.tick + 1u) {
+          efSlot = j;
+          break;
+        }
+      }
+    }
+    const std::size_t cap = std::max<std::size_t>(ws.effectCapacity, ws.effects.size());
+    if (efSlot == UINT32_MAX && ws.effects.size() < cap) {
+      efSlot = unsigned(ws.effects.size());
+      ws.effects.emplace_back();
+    }
+    if (efSlot != UINT32_MAX) {
+      auto &ef = ws.effects[efSlot];
+      const unsigned gen = ef.generation;
+      ef = {};
+      ef.generation = gen ? gen + 1u : 1u;
+      ef.active = true;
+      ef.spell = 38u;
+      ef.placement.type = 0x58u;
+      ef.movement.candidate = reconstruction::NoCreature;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+      ex.resolved = true;
+      ex.source = carrierSlot;
+      ex.target = UINT32_MAX;
+      ex.owner = unsigned(std::max(0, owner));
+      if (carrierSlot < c.world.creatures.size()) {
+        ex.origin = c.world.creatures[carrierSlot].ai.position;
+        ex.aim = c.world.creatures[carrierSlot].ai.position;
+      }
+      ex.pulseInterval = 1u;
+      ex.hopsRemaining = 0x58u;
+      ex.remainingTicks = 26u;
+      ef.extended = std::move(ex);
+    }
+  }
 }
 
 bool Combat::deliverItemToWizard(m::AutonomousCreature &wiz, unsigned objectType,

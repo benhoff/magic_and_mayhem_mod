@@ -1154,6 +1154,8 @@ int main(int argc, char **argv) try {
     // Disable passive mana regen during exact refund assertions.
     pprof.initial.native.wizards->economy.manaGenerationPercent = 0;
     pprof.initial.native.wizards->economy.manaRecovery = 0;
+    pprof.pe32ManaSystemRules.manaRecovery = 0;
+    pprof.pe32StatusTick.manaPerPulse = 0;
     auto plive = encounter::createLive(pprof, 53);
 
     // 6a. Earthbind (44): exact 12000 / target->MR duration formula (0x0048b722 -> 0x00520fe0)
@@ -1170,18 +1172,48 @@ int main(int argc, char **argv) try {
     require(actualEb >= expectedEbFrames - 6u && actualEb <= expectedEbFrames,
             "Earthbind duration did not match exact 12000 / MR PE32 formula");
 
-    // 6b. Levitate (80): already-levitating target rejected with exact ManaCost << 8 refund
+    // 6b. Levitate (80):
+    //   - Under originalRules (Chaos.exe 0x0048bd56), Earthbound targets (flight110 != 0)
+    //     reject Levitate; once flight110 clears, Levitate applies and re-casting Levitate
+    //     on an already-levitating target refreshes status819 (0x00522883..0x0052290a).
+    //   - Outside originalRules, re-casting Levitate refunds full ManaCost << 8.
+    ensureWizardReady(plive, 0);
+    plive.command(makeActorCast(plive, 0, 80, 4));
+    stepUntilCastDeliveriesLand(plive);
+    require(plive.continuation().maintenance[4].status819 == 0,
+            "0x0048bd56: Earthbound target must reject Levitate under originalRules");
+    plive.mutate([](auto &c) { c.maintenance[4].flight110 = 0u; });
     ensureWizardReady(plive, 0);
     plive.command(makeActorCast(plive, 0, 80, 4));
     stepUntilCastDeliveriesLand(plive);
     require(plive.continuation().maintenance[4].status819 > 0, "first Levitate did not apply");
+    plive.mutate([](auto &c) {
+      c.maintenance[4].status819 = 10u;
+    });
+    ensureWizardReady(plive, 0);
+    plive.command(makeActorCast(plive, 0, 80, 4));
+    stepUntilCastDeliveriesLand(plive);
+    require(plive.continuation().maintenance[4].status819 > 10u,
+            "0x00522883: second Levitate under originalRules must refresh status819");
+    const unsigned savedRegenRate =
+        plive.continuation().native.wizards->regenerationRate;
+    plive.mutate([](auto &c) {
+      c.native.wizards->economy.originalRules = false;
+      c.native.wizards->regenerationRate = 0u;
+      c.maintenance[4].status819 = 200u;
+    });
     ensureWizardReady(plive, 0);
     const unsigned manaBeforeDupLev =
         plive.continuation().native.wizards->admission.resource[0];
     plive.command(makeActorCast(plive, 0, 80, 4));
     stepUntilCastDeliveriesLand(plive);
+    plive.step();
     require(plive.continuation().native.wizards->admission.resource[0] == manaBeforeDupLev,
             "second Levitate on already-levitating target must refund full ManaCost << 8");
+    plive.mutate([savedRegenRate](auto &c) {
+      c.native.wizards->economy.originalRules = true;
+      c.native.wizards->regenerationRate = savedRegenRate;
+    });
 
     // 6c. Ornithopter (84, AGENT3 30) rejected on flying Griffin (slot 3) & duplicate Excalibur (83) refunded
     ensureWizardReady(plive, 0);
@@ -1653,8 +1685,11 @@ int main(int argc, char **argv) try {
         sLive.step(); // tick 1 -> triggers PoP pulse, Pestilence tick, and MR recovery (+1)
         const auto &sc = sLive.continuation();
 
-        require(sc.native.wizards->admission.resource[0] >= manaBefore + (5u << 8),
-                "Place of Power upkeep (0x00509fa4) did not grant +5<<8 fp8 mana");
+        const unsigned expectedPopPulse =
+            game::pe32PowerPointPulseFp8(sProf.pe32ManaSystemRules);
+        require(expectedPopPulse > 0u &&
+                    sc.native.wizards->admission.resource[0] >= manaBefore + expectedPopPulse,
+                "Place of Power upkeep (0x00509fa4) did not grant ManaRecovery<<8 fp8 mana");
         // Native fix: if Pestilence stayed active it deals 10 damage; if cured this tick it deals 0.
         if (sc.maintenance[2].status114 != 0u) {
           require(sc.world.creatures[2].ai.health <= hpBeforePest - 10u,

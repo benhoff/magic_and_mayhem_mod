@@ -82,10 +82,11 @@ bool spawnTangleSeedTrap(cs::Continuation &c, const Profile &profile,
   ex.origin = caster.ai.position;
   ex.aim = behind;
   ex.radius = 2u;
-  // Exact 0x00467ee5..0x00467ef9: root vine (wingDir=-1 => damage=0), chain length = SPELL[35].Data1.
+  // Exact Chaos.exe 0x00467eed..0x00467ef9: Tangle Seed item hardcodes
+  // wingDir = -1 (damage = 0) and chainCount = 4 (4 wings = hopsRemaining 3..0).
   ex.damage = 0;
   ex.strength = std::max(1, meta35.strength > 0 ? meta35.strength : desc35.defaultStrength);
-  ex.hopsRemaining = unsigned(std::max(0, chainLen));
+  ex.hopsRemaining = s.economy.originalRules ? 3u : unsigned(std::max(0, chainLen - 1));
   ex.appliedCount = 0u;
   const unsigned fuseTicks = durationTicks > 0u ? durationTicks : 100u;
   if (s.economy.originalRules) {
@@ -130,7 +131,9 @@ bool spawnTangleSeedTrap(cs::Continuation &c, const Profile &profile,
     burst.origin = behind;
     burst.aim = behind;
     burst.damage = 0x1f;
-    burst.remainingTicks = 8u;
+    // Exact Chaos.exe 0x00498dfd / 0x004994f0 (ET 0x28): loops until parent ET 0x38
+    // Tangle Seed fuse expires (fuseTicks = 100) and sets breakFlag (+0x180) = 1.
+    burst.remainingTicks = s.economy.originalRules ? fuseTicks : 8u;
     burst.pulseInterval = 1u;
     fxIt->extended = std::move(burst);
   }

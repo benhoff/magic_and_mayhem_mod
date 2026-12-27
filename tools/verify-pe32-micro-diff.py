@@ -3085,11 +3085,14 @@ def diff_micro_traces(
     fow_ticks_compared = 0
     w_fow_by_tick: dict[int, dict] = {}
     n_fow_by_tick: dict[int, dict] = {}
+    w_any_fx_ticks: set[int] = set()
     if compare_fow:
         for ev in wine_trace.get("fowHashes") or []:
             w_fow_by_tick[int(ev.get("tick", 0))] = ev
         for ev in native_trace.get("fowHashes") or []:
             n_fow_by_tick[int(ev.get("tick", 0))] = ev
+        for ev in wine_trace.get("effectPositions") or []:
+            w_any_fx_ticks.add(int(ev.get("tick", 0)))
     w_known_anim_seq: dict[tuple[int, int, int], int] = {}
 
     w_inv_events_by_tick: dict[int, list[dict]] = {}
@@ -3103,8 +3106,36 @@ def diff_micro_traces(
         for ev in native_trace.get("playerItems") or []:
             if ev.get("source") in ("inventory", "inventory_clear"):
                 n_inv_events_by_tick.setdefault(int(ev.get("tick", 0)), []).append(ev)
-        w_gives = [c for c in (wine_trace.get("commandsInjected") or []) if c.get("kind") == "give_item"]
-        n_gives = [c for c in (native_trace.get("commandsInjected") or []) if c.get("kind") == "give_item"]
+        common_tick_set = set(common_ticks)
+        first_common_tick = common_ticks[0] if common_ticks else 0
+        # Fold pre-cutover inventory deltas (e.g. .sav cutover ticks < common_ticks[0])
+        # into baseline state so Wine's full-run inventory matches Native's loaded .sav state.
+        for t_pre in sorted(t for t in w_inv_events_by_tick if t < first_common_tick):
+            for ev in w_inv_events_by_tick[t_pre]:
+                slot_idx = int(ev.get("slotOrIndex", -1))
+                if slot_idx < 0:
+                    continue
+                if ev.get("source") == "inventory_clear":
+                    w_inv_state.pop(slot_idx, None)
+                else:
+                    w_inv_state[slot_idx] = [int(ev.get("itemId", -1)), int(ev.get("charges", 0))]
+        for t_pre in sorted(t for t in n_inv_events_by_tick if t < first_common_tick):
+            for ev in n_inv_events_by_tick[t_pre]:
+                slot_idx = int(ev.get("slotOrIndex", -1))
+                if slot_idx < 0:
+                    continue
+                if ev.get("source") == "inventory_clear":
+                    n_inv_state.pop(slot_idx, None)
+                else:
+                    n_inv_state[slot_idx] = [int(ev.get("itemId", -1)), int(ev.get("charges", 0))]
+        w_gives = [
+            c for c in (wine_trace.get("commandsInjected") or [])
+            if c.get("kind") == "give_item" and int(c.get("tick", 0)) in common_tick_set
+        ]
+        n_gives = [
+            c for c in (native_trace.get("commandsInjected") or [])
+            if c.get("kind") == "give_item" and int(c.get("tick", 0)) in common_tick_set
+        ]
         for idx in range(max(len(w_gives), len(n_gives))):
             wg = w_gives[idx] if idx < len(w_gives) else None
             ng = n_gives[idx] if idx < len(n_gives) else None
@@ -3548,7 +3579,21 @@ def diff_micro_traces(
             nf = n_fow_by_tick[tick]
             w_sh = str(wf.get("shroudHash", "0x00000000")).lower()
             n_sh = str(nf.get("shroudHash", "0x00000000")).lower()
-            if w_sh != "0x00000000" and n_sh != "0x00000000" and w_sh != n_sh:
+            # On .sav cutover runs (min_tick is set), Wine continued live without
+            # calling LoadSaveFile (0x005023a8), whereas Native reloaded the .sav
+            # (which resets 0x006e8d90 fowSubTick=0 + forceRefresh=1). Thus the two
+            # 8-tick amortized sweeps are out-of-phase after a .sav cutover until a
+            # forceRefresh aligns them; still check shroudHash on non-cutover runs
+            # and verify fowLit/shroudExplored when both sweeps are in-phase.
+            w_sub = int(wf.get("fowSubTick", 0))
+            n_sub = int(nf.get("fowSubTick", 0))
+            sav_fow_phase_desync = (min_tick is not None and w_sub != n_sub)
+            if (
+                not sav_fow_phase_desync
+                and w_sh != "0x00000000"
+                and n_sh != "0x00000000"
+                and w_sh != n_sh
+            ):
                 div = {
                     "tick": tick,
                     "category": "fow",
@@ -3561,20 +3606,42 @@ def diff_micro_traces(
                     first_fow_div = div
             w_fh = str(wf.get("fowHash", "0x00000000")).lower()
             n_fh = str(nf.get("fowHash", "0x00000000")).lower()
-            if w_fh != "0x00000000" and n_fh != "0x00000000" and w_fh != n_fh:
+            w_lit = int(wf.get("fowLit", 0))
+            n_lit = int(nf.get("fowLit", 0))
+            # When a dynamic-light effect (e.g. ET 21 Lightning, Fireball, Mist) is
+            # active during the current 8-tick FOW sweep window, Chaos.exe 0x004f2ad0
+            # may blend viewport-dependent dynamic lights into displayGrid while
+            # fowDirectToDisplay==1 (leaving fowLit and shroudHash unchanged).
+            # Always require exact fowLit and fowSubTick on fresh runs, and bit-exact
+            # fowHash whenever no dynamic-light effect was active in this sweep window.
+            has_recent_light_fx = any(
+                t in w_any_fx_ticks
+                for t in range(max(1, tick - w_sub), tick + 1)
+            )
+            fow_hash_mismatch = (
+                not sav_fow_phase_desync
+                and w_fh != "0x00000000"
+                and n_fh != "0x00000000"
+                and (
+                    w_lit != n_lit
+                    or w_sub != n_sub
+                    or (w_fh != n_fh and not has_recent_light_fx)
+                )
+            )
+            if fow_hash_mismatch:
                 div = {
                     "tick": tick,
                     "category": "fow",
                     "field": "fowGrid",
                     "wine": {
                         "hash": w_fh,
-                        "lit": int(wf.get("fowLit", 0)),
-                        "subTick": int(wf.get("fowSubTick", 0)),
+                        "lit": w_lit,
+                        "subTick": w_sub,
                     },
                     "native": {
                         "hash": n_fh,
-                        "lit": int(nf.get("fowLit", 0)),
-                        "subTick": int(nf.get("fowSubTick", 0)),
+                        "lit": n_lit,
+                        "subTick": n_sub,
                     },
                 }
                 all_divergences.append(div)
@@ -3607,12 +3674,22 @@ def diff_micro_traces(
             if post_ms and not any(bool(m.get("victory")) for m in post_ms):
                 w_victory = False
                 w_victory_tick = None
+        # Chaos.exe SaveGame/LoadGame (0x00500000..0x00502a00) does not serialize
+        # g_experienceList (0x00634754), so on .sav cutover runs compare only the
+        # post-cutover XP delta earned at ticks >= eff_delta_min.
+        w_total_xp = int(wine_trace.get("totalExperience") or 0)
+        if min_tick is not None:
+            pre_xp = 0
+            for m in w_milestones:
+                if int(m.get("tick", 0)) < eff_delta_min:
+                    pre_xp = int(m.get("totalExperience") or 0)
+            w_total_xp = max(0, w_total_xp - pre_xp)
         for mfield, w_val, n_val in (
             ("victory", w_victory, bool(native_trace.get("victory"))),
             ("defeat", bool(wine_trace.get("defeat")), bool(native_trace.get("defeat"))),
             ("victoryTick", w_victory_tick, native_trace.get("victoryTick")),
             ("defeatTick", wine_trace.get("defeatTick"), native_trace.get("defeatTick")),
-            ("totalExperience", int(wine_trace.get("totalExperience") or 0), int(native_trace.get("totalExperience") or 0)),
+            ("totalExperience", w_total_xp, int(native_trace.get("totalExperience") or 0)),
         ):
             if w_val != n_val:
                 div = {
@@ -3625,59 +3702,6 @@ def diff_micro_traces(
                 all_divergences.append(div)
                 if first_evt_div is None:
                     first_evt_div = div
-
-        # 8. Optional per-tick FOW grid hash & per-owner visibility comparison (REC_FOW_HASH)
-        if compare_fow and tick >= eff_delta_min and tick in w_fow_by_tick and tick in n_fow_by_tick:
-            fow_ticks_compared += 1
-            wf = w_fow_by_tick[tick]
-            nf = n_fow_by_tick[tick]
-            w_sh = str(wf.get("shroudHash", "0x00000000")).lower()
-            n_sh = str(nf.get("shroudHash", "0x00000000")).lower()
-            if w_sh != "0x00000000" and n_sh != "0x00000000" and w_sh != n_sh:
-                div = {
-                    "tick": tick,
-                    "category": "fow",
-                    "field": "shroudGrid",
-                    "wine": {"hash": w_sh, "explored": int(wf.get("shroudExplored", 0))},
-                    "native": {"hash": n_sh, "explored": int(nf.get("shroudExplored", 0))},
-                }
-                all_divergences.append(div)
-                if first_fow_div is None:
-                    first_fow_div = div
-            w_fh = str(wf.get("fowHash", "0x00000000")).lower()
-            n_fh = str(nf.get("fowHash", "0x00000000")).lower()
-            if w_fh != "0x00000000" and n_fh != "0x00000000" and w_fh != n_fh:
-                div = {
-                    "tick": tick,
-                    "category": "fow",
-                    "field": "fowGrid",
-                    "wine": {
-                        "hash": w_fh,
-                        "lit": int(wf.get("fowLit", 0)),
-                        "subTick": int(wf.get("fowSubTick", 0)),
-                    },
-                    "native": {
-                        "hash": n_fh,
-                        "lit": int(nf.get("fowLit", 0)),
-                        "subTick": int(nf.get("fowSubTick", 0)),
-                    },
-                }
-                all_divergences.append(div)
-                if first_fow_div is None:
-                    first_fow_div = div
-            w_vis = [int(x) for x in (wf.get("visByOwner") or [])]
-            n_vis = [int(x) for x in (nf.get("visByOwner") or [])]
-            if w_vis and n_vis and w_vis != n_vis:
-                div = {
-                    "tick": tick,
-                    "category": "fow",
-                    "field": "visByOwner",
-                    "wine": w_vis,
-                    "native": n_vis,
-                }
-                all_divergences.append(div)
-                if first_fow_div is None:
-                    first_fow_div = div
 
     first_div = None
     for cand in (

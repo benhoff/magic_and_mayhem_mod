@@ -986,13 +986,18 @@ bool initCastDeliveryFlight(const cs::Continuation &c,
     // (target.fine + [aimXY, aimXY, aimZ]), not at the caster's origin.
     const int maxFz = std::max(0, dims.z * 16 - 1);
     std::array<int, 3> et30Pos = endFine;
-    if (ex.target < c.world.creatures.size() && c.world.creatures.at(ex.target).ai.active) {
+    if (ex.target < c.world.creatures.size() && living(c.world.creatures.at(ex.target))) {
       const auto &tgt = c.world.creatures.at(ex.target);
       const int tAimXY = tgt.aimXY > 0 ? tgt.aimXY : int(tgt.width) * 16;
       const int tAimZ = tgt.aimZ > 0 ? tgt.aimZ : int(tgt.height) * 8;
       et30Pos = {wrapCoord(tgt.finePosition.x + tAimXY, spanFx),
                  wrapCoord(tgt.finePosition.y + tAimXY, spanFy),
                  std::clamp(tgt.finePosition.z + tAimZ, 0, maxFz)};
+    } else if (s.economy.originalRules) {
+      // Exact Chaos.exe 0x0057ba2c: ground/corpse aim snaps to cell center (z*16 + 8).
+      et30Pos = {wrapCoord(ex.aim.x * 32 + 16, spanFx),
+                 wrapCoord(ex.aim.y * 32 + 16, spanFy),
+                 std::clamp(ex.aim.z * 16 + 8, 0, maxFz)};
     }
     ex.kind = cs::NativeExtendedEffectKind::castDelivery;
     ex.hopsRemaining = 30u;

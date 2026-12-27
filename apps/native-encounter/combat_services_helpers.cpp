@@ -551,6 +551,8 @@ void Combat::expireCreatureStatus(m::AutonomousCreature &a) {
         strictPest);
     mt.status114 = st.pestilenceActive ? 2u : 0u;
     mt.status118 = pest.nextTick;
+    if (!st.pestilenceActive && mt.statusEffect == 0x2c9u)
+      mt.statusEffect.reset();
     if (pest.damageDealt > 0 && a.ai.active && a.ai.health)
       health(a, m::Entry::signedHealth, -pest.damageDealt, int(mt.status74c), -1, true);
     for (const std::size_t idx : pest.newlyInfectedIndices) {
@@ -559,10 +561,11 @@ void Combat::expireCreatureStatus(m::AutonomousCreature &a) {
       nm.status118 = c.native.tick + game::simulation::kPe32PestilenceTickInterval;
       nm.status74c = mt.status74c;
       // Exact Chaos.exe 0x00516104..0x00516134: Pestilence contagion plays 713
-      // only when creature+0x120 (statusEffect) is 0, then stores the handle.
+      // only when creature+0x120 (Pestilence audio handle) is 0.
       if (neighborSlots[idx] < c.world.creatures.size() &&
-          !nm.statusEffect.has_value()) {
-        nm.statusEffect = 0x2c9u;
+          nm.statusEffect != 0x2c9u) {
+        if (!nm.statusEffect.has_value())
+          nm.statusEffect = 0x2c9u;
         recordSimulationCue(
             c, {0u, c.native.tick, SimulationCueKind::effectCue, 713u,
                 neighborSlots[idx], 65u, c.world.creatures[neighborSlots[idx]].ai.position});

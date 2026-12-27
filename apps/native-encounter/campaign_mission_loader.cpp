@@ -726,6 +726,11 @@ void applySavedActorPlacementAndCommand(
   if (chosenSlot < c.native.animation.size())
     c.native.animation[chosenSlot] = {};
   commands.reset(actor);
+  if (sc.hasHome && (sc.homeX != 0 || sc.homeY != 0 || sc.homeZ != 0)) {
+    actor.ai.home = clampSavedTileToArena(config, dims, sc.homeX, sc.homeY, sc.homeZ);
+  } else {
+    actor.ai.home = stand;
+  }
   restoreSavedCreatureStatuses(c, chosenSlot, sc);
   if (!sc.commands.empty()) {
     const std::size_t cmdIdx = static_cast<std::size_t>(
@@ -799,6 +804,7 @@ void restoreSavedActorsRuntimeState(
     }
     actor.ai.pending = sc.prevBehavior;
     actor.substate = sc.substate684;
+    actor.ai.countdown = sc.substate684;
     actor.routePhase = sc.routePhase688;
     actor.range = sc.range68c;
     actor.routeMode = sc.routeMode698;
@@ -1341,14 +1347,15 @@ void restoreSavedActiveEffects(
     }
   };
 
-  auto allocEffectSlot = [&]() -> cs::NativeWizardEffect * {
+  auto allocEffectSlot = [&](unsigned minDesiredSlot = 0u) -> cs::NativeWizardEffect * {
     unsigned activeProjCount = 0u;
     for (const auto &pr : c.native.projectiles) {
       if (pr.active)
         ++activeProjCount;
     }
-    const unsigned minSlot = activeProjCount;
-    while (wiz.effects.size() < minSlot && wiz.effects.size() < 64u) {
+    const unsigned cap = std::max<unsigned>(128u, wiz.effectCapacity);
+    const unsigned minSlot = std::min(cap - 1u, std::max(activeProjCount, minDesiredSlot));
+    while (wiz.effects.size() < minSlot && wiz.effects.size() < cap) {
       wiz.effects.emplace_back();
       if (wiz.effectCapacity < wiz.effects.size())
         wiz.effectCapacity = static_cast<unsigned>(wiz.effects.size());
@@ -1357,7 +1364,7 @@ void restoreSavedActiveEffects(
       if (!wiz.effects[si].active)
         return &wiz.effects[si];
     }
-    if (wiz.effects.size() < 64u) {
+    if (wiz.effects.size() < cap) {
       wiz.effects.emplace_back();
       if (wiz.effectCapacity < wiz.effects.size())
         wiz.effectCapacity = static_cast<unsigned>(wiz.effects.size());
@@ -1393,7 +1400,9 @@ void restoreSavedActiveEffects(
       m += span;
     return static_cast<unsigned>(m);
   };
+  std::size_t savedEffectIdx = 0u;
   for (const auto &se : savedWorld.effects) {
+    const std::size_t curSavedIdx = savedEffectIdx++;
     const unsigned et = se.effectType;
     unsigned spellId = se.spellId > 0 ? static_cast<unsigned>(se.spellId) : 0u;
     cs::NativeExtendedEffectKind extKind = cs::NativeExtendedEffectKind::none;
@@ -1842,6 +1851,8 @@ void restoreSavedActiveEffects(
       extKind = cs::NativeExtendedEffectKind::castDelivery;
     } else if (et == 31u && (spellId == 88u || spellId == 34u)) {
       extKind = cs::NativeExtendedEffectKind::bombardment;
+    } else if ((et == 35u || et == 36u || et == 37u) && spellId == 34u) {
+      extKind = cs::NativeExtendedEffectKind::lightning;
     } else if ((et == 6u || et == 5u) && isLiveBallisticEt6Spell(spellId)) {
       extKind = cs::NativeExtendedEffectKind::castDelivery;
     } else if (et == 21u) {
@@ -1852,6 +1863,23 @@ void restoreSavedActiveEffects(
       if (spellId != 72u && spellId != 87u && spellId != 88u && spellId != 100u)
         spellId = 72u;
       extKind = cs::NativeExtendedEffectKind::lightning;
+    } else if (et == 69u) {
+      // Exact Chaos.exe ET 69 (persistent shield/aura slot holder, e.g. SPELL_81):
+      // keep slot occupied so subsequent EffectManager::Alloc (e.g. ET 35 Meteors
+      // below ET 31) cannot recycle this live slot.
+      if (spellId == 0u)
+        spellId = 81u;
+      extKind = cs::NativeExtendedEffectKind::terrainEdit;
+    } else if (et == 23u) {
+      // Exact Chaos.exe ET 0x17 (falling collapsed terrain block, 0x00496827 / 0x0049a0d1):
+      spellId = 38u;
+      extKind = cs::NativeExtendedEffectKind::terrainEdit;
+    } else if (et == 60u || et == 85u) {
+      // Exact Chaos.exe ET 0x3c (persistent world-object animation, 0x00499332) and
+      // ET 0x55 (collapsed terrain debris animation, 0x00499d5f): hold their
+      // EffectManager slot so subsequent EffectManager::Alloc preserves exact order.
+      spellId = 38u;
+      extKind = cs::NativeExtendedEffectKind::terrainEdit;
     } else if (et == 22u) {
       // Exact Chaos.exe ET 0x16 (FXA_22 WIZARD_DIE, LightSourceDiameter = 10):
       // restore active wizard-death explosion slot (hopsRemaining = 22u, matching
@@ -1859,9 +1887,17 @@ void restoreSavedActiveEffects(
       // and ET 71 firework PRNG cadence stay aligned across .sav loads / re-anchors.
       spellId = 38u;
       extKind = cs::NativeExtendedEffectKind::terrainEdit;
+    } else if (et == 56u && spellId == 35u) {
+      // Exact Chaos.exe ET 0x38 (SPELL_35 Tangle Seed / Tangle Vine):
+      // restore germination fuse countdown (remaining1d2) so it sprouts on the exact tick.
+      extKind = cs::NativeExtendedEffectKind::persistentZone;
+    } else if (et == 40u && spellId == 35u) {
+      // Exact Chaos.exe ET 0x28 (SPELL_35 Tangle Seed glow, 0x00498dfd): holds its
+      // EffectManager slot until the parent ET 56 Tangle Seed fuse expires.
+      extKind = cs::NativeExtendedEffectKind::terrainEdit;
     } else if ((spellId == 35u || spellId == 75u || spellId == 76u || spellId == 77u) &&
                et != 6u && et != 7u && et != 30u && et != 8u && et != 13u &&
-               et != 17u && et != 44u && et != 45u) {
+               et != 17u && et != 40u && et != 44u && et != 45u && et != 56u) {
       extKind = cs::NativeExtendedEffectKind::persistentZone;
     } else {
       continue;
@@ -1882,22 +1918,21 @@ void restoreSavedActiveEffects(
       }
     }
 
-    if (et != 5u && et != 6u && et != 67u && et != 68u && et != 72u &&
+    if (et != 5u && et != 6u && et != 23u && et != 35u && et != 36u && et != 37u &&
+        et != 67u && et != 68u && et != 72u &&
         !seenEffects.insert({et, spellId, cell.x, cell.y, cell.z}).second)
       continue;
 
+    // Exact Chaos.exe EffectManager::Save/Load preserves slot order (slot = 125 + index):
+    // restore each saved effect at (at least) its saved index so later Alloc recycling and
+    // same-tick stepping (child slot > parent slot) match PE32.
+    const unsigned desiredMinSlot =
+        curSavedIdx < 120u ? static_cast<unsigned>(curSavedIdx) : 0u;
     cs::NativeWizardEffect *slotPtr = nullptr;
     if (et == 56u && se.effectId < wiz.effects.size() && !wiz.effects[se.effectId].active) {
       slotPtr = &wiz.effects[se.effectId];
-    } else if (et == 56u) {
-      for (std::size_t ri = wiz.effects.size(); ri > 0u; --ri) {
-        if (!wiz.effects[ri - 1u].active) {
-          slotPtr = &wiz.effects[ri - 1u];
-          break;
-        }
-      }
     } else {
-      slotPtr = allocEffectSlot();
+      slotPtr = allocEffectSlot(desiredMinSlot);
     }
     if (!slotPtr)
       break;
@@ -2074,6 +2109,46 @@ void restoreSavedActiveEffects(
         ex.pulseInterval = 6u;
         ex.pulseCounter = 6u;
       }
+    } else if (et == 35u && spellId == 34u) {
+      // Exact Chaos.exe ET 35 (in-flight Meteor descending at SPELL_34.Speed = 24 fineZ/tick):
+      // restore exact fineZ into ex.strength and placement.units so tickMeteorEffect
+      // continues descending seamlessly and impacts on the exact tick.
+      const unsigned uFx = wrapSub(se.fineX, spanFx);
+      const unsigned uFy = wrapSub(se.fineY, spanFy);
+      const unsigned uFz = static_cast<unsigned>(std::clamp(se.fineZ, 0, maxFz));
+      ef.placement.active = true;
+      ef.placement.units = {uFx, uFy, uFz};
+      ef.placement.position = {
+          static_cast<unsigned>(std::clamp(cell.x, 0, std::max(0, dims.x - 1))),
+          static_cast<unsigned>(std::clamp(cell.y, 0, std::max(0, dims.y - 1))),
+          static_cast<unsigned>(std::clamp(static_cast<int>(uFz >> 4), 0, std::max(0, dims.z - 1)))};
+      const unsigned fallSpeed =
+          (34u < wiz.spells.size() && wiz.spells[34].speed > 0)
+              ? static_cast<unsigned>(wiz.spells[34].speed)
+              : 24u;
+      ex.origin = {cell.x, cell.y, std::max(0, dims.z - 1)};
+      ex.aim = {cell.x, cell.y, 0};
+      ex.radius = 0u;
+      ex.strength = static_cast<int>(uFz);
+      ex.pulseInterval = 1u;
+      ex.hopsRemaining = fallSpeed;
+      ex.resolved = false;
+      ex.remainingTicks = 64u;
+    } else if ((et == 36u || et == 37u) && spellId == 34u) {
+      // Exact Chaos.exe ET 36 (7-frame explosion, frees on t+8) / ET 37 (13-frame, frees on t+14):
+      const unsigned uFx = wrapSub(se.fineX, spanFx);
+      const unsigned uFy = wrapSub(se.fineY, spanFy);
+      const unsigned uFz = static_cast<unsigned>(std::clamp(se.fineZ, 0, maxFz));
+      ef.placement.active = true;
+      ef.placement.units = {uFx, uFy, uFz};
+      ef.placement.position = {
+          static_cast<unsigned>(std::clamp(cell.x, 0, std::max(0, dims.x - 1))),
+          static_cast<unsigned>(std::clamp(cell.y, 0, std::max(0, dims.y - 1))),
+          static_cast<unsigned>(std::clamp(cell.z, 0, std::max(0, dims.z - 1)))};
+      const unsigned totalFrames = (et == 37u) ? 14u : 8u;
+      const unsigned f = se.anim.frameIndex;
+      ex.resolved = true;
+      ex.remainingTicks = (f < totalFrames) ? (totalFrames - f) : 1u;
     } else if (et == 31u) {
       // Exact Chaos.exe 0x004970e0 case 0x1f (ET 31 Storm Lightning 88 / Meteor Shower 34):
       // calls 0x0048b0f0 every tick, then decrements +0x1d2 (remainingTicks) and destroys
@@ -2084,6 +2159,129 @@ void restoreSavedActiveEffects(
               : defaultRem;
       ex.pulseInterval = (sm && sm->data1 > 0) ? static_cast<unsigned>(sm->data1) : 1u;
       ex.pulseCounter = 0u;
+    } else if (et == 69u) {
+      // Exact Chaos.exe 0x00494ab0 case 0x45 (ET 69 Judgement, Effects10.ani seq 1):
+      // 43 ANI records total before opcode 6 destroys the effect and frees its slot.
+      const unsigned f = se.anim.frameIndex;
+      ex.resolved = true;
+      ex.hopsRemaining = 69u;
+      ex.pulseInterval = 1u;
+      ex.remainingTicks = (f < 43u) ? (43u - f) : 1u;
+    } else if (et == 23u) {
+      // Exact Chaos.exe ET 0x17 (0x0049a0d1): falling collapsed terrain block.
+      const unsigned uFx = wrapSub(se.fineX, spanFx);
+      const unsigned uFy = wrapSub(se.fineY, spanFy);
+      const unsigned uFz = static_cast<unsigned>(std::clamp(se.fineZ, 0, maxFz));
+      ef.placement.active = true;
+      ef.placement.type = 23u;
+      ef.placement.parameters[0] = se.tileKind58;
+      ef.placement.units = {uFx, uFy, uFz};
+      ef.placement.position = {
+          static_cast<unsigned>(std::clamp(cell.x, 0, std::max(0, dims.x - 1))),
+          static_cast<unsigned>(std::clamp(cell.y, 0, std::max(0, dims.y - 1))),
+          static_cast<unsigned>(std::clamp(static_cast<int>(uFz >> 4), 0, std::max(0, dims.z - 1)))};
+      unsigned collapseWeight = 0u;
+      if (se.tileKind58 < profile.native.terrain.size()) {
+        const auto *raw = reinterpret_cast<const std::uint8_t *>(
+            &profile.native.terrain[se.tileKind58]);
+        const std::uint32_t h =
+            static_cast<std::uint32_t>(raw[0x80]) |
+            (static_cast<std::uint32_t>(raw[0x81]) << 8u) |
+            (static_cast<std::uint32_t>(raw[0x82]) << 16u) |
+            (static_cast<std::uint32_t>(raw[0x83]) << 24u);
+        // Exact Chaos.exe 0x004e119b: shl eax, 2 -> h * 4 quarter-Z layers (each 8 bytes).
+        const unsigned layers = std::min<unsigned>(4u, h * 4u);
+        for (unsigned bi = 0u; bi < layers * 8u; ++bi) {
+          unsigned byteVal = raw[bi];
+          while (byteVal != 0u) {
+            collapseWeight += byteVal & 1u;
+            byteVal >>= 1u;
+          }
+        }
+      }
+      ex.source = UINT32_MAX;
+      ex.target = UINT32_MAX;
+      ex.owner = 0u;
+      ex.origin = cell;
+      ex.aim = {cell.x, cell.y, std::clamp(static_cast<int>(uFz >> 4), 0, std::max(0, dims.z - 1))};
+      ex.resolved = true;
+      ex.radius = 0x17u;
+      ex.damage = static_cast<int>(collapseWeight);
+      ex.strength = static_cast<int>(uFz);
+      ex.appliedCount = se.gravityArmed222 != 0u ? 1u : 0u;
+      ex.pulseCounter = se.fallSpeed226;
+      ex.pulseInterval = 1u;
+      ex.remainingTicks = 256u;
+    } else if (et == 60u || et == 85u) {
+      ef.placement.active = true;
+      ef.placement.type = et;
+      ex.source = UINT32_MAX;
+      ex.target = UINT32_MAX;
+      ex.owner = 0u;
+      ex.origin = cell;
+      ex.aim = cell;
+      ex.resolved = true;
+      ex.hopsRemaining = et;
+      ex.pulseInterval = 1u;
+      ex.remainingTicks = 1000000u;
+    } else if (et == 56u && spellId == 35u && se.aux1da == 0 && se.aux58 < 0 &&
+               se.remainingTicks > 2) {
+      const unsigned fuseRem =
+          se.remainingTicks > 0 ? static_cast<unsigned>(se.remainingTicks) : 1u;
+      unsigned vineSrc = UINT32_MAX;
+      if (se.sourceCreatureId >= 0) {
+        if (const auto it = pe32IdToSlot.find(static_cast<std::uint32_t>(se.sourceCreatureId));
+            it != pe32IdToSlot.end()) {
+          vineSrc = it->second;
+        }
+      }
+      ex.source = vineSrc;
+      ex.target = UINT32_MAX;
+      ex.owner = static_cast<unsigned>(std::clamp(nativeOwner, 0, 7));
+      ex.origin = cell;
+      ex.aim = cell;
+      ex.radius = 2u;
+      ex.damage = 0; // root vine (wingDir = -1 => damage = 0)
+      ex.strength = (35u < wiz.spellMeta.size() && wiz.spellMeta[35].strength > 0)
+                        ? wiz.spellMeta[35].strength
+                        : 5;
+      ex.hopsRemaining =
+          (se.targetCreatureId > 1 && se.targetCreatureId <= 255)
+              ? static_cast<unsigned>(se.targetCreatureId - 1)
+              : 3u; // Exact Chaos.exe Effect+0x48 = SPELL[35].Data1 (4 wings = 3..0)
+      ex.appliedCount = 0u;
+      ex.pulseInterval = 1u;
+      ex.pulseCounter = fuseRem;
+      ex.remainingTicks = fuseRem + 40u;
+      ex.trailCells = {cell};
+    } else if (et == 40u && spellId == 35u) {
+      unsigned parentFuse = 97u;
+      for (const auto &other : savedWorld.effects) {
+        if (other.effectType == 56u && other.spellId == 35 &&
+            other.tileX == se.tileX && other.tileY == se.tileY &&
+            other.tileZ == se.tileZ && other.remainingTicks > 0) {
+          parentFuse = static_cast<unsigned>(other.remainingTicks);
+          break;
+        }
+      }
+      unsigned vineSrc = UINT32_MAX;
+      if (se.sourceCreatureId >= 0) {
+        if (const auto it = pe32IdToSlot.find(static_cast<std::uint32_t>(se.sourceCreatureId));
+            it != pe32IdToSlot.end()) {
+          vineSrc = it->second;
+        }
+      }
+      ef.placement.active = true;
+      ef.placement.type = 40u;
+      ex.source = vineSrc;
+      ex.target = UINT32_MAX;
+      ex.owner = static_cast<unsigned>(std::clamp(nativeOwner, 0, 7));
+      ex.origin = cell;
+      ex.aim = cell;
+      ex.resolved = true;
+      ex.hopsRemaining = 40u;
+      ex.pulseInterval = 1u;
+      ex.remainingTicks = parentFuse;
     } else if (et == 22u) {
       ef.placement.active = true;
       if (se.worldX > 0 || se.worldY > 0 || se.worldZ > 0) {

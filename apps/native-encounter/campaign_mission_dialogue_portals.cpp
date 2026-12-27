@@ -1153,6 +1153,14 @@ void CampaignMissionSession::applyDialogue(const game::ScenarioAction &action,
     const MissionActorBinding *speaker = rosterSpeaker;
     std::optional<cs::model::Cell> revealCell;
     session_.mutate([&](cs::Continuation &c) {
+      // Exact Chaos.exe 0x005674c9..0x00567533: Hermes spawn dialogue with
+      // SpeechLocation stamps SpeechLocation via Map::StampFowCircle BEFORE
+      // spawning Hermes, rather than stamping Hermes's placed tile.
+      if (isHermesSpawnDialogue && recordedDlg.resolvedLocation) {
+        revealCell = config_.coordTransform.toArena(
+            *recordedDlg.resolvedLocation, c.world.dimensions.z);
+        return;
+      }
       if (speaker && !speaker->exited && speaker->slot < c.world.creatures.size()) {
         auto &spActor = c.world.creatures[speaker->slot];
         if (isLiving(spActor)) {

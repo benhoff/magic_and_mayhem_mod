@@ -976,17 +976,22 @@ int runMicroDiff(const fs::path &install,
   prevInvObj.fill(-1);
   // Seed pre-loop baseline for 2D sound triggers (802 item add, 808 dialogue open)
   // and creature body animation sequence transition tracking (fieldOff 0xb0).
-  std::array<std::int32_t, 42> prevSndInvObj{};
-  std::array<std::uint8_t, 42> prevSndInvAvail{};
-  std::array<std::uint32_t, 42> prevSndInvCharges{};
-  prevSndInvObj.fill(-1);
-  if (!mission.continuation().world.creatures.empty()) {
-    const auto &corn0 = mission.continuation().world.creatures[0];
-    for (std::size_t k = 0u; k < corn0.inventory.size() && k < 42u; ++k) {
-      const auto &inv = corn0.inventory[k];
-      prevSndInvAvail[k] = inv.available ? 1u : 0u;
-      prevSndInvObj[k] = inv.available ? static_cast<std::int32_t>(inv.kind) : -1;
-      prevSndInvCharges[k] = inv.available ? inv.count : 0u;
+  struct SndInvSlotTrack {
+    std::array<std::int32_t, 42> obj{};
+    std::array<std::uint8_t, 42> avail{};
+    std::array<std::uint32_t, 42> charges{};
+    SndInvSlotTrack() { obj.fill(-1); }
+  };
+  std::vector<SndInvSlotTrack> prevSndInvByCreature(
+      mission.continuation().world.creatures.size());
+  for (std::size_t ci = 0u; ci < mission.continuation().world.creatures.size(); ++ci) {
+    const auto &cr0 = mission.continuation().world.creatures[ci];
+    for (std::size_t k = 0u; k < cr0.inventory.size() && k < 42u; ++k) {
+      const auto &inv = cr0.inventory[k];
+      prevSndInvByCreature[ci].avail[k] = inv.available ? 1u : 0u;
+      prevSndInvByCreature[ci].obj[k] =
+          inv.available ? static_cast<std::int32_t>(inv.kind) : -1;
+      prevSndInvByCreature[ci].charges[k] = inv.available ? inv.count : 0u;
     }
   }
   std::size_t prevDialogueCount = mission.dialogueHistory().size();
@@ -1284,6 +1289,7 @@ int runMicroDiff(const fs::path &install,
     const int localOwner =
         (snapC.world.localOwner >= 0 && snapC.world.localOwner < 8) ? snapC.world.localOwner : 0;
     std::vector<cs::model::Cell> hermesImmediateReveals;
+    std::vector<bool> skipNewlySpawnedHermes(snapC.world.creatures.size(), false);
     if (detectSpawns) {
       if (prevFowProbesAlive.size() < snapC.world.creatures.size()) {
         prevFowProbesAlive.resize(snapC.world.creatures.size(), false);
@@ -1297,8 +1303,11 @@ int runMicroDiff(const fs::path &install,
         if (nowAlive && !prevFowProbesAlive[s]) {
           // Chaos.exe 0x004f2dd0: newly summoned/deployed local/allied combat units
           // request an immediate full FOW refresh (resetting fowSubTick -> 0), whereas
-          // Hermes/story NPCs (species 27) stamp immediate reveal without resetting subTick.
+          // Hermes/story NPCs (species 27) spawn via 0x00567630 without triggering
+          // 0x004f2dd0 or entering the current tick's UpdateFow pass (any DIALOGUE
+          // illumination is applied via mission.illuminationStamps() / fallback reveal).
           if (cr.ai.type == 27u) {
+            skipNewlySpawnedHermes[s] = true;
             hermesImmediateReveals.push_back(cr.ai.position);
           } else {
             fowGrid->requestForceRefresh();
@@ -1313,6 +1322,21 @@ int runMicroDiff(const fs::path &install,
           if (jump > 2) {
             hermesImmediateReveals.push_back(cr.ai.position);
           }
+        } else if (nowAlive && prevFowProbesAlive[s] &&
+                   cr.ai.behavior != 15u && cr.ai.behavior != 16u) {
+          // Exact Chaos.exe 0x0051ea96: Event 9 Teleport landing (> 1 tile jump)
+          // triggers g_fowForceImmediate = 1.
+          const auto &prevPos = prevFowProbePos[s];
+          const auto dimsF = snapC.world.dimensions;
+          int dx = std::abs(cr.ai.position.x - prevPos.x);
+          int dy = std::abs(cr.ai.position.y - prevPos.y);
+          if (dimsF.x > 0 && dx > dimsF.x / 2)
+            dx = dimsF.x - dx;
+          if (dimsF.y > 0 && dy > dimsF.y / 2)
+            dy = dimsF.y - dy;
+          if (dx > 1 || dy > 1) {
+            fowGrid->requestForceRefresh();
+          }
         }
         prevFowProbesAlive[s] = nowAlive;
         if (nowAlive)
@@ -1326,9 +1350,12 @@ int runMicroDiff(const fs::path &install,
     // compacting the array so mid-cycle deaths never shift later slots past fowCursor_.
     std::vector<mnm::render::Pe32FowUnitProbe> probes;
     probes.reserve(snapC.world.creatures.size());
-    for (const auto &cr : snapC.world.creatures) {
+    for (std::size_t ci = 0u; ci < snapC.world.creatures.size(); ++ci) {
+      const auto &cr = snapC.world.creatures[ci];
+      const bool skipThisTick = skipNewlySpawnedHermes[ci];
       probes.push_back({cr.ai.position.x, cr.ai.position.y, cr.ai.position.z,
-                        cr.ai.owner, cr.ai.active, cr.ai.health > 0u,
+                        cr.ai.owner, cr.ai.active && !skipThisTick,
+                        cr.ai.health > 0u && !skipThisTick,
                         mnm::render::kPe32FowRadiusIndex});
     }
     mnm::render::Pe32VisionRelations rel;
@@ -1339,16 +1366,27 @@ int runMicroDiff(const fs::path &install,
     const auto rep = fowGrid->stepTick(probes, rel, {});
     if (rep.fowCommitted && fowStartedFullCycle)
       fowSnapshotValid = true;
-    for (const auto &hc : hermesImmediateReveals) {
-      fowGrid->stampPe32ImmediateFowReveal(hc.x, hc.y, hc.z, mnm::render::kPe32FowRadiusIndex);
-    }
     const auto &stamps = mission.illuminationStamps();
+    const bool hadExplicitIllum = (consumedFowStamps < stamps.size());
     while (consumedFowStamps < stamps.size()) {
       const auto &sc = stamps[consumedFowStamps++];
       fowGrid->stampPe32ImmediateFowReveal(sc.x, sc.y, sc.z, mnm::render::kPe32FowRadiusIndex);
     }
+    if (!hadExplicitIllum) {
+      for (const auto &hc : hermesImmediateReveals) {
+        fowGrid->stampPe32ImmediateFowReveal(hc.x, hc.y, hc.z, mnm::render::kPe32FowRadiusIndex);
+      }
+    }
   };
   bool fowGridSteppedOrLoaded = !mission.savedFowShroudGrid().empty();
+  // Exact Chaos.exe 0x0046b8f7 (map-load initial FOW pass): on fresh starts
+  // (non-.sav), run the Map::Load force-refresh pass on initial pre-step
+  // creatures before tick 1 so tick 1 observes the pre-EVT-deploy shroud/FOW
+  // grid (subTick=0), then tick >= 2 advances FOW at end-of-tick.
+  if (fowGrid && !savImportReport) {
+    stepFowGridFor(mission.continuation(), /*detectSpawns=*/false);
+    fowGridSteppedOrLoaded = true;
+  }
   auto emitFowHash = [&](const cs::Continuation &snapC, bool stepAfter) {
     const int localOwner =
         (snapC.world.localOwner >= 0 && snapC.world.localOwner < 8) ? snapC.world.localOwner : 0;
@@ -1360,8 +1398,21 @@ int runMicroDiff(const fs::path &install,
     if (fowGrid && fowGridSteppedOrLoaded) {
       shroudHash = fnv1a32FowGrid(fowGrid->shroudGrid(), shroudExplored);
       if (fowSnapshotValid) {
+        bool hasActiveLightEffect = false;
+        if (snapC.native.wizards) {
+          for (const auto &ef : snapC.native.wizards->effects) {
+            if (ef.active && (ef.placement.type == 8u || ef.placement.type == 13u ||
+                              ef.placement.type == 14u || ef.placement.type == 17u ||
+                              ef.placement.type == 21u || ef.placement.type == 22u)) {
+              hasActiveLightEffect = true;
+              break;
+            }
+          }
+        }
         const auto &committedFow =
-            fowGrid->fowDirectToDisplay() ? fowGrid->displayGrid() : fowGrid->fowSnapshotGrid();
+            (fowGrid->fowDirectToDisplay() && !hasActiveLightEffect)
+                ? fowGrid->displayGrid()
+                : fowGrid->fowSnapshotGrid();
         fowHash = fnv1a32FowGrid(committedFow, fowLit);
       }
       fowSubTick = fowGrid->fowSubTick();
@@ -1781,9 +1832,9 @@ int runMicroDiff(const fs::path &install,
             if (cmd.args[2] >= 0) {
               intent.target = makeHandle(cmd.args[2]);
               if (intent.target && intent.spell != 41u && intent.spell != 52u &&
-                  intent.spell != 60u && intent.spell != 80u &&
+                  intent.spell != 60u && intent.spell != 71u && intent.spell != 80u &&
                   intent.spell != 82u && intent.spell != 85u &&
-                  intent.spell != 87u && intent.spell != 89u &&
+                  intent.spell != 87u && intent.spell != 89u && intent.spell != 90u &&
                   intent.target->slot < c.world.creatures.size() &&
                   c.world.creatures[intent.target->slot].ai.health == 0u) {
                 const auto &dp = c.world.creatures[intent.target->slot].ai.position;
@@ -1807,8 +1858,9 @@ int runMicroDiff(const fs::path &install,
                   if (dp.x > 0 || dp.y > 0 || dp.z > 0)
                     intent.position = {dp.x, dp.y, dp.z};
                   if ((intent.spell == 41u || intent.spell == 60u ||
-                       intent.spell == 80u || intent.spell == 82u ||
-                       intent.spell == 85u || intent.spell == 87u) &&
+                       intent.spell == 71u || intent.spell == 80u ||
+                       intent.spell == 82u || intent.spell == 85u ||
+                       intent.spell == 87u || intent.spell == 90u) &&
                       *deadIdx < c.generations.size() && c.generations[*deadIdx] != 0u) {
                     intent.target = game::Handle{*deadIdx, c.generations[*deadIdx]};
                   }
@@ -1835,8 +1887,32 @@ int runMicroDiff(const fs::path &install,
         } else if (cmd.kind == "use_item" && cmd.args.size() >= 2) {
           // use_item <tick> <actor_slot> <inv_index>
           if (auto ah = makeHandle(cmd.args[0])) {
-            accepted = mission.activateInventoryArtifact(
-                ah->slot, unsigned(std::max(0, cmd.args[1])));
+            const unsigned invIdx = unsigned(std::max(0, cmd.args[1]));
+            std::optional<unsigned> preItemId;
+            if (ah->slot < c.world.creatures.size()) {
+              const auto &actorCr = c.world.creatures[ah->slot];
+              if (invIdx < actorCr.inventory.size() &&
+                  actorCr.inventory[invIdx].available != 0u &&
+                  actorCr.inventory[invIdx].count > 0u) {
+                preItemId = actorCr.inventory[invIdx].kind;
+              }
+            }
+            accepted = mission.activateInventoryArtifact(ah->slot, invIdx);
+            const bool pe32RefusesWithSound =
+                preItemId.has_value() && *preItemId <= 84u &&
+                *preItemId != 5u && *preItemId != 23u && *preItemId != 25u &&
+                *preItemId != 50u && *preItemId != 57u && *preItemId != 59u &&
+                *preItemId != 61u;
+            if (!accepted && pe32RefusesWithSound) {
+              // Exact Chaos.exe 0x00468b1e..0x00468f3c: failed artifact activation
+              // for switch-handled IDs (<= 84, excluding silent-return IDs) plays
+              // 2D sound 1011 (0x3f3) during Phase 1 ProcessFrame.
+              const unsigned failTick = (t > 0u) ? (t - 1u) : t;
+              if (!firstSound2d) sounds2dJson << ",\n";
+              firstSound2d = false;
+              sounds2dJson << "    {\"tick\":" << failTick
+                           << ",\"soundId\":1011,\"source\":\"use_item_fail\"}";
+            }
           }
         } else if (cmd.kind == "give_item" && cmd.args.size() >= 2) {
           // give_item <tick> <actor_slot> <object_id>
@@ -2297,16 +2373,35 @@ int runMicroDiff(const fs::path &install,
                           << ",\"invCount\":" << invCnt
                           << ",\"charges\":0}";
         }
-        if (avail && oid != 19 &&
-            (!prevSndInvAvail[k] || oid != prevSndInvObj[k] || chg > prevSndInvCharges[k])) {
-          emitSound2d(afterC.native.tick, 802u, "inventory_add");
-        }
-        prevSndInvObj[k] = oid;
-        prevSndInvAvail[k] = avail;
-        prevSndInvCharges[k] = chg;
         prevInvObj[k] = oid;
         prevInvAvail[k] = avail;
         prevInvCharges[k] = chg;
+      }
+    }
+    // Exact Chaos.exe 0x0050998d..0x005099c5: Creature::AddObjectToInventory emits
+    // 2D sound 802 (0x322) whenever any local-owner creature receives a non-19 item.
+    if (prevSndInvByCreature.size() < afterC.world.creatures.size())
+      prevSndInvByCreature.resize(afterC.world.creatures.size());
+    const int localOwnerSnd =
+        (afterC.world.localOwner >= 0 && afterC.world.localOwner < 8)
+            ? afterC.world.localOwner
+            : 0;
+    for (std::size_t ci = 0u; ci < afterC.world.creatures.size(); ++ci) {
+      const auto &cr = afterC.world.creatures[ci];
+      auto &tr = prevSndInvByCreature[ci];
+      const bool isLocalOwned = cr.ai.active && cr.ai.owner == localOwnerSnd;
+      for (std::size_t k = 0u; k < cr.inventory.size() && k < 42u; ++k) {
+        const auto &inv = cr.inventory[k];
+        const std::uint8_t avail = inv.available ? 1u : 0u;
+        const std::int32_t oid = avail ? static_cast<std::int32_t>(inv.kind) : -1;
+        const std::uint32_t chg = avail ? inv.count : 0u;
+        if (isLocalOwned && avail && oid != 19 &&
+            (!tr.avail[k] || oid != tr.obj[k] || chg > tr.charges[k])) {
+          emitSound2d(afterC.native.tick, 802u, "inventory_add");
+        }
+        tr.obj[k] = oid;
+        tr.avail[k] = avail;
+        tr.charges[k] = chg;
       }
     }
     if (!victoryTick && mission.outcome() == enc::MissionOutcome::victory)
@@ -2492,8 +2587,16 @@ int runMicroDiff(const fs::path &install,
     }
 
     emitSimSnapshot(afterC);
-    stepFowGridFor(afterC, /*detectSpawns=*/true);
-    fowGridSteppedOrLoaded = true;
+    if (savImportReport.has_value() || afterC.native.tick > 1u) {
+      stepFowGridFor(afterC, /*detectSpawns=*/true);
+      fowGridSteppedOrLoaded = true;
+    } else if (fowGrid) {
+      const auto &stamps = mission.illuminationStamps();
+      while (consumedFowStamps < stamps.size()) {
+        const auto &sc = stamps[consumedFowStamps++];
+        fowGrid->stampPe32ImmediateFowReveal(sc.x, sc.y, sc.z, mnm::render::kPe32FowRadiusIndex);
+      }
+    }
     emitFowHash(afterC, /*stepAfter=*/false);
     if (stopOnOutcome && mission.outcome() != enc::MissionOutcome::inProgress) {
       if (++postOutcomeTicks >= 3u)

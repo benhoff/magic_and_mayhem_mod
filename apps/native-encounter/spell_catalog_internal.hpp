@@ -681,9 +681,11 @@ inline unsigned allocatePe32FireClusterOrd(
           ef.extended->appliedCount + 1u >= 12u) {
         continue;
       }
-      if (ef.spell == 34u && ef.extended &&
-          ef.extended->kind == cs::NativeExtendedEffectKind::lightning &&
-          ef.extended->resolved && ef.extended->remainingTicks <= 1u &&
+      if (((ef.spell == 34u && ef.extended &&
+            ef.extended->kind == cs::NativeExtendedEffectKind::lightning &&
+            ef.extended->resolved) ||
+           (ef.placement.type == 19u && ef.extended)) &&
+          ef.extended->remainingTicks <= 1u &&
           ord < callerOrd) {
         continue;
       }

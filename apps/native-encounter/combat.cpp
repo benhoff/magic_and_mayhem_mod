@@ -360,9 +360,11 @@ void Combat::bindMaintenanceServices(const std::shared_ptr<Combat> &self,
       ef.placement.type = 47u; // Exact ET 0x2f BURY
       ef.placement.position = {unsigned(a.ai.position.x), unsigned(a.ai.position.y),
                                unsigned(a.ai.position.z)};
-      ef.placement.units = {unsigned(a.ai.position.x * 32 + 16),
-                            unsigned(a.ai.position.y * 32 + 16),
-                            unsigned(a.ai.position.z * 16)};
+      // Exact Chaos.exe 0x00495061 -> 0x004898a0: ET 47 (0x2f Bury) snaps to target's
+      // raw finePosition (x, y, z) without half-tile +16 XY offsets.
+      ef.placement.units = {unsigned(a.finePosition.x),
+                            unsigned(a.finePosition.y),
+                            unsigned(a.finePosition.z)};
       cs::NativeExtendedEffect ex;
       ex.kind = cs::NativeExtendedEffectKind::terrainEdit;
       ex.owner = unsigned(std::max(0, a.ai.owner));

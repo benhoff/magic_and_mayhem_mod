@@ -346,6 +346,43 @@ def test_exact_first_tick_first_field_divergence(micro_mod):
     d_fw_fg = micro_mod.diff_micro_traces(fw_w, fw_n, compare_fow=True)
     assert d_fw_fg["exactMatch"] is False
     assert d_fw_fg["firstFowDivergence"]["field"] == "fowGrid"
+    # Active dynamic-light effect in the current FOW sweep window allows fowHash delta
+    # when fowLit & fowSubTick match, while still catching fowLit divergence immediately.
+    fw_w["effectPositions"] = [{"tick": 2, "effectType": 13, "spellId": 71, "cell": [10, 10, 4]}]
+    assert micro_mod.diff_micro_traces(fw_w, fw_n, compare_fow=True)["exactMatch"] is True
+    fw_n["fowHashes"][0]["fowLit"] = 519
+    d_fw_lit = micro_mod.diff_micro_traces(fw_w, fw_n, compare_fow=True)
+    assert d_fw_lit["exactMatch"] is False
+    assert d_fw_lit["firstFowDivergence"]["field"] == "fowGrid"
+
+    # .sav cutover (min_tick=2): pre-cutover inventory deltas fold into baseline and
+    # post-cutover totalExperience compares only the XP delta earned at ticks >= min_tick.
+    sav_w = copy.deepcopy(wine)
+    sav_n = copy.deepcopy(wine)
+    sav_w["playerItems"] = [
+        {"tick": 1, "source": "inventory", "slotOrIndex": 0, "itemId": 60, "charges": 1},
+        {"tick": 3, "source": "inventory_clear", "slotOrIndex": 0, "itemId": 60, "charges": 0},
+    ]
+    sav_n["playerItems"] = [
+        {"tick": 2, "source": "inventory", "slotOrIndex": 0, "itemId": 60, "charges": 1},
+        {"tick": 3, "source": "inventory_clear", "slotOrIndex": 0, "itemId": 60, "charges": 0},
+    ]
+    sav_w["totalExperience"] = 150
+    sav_w["missionMilestones"] = [
+        {"tick": 1, "totalExperience": 100},
+        {"tick": 3, "totalExperience": 150},
+    ]
+    sav_n["totalExperience"] = 50
+    d_sav_ok = micro_mod.diff_micro_traces(
+        sav_w, sav_n, min_tick=2, compare_inventory=True, compare_evt=True,
+    )
+    assert d_sav_ok["exactMatch"] is True, f"sav cutover fold failed: {d_sav_ok['firstDivergence']}"
+    sav_n["totalExperience"] = 40
+    d_sav_xp = micro_mod.diff_micro_traces(
+        sav_w, sav_n, min_tick=2, compare_inventory=True, compare_evt=True,
+    )
+    assert d_sav_xp["exactMatch"] is False
+    assert d_sav_xp["firstEvtDivergence"]["field"] == "totalExperience"
 
 
 def test_native_micro_determinism_and_commands(micro_mod):

@@ -188,7 +188,7 @@ Combat::ArtifactUseOutcome Combat::executeThorsHammerArtifact(
 
   if (c.native.wizards) {
     auto &ws = *c.native.wizards;
-    if (ws.economy.originalRules && pe32DynamicEffectPoolUsed(ws, c.native.tick) >= 1875u) {
+    if (ws.economy.originalRules && pe32DynamicEffectPoolUsed(ws, c.native.tick, &c) >= 1875u) {
       if (fromInventory)
         count(5);
       return ArtifactUseOutcome::notTriggered;
@@ -794,7 +794,7 @@ bool Combat::activateInventorySlot(unsigned actorSlot, unsigned invIndex) {
     if (!c.native.wizards)
       return true;
     auto &ws = *c.native.wizards;
-    if (ws.economy.originalRules && pe32DynamicEffectPoolUsed(ws, c.native.tick) >= 1875u)
+    if (ws.economy.originalRules && pe32DynamicEffectPoolUsed(ws, c.native.tick, &c) >= 1875u)
       return false;
     for (const auto &ef : ws.effects) {
       if (!ef.active)

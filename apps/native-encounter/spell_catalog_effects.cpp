@@ -407,8 +407,11 @@ bool handleLevitate(TargetedApplyContext &ctx) {
       targetCanFly(ctx.profile, ctx.target);
   const game::Pe32LevitateTargetState levState{
       targetEligible,
-      ctx.maint.status819 > 0 || ctx.target.ai.flying != 0 ||
-          (!postWarmupNaturalFlyer && ctx.target.flag104 != 0),
+      ctx.maint.status819 > 0 ||
+          (ctx.s.economy.originalRules
+               ? (ctx.maint.flight110 != 0)
+               : (ctx.target.ai.flying != 0 ||
+                  (!postWarmupNaturalFlyer && ctx.target.flag104 != 0))),
       ctx.target.block723 != 0 || ctx.maint.status114 != 0 || ctx.maint.status8cd != 0,
       ctx.maint.status819 > 0,
   };
@@ -450,10 +453,18 @@ bool handleLevitate(TargetedApplyContext &ctx) {
     ctx.target.blockDE3 = 0u;
     ctx.maint.status114 = 0u;
     ctx.target.flag104 = 1u;
-    const int liftDelta =
-        spellData1(ctx.profile, 80u, ctx.desc.defaultData1 > 0 ? ctx.desc.defaultData1 : 3);
     const auto dims = ctx.c.world.dimensions;
     const m::Cell pos = ctx.target.ai.position;
+    int liftDelta =
+        spellData1(ctx.profile, 80u, ctx.desc.defaultData1 > 0 ? ctx.desc.defaultData1 : 3);
+    if (ctx.target.movementKind == 3u || targetCanFly(ctx.profile, ctx.target)) {
+      // Exact Chaos.exe 0x00520cf0..0x00520d82 -> 0x00514630: natural flyers
+      // (movementKind == 3, e.g. Griffin) lift to groundZ + species->FlyingHeight
+      // (+0x40) rather than pos.z + SPELL[80].Data1.
+      const auto spIt = ctx.profile.dynamicSpecies.find(ctx.target.ai.type);
+      if (spIt != ctx.profile.dynamicSpecies.end() && spIt->second.flyingHeight > 0u)
+        liftDelta = int(spIt->second.flyingHeight);
+    }
     const int topZ = std::min(dims.z - 1, pos.z + std::max(1, liftDelta));
     // Exact Chaos.exe 0x00520d2e..0x00520df5: resolve (pos.x, pos.y, topZ) via
     // Map::FindNearestValidPlacement (0x004f5230) with flag104=1 already set.
@@ -700,6 +711,13 @@ bool handleCreatureExplode(TargetedApplyContext &ctx) {
     performCreatureExplosion(ctx.c, ctx.profile, ctx.fx, ctx.ex.source, ctx.ex.target,
                              dmg, std::max(ctx.desc.defaultRadius, ctx.meta.radius),
                              falloff);
+  } else if (ctx.s.economy.originalRules && !m::isWizardKind(ctx.target.ai.kind)) {
+    // Exact Chaos.exe 0x0057c5ee..0x0057c613 -> 0x00520174: SPELL_90 does not guard
+    // target->health > 0 or target->active; re-casting on an already-exploded slot
+    // still plays 1023 (0x3ff) without refunding mana.
+    recordSimulationCue(
+        ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue,
+                1023u, ctx.ex.target, 90u, ctx.target.ai.position});
   }
   return true;
 }
@@ -763,6 +781,19 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
   const bool targetInBounds = ex.target < c.world.creatures.size();
   const bool targetAlive = targetInBounds && living(c.world.creatures.at(ex.target));
   if (!targetAlive) {
+    if (s.economy.originalRules && desc.kind == Pe32SpellHandlerKind::creatureExplode &&
+        (!targetInBounds || !m::isWizardKind(c.world.creatures.at(ex.target).ai.kind))) {
+      // Exact Chaos.exe 0x0057c5ee..0x0057c613 -> 0x00520174: SPELL_90 does not guard
+      // target->health > 0 or target->active; re-casting on an already-exploded slot
+      // still plays 1023 (0x3ff) without refunding mana.
+      const m::Cell boomCell =
+          targetInBounds ? c.world.creatures.at(ex.target).ai.position : ex.aim;
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::effectCue,
+              1023u, targetInBounds ? ex.target : ex.source, spell, boomCell});
+      ex.resolved = true;
+      return;
+    }
     // Exact Chaos.exe 0x0050a3af vs 0x0048bd56 / 0x0048b697 -> 0x0048cbb0 /
     // 0x0048c671 -> ET 72 (0x00499a4a..0x00499bcf):
     // - If a Levitate target dies AFTER arming the 13-tick platform warmup

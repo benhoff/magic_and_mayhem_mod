@@ -467,13 +467,36 @@ void CampaignMissionSession::applyGenericSpellTrap(
     return;
   }
   auto srcPx = game::pe32TrapTileToPixelCenter(srcCell.x, srcCell.y, srcCell.z);
-  const auto tgtPx = game::pe32TrapTileToPixelCenter(targetCell.x, targetCell.y, targetCell.z);
+  auto tgtPx = game::pe32TrapTileToPixelCenter(targetCell.x, targetCell.y, targetCell.z);
   const int maxFineZ = std::max(8, dims.z * 16 - 1);
-  int launchZ = std::clamp(srcPx.z + 8, 0, maxFineZ);
-  const int aimZ = std::clamp(tgtPx.z + (targetActorSlot ? 16 : 8), 0, maxFineZ);
+  // Exact Chaos.exe 0x00569f2e + 0x0057ba15..0x0057ba26: scripted spell traps launch
+  // at srcZ * 16, and when targeting a living creature aim at
+  // (fine.x + width*16, fine.y + width*16, fine.z + aimZ) instead of tgtZ*16+16.
+  const bool exactPe32TrapZ =
+      (c.native.wizards && c.native.wizards->economy.originalRules && isWizardFireball);
+  int launchZ = std::clamp(srcPx.z + (exactPe32TrapZ ? 0 : 8), 0, maxFineZ);
+  int aimZ = std::clamp(tgtPx.z + (targetActorSlot ? 16 : 8), 0, maxFineZ);
+  if (exactPe32TrapZ) {
+    if (targetActorSlot && *targetActorSlot < c.world.creatures.size() &&
+        c.world.creatures[*targetActorSlot].ai.active &&
+        c.world.creatures[*targetActorSlot].ai.health > 0) {
+      const auto &tgt = c.world.creatures[*targetActorSlot];
+      const int offXY = int(std::max(1u, tgt.width)) * 16;
+      const int offZ = tgt.aimZ > 0 ? tgt.aimZ : int(tgt.height) * 8;
+      const int spanX = std::max(1, dims.x * 32);
+      const int spanY = std::max(1, dims.y * 32);
+      tgtPx.x = ((tgt.finePosition.x + offXY) % spanX + spanX) % spanX;
+      tgtPx.y = ((tgt.finePosition.y + offXY) % spanY + spanY) % spanY;
+      aimZ = std::clamp(tgt.finePosition.z + offZ, 0, maxFineZ);
+    } else {
+      aimZ = std::clamp(tgtPx.z, 0, maxFineZ);
+    }
+  }
 
-  adjustTrapLaunchClearance(c, profile_, srcCell, targetCell, isWizardFireball,
-                            srcPx, tgtPx, launchZ, aimZ, maxFineZ);
+  if (!exactPe32TrapZ) {
+    adjustTrapLaunchClearance(c, profile_, srcCell, targetCell, isWizardFireball,
+                              srcPx, tgtPx, launchZ, aimZ, maxFineZ);
+  }
 
   std::array<std::uint32_t, 63> input{};
   input[0] = static_cast<std::uint32_t>(srcPx.x);
@@ -530,6 +553,12 @@ void CampaignMissionSession::applyGenericSpellTrap(
       ex.remainingTicks = 48u;
       ex.pulseInterval = 1u;
       initializeType3Projectile(c, input, e.placement, e.movement.movement);
+      if (ws.economy.originalRules && rawSpell == 71u) {
+        // Exact Chaos.exe 0x00488b19..0x00488b51: SPELL_71 Fireball is EffectType 2.
+        e.placement.type = 2u;
+        if (rawSpell < ws.spells.size() && ws.spells[rawSpell].range > 0)
+          e.placement.parameters[20] = unsigned(ws.spells[rawSpell].range) * 32u;
+      }
       e.extended = std::move(ex);
       // Exact Chaos.exe 0x00569ec1 -> 0x0057b710 -> PlaySpellCastSound(rawSpell):
       // scripted spell traps emit cast audio (e.g. SPELL_71 -> 708) on launch.

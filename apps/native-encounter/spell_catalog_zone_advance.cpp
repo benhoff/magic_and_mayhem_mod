@@ -140,6 +140,8 @@ unsigned registerPe32BlastPoolLease(cs::Continuation &c, const Profile &profile,
   unsigned admitted = 0u;
   // Exact Chaos.exe 0x004a0346..0x004a0468: iterate 0x00605908 MSVC6 qsort-ordered
   // blast offsets so dynamic pool exhaustion drops the exact same tail cells.
+  // Note: BlastWave calls non-evicting 0x0049d020 (NOT 0x0049cdb0), so saturating
+  // the 1875-slot pool inside BlastWave does NOT trigger pool-full eviction.
   for (const auto &off : game::pe32BlastOrderMsvcOffsets()) {
     const int gx = game::kPe32BlastGridCenter + off.x;
     const int gy = game::kPe32BlastGridCenter + off.y;
@@ -318,6 +320,36 @@ void stepTangleVinePillar(cs::Continuation &c, const Profile &profile,
             s.vineEntangleHeadCells.erase(s.vineEntangleHeadCells.begin());
           s.vineEntangleHeadCells.push_back(et49Cell);
         }
+        // Exact Chaos.exe 0x0049276e -> EffectManager::Alloc(0x31 / ET 49):
+        // allocate the 1200-tick vine-entangle/decay timer slot BEFORE spawning
+        // wing children so subsequent EffectManager::Alloc cannot steal this slot.
+        if (pe32DynamicEffectPoolUsed(s, c.native.tick, &c) < 1875u) {
+          const unsigned et49Slot = allocateChildEffectSlot(c, s, slotIdx, 0u);
+          if (et49Slot != UINT32_MAX && et49Slot != slotIdx) {
+            auto &he = s.effects[et49Slot];
+            const unsigned hgen = he.generation;
+            he = {};
+            he.generation = hgen;
+            increment(he.generation);
+            he.active = true;
+            he.spell = 38u;
+            he.placement.active = true;
+            he.placement.type = 49u;
+            he.movement.candidate = reconstruction::NoCreature;
+            cs::NativeExtendedEffect hex{};
+            hex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+            hex.resolved = true;
+            hex.source = source;
+            hex.target = UINT32_MAX;
+            hex.owner = owner;
+            hex.origin = et49Cell;
+            hex.aim = et49Cell;
+            hex.hopsRemaining = 49u;
+            hex.pulseInterval = 1u;
+            hex.remainingTicks = 1200u;
+            he.extended = std::move(hex);
+          }
+        }
       }
     }
   }
@@ -355,11 +387,8 @@ void stepTangleVinePillar(cs::Continuation &c, const Profile &profile,
           (nextCell.x < 1 || nextCell.x >= dims.x - 1 ||
            nextCell.y < 1 || nextCell.y >= dims.y - 1))
         return;
-      // Exact Chaos.exe 0x0049275d..0x00492800: heightStep == 1 allocates the ET 49
-      // (0x31) vine-entangle head in the lowest free EffectManager slot BEFORE spawning
-      // wing children, consuming 1 lower free slot (e.g. slot 0 freed by ET 6).
-      const unsigned skipEt49Slot = (s.economy.originalRules && heightStep == 1) ? 1u : 0u;
-      const unsigned childSlot = allocateChildEffectSlot(c, s, slotIdx, skipEt49Slot);
+      // ET 49 (0x31) was already allocated into s.effects above when heightStep == 1.
+      const unsigned childSlot = allocateChildEffectSlot(c, s, slotIdx, 0u);
       if (childSlot == UINT32_MAX)
         return;
       auto &ce = s.effects[childSlot];
@@ -419,7 +448,14 @@ namespace {
 void tickTangleVineZone(cs::Continuation &c, const Profile &profile, cs::NativeWizardState &s,
                         unsigned slotIdx) {
   auto &ex = *s.effects[slotIdx].extended;
-  if (ex.pulseCounter == 0u) {
+  if (ex.appliedCount == 0u && ex.pulseCounter > 0u) {
+    // Exact Chaos.exe 0x00498f30 (ET 0x38 Tangle Seed germination fuse):
+    // pre-decrement remainingTicks (+0x1d2) and sprout immediately on the
+    // tick it reaches 0 (100 ticks: spawn tick t -> sprout tick t+99).
+    --ex.pulseCounter;
+    if (ex.pulseCounter == 0u)
+      stepTangleVinePillar(c, profile, s, slotIdx, false);
+  } else if (ex.pulseCounter == 0u) {
     stepTangleVinePillar(c, profile, s, slotIdx, false);
   } else {
     --ex.pulseCounter;
@@ -1169,6 +1205,31 @@ void evictPe32EffectsOnPoolFull(cs::Continuation &c, const Profile &profile,
     ex.remainingTicks = 12u;
     for (const auto &tc : ex.trailCells)
       spell_detail::unlinkGooeyActionObject(c, profile, tc, false);
+  }
+  // Exact Chaos.exe 0x0049ce08..0x0049ce39: set anim.breakFlag (+0x180) = 1 on every
+  // active ET 14 (SPELL_58) Fire tile so it exits its 21-tick flame loop cleanly
+  // after its current loop cycle + outro without destroying tiles with burnTimer > 0.
+  for (unsigned si = 0u; si < s.effects.size(); ++si) {
+    const auto &ef = s.effects[si];
+    if (!ef.active || !ef.extended || ef.spell != 58u)
+      continue;
+    const auto &ex = *ef.extended;
+    if (ex.kind != cs::NativeExtendedEffectKind::persistentZone ||
+        ex.hopsRemaining != 64u) {
+      continue;
+    }
+    for (const auto &fc : ex.trailCells) {
+      const std::uint64_t fk =
+          (std::uint64_t(si & 0xffu) << 40u) |
+          (std::uint64_t(ef.generation & 0xffffu) << 24u) |
+          (std::uint64_t(fc.x & 0xff) << 16u) |
+          (std::uint64_t(fc.y & 0xff) << 8u) |
+          std::uint64_t(fc.z & 0xff);
+      if (s.fireTileCullTicks.find(fk) == s.fireTileCullTicks.end() &&
+          s.fireTileCullTicks.size() < 4096u) {
+        s.fireTileCullTicks[fk] = c.native.tick;
+      }
+    }
   }
 }
 

@@ -1410,7 +1410,7 @@ void CampaignMissionSession::applyExperience(const game::ScenarioExperienceActio
         return;
       auto &ws = *mut.native.wizards;
       for (unsigned d = 0u; d < digits; ++d) {
-        if (pe32DynamicEffectPoolUsed(ws, mut.native.tick) >= 1875u)
+        if (pe32DynamicEffectPoolUsed(ws, mut.native.tick, &mut) >= 1875u)
           break;
         unsigned slot = ws.effects.size();
         for (unsigned j = 0u; j < ws.effects.size(); ++j) {

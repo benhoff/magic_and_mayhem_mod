@@ -673,9 +673,11 @@ void pulsePestilenceZone(ZoneTickContext &ctx) {
       maint.status118 = ctx.c.native.tick + game::simulation::kPe32PestilenceTickInterval;
       maint.status74c = ctx.ex.owner;
       // Exact Chaos.exe 0x00516104..0x00516134: Pestilence infection plays 713
-      // only when creature+0x120 (statusEffect) is 0, then stores the handle.
-      if (!maint.statusEffect.has_value()) {
-        maint.statusEffect = 0x2c9u;
+      // only when creature+0x120 (Pestilence audio handle) is 0. Keep Lure's
+      // statusEffect==50u tag intact if Lure is simultaneously active.
+      if (maint.statusEffect != 0x2c9u) {
+        if (!maint.statusEffect.has_value())
+          maint.statusEffect = 0x2c9u;
         recordSimulationCue(
             ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue,
                     713u, a.ai.slot, ctx.desc.spellId, a.ai.position});
