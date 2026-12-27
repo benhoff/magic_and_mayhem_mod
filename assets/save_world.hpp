@@ -104,6 +104,7 @@ struct SavedWorldCreature {
     std::uint32_t earthbind110=0u; // esi+0x110 (s48Off+24): Earthbind timer
     std::uint32_t pestilence114=0u; // esi+0x114 (s48Off+28): Pestilence flag
     std::uint32_t upkeepDeadline118=0u; // esi+0x118 (s48Off+32): upkeep/spawn tick
+    std::uint32_t rank124=0u; // esi+0x124 (s48Off+40): veteran rank (0=normal, 1=LORD, 2=KING)
     std::uint32_t rangedDeadline160=0u; // esi+0x160 (s28Off+0): ranged cooldown deadline tick
     std::uint32_t rangedLatch164=0u; // esi+0x164 (s28Off+4): readiness / ranged-cast lock flag
     std::uint32_t previousMove16c=0u; // esi+0x16c (s28Off+12): previous move flag
@@ -234,6 +235,7 @@ struct SavedWorldEffect {
     std::int32_t targetCreatureId=-1; // +0x48 (fcOff+0x1c)
     std::int32_t spellId=-1;        // +0x4c (fcOff+0x20)
     std::int32_t owner=-1;          // +0x50 (fcOff+0x24)
+    std::int32_t aux58=0;           // +0x58 (fcOff+0x2c: TangleVine wingDir -1 or 0..7)
     std::uint32_t flag5c=0;         // +0x5c (fcOff+0x30)
     std::int32_t aux60=0;           // +0x60 (fcOff+0x34: ballistic originX or BlastWave cell power)
     std::int32_t originY64=0;       // +0x64 (fcOff+0x38: ballistic originY)

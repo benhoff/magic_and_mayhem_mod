@@ -5,6 +5,7 @@
 #include "spell_catalog.hpp"
 #include "../../game/simulation/pe32_ballistic_solver.hpp"
 #include "../../game/simulation/pe32_spell_hazards.hpp"
+#include "../../game/simulation/pe32_spell_parity.hpp"
 #include "../../assets/animation.hpp"
 #include "../../assets/evt.hpp"
 #include "../../assets/region_recipe.hpp"
@@ -15,6 +16,7 @@
 #include "../command-session/native_owner_visibility.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <fstream>
 #include <limits>
 #include <stdexcept>
@@ -597,6 +599,7 @@ void restoreSavedCreatureStatuses(cs::Continuation &c, unsigned chosenSlot,
     exec.block963 = sc.block963;
     exec.strategyGuard = sc.strategyGuard8e5;
     exec.valueScale8ed = sc.valueScale8ed;
+    exec.bonusMode124 = sc.rank124;
     exec.animationFacing = sc.animFacing60c & 7u;
   }
   if (chosenSlot < c.maintenance.size()) {
@@ -611,7 +614,9 @@ void restoreSavedCreatureStatuses(cs::Continuation &c, unsigned chosenSlot,
     maint.lifespan = sc.lifespan98;
     maint.suspension = sc.suspensionDdf;
     maint.flight110 = std::min(sc.earthbind110, 65535u);
-    maint.status114 = sc.pestilence114;
+    // Exact Chaos.exe Creature+0x114 is boolean 1 when infected; Native uses 2u
+    // in maintenance/Combat::expireCreatureStatus to distinguish active Pestilence DOT.
+    maint.status114 = (sc.pestilence114 != 0u) ? 2u : 0u;
     maint.status118 = sc.upkeepDeadline118;
     maint.upkeepDeadline = sc.popNextTick100;
     maint.block71d = sc.block71d;
@@ -1818,7 +1823,10 @@ void restoreSavedActiveEffects(
     } else if (et == 14u) {
       spellId = 58u; // Fire active cell
       extKind = cs::NativeExtendedEffectKind::persistentZone;
-    } else if (et == 33u && (spellId == 65u || spellId == 69u || spellId == 70u ||
+    } else if (et == 33u && spellId == 65u) {
+      // Pestilence totem (SPELL_65) dispatches through tickPestilenceZone (persistentZone).
+      extKind = cs::NativeExtendedEffectKind::persistentZone;
+    } else if (et == 33u && (spellId == 69u || spellId == 70u ||
                              spellId == 91u || spellId == 92u)) {
       extKind = cs::NativeExtendedEffectKind::totem;
     } else if ((et == 67u || et == 68u) && spellId == 46u) {
@@ -1873,7 +1881,19 @@ void restoreSavedActiveEffects(
         !seenEffects.insert({et, spellId, cell.x, cell.y, cell.z}).second)
       continue;
 
-    auto *slotPtr = allocEffectSlot();
+    cs::NativeWizardEffect *slotPtr = nullptr;
+    if (et == 56u && se.effectId < wiz.effects.size() && !wiz.effects[se.effectId].active) {
+      slotPtr = &wiz.effects[se.effectId];
+    } else if (et == 56u) {
+      for (std::size_t ri = wiz.effects.size(); ri > 0u; --ri) {
+        if (!wiz.effects[ri - 1u].active) {
+          slotPtr = &wiz.effects[ri - 1u];
+          break;
+        }
+      }
+    } else {
+      slotPtr = allocEffectSlot();
+    }
     if (!slotPtr)
       break;
     std::string dummyArmy;
@@ -1886,7 +1906,9 @@ void restoreSavedActiveEffects(
     }
     int nativeOwner =
         (srcSlot < c.world.creatures.size()) ? c.world.creatures[srcSlot].ai.owner : 0;
-    if (se.owner >= 0 && se.owner < 8)
+    // Exact Chaos.exe 0x00492450 (ET 56 TangleVine) reuses Effect+0x50 (se.owner)
+    // to store remaining wing-chain hops, NOT an owner index.
+    if (et != 56u && se.owner >= 0 && se.owner < 8)
       nativeOwner = resolveNativeOwner(se.owner, dummyArmy);
 
     cs::NativeWizardEffect ef{};
@@ -2075,12 +2097,55 @@ void restoreSavedActiveEffects(
       const unsigned birthTick = savTick >= ageSoFar ? (savTick - ageSoFar) : 0u;
       ef.placement.parameters[0] =
           (birthTick & 0x7ffu) | ((std::min(burnC4, 0x7ffu) & 0x7ffu) << 11u);
-    } else if (extKind == cs::NativeExtendedEffectKind::totem) {
+    } else if (et == 33u &&
+               (extKind == cs::NativeExtendedEffectKind::totem || spellId == 65u)) {
+      // Exact Chaos.exe 0x00490110..0x0049013e: ET 0x20 increments totem cellZ during
+      // warmup so saved ET 0x21 (33) rests at baseZ + (pillarHeight - 1). Restore ex.aim.z
+      // as baseZ so totem pulse handlers (which add pillarHeight - 1) compute the exact
+      // saved topZ, and restore the rolling creature scan cursor from Effect+0x60 (0x004908b2).
+      const auto pillarSpec = game::pe32TotemPillarSpec(spellId);
+      const int pillarDelta =
+          (pillarSpec.valid && pillarSpec.pillarHeight > 1) ? (pillarSpec.pillarHeight - 1) : 0;
+      ex.aim.z = std::max(0, cell.z - pillarDelta);
+      ex.origin.z = ex.aim.z;
       ex.appliedCount = 1u;
-      ex.pulseInterval = (sm && sm->data1 > 0) ? static_cast<unsigned>(sm->data1) : 10u;
-      ex.pulseCounter = (se.aux1d6 > 0 && se.aux1d6 <= static_cast<std::int32_t>(ex.pulseInterval))
-                            ? static_cast<unsigned>(se.aux1d6)
-                            : ex.pulseInterval;
+      ex.hopsRemaining =
+          (se.aux60 >= 0 && static_cast<std::size_t>(se.aux60) < game::kPe32GuardianScanPoolCap)
+              ? static_cast<unsigned>(se.aux60)
+              : 0u;
+      // Exact Chaos.exe 0x004908a0: Pestilence (65), Totem of Fear (91), and Lorelei (92)
+      // step rolling creature batches every tick (pulseCounter = 0), whereas Guardian (69)
+      // and Totem of Life (70) use target-gated cooldown reloads (aux1d6).
+      if (spellId == 65u || spellId == 91u || spellId == 92u) {
+        ex.pulseInterval = 1u;
+        ex.pulseCounter = 0u;
+      } else {
+        ex.pulseInterval = (sm && sm->data1 > 0) ? static_cast<unsigned>(sm->data1) : 10u;
+        ex.pulseCounter =
+            (se.aux1d6 > 0 && se.aux1d6 <= static_cast<std::int32_t>(ex.pulseInterval))
+                ? static_cast<unsigned>(se.aux1d6 - 1)
+                : 0u;
+      }
+    } else if (et == 56u && spellId == 35u) {
+      // Exact Chaos.exe 0x004970e0 case 0x38 -> 0x00492450 (ET 56 Tangle Vine):
+      // +0x50 (se.owner) = remaining wing hops, +0x58 (se.aux58) = wingDir (-1 root, 0..7 wing),
+      // +0x1da (se.aux1da) = heightStep, +0x1d2 (se.remainingTicks) = 2-tick cadence countdown.
+      ex.hopsRemaining = static_cast<unsigned>(std::max(0, se.owner));
+      ex.damage = se.aux58 + 1;
+      ex.appliedCount = static_cast<unsigned>(std::max(0, se.aux1da));
+      ex.strength = (sm && sm->strength > 0) ? sm->strength : 5;
+      ex.pulseInterval = 1u;
+      ex.pulseCounter =
+          (se.remainingTicks > 1) ? static_cast<unsigned>(se.remainingTicks - 1) : 0u;
+      ex.remainingTicks = 40u;
+      if (se.flag5c == 4u && se.targetCreatureId >= 0) {
+        static constexpr int kDirDx[8] = {0, 1, 1, 1, 0, -1, -1, -1};
+        static constexpr int kDirDy[8] = {-1, -1, 0, 1, 1, 1, 0, -1};
+        const unsigned dir = static_cast<unsigned>(se.targetCreatureId) & 7u;
+        ex.origin = {cell.x - kDirDx[dir], cell.y - kDirDy[dir], cell.z};
+      } else if (srcSlot < c.world.creatures.size() && c.world.creatures[srcSlot].ai.active) {
+        ex.origin = c.world.creatures[srcSlot].ai.position;
+      }
     } else if (et == 6u || et == 5u) {
       // Exact Chaos.exe ET 5/6 in-flight ballistic orb (0x00489080 -> 0x004883f0):
       // restore live origin (+0x60..+0x68), velocity floats (+0x6c..+0x74), frame (+0x78),
@@ -3689,6 +3754,94 @@ CampaignMissionSession::applyOriginalSavedWorld(
             c.native.route.destination = schedDest;
             c.native.route.origin = schedOrigin;
             c.native.route.scratchDirty = true;
+            // Reconstruct the in-flight A* search heap (which Chaos.exe PathFinder::Save
+            // omits) by pre-advancing priorSpent = maxBudget - savedRouteBudget nodes so
+            // tick base+1 resumes from the exact frontier instead of restarting at node 0.
+            const int maxBudget =
+                (savedWorld.schedulerRouteMode == 0u && !c.native.route.useRegions) ? 70 : 210;
+            const int priorSpent = maxBudget - savedWorld.schedulerRouteBudget;
+            if (priorSpent > 0 && !c.native.search.empty()) {
+              namespace r = mnm::reconstruction;
+              r::ScopedSearchState scoped;
+              auto &search = scoped.state;
+              r::RouteContextPrefix context{};
+              context.unknown_route_flag = 1;
+              auto object = geom.routeObject(curActor);
+              const auto &mot = c.actions.motion.at(curActor.ai.slot);
+              const auto &seg = c.actions.segments.at(curActor.ai.slot);
+              const auto &ex = c.execution.at(curActor.ai.slot);
+              std::array<unsigned, 131> rw{};
+              rw[0] = static_cast<unsigned>(curActor.destination.x);
+              rw[1] = static_cast<unsigned>(curActor.destination.y);
+              rw[2] = static_cast<unsigned>(curActor.destination.z);
+              rw[3] = seg.cursor;
+              rw[4] = seg.count;
+              for (unsigned pi = 0u; pi < 16u; ++pi) {
+                const auto &pt = seg.route[pi];
+                const unsigned at = 5u + 7u * pi;
+                rw[at] = static_cast<unsigned>(pt.position.x);
+                rw[at + 1u] = static_cast<unsigned>(pt.position.y);
+                rw[at + 2u] = static_cast<unsigned>(pt.position.z);
+                for (unsigned pj = 0u; pj < 4u; ++pj)
+                  rw[at + 3u + pj] = static_cast<unsigned>(pt.remainder[pj]);
+              }
+              const std::array<unsigned, 14> mw{
+                  static_cast<unsigned>(mot.progress),
+                  static_cast<unsigned>(mot.step),
+                  static_cast<unsigned>(mot.travelX),
+                  static_cast<unsigned>(mot.travelY),
+                  static_cast<unsigned>(mot.deltaX),
+                  static_cast<unsigned>(mot.deltaY),
+                  static_cast<unsigned>(mot.heightDelta),
+                  static_cast<unsigned>(mot.heightStep),
+                  static_cast<unsigned>(mot.heightOrigin),
+                  ex.moveVariant,
+                  static_cast<unsigned>(mot.duration),
+                  static_cast<unsigned>(mot.accumulator),
+                  ex.routeChanged,
+                  ex.markerB73};
+              std::copy(mw.begin(), mw.end(), rw.begin() + 117);
+              std::memcpy(&object.route, rw.data(), sizeof(object.route));
+              auto neighbors = geom.neighbors(curActor);
+              const r::Coordinates targetCoord{schedDest.x, schedDest.y, schedDest.z};
+              struct PrewarmCtx {
+                const r::NeighborHelpers &neighbors;
+                r::Coordinates target;
+                std::uint32_t token;
+              } expandCtx{neighbors, targetCoord, static_cast<std::uint32_t>(curActor.ai.slot + 1u)};
+              r::SearchWorld searchWorld{
+                  neighbors.dimensions,
+                  neighbors.node_at,
+                  neighbors.coordinates,
+                  {},
+                  [&expandCtx](auto current, const auto &prior, const auto &obj, unsigned unknown,
+                               std::vector<r::Candidate> &out) {
+                    r::generate_neighbors_into(
+                        current, prior,
+                        r::creature_descriptor(obj, expandCtx.token, unknown, expandCtx.target),
+                        expandCtx.neighbors, out);
+                  }};
+              int prewarmBudget = priorSpent;
+              r::route_search(context, object, savedWorld.schedulerRouteMode, targetCoord,
+                              prewarmBudget, search, searchWorld);
+              if (prewarmBudget <= 0 && search.initialized && context.unknown_route_flag == 0) {
+                auto &savedSearch = c.native.search.at(0);
+                savedSearch.open.clear();
+                savedSearch.records.clear();
+                savedSearch.open.reserve(search.open.size());
+                savedSearch.records.reserve(search.records.size());
+                for (const auto &v : search.open)
+                  savedSearch.open.push_back({v.first, v.second});
+                for (const auto &v : search.records)
+                  savedSearch.records.push_back({v.first, v.second});
+                savedSearch.bestNode = search.best_node;
+                savedSearch.bestHeuristic = search.best_heuristic;
+                savedSearch.initialized = true;
+                savedSearch.destination = schedDest;
+                std::memcpy(savedSearch.context.data(), &context, sizeof(context));
+                c.native.route.scratchDirty = false;
+              }
+            }
           }
         }
       }
@@ -3758,6 +3911,43 @@ CampaignMissionSession::applyOriginalSavedWorld(
         b.keyCharacter = true;
       }
       b.temporary = runner_.isTemporaryCharacter(b.name);
+    }
+    // Exact Chaos.exe 0x00566af0..0x00566b50: preserve dead/exited campaign script
+    // roster characters from savedCampaign.scriptState.characters (status 2=DEAD_IN_BATTLE,
+    // 4=EXITED_FROM_BATTLE, 5=DEAD_IN_CAMPAIGN) that no longer have a living creature slot
+    // so DEPLOYMENT dead-guards (e.g. Medieval_R2 EVENT_65/68 Hunter 8/9) do not misclassify
+    // them as ALIVE_IN_CAMPAIGN (3) and re-fire on tick base+1.
+    if (savedCampaign.scriptState.populated) {
+      std::set<std::string> presentNames;
+      for (const auto &b : newBindings) {
+        if (!b.name.empty())
+          presentNames.insert(toLowerKey(b.name));
+      }
+      std::set<std::string> deadCampaignNames;
+      for (const auto &dn : config_.deadCampaignCharacters) {
+        if (!dn.empty())
+          deadCampaignNames.insert(toLowerKey(dn));
+      }
+      for (const auto &ch : savedCampaign.scriptState.characters) {
+        if (ch.name.empty())
+          continue;
+        const std::string low = toLowerKey(ch.name);
+        if (presentNames.count(low) != 0u)
+          continue;
+        if (ch.campaignStatus == 2 || ch.campaignStatus == 4) {
+          MissionActorBinding ghost;
+          ghost.name = ch.name;
+          ghost.slot = UINT32_MAX;
+          ghost.exited = (ch.campaignStatus == 4);
+          ghost.keyCharacter = (keyCharacterNames.count(low) != 0u);
+          ghost.temporary = runner_.isTemporaryCharacter(ch.name);
+          newBindings.push_back(std::move(ghost));
+          presentNames.insert(low);
+        } else if (ch.campaignStatus == 5 && deadCampaignNames.count(low) == 0u) {
+          config_.deadCampaignCharacters.insert(ch.name);
+          deadCampaignNames.insert(low);
+        }
+      }
     }
     actors_ = std::move(newBindings);
   }

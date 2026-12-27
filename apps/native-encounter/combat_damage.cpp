@@ -464,7 +464,10 @@ std::optional<int> Combat::resolveEffectiveDamageAmount(
       unsigned rank =
           (p->strictPe32KingDeathSuccession && unsigned(sourceSlot) < c.execution.size())
               ? c.execution[unsigned(sourceSlot)].bonusMode124
-              : pe32CreatureRank(c, *p, srcHandle);
+              : std::max(pe32CreatureRank(c, *p, srcHandle),
+                         unsigned(sourceSlot) < c.execution.size()
+                             ? std::min(c.execution[unsigned(sourceSlot)].bonusMode124, 2u)
+                             : 0u);
       if (rank == 0u &&
           (srcActor.ai.type >= p->pe32SpeciesRankThresholds.size() ||
            p->pe32SpeciesRankThresholds[srcActor.ai.type].lordXp == 0)) {

@@ -1321,15 +1321,15 @@ int runMicroDiff(const fs::path &install,
     }
     if (fowGrid->fowSubTick() == 0 || fowGrid->forceRefreshPending())
       fowStartedFullCycle = true;
-    // Chaos.exe 0x004f27d0 (UpdateFow) stamps living creatures only (not open-portal
-    // observationPoints).
+    // Chaos.exe 0x004f27d0 (UpdateFow) iterates fixed creature pool slots with
+    // fowCursor_ (0x006e8d9c), skipping inactive/dead slots in place without
+    // compacting the array so mid-cycle deaths never shift later slots past fowCursor_.
     std::vector<mnm::render::Pe32FowUnitProbe> probes;
     probes.reserve(snapC.world.creatures.size());
     for (const auto &cr : snapC.world.creatures) {
-      if (!cr.ai.active || cr.ai.health == 0)
-        continue;
       probes.push_back({cr.ai.position.x, cr.ai.position.y, cr.ai.position.z,
-                        cr.ai.owner, true, true, mnm::render::kPe32FowRadiusIndex});
+                        cr.ai.owner, cr.ai.active, cr.ai.health > 0u,
+                        mnm::render::kPe32FowRadiusIndex});
     }
     mnm::render::Pe32VisionRelations rel;
     rel.localPlayer = localOwner;

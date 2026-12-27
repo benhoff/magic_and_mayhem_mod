@@ -196,12 +196,11 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
       probes.reserve(c.world.creatures.size() + c.native.observationPoints.size());
       for (unsigned i = 0; i < c.world.creatures.size(); ++i) {
         const auto &a = c.world.creatures[i].ai;
-        if (!a.active || !a.health)
-          continue;
-        // Exact 0x004f27d0 -> 0x004f2140(x, y, z, 0x21): every living allied unit
-        // stamps the FOW radius index 33 (R=17) 3D octant kernel.
+        // Exact 0x004f27d0 -> 0x004f2140(x, y, z, 0x21): preserve fixed slot indices
+        // (active/alive flags checked inside Pe32LightFowGrid) so mid-cycle deaths do
+        // not shift later slots past fowCursor_.
         probes.push_back({a.position.x, a.position.y, a.position.z, a.owner,
-                          true, true, render::kPe32FowRadiusIndex});
+                          a.active, a.health > 0u, render::kPe32FowRadiusIndex});
       }
       for (const auto &op : c.native.observationPoints) {
         if (!op.permanent && op.remaining == 0)

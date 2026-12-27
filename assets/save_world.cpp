@@ -138,6 +138,7 @@ public:
             eff.targetCreatureId=persistence_detail::signedWord(c.b,fcOff+0x1c);
             eff.spellId=persistence_detail::signedWord(c.b,fcOff+0x20);
             eff.owner=persistence_detail::signedWord(c.b,fcOff+0x24);
+            eff.aux58=persistence_detail::signedWord(c.b,fcOff+0x2c);
             eff.flag5c=persistence_detail::word(c.b,fcOff+0x30);
             eff.aux60=persistence_detail::signedWord(c.b,fcOff+0x34);
             eff.originY64=persistence_detail::signedWord(c.b,fcOff+0x38);
@@ -533,6 +534,7 @@ void Reader::creature() {
         rec.earthbind110=persistence_detail::word(c.b,s48Off+24u);
         rec.pestilence114=persistence_detail::word(c.b,s48Off+28u);
         rec.upkeepDeadline118=persistence_detail::word(c.b,s48Off+32u);
+        rec.rank124=persistence_detail::word(c.b,s48Off+40u);
         rec.rangedDeadline160=persistence_detail::word(c.b,s28Off+0u);
         rec.rangedLatch164=persistence_detail::word(c.b,s28Off+4u);
         rec.previousMove16c=persistence_detail::word(c.b,s28Off+12u);
@@ -826,6 +828,7 @@ bool encodeSavedWorldCreature(
     putI32(s48, 24u, static_cast<std::int32_t>(creature.earthbind110));
     putI32(s48, 28u, static_cast<std::int32_t>(creature.pestilence114));
     putI32(s48, 32u, static_cast<std::int32_t>(creature.upkeepDeadline118));
+    putI32(s48, 40u, static_cast<std::int32_t>(creature.rank124));
     if (!writeChecked(s48.data(), s48.size()))
         return false;
     if (!writeAnim(creature.secondaryAnim))
