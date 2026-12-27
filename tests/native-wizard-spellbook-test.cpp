@@ -253,21 +253,41 @@ void runGap07Slice1ALiveTests(const std::filesystem::path &install) {
   const unsigned illusionCost = gLive.continuation().native.wizards->admission.spells[86].cost;
   require(illusionCost > 0u, "expected positive Illusion (86) spell cost");
   const unsigned baseMana = 100u * 256u;
+  auto moveSlot2WithOccupancy = [&](command_session::Continuation &c,
+                                    mnm::reconstruction::combat::Cell dst) {
+    auto &tgt = c.world.creatures.at(2);
+    const auto cellIdx = [&](mnm::reconstruction::combat::Cell p) -> std::size_t {
+      return (std::size_t(p.z) * std::size_t(dims.y) + std::size_t(p.y)) *
+                 std::size_t(dims.x) +
+             std::size_t(p.x);
+    };
+    const std::size_t oldIdx = cellIdx(tgt.ai.position);
+    if (oldIdx < c.native.cells.size() && c.native.cells[oldIdx].occupant == 3u)
+      c.native.cells[oldIdx].occupant = 0xffffu;
+    tgt.ai.position = dst;
+    tgt.finePosition = {dst.x * 32, dst.y * 32, dst.z * 16};
+    const std::size_t newIdx = cellIdx(dst);
+    if (newIdx < c.native.cells.size())
+      c.native.cells[newIdx].occupant = 3u;
+  };
+  const mnm::reconstruction::combat::Cell illusionTgtPos{
+      std::clamp(wizPos.x + 3, 1, dims.x - 2), wizPos.y, wizPos.z};
   gLive.mutate([&](command_session::Continuation &c) {
     c.native.wizards->admission.resource[0] = baseMana;
     for (auto &ef : c.native.wizards->effects) {
       ef.active = false;
       ef.extended.reset();
     }
-    auto &tgt = c.world.creatures.at(2);
-    tgt.ai.position = {std::clamp(wizPos.x + 3, 1, dims.x - 2), wizPos.y, wizPos.z};
-    tgt.finePosition = {tgt.ai.position.x * 32, tgt.ai.position.y * 32, tgt.ai.position.z * 16};
-    tgt.ai.health = tgt.ai.maximumHealth;
+    moveSlot2WithOccupancy(c, illusionTgtPos);
+    c.world.creatures.at(2).ai.active = true;
+    c.world.creatures.at(2).ai.health = c.world.creatures.at(2).ai.maximumHealth;
   });
   ensureWizardReady(gLive, 0u);
   gLive.command(makeActorCast(gLive, 0u, 86u, 2u));
-  // Debit happened on cast; invalidate target mid-flight so castDelivery arrival fails -> full refund!
+  // Debit happened on cast; kill target mid-flight (leaving corpse occupancy) so
+  // ET 7 Illusion ray arrives on the dead target and triggers 0x00495aac full refund!
   gLive.mutate([&](command_session::Continuation &c) {
+    c.world.creatures.at(2).ai.health = 0u;
     for (auto &ef : c.native.wizards->effects) {
       if (ef.active && ef.spell == 86u && ef.extended &&
           ef.extended->kind == command_session::NativeExtendedEffectKind::castDelivery) {
@@ -281,11 +301,15 @@ void runGap07Slice1ALiveTests(const std::filesystem::path &install) {
 
   gLive.mutate([&](command_session::Continuation &c) {
     c.native.wizards->admission.resource[0] = baseMana;
+    moveSlot2WithOccupancy(c, illusionTgtPos);
+    c.world.creatures.at(2).ai.active = true;
+    c.world.creatures.at(2).ai.health = c.world.creatures.at(2).ai.maximumHealth;
   });
   ensureWizardReady(gLive, 0u);
   gLive.command(makeActorCast(gLive, 0u, 86u, 2u));
   const unsigned manaAfterDebit = gLive.continuation().native.wizards->admission.resource[0];
   gLive.mutate([&](command_session::Continuation &c) {
+    c.world.creatures.at(2).ai.health = 0u;
     for (auto &ef : c.native.wizards->effects) {
       if (ef.active && ef.spell == 86u && ef.extended &&
           ef.extended->kind == command_session::NativeExtendedEffectKind::castDelivery) {
@@ -1287,6 +1311,10 @@ int main(int argc, char **argv) try {
 
       auto popOnlyProf = prof;
       popOnlyProf.powerPointsOnly = true;
+      // Ensure neither wizard 0 nor its initial guards stand on a CPsec01 Place of Power.
+      if (popOnlyProf.mps)
+        popOnlyProf.mps->powerPoints.clear();
+      popOnlyProf.initial.native.wizards->strategic.powerPoints.clear();
       popOnlyProf.initial.native.wizards->controllers[0].producing = false;
       popOnlyProf.initial.native.wizards->admission.resource[0] = 50u * 256u;
       auto livePopOnly = encounter::createLive(popOnlyProf, 19);

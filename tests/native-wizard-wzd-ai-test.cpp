@@ -2189,8 +2189,12 @@ void testPe32Brain1StandSearchAndOrderRestore(const std::filesystem::path &insta
     live.mutate([&](cs::Continuation &c) {
       auto &ctrl = c.native.wizards->controllers[1];
       ctrl.learned.fill(false);
-      ctrl.learned[87] = true; // Chain Lightning
+      ctrl.learned[87] = true; // Chain Lightning (45 mana)
       ctrl.nextThink = 0u;
+      // Celtic11.wzd (Camulos) has MaxMana=45, so a 45-mana Chain Lightning is
+      // 100% of maxMana and legitimately loses to PE32 Kind-59 Mana Reserve under
+      // originalRules; match req.startingMana=200 so 0x0042ED60 stand-search runs.
+      ctrl.maximumMana = std::max(ctrl.maximumMana, 200u);
       c.native.wizards->admission.resource[1] = ctrl.maximumMana * 256u;
       for (unsigned i = 0; i < c.world.creatures.size(); ++i)
         if (c.world.creatures[i].ai.owner == 0)
@@ -2272,6 +2276,7 @@ void testPe32Brain1StandSearchAndOrderRestore(const std::filesystem::path &insta
       ctrl.learned.fill(false);
       ctrl.learned[87] = true;
       ctrl.nextThink = 0u;
+      ctrl.maximumMana = std::max(ctrl.maximumMana, 200u);
       c.native.wizards->admission.resource[1] = ctrl.maximumMana * 256u;
       for (unsigned i = 0; i < c.world.creatures.size(); ++i)
         if (c.world.creatures[i].ai.owner == 0)
