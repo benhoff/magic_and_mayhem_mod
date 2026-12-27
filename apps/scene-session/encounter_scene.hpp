@@ -427,6 +427,7 @@ class EncounterScene {
     std::uint32_t ageTicks = 0;
     std::uint32_t maxTicks = 24;
     std::uint32_t delayTicks = 0;
+    std::uint32_t sourceSlot = UINT32_MAX;
     bool emitLight = false;
     render::Rgb8 lightColor{255, 196, 104};
     std::optional<reconstruction::NoCdAnimationController> controller;
@@ -850,9 +851,11 @@ class EncounterScene {
                              const command_session::model::Extent &dims,
                              unsigned spellId);
   void spawnBurySparkleCurtain(game::Point aimCell, unsigned spellId,
-                               const command_session::Continuation &state);
+                               const command_session::Continuation &state,
+                               std::uint32_t sourceSlot = UINT32_MAX);
   void spawnFireBlastWaveCloud(game::Point aimCell, unsigned spellId,
-                               const command_session::Continuation &state);
+                               const command_session::Continuation &state,
+                               std::uint32_t sourceSlot = UINT32_MAX);
   void spawnMagicMistCloudWave(game::Point aimCell,
                                const command_session::model::Extent &dims);
   void spawnFloatingNumberEffect(game::Point cell, int value,
@@ -1212,6 +1215,9 @@ public:
   std::optional<game::Point> lastPowerSiteChargeCell() const { return lastPowerSiteChargeCell_; }
   std::size_t bloodSplatterCount() const { return bloodSplatters_.size(); }
   std::size_t activeTransientEffectVisualCount() const { return transientEffects_.size(); }
+  std::size_t emittedTransientEffectVisualCount() const {
+    return bindings_.transientEffectVisuals.size();
+  }
   std::uint64_t totalFloatingNumberDigitsSpawned() const { return totalFloatingNumberDigitsSpawned_; }
   void spawnFloatingNumber(game::Point cell, int value) {
     spawnFloatingNumberEffect(cell, value, committed());

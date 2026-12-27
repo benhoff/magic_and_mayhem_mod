@@ -3564,6 +3564,190 @@ int main(int argc, char **argv) try {
         const QImage img = resumedScene->present();
         require(!img.isNull() && img.width() > 0 && img.height() > 0,
                 "Resumed scene with appended wizard ANI asset must render cleanly");
+
+        // Regression (Greek_R10 t=281 & Medieval_R4 t=77): non-Bury spell=38 terrainEdit
+        // carriers (ET 0x2f lifespan-expire creature sink, ET 22 saved wizard death slot,
+        // ET 0x0b Holy Water) must NOT spawn 1,875-sparkle Bury curtains or emit extended
+        // Bury entities in nativeSceneSnapshot, while genuine SPELL_38 Bury terrain edits
+        // still spawn their Bury sparkle curtain.
+        {
+          auto cpNonBury = wizCp;
+          auto rtNonBury = encounter::runtime(loadedWiz.profile, {}, {}, true);
+          auto liveNonBury =
+              command_session::LiveSession::fromState(cpNonBury.simulationState, rtNonBury);
+          liveNonBury.mutate([&](command_session::Continuation &c) {
+            require(c.native.wizards.has_value(), "Wizard state must exist");
+            const auto pos = c.world.creatures.at(0).ai.position;
+            const reconstruction::combat::Cell cell{pos.x, pos.y, pos.z};
+            auto addNonBury = [&](unsigned ptype, unsigned hops, unsigned gen) {
+              command_session::NativeWizardEffect ef;
+              ef.active = true;
+              ef.generation = gen;
+              ef.spell = 38u;
+              ef.placement.active = true;
+              ef.placement.type = ptype;
+              command_session::NativeExtendedEffect ex;
+              ex.kind = command_session::NativeExtendedEffectKind::terrainEdit;
+              ex.source = 0u;
+              ex.owner = 0u;
+              ex.origin = cell;
+              ex.aim = cell;
+              ex.radius = 0u;
+              ex.hopsRemaining = hops;
+              ex.remainingTicks = 19u;
+              ex.resolved = true;
+              ef.extended = ex;
+              bool placed = false;
+              for (auto &slot : c.native.wizards->effects) {
+                if (!slot.active) {
+                  slot = std::move(ef);
+                  placed = true;
+                  break;
+                }
+              }
+              require(placed, "Wizard effects pool must have free slots for test");
+            };
+            addNonBury(47u, 0u, 901u);   // ET 0x2f lifespan-expire sink
+            addNonBury(22u, 22u, 902u);  // ET 22 saved wizard death slot
+            addNonBury(0x0bu, 0u, 903u); // ET 0x0b Holy Water
+          });
+          // Verify nativeSceneSnapshot skips all three non-Bury terrainEdit slots.
+          {
+            auto snapCont = liveNonBury.continuation();
+            snapCont.native.projectiles.clear();
+            snapCont.native.worldObjects.clear();
+            snapCont.actions.objects = {};
+            for (auto &cr : snapCont.world.creatures)
+              cr.ai.active = false;
+            scene::NativeSceneSourceBindings tb;
+            tb.profileStamp = snapCont.native.profileStamp;
+            scene::NativeSceneSourceBindings::EffectAniVisual vis;
+            vis.resource = assets::ResourceId{assets::ResourceKind::effect, "effects5"};
+            vis.sequence = 8u;
+            vis.printer = 2u;
+            vis.cycleFrames = {
+                scene::NativeSceneSourceBindings::EffectAniVisual::CycleFrame{218u, {}}};
+            tb.extendedSpellVisuals[38u] = vis;
+            const auto snap = scene::nativeSceneSnapshot(snapCont, tb, 1u, 1u, 0u, nullptr);
+            for (const auto &ent : snap.entities) {
+              require(ent.identity.family != game::Family::missileEffect ||
+                          (ent.identity.generation != 901u &&
+                           ent.identity.generation != 902u &&
+                           ent.identity.generation != 903u),
+                      "ET 0x2f, ET 22, and ET 0x0b spell=38 terrainEdit carriers must not emit Bury missileEffect entities");
+            }
+          }
+          cpNonBury.simulationState = liveNonBury.exportState();
+          auto nonBuryScene = scene::EncounterScene::openMissionFromBytes(
+              install, wizOpts, encounter::encodeMissionCheckpoint(cpNonBury));
+          const auto beforeBursts = nonBuryScene->totalBuryBurstVisualsSpawned();
+          nonBuryScene->step();
+          nonBuryScene->step();
+          require(nonBuryScene->totalBuryBurstVisualsSpawned() == beforeBursts,
+                  "ET 0x2f, ET 22, and ET 0x0b spell=38 terrainEdit carriers must not spawn Bury sparkle curtains");
+
+          // Verify a genuine SPELL_38 Bury terrainEdit (placement.type=0, hops=0) DOES spawn.
+          auto cpRealBury = wizCp;
+          auto liveRealBury =
+              command_session::LiveSession::fromState(cpRealBury.simulationState, rtNonBury);
+          liveRealBury.mutate([&](command_session::Continuation &c) {
+            const auto pos = c.world.creatures.at(0).ai.position;
+            const reconstruction::combat::Cell cell{pos.x, pos.y, pos.z};
+            command_session::NativeWizardEffect ef;
+            ef.active = true;
+            ef.generation = 904u;
+            ef.spell = 38u;
+            ef.placement.active = false;
+            ef.placement.type = 0u;
+            command_session::NativeExtendedEffect ex;
+            ex.kind = command_session::NativeExtendedEffectKind::terrainEdit;
+            ex.source = 0u;
+            ex.owner = 0u;
+            ex.origin = cell;
+            ex.aim = cell;
+            ex.radius = 0u;
+            ex.hopsRemaining = 0u;
+            ex.remainingTicks = 19u;
+            ex.resolved = true;
+            ef.extended = ex;
+            bool placed = false;
+            for (auto &slot : c.native.wizards->effects) {
+              if (!slot.active) {
+                slot = std::move(ef);
+                placed = true;
+                break;
+              }
+            }
+            require(placed, "Wizard effects pool must have a free slot for Bury test");
+          });
+          cpRealBury.simulationState = liveRealBury.exportState();
+          auto realBuryScene = scene::EncounterScene::openMissionFromBytes(
+              install, wizOpts, encounter::encodeMissionCheckpoint(cpRealBury));
+          const auto realBefore = realBuryScene->totalBuryBurstVisualsSpawned();
+          realBuryScene->step();
+          require(realBuryScene->totalBuryBurstVisualsSpawned() == realBefore + 1u,
+                  "Genuine SPELL_38 Bury terrainEdit must still spawn its Bury sparkle curtain");
+        }
+
+        // Regression (Medieval_R4 t=29..37, Chaos.exe 0x004f8960 + 0x0049aa30):
+        // Effect FOW visibility uses displayLight + 15 > ambientLight AND Effect::IgnoreFow
+        // bypasses tile FOW whenever the effect's sourceCreature is visible to the local player.
+        {
+          const auto cleanWizBytes = encounter::encodeMissionCheckpoint(wizCp);
+          auto fowHiddenSrc =
+              scene::EncounterScene::openMissionFromBytes(install, wizOpts, cleanWizBytes);
+          fowHiddenSrc->setInWorldFogOfWar(true);
+          fowHiddenSrc->step();
+          const auto *fowGrid = fowHiddenSrc->pe32LightFow();
+          require(fowGrid != nullptr, "PE32 light FOW grid must be active in FOW scene");
+          const auto dims = fowHiddenSrc->committed().world.dimensions;
+          const int ambient = fowHiddenSrc->pe32LightConfig().ambientLight;
+          // Pick a shrouded cell far from player wizard slot 0 whose neighborhood fails
+          // Chaos.exe 0x004f8960 (displayLight + 15 <= ambientLight).
+          const auto p0 = fowHiddenSrc->committed().world.creatures.at(0).ai.position;
+          auto darkCell = p0;
+          int bestDist = -1;
+          for (int y = 0; y < dims.y; ++y) {
+            for (int x = 0; x < dims.x; ++x) {
+              const int z = std::clamp(p0.z, 0, std::max(0, dims.z - 1));
+              if (static_cast<int>(fowGrid->displayAt(x, y, z)) + 15 <= ambient) {
+                const int d = std::abs(x - p0.x) + std::abs(y - p0.y);
+                if (d > bestDist) {
+                  bestDist = d;
+                  darkCell = {x, y, z};
+                }
+              }
+            }
+          }
+          require(bestDist > 0, "Celtic R1 map must have at least one shrouded cell under FOW");
+
+          // Spawn identical SPELL_38 Bury BlastWave at darkCell with unknown source vs visible slot 0.
+          encounter::recordSimulationCue(
+              fowHiddenSrc->committed(),
+              {0u, fowHiddenSrc->committed().native.tick,
+               encounter::SimulationCueKind::effectCue,
+               game::kPe32SoundBlastExplode, UINT32_MAX, 38u, darkCell});
+          fowHiddenSrc->step();
+          fowHiddenSrc->step();
+          (void)fowHiddenSrc->present();
+          const std::size_t emittedHidden = fowHiddenSrc->emittedTransientEffectVisualCount();
+
+          auto fowVisibleSrc =
+              scene::EncounterScene::openMissionFromBytes(install, wizOpts, cleanWizBytes);
+          fowVisibleSrc->setInWorldFogOfWar(true);
+          fowVisibleSrc->step();
+          encounter::recordSimulationCue(
+              fowVisibleSrc->committed(),
+              {0u, fowVisibleSrc->committed().native.tick,
+               encounter::SimulationCueKind::effectCue,
+               game::kPe32SoundBlastExplode, 0u, 38u, darkCell});
+          fowVisibleSrc->step();
+          fowVisibleSrc->step();
+          (void)fowVisibleSrc->present();
+          const std::size_t emittedVisible = fowVisibleSrc->emittedTransientEffectVisualCount();
+          require(emittedVisible > emittedHidden && emittedVisible > 0u,
+                  "Effect::IgnoreFow (0x0049aa30) must emit shrouded Bury sparkles when sourceCreature is visible to local player");
+        }
       }
     }
   }

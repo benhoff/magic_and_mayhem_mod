@@ -400,14 +400,20 @@ void EncounterScene::trackExtendedEffectAndProjectileVisuals(
       } else if (!explodedNow && ef.spell == 38u &&
                  ex.kind == command_session::NativeExtendedEffectKind::terrainEdit &&
                  ex.resolved &&
+                 ef.placement.type != 47u && ef.placement.type != 22u &&
+                 ef.placement.type != 0x0bu &&
                  ex.radius != 0x17u && ex.hopsRemaining != 8u &&
+                 ex.hopsRemaining != 22u &&
                  ex.hopsRemaining != 0x3bu && ex.hopsRemaining != 0x3du) {
         // Only genuine SPELL_38 Bury terrain edits spawn the ANI_51 sparkle curtain;
-        // exclude EffectType 0x17 falling collapsed blocks (ex.radius == 0x17),
-        // ET 8 summon puffs (hopsRemaining == 8), ET 0x3b melee sparks (0x3b), and
-        // EffectType 0x3d falling world objects (0x3d) that reuse spell=38 terrainEdit.
+        // exclude ET 0x2f lifespan-expire creature bury sinks (placement.type == 47),
+        // ET 22 saved wizard death explosions (type/hops == 22), ET 0x0b Holy Water
+        // (type == 0x0b, which emits kPe32SoundBlastExplode separately), ET 0x17
+        // falling collapsed blocks (radius == 0x17), ET 8 summon puffs (hops == 8),
+        // ET 0x3b melee sparks (0x3b), and ET 0x3d falling world objects (0x3d).
         if (burySparkleCellsThisTick.insert({ex.aim.x, ex.aim.y, ex.aim.z}).second) {
-          spawnBurySparkleCurtain(game::Point{ex.aim.x, ex.aim.y, ex.aim.z}, 38u, state);
+          spawnBurySparkleCurtain(game::Point{ex.aim.x, ex.aim.y, ex.aim.z}, 38u, state,
+                                  ex.source);
         }
         explodedNow = true;
       } else if (!explodedNow && ef.spell == 77u &&
@@ -584,14 +590,14 @@ void EncounterScene::trackExtendedEffectAndProjectileVisuals(
       if (burySparkleCellsThisTick.insert({cue.position.x, cue.position.y, cue.position.z}).second) {
         spawnBurySparkleCurtain(
             game::Point{cue.position.x, cue.position.y, cue.position.z},
-            cue.auxArg, state);
+            cue.auxArg, state, cue.actorSlot);
       }
     } else if (cue.auxArg == 58u || cue.auxArg == 62u || cue.auxArg == 89u) {
       lastSeenBlastSparkleCueSeq_ = cue.seq;
       if (fireBlastWaveCellsThisTick.insert({cue.position.x, cue.position.y, cue.position.z}).second) {
         spawnFireBlastWaveCloud(
             game::Point{cue.position.x, cue.position.y, cue.position.z},
-            cue.auxArg, state);
+            cue.auxArg, state, cue.actorSlot);
       }
     }
   }

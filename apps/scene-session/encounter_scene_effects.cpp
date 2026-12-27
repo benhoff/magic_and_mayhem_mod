@@ -172,6 +172,15 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
       const int maxFx = std::max(0, dims.x * 32 - 1);
       const int maxFy = std::max(0, dims.y * 32 - 1);
       const int maxFz = std::max(0, dims.z * 16 - 1);
+      std::uint32_t fallbackSourceSlot = UINT32_MAX;
+      if (state.native.wizards) {
+        for (const auto &hw : state.native.wizards->holyWaterNodes) {
+          if (hw.source < state.world.creatures.size()) {
+            fallbackSourceSlot = hw.source;
+            break;
+          }
+        }
+      }
       for (const auto &sp : mission_->savedBlastSparkles()) {
         if (transientEffects_.size() >= 2500u)
           break;
@@ -189,6 +198,7 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
         eff.ageTicks = 0u;
         eff.maxTicks = 32u;
         eff.delayTicks = sp.delayTicks;
+        eff.sourceSlot = fallbackSourceSlot;
         eff.emitLight = false;
         eff.lightColor = render::Rgb8{124, 154, 255};
         eff.controller.emplace(effectAniRecipes_[kBuryAniOrdinal].records);
@@ -364,6 +374,11 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
         eff.maxTicks = 32u;
         eff.emitLight = false;
         eff.lightColor = render::Rgb8{124, 154, 255};
+        if (node.owner < state.native.wizards->controllers.size()) {
+          const unsigned casterActor = state.native.wizards->controllers[node.owner].actor;
+          if (casterActor < state.world.creatures.size())
+            eff.sourceSlot = casterActor;
+        }
         eff.controller.emplace(effectAniRecipes_[disenchantAniOrdinal].records);
         if (ticksUntilFire > 13u) {
           // Still waiting in ET 44 warmup before transitioning into ET 45 [ANI_48].
@@ -841,7 +856,8 @@ void EncounterScene::spawnExplosionEffect(
 
 void EncounterScene::spawnBurySparkleCurtain(
     game::Point aimCell, unsigned spellId,
-    const command_session::Continuation &state) {
+    const command_session::Continuation &state,
+    std::uint32_t sourceSlot) {
   // Exact PE32 BlastWave sparkle curtains (0x0048d417 Bury SPELL_38 -> [ANI_51] EFFECTS5 seq 8,
   // 0x0048bcab Disenchant SPELL_43 -> [ANI_48] EFFECTS1 seq 13):
   // Propagates the exact 0x0049f6e0 terrain-blocked 3D BlastWave (Disenchant: 250/25,
@@ -882,6 +898,7 @@ void EncounterScene::spawnBurySparkleCurtain(
     eff.maxTicks = 32u; // Let animation controller play to its natural terminal frame
     // Exact Chaos.exe 0x004a0455: (approxDist3D(|dx|, |dy|, |dz| >> 1) >> 1) + 1.
     eff.delayTicks = static_cast<std::uint32_t>((dist >> 1) + 1);
+    eff.sourceSlot = sourceSlot;
     eff.emitLight = false;
     eff.lightColor = render::Rgb8{124, 154, 255};
     eff.controller.emplace(effectAniRecipes_[aniOrdinal].records);
@@ -936,7 +953,8 @@ void EncounterScene::spawnBurySparkleCurtain(
 
 void EncounterScene::spawnFireBlastWaveCloud(
     game::Point aimCell, unsigned spellId,
-    const command_session::Continuation &state) {
+    const command_session::Continuation &state,
+    std::uint32_t sourceSlot) {
   // Exact Chaos.exe 0x00489200 + 0x0049f5c0 -> 0x0049f6e0 -> 0x004a02e0 -> ET 44 -> ET 45:
   // Super Fireball (SPELL_62), Explode (SPELL_89), and Fire THROWCAST (SPELL_58) spawn a
   // staggered 3D BlastWave cloud of golden-orange [ANI_59] explosion sprites across every
@@ -991,6 +1009,7 @@ void EncounterScene::spawnFireBlastWaveCloud(
     eff.ageTicks = 0u;
     eff.maxTicks = 24u;
     eff.delayTicks = static_cast<std::uint32_t>((dist >> 1) + 1);
+    eff.sourceSlot = sourceSlot;
     eff.emitLight = false;
     eff.lightColor = render::Rgb8{255, 184, 68};
     eff.controller.emplace(effectAniRecipes_[aniOrdinal].records);
@@ -1200,16 +1219,31 @@ void EncounterScene::populateTransientEffectBindings(
   const bool hasVis =
       inWorldFogOfWar_ &&
       currentVisibility_.size() == std::size_t(dims.x) * std::size_t(dims.y);
-  auto cellVisibleInFow = [&](int cx, int cy, int cz) -> bool {
+  const int localVisOwner = std::clamp(state.world.localOwner, 0, 7);
+  auto cellVisibleInFow = [&](int cx, int cy, int cz,
+                              std::uint32_t effectType = 0u,
+                              std::uint32_t sourceSlot = UINT32_MAX) -> bool {
     if (!inWorldFogOfWar_)
       return true;
     if (cx < 0 || cx >= dims.x || cy < 0 || cy >= dims.y)
       return false;
-    // Exact Chaos.exe Effect visibility check (0x00494f28 / 0x005e18e8):
-    // effects draw only on live-visible cells where LightMap > AmbientLight (-50),
-    // not in explored-but-shrouded fog of war.
+    // Exact Chaos.exe 0x0049aa30 (Effect::IgnoreFow): selected effect types and any
+    // effect whose sourceCreature (+0x44) is visible to the local player (0x00506220)
+    // bypass the tile FOW threshold.
+    if (effectType == 0x55u || effectType == 0x46u || effectType == 0x2bu ||
+        effectType == 0x57u || effectType == 0x0eu || effectType == 0x4eu) {
+      return true;
+    }
+    if (sourceSlot < state.world.creatures.size()) {
+      const auto &src = state.world.creatures[sourceSlot].ai;
+      if (src.active && src.visible[static_cast<std::size_t>(localVisOwner)] != 0)
+        return true;
+    }
+    // Exact Chaos.exe Map::Render effect visibility check (0x004f8960):
+    // DAT_005e18e8 < (short)local_c4 + 0xf  <=>  displayLight + 15 > ambientLight.
     if (hasPe32Light)
-      return pe32LightFow_->displayAt(cx, cy, cz) > pe32LightConfig_.ambientLight;
+      return static_cast<int>(pe32LightFow_->displayAt(cx, cy, cz)) + 15 >
+             pe32LightConfig_.ambientLight;
     if (hasVis)
       return currentVisibility_[std::size_t(cy) * std::size_t(dims.x) + std::size_t(cx)] >= 2u;
     return true;
@@ -1255,7 +1289,7 @@ void EncounterScene::populateTransientEffectBindings(
     if (!recPtr || !recPtr->registeredInSession || !eff.controller ||
         !eff.controller->state().forward.displayedRecord.has_value())
       continue;
-    if (!cellVisibleInFow(eff.cell.x, eff.cell.y, eff.cell.z))
+    if (!cellVisibleInFow(eff.cell.x, eff.cell.y, eff.cell.z, eff.effectType, eff.sourceSlot))
       continue;
     const auto &rec = *recPtr;
     NativeSceneSourceBindings::TransientEffectSpriteVisual vis;
