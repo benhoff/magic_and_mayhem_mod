@@ -429,6 +429,11 @@ public:
   OriginalBattleImportReport applyOriginalSavedWorld(
       const assets::SavedWorld &savedWorld,
       const assets::SavedCampaignProgress &savedCampaign);
+  // Segmented .sav re-anchor against a continuously-running PE32 process:
+  // preserves COMMAND events saved in state == 1 (activeCommand) whose unserialized
+  // Brain TaskKind 5 is still live in the continuous process so EventManager::Update
+  // (0x00564bbf..0x00564c77) does not reset them to state 0 on tick base+1.
+  void preserveRestoredActiveCommands();
 
   // Inspection accessors.
   const cs::LiveSession &session() const { return session_; }
@@ -638,6 +643,7 @@ private:
   std::vector<MissionPortal> portals_;
   std::vector<MissionDialogueRecord> dialogues_;
   std::vector<MissionPendingInteraction> pendingInteractions_;
+  std::set<std::uint32_t> preservedContinuousCommandEventIds_;
   std::vector<MissionRewardNotice> rewardHistory_;
   std::vector<game::DoorEvent> doorEventHistory_;
   struct ChangedLocationSnapshot {

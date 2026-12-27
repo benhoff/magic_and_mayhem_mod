@@ -506,6 +506,27 @@ bool CampaignMissionSession::executeInteractionAction(
   return false;
 }
 
+void CampaignMissionSession::preserveRestoredActiveCommands() {
+  preservedContinuousCommandEventIds_.clear();
+  const auto snap = runner_.snapshot();
+  const auto &events = runner_.script().events;
+  const auto &cont = session_.continuation();
+  for (std::size_t i = 0; i < events.size() && i < snap.slots.size(); ++i) {
+    const auto &ev = events[i];
+    const auto &slot = snap.slots[i];
+    if (!slot.activeCommand || slot.completed ||
+        ev.type != assets::ScenarioEventType::command)
+      continue;
+    if (!ev.command.commandCharacter || ev.command.commandCharacter->empty())
+      continue;
+    const auto *actor = findActor(*ev.command.commandCharacter);
+    if (!actor || actor->exited || actor->slot >= cont.world.creatures.size() ||
+        !isLiving(cont.world.creatures[actor->slot]))
+      continue;
+    preservedContinuousCommandEventIds_.insert(ev.id);
+  }
+}
+
 void CampaignMissionSession::advancePendingInteractions() {
   // Exact Chaos.exe 0x00564bbf..0x00564c77: any active COMMAND event (state == 1,
   // prePause == 0, postPause == 0) whose Brain TaskKind 5 is not running (e.g.
@@ -515,6 +536,43 @@ void CampaignMissionSession::advancePendingInteractions() {
     for (const auto &pi : pendingInteractions_) {
       if (pi.eventId != 0u)
         liveEventIds.insert(pi.eventId);
+    }
+    if (!preservedContinuousCommandEventIds_.empty()) {
+      const auto &cont = session_.continuation();
+      for (auto it = preservedContinuousCommandEventIds_.begin();
+           it != preservedContinuousCommandEventIds_.end();) {
+        const std::uint32_t evId = *it;
+        const assets::ScenarioEvent *matchedEv = nullptr;
+        for (const auto &ev : runner_.script().events) {
+          if (ev.id == evId && ev.type == assets::ScenarioEventType::command) {
+            matchedEv = &ev;
+            break;
+          }
+        }
+        if (!matchedEv || !matchedEv->command.commandCharacter ||
+            matchedEv->command.commandCharacter->empty()) {
+          it = preservedContinuousCommandEventIds_.erase(it);
+          continue;
+        }
+        const auto *actor = findActor(*matchedEv->command.commandCharacter);
+        if (!actor || actor->exited) {
+          runner_.completeActiveCommand(evId);
+          it = preservedContinuousCommandEventIds_.erase(it);
+          continue;
+        }
+        if (actor->slot >= cont.world.creatures.size() ||
+            !isLiving(cont.world.creatures[actor->slot])) {
+          const bool interruptible = matchedEv->dialogue.interrupt.value_or(true);
+          if (interruptible)
+            runner_.abortActiveCommand(evId);
+          else
+            runner_.completeActiveCommand(evId);
+          it = preservedContinuousCommandEventIds_.erase(it);
+          continue;
+        }
+        liveEventIds.insert(evId);
+        ++it;
+      }
     }
     (void)runner_.resetOrphanActiveCommands(liveEventIds);
   }

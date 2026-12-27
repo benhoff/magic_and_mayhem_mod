@@ -332,7 +332,8 @@ bool ScenarioRunner::abortActiveCommand(std::uint32_t eventId) {
 
 std::vector<ScenarioAction> ScenarioRunner::pollBrainCommandEvents(
     const ScenarioWorldView& world,
-    const std::function<bool(std::string_view)>& isActorIdle) {
+    const std::function<bool(std::string_view)>& isActorIdle,
+    const std::function<bool(const assets::ScenarioEvent&)>& isEventAllowed) {
     std::vector<ScenarioAction> emitted;
     if (!isActorIdle)
         return emitted;
@@ -391,6 +392,8 @@ std::vector<ScenarioAction> ScenarioRunner::pollBrainCommandEvents(
             }
         }
         if (!isActorIdle(*ev.command.commandCharacter))
+            continue;
+        if (isEventAllowed && !isEventAllowed(ev))
             continue;
         const auto match = evaluateConditions(ev, world, /*bypassCommandCadence=*/true, nextTick);
         if (!match.satisfied)
@@ -542,17 +545,24 @@ std::vector<ScenarioAction> ScenarioRunner::step(const ScenarioWorldView& world)
             return;
         }
 
-        if (ev.type == assets::ScenarioEventType::command &&
-            ev.command.commandCharacter && !ev.command.commandCharacter->empty() &&
-            ev.command.destinationType &&
-            equalsIgnoreCase(*ev.command.destinationType, "LOCATION") &&
-            ev.command.destinationLocation && !ev.command.destinationLocation->empty() &&
-            !ev.conditions.notAtLocation.value_or(false)) {
-            if (const auto* cmdActor = stepWorld.findActor(*ev.command.commandCharacter);
-                cmdActor &&
-                areas_.contains(*ev.command.destinationLocation, cmdActor->position,
-                                config_.strictAreaZ)) {
+        if (ev.type == assets::ScenarioEventType::command) {
+            // Exact Chaos.exe 0x00566d87 -> 0x0056b590: Phase 24 CheckEvents never
+            // directly activates a COMMAND event into state == 1 or moves a creature;
+            // it only cancels non-Kind-5 Brain tasks so Brain TaskKind 5
+            // (pollBrainCommandEvents) dispatches it when idle/eligible.
+            if (config_.deferCommandCompletion && ev.prePause.value_or(0) <= 0)
                 return;
+            if (ev.command.commandCharacter && !ev.command.commandCharacter->empty() &&
+                ev.command.destinationType &&
+                equalsIgnoreCase(*ev.command.destinationType, "LOCATION") &&
+                ev.command.destinationLocation && !ev.command.destinationLocation->empty() &&
+                !ev.conditions.notAtLocation.value_or(false)) {
+                if (const auto* cmdActor = stepWorld.findActor(*ev.command.commandCharacter);
+                    cmdActor &&
+                    areas_.contains(*ev.command.destinationLocation, cmdActor->position,
+                                    config_.strictAreaZ)) {
+                    return;
+                }
             }
         }
 

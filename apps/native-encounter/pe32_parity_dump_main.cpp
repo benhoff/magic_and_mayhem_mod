@@ -832,6 +832,7 @@ int runMicroDiff(const fs::path &install,
                  const fs::path &savPath,
                  const std::optional<unsigned> &savBaseTickOpt,
                  int fowSubTickOverride,
+                 bool savContinuousCommands,
                  const fs::path &outPath) {
   std::vector<ScriptCmd> cmds;
   if (!commandsPath.empty())
@@ -936,6 +937,8 @@ int runMicroDiff(const fs::path &install,
     savImportReport->regionId = loaded.regionId;
     baseTick = savBaseTickOpt.value_or(loadedSavWorld->counter);
     mission.setSimulationTick(baseTick);
+    if (savContinuousCommands)
+      mission.preserveRestoredActiveCommands();
   }
 
   std::vector<PrngDrawRecord> allDraws;
@@ -5109,6 +5112,7 @@ int main(int argc, char **argv) try {
   fs::path commandsPath;
   fs::path outPath;
   int fowSubTickOverride = -1;
+  bool savContinuousCommands = false;
 
   for (int i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
@@ -5174,6 +5178,8 @@ int main(int argc, char **argv) try {
       savBaseTick = static_cast<unsigned>(std::stoul(argv[++i]));
     } else if (arg == "--fow-subtick" && i + 1 < argc) {
       fowSubTickOverride = std::stoi(argv[++i]);
+    } else if (arg == "--sav-continuous-commands") {
+      savContinuousCommands = true;
     } else if (arg == "--realm" && i + 1 < argc) {
       realm = argv[++i];
       explicitRealm = realm;
@@ -5249,7 +5255,8 @@ int main(int argc, char **argv) try {
   }
   return runMicroDiff(install, realm, regionId, difficulty, seed, ticks, commandDelayTicks,
                       stopOnOutcome, respectTutorialDialogue, scriptOverride, playerWzdOverride,
-                      commandsPath, savPath, savBaseTick, fowSubTickOverride, outPath);
+                      commandsPath, savPath, savBaseTick, fowSubTickOverride,
+                      savContinuousCommands, outPath);
 } catch (const std::exception &ex) {
   std::cerr << "native-pe32-parity-dump error: " << ex.what() << "\n";
   return 1;

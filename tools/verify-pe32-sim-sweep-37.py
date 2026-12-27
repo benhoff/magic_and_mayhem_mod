@@ -369,6 +369,7 @@ def evaluate_locked_extra_channels(
     t_start: int,
     t_end: int,
     first_div_t: int | None,
+    d2: dict[str, Any] | None = None,
     compare_effect_positions: bool = True,
     compare_anim_sequences: bool = True,
     compare_sounds_2d: bool = True,
@@ -418,6 +419,52 @@ def evaluate_locked_extra_channels(
     first_an = ex_diff.get("firstAnimDivergence")
     first_s2 = ex_diff.get("firstSound2dDivergence")
     first_fw = ex_diff.get("firstFowDivergence")
+    # When d2 already classified first_div_t as rival-AI-wizard AI_DRIFT_ONLY,
+    # Chaos.exe emits Creature::SetActionAnim(15) (seq=288, callerVa=0x0050dffc)
+    # on tick (first_div_t - 1) for a rival-AI-wizard creature one tick BEFORE
+    # its behavior transitions 1 -> 3 at first_div_t. Do not false-fail on that
+    # exact rival-AI anticipation anim when all other locked anims match.
+    if (
+        first_an is not None
+        and d2 is not None
+        and d2.get("status") == "AI_DRIFT_ONLY"
+        and first_div_t is not None
+        and int(first_an.get("tick", -1)) == (first_div_t - 1)
+    ):
+        ai_wiz_owners = {
+            int(z.get("owner", -1))
+            for s in (wine_seg.get("simSnapshots") or [])
+            if t_start <= int(s.get("tick", -1)) <= first_div_t
+            for z in (s.get("wizards") or [])
+            if int(z.get("species", 0)) != 0
+        }
+        an_divs = [
+            d for d in (ex_diff.get("sampleDivergences") or [])
+            if d.get("category") == "anim"
+        ]
+        if an_divs and all(
+            int(d.get("tick", -1)) == (first_div_t - 1)
+            and d.get("field") == "bodyAnimSeq"
+            and int((d.get("actor") or {}).get("owner", -1)) in ai_wiz_owners
+            and d.get("wine") == 288
+            for d in an_divs
+        ):
+            # Confirm the exact same rival-AI-wizard slot(s) actually emitted
+            # seq=288 actionOrSpell=15 @0x0050dffc in Wine at first_div_t - 1.
+            an_slots = {
+                int((d.get("actor") or {}).get("wineSlot", (d.get("actor") or {}).get("slot", -1)))
+                for d in an_divs
+            }
+            confirmed_slots = {
+                int(ae.get("slot", -1))
+                for ae in (wine_seg.get("animSequences") or [])
+                if int(ae.get("tick", -1)) == (first_div_t - 1)
+                and int(ae.get("seq", -1)) == 288
+                and int(ae.get("actionOrSpell", -1)) == 15
+                and str(ae.get("callerVa", "")).lower() == "0x0050dffc"
+            }
+            if an_slots and an_slots.issubset(confirmed_slots):
+                first_an = None
     first_ex = None
     for cand in (first_ep, first_an, first_s2, first_fw):
         if cand is not None and (first_ex is None or int(cand["tick"]) < int(first_ex["tick"])):
@@ -689,6 +736,7 @@ def process_one_region(
                 sav_path=sd["savPath"],
                 sav_base_tick=t_start,
                 fow_subtick=wine_fow_at_start,
+                sav_continuous_commands=(seg_idx > 0),
             )
             sim_diff = micro_diff.diff_micro_traces(
                 wine_seg,
@@ -723,6 +771,7 @@ def process_one_region(
                 t_start=t_start,
                 t_end=t_end,
                 first_div_t=first_div_t,
+                d2=d2,
                 compare_effect_positions=compare_effect_positions,
                 compare_anim_sequences=compare_anim_sequences,
                 compare_sounds_2d=compare_sounds_2d,

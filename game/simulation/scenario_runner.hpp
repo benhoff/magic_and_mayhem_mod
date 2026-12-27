@@ -59,7 +59,8 @@ public:
     // without the 0x005651fd tick % 20 == 0 preemption cadence gate.
     std::vector<ScenarioAction> pollBrainCommandEvents(
         const ScenarioWorldView& world,
-        const std::function<bool(std::string_view)>& isActorIdle);
+        const std::function<bool(std::string_view)>& isActorIdle,
+        const std::function<bool(const assets::ScenarioEvent&)>& isEventAllowed = {});
 
     // Exact Chaos.exe oracle_observer.c g_auto_dismiss_dialogue timing:
     // advances auto-dismiss SpeechBox timers and immediately completes chained

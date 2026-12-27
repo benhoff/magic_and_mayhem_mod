@@ -1875,6 +1875,7 @@ def run_native_micro_diff(
     sav_path: Path | None = None,
     sav_base_tick: int | None = None,
     fow_subtick: int | None = None,
+    sav_continuous_commands: bool = False,
 ) -> dict:
     bin_path = resolve_native_dump_binary(dump_bin)
     media = resolve_media_dir(clean_dir, "game-clean")
@@ -1912,5 +1913,7 @@ def run_native_micro_diff(
             cmd.extend(["--sav-base-tick", str(sav_base_tick)])
         if fow_subtick is not None:
             cmd.extend(["--fow-subtick", str(int(fow_subtick))])
+        if sav_continuous_commands:
+            cmd.append("--sav-continuous-commands")
         subprocess.run(cmd, check=True)
         return json.loads(out_json.read_text())

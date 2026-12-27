@@ -808,6 +808,7 @@ void restoreSavedActorsRuntimeState(
     actor.routePhase = sc.routePhase688;
     actor.range = sc.range68c;
     actor.routeMode = sc.routeMode698;
+    actor.ai.flag704 = (sc.flag704 != 0u) ? 1u : 0u;
     if (slot < c.execution.size()) {
       c.execution[slot].marker6a0 = sc.marker6a0;
       c.execution[slot].routeRenewal = sc.routeRenewal6ac;
@@ -3352,6 +3353,7 @@ void CampaignMissionSession::restoreSavedDoorStates(
       // with unlimited (0x7fffffff) planning budget across all ready AI wizards.
       c.native.wizards->pe32Brain1Bootstrap = true;
     }
+    cs::updateNativeWorldPlannerSources(c);
   });
 
   // Restore exact PE32 Map+0x7dc persistent 3D explored FOW shroud grid
@@ -4171,6 +4173,7 @@ CampaignMissionSession::applyOriginalSavedWorld(
       // with unlimited (0x7fffffff) planning budget across all ready AI wizards.
       c.native.wizards->pe32Brain1Bootstrap = true;
     }
+    cs::updateNativeWorldPlannerSources(c);
   });
 
   if (!newBindings.empty()) {

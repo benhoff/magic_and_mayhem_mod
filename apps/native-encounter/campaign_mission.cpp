@@ -1745,13 +1745,161 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
     }
     const auto &preCont = session_.continuation();
     auto brainCmds = runner_.pollBrainCommandEvents(
-        preWorld, [&](std::string_view name) -> bool {
+        preWorld,
+        [&](std::string_view name) -> bool {
           const auto *rec = findActor(name);
           if (!rec || rec->exited || rec->slot >= preCont.world.creatures.size())
             return false;
           const auto &cr = preCont.world.creatures[rec->slot];
           return cr.ai.active && cr.ai.health > 0u && cr.ai.behavior != 3u &&
-                 cr.ai.behavior != 5u && cr.ai.behavior != 8u;
+                 cr.ai.behavior != 5u && cr.ai.behavior != 8u &&
+                 cr.ai.behavior != 9u && cr.ai.behavior != 11u;
+        },
+        [&](const assets::ScenarioEvent &ev) -> bool {
+          if (!ev.command.commandCharacter || ev.command.commandCharacter->empty())
+            return false;
+          const auto *rec = findActor(*ev.command.commandCharacter);
+          if (!rec || rec->exited || rec->slot >= preCont.world.creatures.size())
+            return false;
+          const auto &cr = preCont.world.creatures[rec->slot];
+          // Exact Chaos.exe 0x004165de..0x004165f1 (BrainManager::AddCreatureToSquad):
+          // creatures with Guard flag (+0x704 != 0) or Mana Sprites (species == 22)
+          // are never added to Brain squads and therefore never execute TaskKind 5.
+          if (cr.ai.flag704 != 0u || cr.ai.type == 22u)
+            return false;
+          // Exact Chaos.exe 0x00440ac4..0x00440aeb (Brain TaskKind 5):
+          // when Interrupt != False ([ev+0x2ec] != 0), skip if 0x0051e470
+          // (engaged +0x664 || incoming +0x668 || rangedLatch +0x164) is nonzero
+          // OR creature->recent80d (+0x80d != 0) is set.
+          const bool interruptible = ev.dialogue.interrupt.value_or(true);
+          if (interruptible) {
+            if (cr.ai.engaged != 0u || cr.ai.incoming != 0u ||
+                cr.ai.readiness != 0u || cr.ai.recent > 0u) {
+              return false;
+            }
+          }
+          // Exact Chaos.exe 0x00440b01..0x004413dc (Brain TaskKind 5):
+          // resolve destination, snap via FindNearestWalkable (0x004f5230),
+          // and require a walkable regional path from actor->region to destRegion
+          // (e.g. blocks Ungthur inside closed MV14 Door in Medieval R14 EVENT_32).
+          const bool canFly =
+              (cr.ai.type < profile_.native.types.size() &&
+               profile_.native.types[cr.ai.type].canFly) ||
+              cr.flag104 != 0u || cr.ai.flying != 0u;
+          std::optional<cs::model::Cell> destCell;
+          if (ev.command.destinationType) {
+            const std::string dt = asciiLower(trim(*ev.command.destinationType));
+            if (dt == "artefact" && ev.command.commandArtefact.has_value()) {
+              const std::uint32_t wantType =
+                  static_cast<std::uint32_t>(*ev.command.commandArtefact);
+              for (const auto &obj : preCont.native.worldObjects) {
+                if (obj.active && obj.objectType == wantType) {
+                  destCell = obj.position;
+                  break;
+                }
+              }
+              if (!destCell)
+                return false;
+            } else if (dt == "location" && ev.command.destinationLocation &&
+                       !ev.command.destinationLocation->empty()) {
+              const auto center =
+                  runner_.areas().centerOf(*ev.command.destinationLocation);
+              if (!center)
+                return false;
+              const cs::model::Cell arenaGoal = config_.coordTransform.toArena(
+                  *center, preCont.world.dimensions.z);
+              const auto stand =
+                  findLegalStandNear(preCont, cr, arenaGoal, canFly);
+              if (!stand)
+                return false;
+              if (!ev.conditions.notAtLocation.value_or(false)) {
+                if (*stand == cr.ai.position ||
+                    runner_.areas().contains(
+                        *ev.command.destinationLocation,
+                        config_.coordTransform.toScript(cr.ai.position),
+                        /*strictZ=*/false)) {
+                  return false;
+                }
+              }
+              destCell = *stand;
+            } else if (dt == "character" && ev.command.destinationCharacter &&
+                       !ev.command.destinationCharacter->empty()) {
+              const auto *targetRec = findActor(*ev.command.destinationCharacter);
+              if (!targetRec || targetRec->exited ||
+                  targetRec->slot >= preCont.world.creatures.size() ||
+                  !isLiving(preCont.world.creatures[targetRec->slot])) {
+                return false;
+              }
+              const auto &tcr = preCont.world.creatures[targetRec->slot];
+              const auto stand =
+                  findLegalStandNear(preCont, cr, tcr.ai.position, canFly);
+              destCell = stand ? *stand : tcr.ai.position;
+            }
+          }
+          if (destCell && !(*destCell == cr.ai.position) && !canFly) {
+            // Exact bounded ground-connectivity check (Chaos.exe 0x00440eb9..0x004413dc):
+            // if a ground actor is sealed inside a small closed enclosure (e.g. Ungthur
+            // behind closed MV14 Door in Medieval R14 EVENT_32), BFS exhausts the room
+            // without reaching destCell; open-world actors hit the 64-tile cap immediately.
+            cs::NativeCreatureGeometry geom(
+                const_cast<cs::Continuation &>(preCont), profile_.native);
+            const auto dims = preCont.world.dimensions;
+            auto cellKey = [&](const cs::model::Cell &q) -> std::int64_t {
+              return (std::int64_t(q.z) * std::int64_t(dims.y) + std::int64_t(q.y)) *
+                         std::int64_t(dims.x) +
+                     std::int64_t(q.x);
+            };
+            std::vector<cs::model::Cell> bfsQueue;
+            bfsQueue.reserve(64u);
+            std::set<std::int64_t> visited;
+            bfsQueue.push_back(cr.ai.position);
+            visited.insert(cellKey(cr.ai.position));
+            bool reachedOrOpen = false;
+            for (std::size_t qi = 0u; qi < bfsQueue.size(); ++qi) {
+              const auto cur = bfsQueue[qi];
+              const int cdx = std::min(std::abs(cur.x - destCell->x),
+                                       dims.x - std::abs(cur.x - destCell->x));
+              const int cdy = std::min(std::abs(cur.y - destCell->y),
+                                       dims.y - std::abs(cur.y - destCell->y));
+              if (std::max(cdx, cdy) <= 1 && std::abs(cur.z - destCell->z) <= 2) {
+                reachedOrOpen = true;
+                break;
+              }
+              if (visited.size() >= 64u) {
+                reachedOrOpen = true;
+                break;
+              }
+              for (int dy = -1; dy <= 1 && !reachedOrOpen; ++dy) {
+                for (int dx = -1; dx <= 1 && !reachedOrOpen; ++dx) {
+                  if (dx == 0 && dy == 0)
+                    continue;
+                  const int nx = (cur.x + dx + dims.x) % dims.x;
+                  const int ny = (cur.y + dy + dims.y) % dims.y;
+                  for (int dz : {0, 1, -1}) {
+                    const int nz = cur.z + dz;
+                    if (nz < 1 || nz >= dims.z - 1)
+                      continue;
+                    const cs::model::Cell nxt{nx, ny, nz};
+                    const auto k = cellKey(nxt);
+                    if (visited.count(k) != 0u)
+                      continue;
+                    if (geom.legal(cr, nxt) && geom.ground(cr, nxt)) {
+                      visited.insert(k);
+                      bfsQueue.push_back(nxt);
+                      if (visited.size() >= 64u) {
+                        reachedOrOpen = true;
+                        break;
+                      }
+                      break;
+                    }
+                  }
+                }
+              }
+            }
+            if (!reachedOrOpen)
+              return false;
+          }
+          return true;
         });
     if (!brainCmds.empty()) {
       session_.batchMutate([&]() {

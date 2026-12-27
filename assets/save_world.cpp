@@ -600,6 +600,7 @@ void Reader::creature() {
         rec.displacementDestX6f8=persistence_detail::signedWord(c.b,b469Off+316u);
         rec.displacementDestY6fc=persistence_detail::signedWord(c.b,b469Off+320u);
         rec.displacementDestZ700=persistence_detail::signedWord(c.b,b469Off+324u);
+        rec.flag704=persistence_detail::word(c.b,b469Off+328u);
         rec.block71c=c.b[b469Off+344u];
         rec.block71d=c.b[b469Off+345u];
         rec.block722=c.b[b469Off+350u];
@@ -920,6 +921,7 @@ bool encodeSavedWorldCreature(
     putI32(b469, 316u, creature.displacementDestX6f8);
     putI32(b469, 320u, creature.displacementDestY6fc);
     putI32(b469, 324u, creature.displacementDestZ700);
+    putI32(b469, 328u, static_cast<std::int32_t>(creature.flag704));
     b469[344u] = creature.block71c;
     b469[345u] = creature.block71d;
     b469[350u] = creature.block722;

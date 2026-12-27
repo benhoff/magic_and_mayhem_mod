@@ -140,6 +140,7 @@ struct SavedWorldCreature {
     std::int32_t displacementDestX6f8=0; // esi+0x6f8 (b469+316): displacement destination X (0x0051a71b)
     std::int32_t displacementDestY6fc=0; // esi+0x6fc (b469+320): displacement destination Y (0x0051a72c)
     std::int32_t displacementDestZ700=0; // esi+0x700 (b469+324): displacement destination Z (0x0051a739)
+    std::uint32_t flag704=0u; // esi+0x704 (b469+328): Guard flag (excludes from Brain squads, 0x004165de)
     std::uint8_t block71c=0u; // esi+0x71c (b469+344)
     std::uint8_t block71d=0u; // esi+0x71d (b469+345)
     std::uint8_t block722=0u; // esi+0x722 (b469+350): reverse-walk flag
