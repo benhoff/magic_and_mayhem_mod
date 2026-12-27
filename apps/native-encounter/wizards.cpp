@@ -52,6 +52,13 @@ std::vector<RealmPowerSite> realmPowerSites(const cs::Continuation &c,
     for (const auto &a : c.world.creatures) {
       if (!living(a) || a.ai.owner < 0 || a.ai.owner >= 8)
         continue;
+      if (c.native.wizards &&
+          static_cast<std::size_t>(a.ai.owner) < c.native.wizards->controllers.size()) {
+        const unsigned wizSlot =
+            c.native.wizards->controllers[static_cast<std::size_t>(a.ai.owner)].actor;
+        if (wizSlot < c.world.creatures.size() && !living(c.world.creatures[wizSlot]))
+          continue;
+      }
       const auto p = a.ai.position;
       if (std::max(std::abs(p.x - pt.x), std::abs(p.y - pt.y)) <= 1 &&
           std::abs(p.z - pt.z) <= 1) {

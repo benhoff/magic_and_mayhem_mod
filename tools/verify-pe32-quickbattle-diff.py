@@ -544,7 +544,7 @@ def run_wine_quick_battle(
             ):
                 break
             time.sleep(0.05)
-        time.sleep(1.0)
+        time.sleep(1.35)
 
         # 3. SinglePlayerBattle (0x658970): boot excess AI wizards, apply handicaps, click Start
         cfg_sp = configparser.ConfigParser(inline_comment_prefixes=(";",), interpolation=None)
@@ -1512,26 +1512,37 @@ def main() -> int:
         wine_cache = cache_dir / f"{name}.wine.json"
         if args.cmd == "run" or not wine_cache.exists():
             print(f"=== Running LIVE Wine Chaos.exe Quick Battle: {name} ===", flush=True)
-            wine_trace = run_wine_quick_battle(
-                name=name,
-                region_index=sc["region"],
-                wizard_count=sc["wizards"],
-                mana=sc["mana"],
-                health=sc["health"],
-                places_of_power=sc["pops"],
-                mana_sprites=sc["manaSprites"],
-                artefacts=sc["artefacts"],
-                control_limit=sc["controlLimit"],
-                magic_items=sc["magicItems"],
-                lives=sc["lives"],
-                game_time=sc["gameTime"],
-                handicaps=sc["handicaps"],
-                sp1_balance=sc["sp1"],
-                command_script=sc.get("commandScript"),
-                mana_sprite_regen_rate=sc.get("manaSpriteRegenRate"),
-                stop_tick=sc["stopTick"],
-                timeout_s=max(90, 60 + sc["stopTick"] // 2),
-            )
+            wine_trace = None
+            for attempt in range(2):
+                wine_trace = run_wine_quick_battle(
+                    name=name,
+                    region_index=sc["region"],
+                    wizard_count=sc["wizards"],
+                    mana=sc["mana"],
+                    health=sc["health"],
+                    places_of_power=sc["pops"],
+                    mana_sprites=sc["manaSprites"],
+                    artefacts=sc["artefacts"],
+                    control_limit=sc["controlLimit"],
+                    magic_items=sc["magicItems"],
+                    lives=sc["lives"],
+                    game_time=sc["gameTime"],
+                    handicaps=sc["handicaps"],
+                    sp1_balance=sc["sp1"],
+                    command_script=sc.get("commandScript"),
+                    mana_sprite_regen_rate=sc.get("manaSpriteRegenRate"),
+                    stop_tick=sc["stopTick"],
+                    timeout_s=max(90, 60 + sc["stopTick"] // 2),
+                )
+                got_wiz = summarize_wine_qb(wine_trace)["wizardCount"]
+                if got_wiz == sc["wizards"] or attempt == 1:
+                    break
+                print(
+                    f"  [RETRY] {name}: Wine lobby dropped a wizard-boot click "
+                    f"(got {got_wiz} wizards, expected {sc['wizards']}); retrying once...",
+                    flush=True,
+                )
+            assert wine_trace is not None
             wine_cache.write_text(json.dumps(wine_trace), encoding="utf-8")
         else:
             wine_trace = json.loads(wine_cache.read_text(encoding="utf-8"))
