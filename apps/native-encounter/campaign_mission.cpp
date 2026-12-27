@@ -680,9 +680,21 @@ bool CampaignMissionSession::stopPlayerGroup(const std::vector<game::Handle> &gr
 
 void CampaignMissionSession::reseedSimulationRandom(std::uint32_t seed) {
   session_.mutate([seed](cs::Continuation &c) {
-    c.native.random = cs::model::seedRandom(seed);
+    const auto seeded = cs::model::seedRandom(seed);
+    c.native.random = seeded;
     if (c.native.wizards)
-      c.native.wizards->random = cs::model::seedRandom(seed);
+      c.native.wizards->random = seeded;
+    if (c.native.ownerPlanner)
+      c.native.ownerPlanner->random = seeded;
+    if (c.native.ownerSources) {
+      c.native.ownerSources->storage.sources.random = seeded;
+      for (auto &row : c.native.ownerSources->planners) {
+        if (row.planner)
+          row.planner->random = seeded;
+      }
+      if (c.native.ownerSources->search)
+        c.native.ownerSources->search->scratch.random = seeded;
+    }
   });
 }
 

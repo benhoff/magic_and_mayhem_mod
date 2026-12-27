@@ -2639,6 +2639,7 @@ def diff_micro_traces(
     max_ticks: int | None = None,
     delta_min_tick: int | None = None,
     compare_prng: bool = True,
+    compare_brain_prng: bool = False,
     compare_fine: bool = False,
     compare_status_timers: bool = True,
     compare_world_summary: bool = True,
@@ -2676,7 +2677,7 @@ def diff_micro_traces(
     w_sim_prng_draws = [
         d for d in (wine_trace.get("prngDraws") or [])
         if str(d.get("instance", "")).lower() not in ("0x006574c8", "0x006a29d8")
-        and str(d.get("stream", "main")) != "wizard"
+        and str(d.get("stream", "main")) not in ("wizard", "brain")
         and int(d.get("tick", 0)) >= eff_delta_min
         and (max_ticks is None or int(d.get("tick", 0)) <= max_ticks)
     ]
@@ -2685,13 +2686,41 @@ def diff_micro_traces(
         w_prng_by_tick.setdefault(int(d["tick"]), []).append(d)
     n_sim_prng_draws = [
         d for d in (native_trace.get("prngDraws") or [])
-        if str(d.get("stream", "main")) != "wizard"
+        if str(d.get("instance", "")).lower() not in ("0x006574c8", "0x006a29d8")
+        and str(d.get("stream", "main")) not in ("wizard", "brain")
         and int(d.get("tick", 0)) >= eff_delta_min
         and (max_ticks is None or int(d.get("tick", 0)) <= max_ticks)
     ]
     n_prng_by_tick: dict[int, list[dict]] = {}
     for d in n_sim_prng_draws:
         n_prng_by_tick.setdefault(int(d["tick"]), []).append(d)
+
+    # Separate OwnerBrain fuzzy-AI R250 stream (Chaos.exe 0x006a29d8 <-> Native stream="brain")
+    # so AI-drift hunts can pinpoint exact ticks & Chaos.exe callers without affecting default sim PRNG.
+    w_brain_prng_draws = [
+        d for d in (wine_trace.get("prngDraws") or [])
+        if (
+            str(d.get("instance", "")).lower() == "0x006a29d8"
+            or str(d.get("stream", "")) == "brain"
+        )
+        and int(d.get("tick", 0)) >= eff_delta_min
+        and (max_ticks is None or int(d.get("tick", 0)) <= max_ticks)
+    ]
+    w_brain_prng_by_tick: dict[int, list[dict]] = {}
+    for d in w_brain_prng_draws:
+        w_brain_prng_by_tick.setdefault(int(d["tick"]), []).append(d)
+    n_brain_prng_draws = [
+        d for d in (native_trace.get("prngDraws") or [])
+        if (
+            str(d.get("stream", "")) == "brain"
+            or str(d.get("instance", "")).lower() == "0x006a29d8"
+        )
+        and int(d.get("tick", 0)) >= eff_delta_min
+        and (max_ticks is None or int(d.get("tick", 0)) <= max_ticks)
+    ]
+    n_brain_prng_by_tick: dict[int, list[dict]] = {}
+    for d in n_brain_prng_draws:
+        n_brain_prng_by_tick.setdefault(int(d["tick"]), []).append(d)
 
     w_spell_sounds_by_tick: dict[int, list[int]] = {}
     n_spell_sounds_by_tick: dict[int, list[int]] = {}
@@ -3037,6 +3066,7 @@ def diff_micro_traces(
     all_divergences: list[dict] = []
     first_state_div = None
     first_prng_div = None
+    first_brain_prng_div = None
     first_status_timer_div = None
     first_sound_div = None
     first_sound_2d_div = None
@@ -3112,6 +3142,39 @@ def diff_micro_traces(
                     if first_prng_div is None:
                         first_prng_div = div
                     break  # First divergent PRNG draw on this tick is sufficient
+
+        # 1b. Optional OwnerBrain AI PRNG (0x006a29d8 <-> native stream="brain") comparison
+        if compare_brain_prng and tick >= eff_delta_min:
+            wbd = w_brain_prng_by_tick.get(tick, [])
+            nbd = n_brain_prng_by_tick.get(tick, [])
+            if len(wbd) != len(nbd):
+                div = {
+                    "tick": tick,
+                    "category": "brain_prng",
+                    "field": "drawCount",
+                    "wine": len(wbd),
+                    "native": len(nbd),
+                    "wineCallers": sorted({x.get("callerVa", "") for x in wbd[:8] if x.get("callerVa")}),
+                }
+                all_divergences.append(div)
+                if first_brain_prng_div is None:
+                    first_brain_prng_div = div
+            for i in range(min(len(wbd), len(nbd))):
+                if int(wbd[i]["value"]) != int(nbd[i]["value"]):
+                    div = {
+                        "tick": tick,
+                        "category": "brain_prng",
+                        "field": f"draw[{i}].value",
+                        "wine": int(wbd[i]["value"]),
+                        "native": int(nbd[i]["value"]),
+                        "wineInstance": wbd[i].get("instance"),
+                        "wineCallerVa": wbd[i].get("callerVa"),
+                        "nativeStream": nbd[i].get("stream"),
+                    }
+                    all_divergences.append(div)
+                    if first_brain_prng_div is None:
+                        first_brain_prng_div = div
+                    break
 
         # 2. Exact per-actor & world simulation field comparison at tick
         ws = w_snaps[tick]
@@ -3489,6 +3552,7 @@ def diff_micro_traces(
     for cand in (
         first_state_div,
         first_prng_div,
+        first_brain_prng_div,
         first_status_timer_div,
         first_sound_div,
         first_sound_2d_div,
@@ -3509,12 +3573,15 @@ def diff_micro_traces(
         "winePrngDrawsTotal": len(w_sim_prng_draws),
         "wineCosmeticPrngDrawsSkipped": len(wine_trace.get("prngDraws") or []) - len(w_sim_prng_draws),
         "nativePrngDrawsTotal": len(n_sim_prng_draws),
+        "wineBrainPrngDrawsTotal": len(w_brain_prng_draws),
+        "nativeBrainPrngDrawsTotal": len(n_brain_prng_draws),
         "wineCommandsInjected": wine_trace.get("commandsInjected") or [],
         "nativeCommandsInjected": native_trace.get("commandsInjected") or [],
         "exactMatch": len(all_divergences) == 0 and len(common_ticks) > 0,
         "firstDivergence": first_div,
         "firstStateDivergence": first_state_div,
         "firstPrngDivergence": first_prng_div,
+        "firstBrainPrngDivergence": first_brain_prng_div,
         "firstStatusTimerDivergence": first_status_timer_div,
         "firstSoundDivergence": first_sound_div,
         "firstSound2dDivergence": first_sound_2d_div,
@@ -3991,6 +4058,7 @@ def run_micro_suite(
     dump_bin: Path | None = None,
     command_delay_ticks: int = 2,
     compare_fine: bool = False,
+    compare_brain_prng: bool = False,
     compare_status_timers: bool = True,
     compare_world_summary: bool = True,
     compare_spell_sounds: bool = False,
@@ -4056,6 +4124,7 @@ def run_micro_suite(
             n_trace,
             max_ticks=sc["ticks"],
             compare_prng=bool(sc.get("logPrng", True)),
+            compare_brain_prng=compare_brain_prng,
             compare_fine=compare_fine,
             compare_status_timers=compare_status_timers,
             compare_world_summary=compare_world_summary,
@@ -4224,6 +4293,12 @@ def main() -> int:
                 default=False,
                 help="Also compare per-tick EVT transitions and mission victory/defeat/experience outcomes",
             )
+            sp.add_argument(
+                "--compare-brain-prng",
+                action="store_true",
+                default=False,
+                help="Also compare per-tick OwnerBrain fuzzy-AI R250 PRNG draws (0x006a29d8 <-> native stream='brain')",
+            )
         if name == "diff":
             sp.add_argument("--wine-dir", type=Path, required=True)
 
@@ -4289,6 +4364,7 @@ def main() -> int:
         dump_bin=args.dump_bin,
         command_delay_ticks=getattr(args, "command_delay_ticks", 2),
         compare_fine=getattr(args, "compare_fine", False),
+        compare_brain_prng=getattr(args, "compare_brain_prng", False),
         compare_status_timers=getattr(args, "compare_status_timers", True),
         compare_world_summary=getattr(args, "compare_world_summary", True),
         compare_spell_sounds=getattr(args, "compare_spell_sounds", False),

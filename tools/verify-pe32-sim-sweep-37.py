@@ -296,7 +296,58 @@ def summarize_div(div: dict[str, Any] | None) -> str:
     n_val = div.get("native")
     w_str = str(w_val)[:36]
     n_str = str(n_val)[:36]
-    return f"{cat}.{fld}{slot_s} W={w_str} N={n_str}"
+    va_s = ""
+    if div.get("wineCallerVa"):
+        va_s = f" @{div['wineCallerVa']}"
+    elif div.get("wineCallers"):
+        va_s = f" @{','.join(div['wineCallers'][:2])}"
+    return f"{cat}.{fld}{slot_s}{va_s} W={w_str} N={n_str}"
+
+
+def evaluate_brain_prng(
+    wine_seg: dict[str, Any],
+    native_seg: dict[str, Any],
+    *,
+    micro_diff,
+    t_start: int,
+    t_end: int,
+) -> dict[str, Any]:
+    """Compare OwnerBrain fuzzy-AI R250 PRNG (0x006a29d8 <-> native stream='brain') on [t_start+1..t_end]."""
+    if t_end < (t_start + 1):
+        return {
+            "passed": True,
+            "wineBrainPrngDraws": 0,
+            "nativeBrainPrngDraws": 0,
+            "firstBrainPrngDivergence": None,
+        }
+    br_diff = micro_diff.diff_micro_traces(
+        wine_seg,
+        native_seg,
+        min_tick=t_start,
+        delta_min_tick=t_start + 1,
+        max_ticks=t_end,
+        compare_prng=False,
+        compare_brain_prng=True,
+        compare_fine=False,
+        compare_status_timers=False,
+        compare_world_summary=False,
+        compare_spell_sounds=False,
+        compare_sounds_3d=False,
+        compare_sounds_2d=False,
+        compare_effects=False,
+        compare_effect_positions=False,
+        compare_anim_sequences=False,
+        compare_world_deltas=False,
+        compare_inventory=False,
+        compare_evt=False,
+    )
+    first_br = br_diff.get("firstBrainPrngDivergence")
+    return {
+        "passed": first_br is None,
+        "wineBrainPrngDraws": int(br_diff.get("wineBrainPrngDrawsTotal", 0)),
+        "nativeBrainPrngDraws": int(br_diff.get("nativeBrainPrngDrawsTotal", 0)),
+        "firstBrainPrngDivergence": first_br,
+    }
 
 
 def evaluate_locked_extra_channels(
@@ -386,6 +437,8 @@ def process_one_region(
     compare_anim_sequences: bool = True,
     compare_sounds_2d: bool = True,
     fail_on_extra_channels: bool = True,
+    compare_brain_prng: bool = True,
+    fail_on_brain_prng: bool = False,
 ) -> dict[str, Any]:
     t0 = time.monotonic()
     rk = region_key(realm, region_id)
@@ -643,6 +696,22 @@ def process_one_region(
                 compare_anim_sequences=compare_anim_sequences,
                 compare_sounds_2d=compare_sounds_2d,
             )
+            brain_res = (
+                evaluate_brain_prng(
+                    wine_seg,
+                    native_seg,
+                    micro_diff=micro_diff,
+                    t_start=t_start,
+                    t_end=t_end,
+                )
+                if compare_brain_prng
+                else {
+                    "passed": True,
+                    "wineBrainPrngDraws": 0,
+                    "nativeBrainPrngDraws": 0,
+                    "firstBrainPrngDivergence": None,
+                }
+            )
             eff_first_div = d2.get("firstDivergence")
             eff_locked_ticks = int(d2.get("lockedTicks", 0))
             if d2["status"] == "PASS" and d1["status"] == "PASS":
@@ -659,6 +728,11 @@ def process_one_region(
             if not extra_res["passed"] and fail_on_extra_channels and seg_class in ("EXACT", "AI_DRIFT_ONLY"):
                 seg_class = "SIM_FAIL"
                 eff_first_div = extra_res["firstDivergence"]
+                first_div_t = int(eff_first_div["tick"])
+                eff_locked_ticks = max(0, first_div_t - t_start - 1)
+            if not brain_res["passed"] and fail_on_brain_prng and seg_class in ("EXACT", "AI_DRIFT_ONLY"):
+                seg_class = "SIM_FAIL"
+                eff_first_div = brain_res["firstBrainPrngDivergence"]
                 first_div_t = int(eff_first_div["tick"])
                 eff_locked_ticks = max(0, first_div_t - t_start - 1)
 
@@ -686,6 +760,9 @@ def process_one_region(
                 "firstEffectPosDivergence": extra_res["firstEffectPosDivergence"],
                 "firstAnimDivergence": extra_res["firstAnimDivergence"],
                 "firstSound2dDivergence": extra_res["firstSound2dDivergence"],
+                "wineBrainPrngDraws": brain_res["wineBrainPrngDraws"],
+                "nativeBrainPrngDraws": brain_res["nativeBrainPrngDraws"],
+                "firstBrainPrngDivergence": brain_res["firstBrainPrngDivergence"],
                 "totalDivergences": int(d2.get("totalDivergences", 0)),
                 "winePrngDraws": int(d2.get("winePrngDraws", 0)),
                 "nativePrngDraws": int(d2.get("nativePrngDraws", 0)),
@@ -703,10 +780,14 @@ def process_one_region(
             if not extra_res["passed"] and not fail_on_extra_channels:
                 ex_fd = extra_res["firstDivergence"]
                 ex_desc = f" [extra@t{ex_fd['tick']}:{summarize_div(ex_fd)}]"
+            br_desc = ""
+            if not brain_res["passed"] and not fail_on_brain_prng:
+                br_fd = brain_res["firstBrainPrngDivergence"]
+                br_desc = f" [brain@t{br_fd['tick']}:{summarize_div(br_fd)}]"
             print(
                 f"  [{rk} seg {seg_idx:2d}] {t_start:5d}..{t_end:5d} ({sd['savPath'].name:10s}) -> "
                 f"{seg_class:13s} lock={seg_row['lockedTicks']:3d}/{seg_len:3d} "
-                f"D1={d1['status']}({d1['comparedCount']}){div_desc}{ex_desc} [{seg_wall:.2f}s]",
+                f"D1={d1['status']}({d1['comparedCount']}){div_desc}{ex_desc}{br_desc} [{seg_wall:.2f}s]",
                 flush=True,
             )
             return seg_row
@@ -726,6 +807,7 @@ def process_one_region(
     n_sim_fail = sum(1 for s in segments_out if s["status"] == "SIM_FAIL")
     n_cmd_fail = sum(1 for s in segments_out if s["status"] == "CMD_FAIL")
     n_extra_fail = sum(1 for s in segments_out if not s.get("extraChannelsPassed", True))
+    n_brain_div = sum(1 for s in segments_out if s.get("firstBrainPrngDivergence") is not None)
     fail_segs = n_sav_fail + n_sim_fail + n_cmd_fail
     total_seg_ticks = sum(int(s["ticks"]) for s in segments_out)
     total_locked_ticks = sum(int(s["lockedTicks"]) for s in segments_out)
@@ -759,6 +841,7 @@ def process_one_region(
         "simFailSegments": n_sim_fail,
         "cmdFailSegments": n_cmd_fail,
         "extraChannelFailSegments": n_extra_fail,
+        "brainPrngDivergentSegments": n_brain_div,
         "failSegments": fail_segs,
         "totalSegmentTicks": total_seg_ticks,
         "totalLockedTicks": total_locked_ticks,
@@ -792,6 +875,21 @@ def write_leaderboard(
     sim_fail_segs = sum(int(r.get("simFailSegments", 0)) for r in ordered)
     cmd_fail_segs = sum(int(r.get("cmdFailSegments", 0)) for r in ordered)
     extra_fail_segs = sum(int(r.get("extraChannelFailSegments", 0)) for r in ordered)
+    brain_div_segs = sum(int(r.get("brainPrngDivergentSegments", 0)) for r in ordered)
+    brain_caller_counts: dict[str, int] = {}
+    for r in ordered:
+        for seg in r.get("segments") or []:
+            bfd = seg.get("firstBrainPrngDivergence")
+            if not isinstance(bfd, dict):
+                continue
+            callers = []
+            if bfd.get("wineCallerVa"):
+                callers.append(str(bfd["wineCallerVa"]))
+            elif bfd.get("wineCallers"):
+                callers.extend(str(c) for c in bfd["wineCallers"] if c)
+            for cva in callers or ["(native-only)"]:
+                brain_caller_counts[cva] = brain_caller_counts.get(cva, 0) + 1
+    top_brain_callers = sorted(brain_caller_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:10]
     total_ticks = sum(int(r.get("totalSegmentTicks", 0)) for r in ordered)
     locked_ticks = sum(int(r.get("totalLockedTicks", 0)) for r in ordered)
     total_disk_mb = round(sum(float(r.get("outputDiskMb", 0.0)) for r in ordered), 2)
@@ -809,6 +907,8 @@ def write_leaderboard(
         "simFailSegments": sim_fail_segs,
         "cmdFailSegments": cmd_fail_segs,
         "extraChannelFailSegments": extra_fail_segs,
+        "brainPrngDivergentSegments": brain_div_segs,
+        "topBrainPrngCallers": [{"callerVa": cva, "segments": cnt} for cva, cnt in top_brain_callers],
         "totalSegmentTicks": total_ticks,
         "totalLockedTicks": locked_ticks,
         "totalDiskMb": total_disk_mb,
@@ -823,7 +923,7 @@ def write_leaderboard(
         "",
         f"- **Updated:** {agg['updatedAt']} (elapsed {elapsed_s}s / {elapsed_s/3600.0:.2f}h)",
         f"- **Regions:** {agg['passRegions']} PASS, {agg['failRegions']} FAIL ({agg['completedRegions']} finished)",
-        f"- **Segments:** {total_segs} total — **{exact_segs} EXACT**, {ai_segs} AI_DRIFT_ONLY, **{sav_fail_segs} SAV_LOAD_FAIL**, **{sim_fail_segs} SIM_FAIL**, **{cmd_fail_segs} CMD_FAIL** (extra-channel fails: {extra_fail_segs})",
+        f"- **Segments:** {total_segs} total — **{exact_segs} EXACT**, {ai_segs} AI_DRIFT_ONLY, **{sav_fail_segs} SAV_LOAD_FAIL**, **{sim_fail_segs} SIM_FAIL**, **{cmd_fail_segs} CMD_FAIL** (extra-channel fails: {extra_fail_segs}, brain-PRNG divs: {brain_div_segs})",
         f"- **Ticks:** {locked_ticks:,} locked / {total_ticks:,} segment ticks",
         f"- **Storage:** {total_disk_mb} MB used, {agg['freeDiskGib']} GiB free",
         "",
@@ -894,6 +994,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-compare-anim-sequences", dest="compare_anim_sequences", action="store_false", default=True, help="Disable locked-prefix creature body animSequences checks")
     ap.add_argument("--no-compare-sounds-2d", dest="compare_sounds_2d", action="store_false", default=True, help="Disable locked-prefix direct gameplay sounds2d checks")
     ap.add_argument("--no-fail-on-extra-channels", dest="fail_on_extra_channels", action="store_false", default=True, help="Report locked-prefix extra-channel divergences without failing segments")
+    ap.add_argument("--no-compare-brain-prng", dest="compare_brain_prng", action="store_false", default=True, help="Disable OwnerBrain AI PRNG (0x006a29d8) diagnostic diffing")
+    ap.add_argument("--fail-on-brain-prng", action="store_true", default=False, help="Treat OwnerBrain AI PRNG (0x006a29d8) divergences as SIM_FAIL")
     ap.add_argument("--bot-bin", type=Path, default=None)
     ap.add_argument("--dump-bin", type=Path, default=None)
     args = ap.parse_args(argv)
@@ -1010,6 +1112,8 @@ def main(argv: list[str] | None = None) -> int:
                     compare_anim_sequences=args.compare_anim_sequences,
                     compare_sounds_2d=args.compare_sounds_2d,
                     fail_on_extra_channels=args.fail_on_extra_channels,
+                    compare_brain_prng=args.compare_brain_prng,
+                    fail_on_brain_prng=args.fail_on_brain_prng,
                 ): (realm, rid)
                 for realm, rid in batch
             }

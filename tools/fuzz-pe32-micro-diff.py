@@ -8320,6 +8320,7 @@ def evaluate_ai_duel_parity(
     compare_effect_positions: bool = False,
     compare_anim_sequences: bool = False,
     compare_sounds_2d: bool = False,
+    compare_brain_prng: bool = False,
 ) -> dict:
     """Evaluate strict opening exact-match + full-horizon AI duel parity invariants."""
     failures: list[str] = []
@@ -8345,6 +8346,7 @@ def evaluate_ai_duel_parity(
             compare_effect_positions=compare_effect_positions,
             compare_anim_sequences=compare_anim_sequences,
             compare_sounds_2d=compare_sounds_2d,
+            compare_brain_prng=compare_brain_prng,
         )
         opening_exact = bool(opening_diff.get("exactMatch")) and opening_diff.get("ticksCompared", 0) >= opening_ticks
         opening_first_div = opening_diff.get("firstDivergence")
@@ -8411,7 +8413,8 @@ def run_paired_case(
     compare_world_deltas: bool = True,
     compare_inventory: bool = False,
     compare_evt: bool = False,
-    timeout_s: int,
+    compare_brain_prng: bool = False,
+    timeout_s: int = 120,
     out_dir: Path | None = None,
 ) -> dict:
     arena = ARENAS[case.arena]
@@ -8532,6 +8535,7 @@ def run_paired_case(
         compare_world_deltas=compare_world_deltas,
         compare_inventory=compare_inventory,
         compare_evt=compare_evt,
+        compare_brain_prng=compare_brain_prng,
     )
     diff["case"] = case.name
     diff["arena"] = case.arena
@@ -8560,6 +8564,7 @@ def run_paired_case(
             compare_effect_positions=compare_effect_positions,
             compare_anim_sequences=compare_anim_sequences,
             compare_sounds_2d=compare_sounds_2d,
+            compare_brain_prng=compare_brain_prng,
         )
     return diff
 
@@ -8622,6 +8627,8 @@ def main() -> int:
         sp.add_argument("--no-compare-effect-positions", dest="compare_effect_positions", action="store_false")
         sp.add_argument("--compare-anim-sequences", action="store_true", default=False)
         sp.add_argument("--no-compare-anim-sequences", dest="compare_anim_sequences", action="store_false")
+        sp.add_argument("--compare-brain-prng", action="store_true", default=False)
+        sp.add_argument("--no-compare-brain-prng", dest="compare_brain_prng", action="store_false")
         sp.add_argument(
             "--compare-all-channels",
             action="store_true",
@@ -8965,6 +8972,7 @@ def main() -> int:
                 compare_effect_positions=args.compare_effect_positions,
                 compare_anim_sequences=args.compare_anim_sequences,
                 compare_world_deltas=args.compare_world_deltas,
+                compare_brain_prng=args.compare_brain_prng,
                 compare_inventory=(
                     args.compare_inventory
                     if args.compare_inventory is not None
@@ -9010,6 +9018,7 @@ def main() -> int:
             compare_effect_positions=args.compare_effect_positions,
             compare_anim_sequences=args.compare_anim_sequences,
             compare_world_deltas=args.compare_world_deltas,
+            compare_brain_prng=args.compare_brain_prng,
             compare_inventory=eff_compare_inventory,
             compare_evt=compare_evt,
             timeout_s=args.timeout_s,
@@ -9069,6 +9078,7 @@ def main() -> int:
                     compare_effect_positions=args.compare_effect_positions,
                     compare_anim_sequences=args.compare_anim_sequences,
                     compare_world_deltas=args.compare_world_deltas,
+                    compare_brain_prng=args.compare_brain_prng,
                     compare_inventory=eff_compare_inventory,
                     compare_evt=compare_evt,
                     timeout_s=args.timeout_s,

@@ -242,17 +242,55 @@ def test_evaluate_locked_extra_channels(sweep_mod, micro_mod) -> None:
     )
     assert res_all_off["checkedTicks"] == 0 and res_all_off["passed"] is True
 
+    # 8. OwnerBrain AI PRNG (0x006a29d8 <-> native stream="brain") diagnostic evaluation.
+    br_w = copy.deepcopy(base_w)
+    br_n = copy.deepcopy(base_n)
+    br_w["prngDraws"] = [
+        {"seq": 1, "tick": t_start, "instance": "0x006a29d8", "callerVa": "0x004166ec", "value": 111},  # save tick ignored
+        {"seq": 2, "tick": 26, "instance": "0x006a29d8", "callerVa": "0x0042888a", "value": 222},
+    ]
+    br_n["prngDraws"] = [
+        {"seq": 1, "tick": 26, "stream": "brain", "value": 222},
+    ]
+    res_br_ok = sweep_mod.evaluate_brain_prng(
+        br_w, br_n, micro_diff=micro_mod, t_start=t_start, t_end=t_end
+    )
+    assert res_br_ok["passed"] is True
+    assert res_br_ok["wineBrainPrngDraws"] == 1 and res_br_ok["nativeBrainPrngDraws"] == 1
+    assert res_br_ok["firstBrainPrngDivergence"] is None
+
+    br_n["prngDraws"][0]["value"] = 999
+    res_br_val = sweep_mod.evaluate_brain_prng(
+        br_w, br_n, micro_diff=micro_mod, t_start=t_start, t_end=t_end
+    )
+    assert res_br_val["passed"] is False
+    assert res_br_val["firstBrainPrngDivergence"]["tick"] == 26
+    assert res_br_val["firstBrainPrngDivergence"]["wineCallerVa"] == "0x0042888a"
+    assert "@0x0042888a" in sweep_mod.summarize_div(res_br_val["firstBrainPrngDivergence"])
+
+    br_n["prngDraws"] = []
+    res_br_cnt = sweep_mod.evaluate_brain_prng(
+        br_w, br_n, micro_diff=micro_mod, t_start=t_start, t_end=t_end
+    )
+    assert res_br_cnt["passed"] is False
+    assert res_br_cnt["firstBrainPrngDivergence"]["field"] == "drawCount"
+    assert res_br_cnt["firstBrainPrngDivergence"]["wineCallers"] == ["0x0042888a"]
+
 
 def test_cli_signature_and_leaderboard(sweep_mod) -> None:
     sig = inspect.signature(sweep_mod.process_one_region)
-    for param_name in (
-        "compare_effect_positions",
-        "compare_anim_sequences",
-        "compare_sounds_2d",
-        "fail_on_extra_channels",
+    for param_name, expected_default in (
+        ("compare_effect_positions", True),
+        ("compare_anim_sequences", True),
+        ("compare_sounds_2d", True),
+        ("fail_on_extra_channels", True),
+        ("compare_brain_prng", True),
+        ("fail_on_brain_prng", False),
     ):
         assert param_name in sig.parameters, f"missing parameter {param_name}"
-        assert sig.parameters[param_name].default is True, f"{param_name} should default to True"
+        assert sig.parameters[param_name].default is expected_default, (
+            f"{param_name} should default to {expected_default}"
+        )
 
     help_proc = subprocess.run(
         [sys.executable, "-B", str(REPO / "tools" / "verify-pe32-sim-sweep-37.py"), "--help"],
@@ -265,6 +303,8 @@ def test_cli_signature_and_leaderboard(sweep_mod) -> None:
         "--no-compare-anim-sequences",
         "--no-compare-sounds-2d",
         "--no-fail-on-extra-channels",
+        "--no-compare-brain-prng",
+        "--fail-on-brain-prng",
     ):
         assert flag in help_proc.stdout, f"missing CLI flag {flag} in --help"
 
@@ -281,6 +321,7 @@ def test_cli_signature_and_leaderboard(sweep_mod) -> None:
             "simFailSegments": 1,
             "cmdFailSegments": 0,
             "extraChannelFailSegments": 1,
+            "brainPrngDivergentSegments": 1,
             "failSegments": 1,
             "totalSegmentTicks": 1000,
             "totalLockedTicks": 505,
@@ -309,6 +350,14 @@ def test_cli_signature_and_leaderboard(sweep_mod) -> None:
                     "lockedTicks": 5,
                     "status": "SIM_FAIL",
                     "firstDivergingTick": 531,
+                    "firstBrainPrngDivergence": {
+                        "tick": 526,
+                        "category": "brain_prng",
+                        "field": "drawCount",
+                        "wine": 3,
+                        "native": 0,
+                        "wineCallers": ["0x0042888a"],
+                    },
                     "firstDivergence": {
                         "tick": 531,
                         "category": "effect_pos",
@@ -322,8 +371,11 @@ def test_cli_signature_and_leaderboard(sweep_mod) -> None:
         sweep_mod.write_leaderboard(out_dir, {"Celtic_R1": fake_res}, 0.0)
         summary = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
         assert summary["extraChannelFailSegments"] == 1
+        assert summary["brainPrngDivergentSegments"] == 1
+        assert summary["topBrainPrngCallers"] == [{"callerVa": "0x0042888a", "segments": 1}]
         lb_md = (out_dir / "leaderboard.md").read_text(encoding="utf-8")
         assert "extra-channel fails: 1" in lb_md
+        assert "brain-PRNG divs: 1" in lb_md
 
 
 def main() -> int:

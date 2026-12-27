@@ -103,6 +103,18 @@ def main() -> int:
         help="Run --test-cmd even when no rebase onto master was needed",
     )
     parser.add_argument(
+        "--offline-regression",
+        action="store_true",
+        default=os.environ.get("MNM_LAND_OFFLINE_REGRESSION", "").strip().lower() in ("1", "true", "yes"),
+        help="Run tools/verify-pe32-offline-regression.py after rebase (or always with --always-test)",
+    )
+    parser.add_argument(
+        "--dump-bin",
+        type=Path,
+        default=None,
+        help="Optional native-pe32-parity-dump binary path for --offline-regression",
+    )
+    parser.add_argument(
         "--clean-build",
         action="store_true",
         help="Remove <root>/working/build after landing (before --retire)",
@@ -214,6 +226,22 @@ def main() -> int:
                     )
                     return 4
 
+            offline_reg_ran = False
+            if args.offline_regression and (rebased or args.always_test):
+                reg_script = wt / "tools" / "verify-pe32-offline-regression.py"
+                reg_cmd = [sys.executable, "-B", str(reg_script)]
+                if args.dump_bin is not None:
+                    reg_cmd.extend(["--dump-bin", str(args.dump_bin)])
+                reg_proc = subprocess.run(reg_cmd, cwd=str(wt))
+                if reg_proc.returncode != 0:
+                    print(
+                        f"Offline PE32 Wine-trace regression gate failed (exit {reg_proc.returncode}); "
+                        f"'{args.target}' was NOT updated.",
+                        file=sys.stderr,
+                    )
+                    return 4
+                offline_reg_ran = True
+
             ff = run_git(main_root, "merge", "--ff-only", head_after, check=False)
             if ff.returncode != 0:
                 print(
@@ -227,6 +255,7 @@ def main() -> int:
                 "status": "landed",
                 "branch": branch,
                 "rebased": rebased,
+                "offline_regression": offline_reg_ran,
                 "commit": head_after,
                 "master_before": target_before,
                 "master_after": target_after,

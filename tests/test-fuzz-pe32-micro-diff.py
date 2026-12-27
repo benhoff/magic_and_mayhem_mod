@@ -457,6 +457,26 @@ def main() -> int:
     )
     assert not res_bad["passed"] and not res_bad["openingExact"], "expected effectPositions mismatch to fail opening"
 
+    # Opt-in OwnerBrain AI PRNG (0x006a29d8) diff check on evaluate_ai_duel_parity
+    w_duel_br = copy.deepcopy(w_duel)
+    n_duel_br = copy.deepcopy(n_duel_ok)
+    w_duel_br["prngDraws"] = [{"seq": 1, "tick": 2, "instance": "0x006a29d8", "callerVa": "0x0042888a", "value": 12345}]
+    n_duel_br["prngDraws"] = [{"seq": 1, "tick": 2, "stream": "brain", "value": 99999}]
+    assert mod.evaluate_ai_duel_parity(
+        w_duel_br, n_duel_br, micro_mod=verify_mod, arena=duel_arena, case=duel_case,
+        compare_brain_prng=False,
+    )["passed"], "expected brain PRNG mismatch ignored when compare_brain_prng=False"
+    res_br_bad = mod.evaluate_ai_duel_parity(
+        w_duel_br, n_duel_br, micro_mod=verify_mod, arena=duel_arena, case=duel_case,
+        compare_brain_prng=True,
+    )
+    assert not res_br_bad["passed"] and not res_br_bad["openingExact"], "expected brain PRNG mismatch to fail when enabled"
+    n_duel_br["prngDraws"][0]["value"] = 12345
+    assert mod.evaluate_ai_duel_parity(
+        w_duel_br, n_duel_br, micro_mod=verify_mod, arena=duel_arena, case=duel_case,
+        compare_brain_prng=True,
+    )["passed"], "expected matching brain PRNG stream to pass"
+
     print("test-fuzz-pe32-micro-diff: all checks passed")
     return 0
 

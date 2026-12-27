@@ -134,10 +134,28 @@ def test_exact_first_tick_first_field_divergence(micro_mod):
     assert d4["exactMatch"] is False
     assert d4["firstDivergence"]["tick"] == 3 and d4["firstDivergence"]["field"] == "airborne"
 
-    # Private OwnerBrain fuzzy-AI PRNG (0x006a29d8) draws must be excluded from World PRNG diff
+    # Private OwnerBrain fuzzy-AI PRNG (0x006a29d8 <-> native stream="brain") draws must be
+    # excluded from World PRNG diff by default, and diffed accurately when compare_brain_prng=True.
     brain_w = copy.deepcopy(wine)
-    brain_w["prngDraws"].append({"seq": 3, "tick": 3, "instance": "0x006a29d8", "callerVa": "0x0052d43b", "value": 777})
-    assert micro_mod.diff_micro_traces(brain_w, copy.deepcopy(wine))["exactMatch"] is True
+    brain_n = copy.deepcopy(wine)
+    brain_w["prngDraws"].append({"seq": 3, "tick": 3, "instance": "0x006a29d8", "callerVa": "0x0042888a", "value": 777})
+    d_br_off = micro_mod.diff_micro_traces(brain_w, brain_n)
+    assert d_br_off["exactMatch"] is True
+    assert d_br_off["wineBrainPrngDrawsTotal"] == 1 and d_br_off["nativeBrainPrngDrawsTotal"] == 0
+    d_br_cnt = micro_mod.diff_micro_traces(brain_w, brain_n, compare_brain_prng=True)
+    assert d_br_cnt["exactMatch"] is False
+    assert d_br_cnt["firstBrainPrngDivergence"]["tick"] == 3
+    assert d_br_cnt["firstBrainPrngDivergence"]["category"] == "brain_prng"
+    assert d_br_cnt["firstBrainPrngDivergence"]["field"] == "drawCount"
+    assert d_br_cnt["firstBrainPrngDivergence"]["wineCallers"] == ["0x0042888a"]
+    brain_n["prngDraws"].append({"seq": 3, "tick": 3, "stream": "brain", "value": 778})
+    d_br_val = micro_mod.diff_micro_traces(brain_w, brain_n, compare_brain_prng=True)
+    assert d_br_val["exactMatch"] is False
+    assert d_br_val["firstBrainPrngDivergence"]["field"] == "draw[0].value"
+    assert d_br_val["firstBrainPrngDivergence"]["wineCallerVa"] == "0x0042888a"
+    brain_n["prngDraws"][-1]["value"] = 777
+    d_br_ok = micro_mod.diff_micro_traces(brain_w, brain_n, compare_brain_prng=True)
+    assert d_br_ok["exactMatch"] is True and d_br_ok["firstBrainPrngDivergence"] is None
 
     # Exact per-tick status timer divergence (even when statusMask bits match!) must be caught
     st_w = copy.deepcopy(wine)

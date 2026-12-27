@@ -1768,6 +1768,12 @@ int runMicroDiff(const fs::path &install,
     const bool hasWiz = bool(mission.continuation().native.wizards);
     const auto beforeWiz = hasWiz ? mission.continuation().native.wizards->random
                                   : mnm::reconstruction::combat::RandomState{};
+    const bool hasOwnerSources = bool(mission.continuation().native.ownerSources);
+    const bool hasOwnerPlanner = bool(mission.continuation().native.ownerPlanner);
+    const auto beforeBrain = hasOwnerSources
+                                 ? mission.continuation().native.ownerSources->storage.sources.random
+                                 : (hasOwnerPlanner ? mission.continuation().native.ownerPlanner->random
+                                                    : mnm::reconstruction::combat::RandomState{});
 
     const auto stepRep = mission.step();
 
@@ -1810,6 +1816,13 @@ int runMicroDiff(const fs::path &install,
     extractR250Draws(t, "main", beforeMain, afterC.native.random, allDraws);
     if (hasWiz && afterC.native.wizards)
       extractR250Draws(t, "wizard", beforeWiz, afterC.native.wizards->random, allDraws);
+    if (hasOwnerSources && afterC.native.ownerSources) {
+      extractR250Draws(t, "brain", beforeBrain,
+                       afterC.native.ownerSources->storage.sources.random, allDraws);
+    } else if (hasOwnerPlanner && afterC.native.ownerPlanner) {
+      extractR250Draws(t, "brain", beforeBrain,
+                       afterC.native.ownerPlanner->random, allDraws);
+    }
 
     // Drain per-tick simulation audio cues (spell casts, melee/action SFX, artifact SFX).
     auto pe32CastSoundIdP2 = [](unsigned sid) -> unsigned {
