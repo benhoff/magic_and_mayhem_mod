@@ -631,7 +631,8 @@ void writeRegionInitStateJson(std::ostream &os,
     const int st = (i < snap.slots.size())
                        ? (snap.slots[i].completed
                               ? 2
-                              : ((snap.slots[i].prePauseRemaining >= 0 ||
+                              : ((snap.slots[i].activeCommand || snap.slots[i].activeDialogue ||
+                                  snap.slots[i].prePauseRemaining >= 0 ||
                                   snap.slots[i].postPauseRemaining > 0)
                                      ? 1
                                      : 0))
@@ -1079,7 +1080,8 @@ int runMicroDiff(const fs::path &install,
            ev.numberOfActions.value_or(1) < 0);
       prevEvtState[ei] = sl.completed
                              ? 2
-                             : ((sl.activeCommand || sl.dialogueDismissRemaining > 0 ||
+                             : ((sl.activeCommand || sl.activeDialogue ||
+                                 sl.dialogueDismissRemaining > 0 ||
                                  sl.prePauseRemaining >= 0 ||
                                  (!postPauseIsIdle && sl.postPauseRemaining > 0))
                                     ? 1
@@ -2266,7 +2268,8 @@ int runMicroDiff(const fs::path &install,
       int curState = 0;
       if (sl.completed)
         curState = 2;
-      else if (sl.activeCommand || sl.dialogueDismissRemaining > 0 ||
+      else if (sl.activeCommand || sl.activeDialogue ||
+               sl.dialogueDismissRemaining > 0 ||
                sl.prePauseRemaining >= 0 ||
                (!postPauseIsIdle && sl.postPauseRemaining > 0))
         curState = 1;
@@ -2886,7 +2889,8 @@ int runSavReplay(const fs::path &install,
            ev.numberOfActions.value_or(1) < 0);
       prevEvtState[ei] = sl.completed
                              ? 2
-                             : ((sl.activeCommand || sl.dialogueDismissRemaining > 0 ||
+                             : ((sl.activeCommand || sl.activeDialogue ||
+                                 sl.dialogueDismissRemaining > 0 ||
                                  sl.prePauseRemaining >= 0 ||
                                  (!postPauseIsIdle && sl.postPauseRemaining > 0))
                                     ? 1
@@ -3282,7 +3286,8 @@ int runSavReplay(const fs::path &install,
       const auto &sl = runnerSnap.slots[ei];
       int curState = sl.completed
                          ? 2
-                         : ((sl.activeCommand || sl.postPauseRemaining > 0 ||
+                         : ((sl.activeCommand || sl.activeDialogue ||
+                             sl.postPauseRemaining > 0 ||
                              sl.prePauseRemaining >= 0)
                                 ? 1
                                 : 0);

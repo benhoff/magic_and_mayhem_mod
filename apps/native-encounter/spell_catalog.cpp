@@ -799,14 +799,11 @@ void advanceExtendedWizardEffects(
     const auto sites = realmPowerSites(c, profile);
     if (ws.popEffectAllocTick.size() < sites.size())
       ws.popEffectAllocTick.resize(sites.size(), 0u);
-    for (auto &a : c.world.creatures) {
-      if (living(a))
-        a.ai.gateFC = 0u;
-    }
+    std::vector<std::uint8_t> onPopNow(c.world.creatures.size(), 0u);
     for (std::size_t si = 0u; si < sites.size(); ++si) {
       bool occupied = false;
       for (auto &a : c.world.creatures) {
-        if (!living(a))
+        if (!living(a) || a.block7c != 0u)
           continue;
         const int span = std::max(1, int(a.width));
         if (sites[si].position.x >= a.ai.position.x &&
@@ -814,8 +811,9 @@ void advanceExtendedWizardEffects(
             sites[si].position.y >= a.ai.position.y &&
             sites[si].position.y < a.ai.position.y + span &&
             sites[si].position.z == a.ai.position.z &&
-            a.finePosition.z >= sites[si].position.z * 16) {
-          a.ai.gateFC = 1u;
+            (!a.ai.motion || a.finePosition.z >= sites[si].position.z * 16)) {
+          if (a.ai.slot < onPopNow.size())
+            onPopNow[a.ai.slot] = 1u;
           occupied = true;
           break;
         }
@@ -833,6 +831,22 @@ void advanceExtendedWizardEffects(
         if (ws.popEffectAllocTick[si] <= 12u)
           ++ws.preClusterLowSlotCredits;
         ws.popEffectAllocTick[si] = 0u;
+      }
+    }
+    for (auto &a : c.world.creatures) {
+      if (!living(a))
+        continue;
+      const bool now = (a.ai.slot < onPopNow.size() && onPopNow[a.ai.slot] != 0u);
+      if (now) {
+        if (a.ai.gateFC == 0u) {
+          a.ai.gateFC = 1u;
+          if (a.ai.slot < c.maintenance.size()) {
+            c.maintenance[a.ai.slot].upkeepDeadline =
+                std::max(1u, c.native.tick) + profile.native.maintenance.upkeepInterval;
+          }
+        }
+      } else {
+        a.ai.gateFC = 0u;
       }
     }
   }

@@ -747,75 +747,40 @@ void WizardFrame::runPreCreature() {
       clearSelection(v);
       continue;
     }
-    const unsigned regenPeriod =
-        s.economy.originalRules ? s.economy.manaRecoveryDelay : s.regenerationPeriod;
-    const unsigned regenRate =
-        s.economy.originalRules ? s.economy.manaRecovery : s.regenerationRate;
-    // Exact Chaos.exe Creature::Update PoP pulse (0x00509fa4..0x00509fd1):
-    // each creature standing on a Place of Power arms its own powerDeadline
-    // (`g_gameTick + ManaRecoveryDelay`) when entering the PoP; strict
-    // `g_gameTick > powerDeadline` fires at `allocTick + k * (ManaRecoveryDelay + 1)`.
-    unsigned dueProducers = 0u;
-    if (s.economy.originalRules && isRealmBattle(profile.bytes) && profile.mps &&
-        !s.popEffectAllocTick.empty() && a.ai.owner >= 0 && a.ai.owner < 8) {
-      const auto sites = realmPowerSites(c, profile);
-      for (std::size_t si = 0u; si < sites.size(); ++si) {
-        const auto &pt = sites[si].position;
-        bool ownedByWizard = false;
-        for (const auto &cr : c.world.creatures) {
-          if (!living(cr) || cr.block7c != 0u || cr.ai.type == 27u ||
-              cr.ai.owner != a.ai.owner)
-            continue;
-          const int span = std::max(1, int(cr.width));
-          if (pt.x >= cr.ai.position.x && pt.x < cr.ai.position.x + span &&
-              pt.y >= cr.ai.position.y && pt.y < cr.ai.position.y + span &&
-              pt.z == cr.ai.position.z) {
-            ownedByWizard = true;
-            break;
-          }
-        }
-        if (!ownedByWizard)
-          continue;
-        if (si < s.popEffectAllocTick.size() && s.popEffectAllocTick[si] > 0u) {
-          const unsigned allocTick = s.popEffectAllocTick[si];
-          if (s.tick > allocTick &&
-              ((s.tick - allocTick) % (regenPeriod + 1u) == 0u)) {
-            ++dueProducers;
-          }
-        }
-      }
-      if (!profile.powerPointsOnly && s.tick > 1u &&
-          ((s.tick - 1u) % (regenPeriod + 1u) == 0u)) {
-        for (const auto &other : s.controllers) {
-          if (other.producing && living(c.world.creatures.at(other.actor)) &&
-              c.world.creatures.at(other.actor).ai.owner == a.ai.owner) {
-            ++dueProducers;
-          }
-        }
-      }
-    } else {
+    // Original-rules Place of Power mana pulses (Chaos.exe 0x00509fa4..0x0050a0da)
+    // run per-creature via Creature::Update / maintainCreature (creature+0xfc gateFC
+    // and creature+0x100 upkeepDeadline) in combat.cpp::f.maintenance.upkeep.
+    // Non-powerPointsOnly sandbox producing controllers still pulse on ManaRecoveryDelay.
+    if (!s.economy.originalRules) {
+      const unsigned regenPeriod = s.regenerationPeriod;
+      const unsigned regenRate = s.regenerationRate;
       const unsigned producers = ownerManaProducers(a.ai.owner);
-      const bool regenDue =
-          s.economy.originalRules
-              ? (s.tick > 1u && ((s.tick - 1u) % (regenPeriod + 1u) == 0u))
-              : (s.tick % regenPeriod == 0u);
-      if (regenDue)
-        dueProducers = producers;
-    }
-    if (dueProducers > 0u && regenRate > 0u) {
-      unsigned regenFixed = s.economy.originalRules
-                                ? dueProducers * game::pe32PowerPointPulseFp8(profile.pe32ManaSystemRules)
-                                : regenRate * dueProducers * 256u;
-      if (!s.economy.originalRules) {
+      if (regenPeriod > 0u && (s.tick % regenPeriod == 0u) && producers &&
+          regenRate > 0u) {
+        unsigned regenFixed = regenRate * producers * 256u;
         const int regenPct = profile.aiDecisionProfile.difficulty.enemyManaRegenPct;
         if (isEnemyAiOwner(a.ai.owner) && regenPct != 100) {
           regenFixed = unsigned(std::max(1, game::scaleByPercent(int(regenFixed), regenPct)));
         }
+        mana(v.actor, regenFixed);
+        increment(s.regeneration);
       }
-      mana(v.actor, regenFixed);
-      increment(s.regeneration);
-      if (s.economy.originalRules)
-        ++s.economy.powerPointTicks;
+    } else if (!profile.powerPointsOnly) {
+      const unsigned regenPeriod = s.economy.manaRecoveryDelay;
+      if (s.tick > 1u && ((s.tick - 1u) % (regenPeriod + 1u) == 0u)) {
+        unsigned sandboxProducers = 0u;
+        for (const auto &other : s.controllers) {
+          if (other.producing && living(c.world.creatures.at(other.actor)) &&
+              c.world.creatures.at(other.actor).ai.owner == a.ai.owner)
+            ++sandboxProducers;
+        }
+        if (sandboxProducers > 0u && s.economy.manaRecovery > 0u) {
+          mana(v.actor,
+               sandboxProducers * game::pe32PowerPointPulseFp8(profile.pe32ManaSystemRules));
+          increment(s.regeneration);
+          ++s.economy.powerPointTicks;
+        }
+      }
     }
     if (s.mixed || (a.ai.owner >= 0 && unsigned(a.ai.owner) < c.world.human.size() &&
                     c.world.human[unsigned(a.ai.owner)]))

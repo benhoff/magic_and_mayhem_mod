@@ -97,6 +97,7 @@ struct SavedWorldCreature {
     std::uint32_t modeA0=0u; // esi+0xa0 (preOff+132): Petrified(1)/Paralysed(2) mode
     std::uint32_t fallStartZA4=0u; // esi+0xa4 (preOff+136): fall start Z height (landingKind)
     std::uint32_t onPoPFc=0u; // esi+0xfc (s48Off+4): standing on Place of Power
+    std::uint32_t popNextTick100=0u; // esi+0x100 (s48Off+8): Place of Power mana pulse deadline tick
     std::uint32_t flag104=0u; // esi+0x104 (s48Off+12): flight/movement capability flag
     std::uint32_t flying108=0u; // esi+0x108 (s48Off+16): airborne flying flag
     std::uint32_t mode10c=0u; // esi+0x10c (s48Off+20): locomotion mode
@@ -114,6 +115,9 @@ struct SavedWorldCreature {
     std::uint32_t animFacing60c=0u; // esi+0x60c (b469+144): screen-rotated facing (0..7)
     std::uint32_t motion618=0u; // esi+0x618 (b469+156): active mid-segment motion flag (ai.motion)
     std::int32_t targetCreatureId=-1; // esi+0x64c (b469+208): target PE32 creature slot or -1
+    std::int32_t chosenDestX650=0; // esi+0x650 (b469+212): last-seen target tile X
+    std::int32_t chosenDestY654=0; // esi+0x654 (b469+216): last-seen target tile Y
+    std::int32_t chosenDestZ658=0; // esi+0x658 (b469+220): last-seen target tile Z
     std::uint32_t timer660=0u; // esi+0x660 (b469+228): pain/melee cooldown timer
     std::uint32_t engaged664=0u; // esi+0x664 (b469+232): melee engagement flag
     std::uint32_t incoming668=0u; // esi+0x668 (b469+236): incoming melee attacker count

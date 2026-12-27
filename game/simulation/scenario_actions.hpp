@@ -207,6 +207,7 @@ struct ScenarioEventSlotSnapshot {
     std::int32_t postPauseRemaining = 0;
     bool completed = false;
     bool activeCommand = false;
+    bool activeDialogue = false;
     std::int32_t artefactTriggerCount = 0;
     std::int32_t dialogueDismissRemaining = 0;
 };

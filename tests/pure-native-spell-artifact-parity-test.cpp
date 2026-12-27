@@ -12957,6 +12957,193 @@ void testSavContinueAllDifficultyParity(const std::filesystem::path &install) {
                 cAfter.native.route.destination == cs::model::Cell{0, 0, 0},
             "applyOriginalSavedWorld must preserve raw z==0 route destination on 1:1 stitched maps");
   }
+
+  // (f) Celtic_R9 segmented .sav parity:
+  //     1) Per-creature PoP mana pulse restores gateFC (+0xfc) and popNextTick100 (+0x100)
+  //        so pulses fire on exact g_gameTick > popNextTick100 (e.g. tick 1019, not global (t-1)%31==0).
+  //     2) DIALOGUE event saved in state==1, prePause==0, postPause==0, remainingActions>0
+  //        restores as activeDialogue (state==1, not idle and not completed) without re-firing.
+  //     3) chosenDestination (+0x650..+0x658) preserves saved (0,0,0) instead of actor stand.
+  //     4) TriggerLocation events evaluate in Pass 0 before Pass 1 so lower-indexed Complete1
+  //        dependents fire same-tick, while Pass 1 non-TriggerLocation completions wait 1 tick.
+  {
+    encounter::InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 9;
+    opts.difficulty = 0;
+    opts.stitchFullRegion = true;
+    auto loaded = encounter::loadInstalledCampaignMission(install, opts);
+    auto sess = loaded.start(1u);
+    require(loaded.profile.mps && !loaded.profile.mps->powerPoints.empty(),
+            "Celtic_R9 must expose at least one Place of Power");
+    const auto pop = loaded.profile.mps->powerPoints.front();
+    const auto basePos = sess.continuation().world.creatures[0].ai.position;
+
+    mnm::assets::SavedWorld sw{};
+    mnm::assets::SavedCampaignProgress scamp{};
+    scamp.realmName = "Celtic";
+    scamp.activeBattleRegionId = 9u;
+    scamp.difficulty = 0u;
+    sw.counter = 1002u;
+    mnm::assets::SavedWorldStateSlot s0{};
+    s0.slot = 0u;
+    s0.isHuman = true;
+    s0.name = "Cornelius";
+    sw.stateSlots.push_back(s0);
+    sw.hasCreatureScheduler = true;
+    sw.schedulerCursor = 0u;
+    sw.schedulerPhase20 = 2u;
+    sw.schedulerVisPhase = 2u;
+    sw.schedulerPhase90 = 12u;
+
+    mnm::assets::SavedWorldCreature wiz{};
+    wiz.creatureId = 0u;
+    wiz.active = true;
+    wiz.speciesId = 0u;
+    wiz.owner = 0;
+    wiz.health = 200;
+    wiz.maxHealth = 200;
+    wiz.manaFp8 = 7936; // 31 mana
+    wiz.maxMana = 100;
+    wiz.tileX = basePos.x;
+    wiz.tileY = basePos.y;
+    wiz.tileZ = basePos.z;
+    wiz.behavior = 1u;
+    wiz.action = 1u;
+    sw.creatures.push_back(wiz);
+
+    mnm::assets::SavedWorldCreature popZombie{};
+    popZombie.creatureId = 3u;
+    popZombie.active = true;
+    popZombie.speciesId = 1u;
+    popZombie.owner = 0;
+    popZombie.health = 50;
+    popZombie.maxHealth = 50;
+    popZombie.tileX = pop.x;
+    popZombie.tileY = pop.y;
+    popZombie.tileZ = pop.z;
+    popZombie.onPoPFc = 1u;
+    popZombie.popNextTick100 = 1018u; // exact pulse on tick 1019 (17 ticks after 1002)
+    popZombie.behavior = 1u;
+    popZombie.action = 1u;
+    popZombie.chosenDestX650 = 0;
+    popZombie.chosenDestY654 = 0;
+    popZombie.chosenDestZ658 = 0;
+    sw.creatures.push_back(popZombie);
+
+    // Event 3 completed, Event 4 (DIALOGUE, PostPause=30) saved in state==1, rem==1, pre==0, post==0.
+    mnm::assets::SavedWorldEvent ev3{};
+    ev3.eventId = 3u;
+    ev3.valid = true;
+    ev3.eventType = 2u;
+    ev3.state = 2u;
+    ev3.remainingActions = 0;
+    sw.events.push_back(ev3);
+    mnm::assets::SavedWorldEvent ev4{};
+    ev4.eventId = 4u;
+    ev4.valid = true;
+    ev4.eventType = 2u;
+    ev4.state = 1u;
+    ev4.remainingActions = 1;
+    ev4.prePause = 0;
+    ev4.postPause = 0;
+    sw.events.push_back(ev4);
+
+    (void)sess.applyOriginalSavedWorld(sw, scamp);
+    sess.setSimulationTick(1002u);
+    const auto &cAfter = sess.continuation();
+    unsigned zSlot = UINT32_MAX;
+    for (unsigned i = 1u; i < cAfter.world.creatures.size(); ++i) {
+      if (cAfter.world.creatures[i].ai.active && cAfter.world.creatures[i].ai.type == 1u) {
+        zSlot = i;
+        break;
+      }
+    }
+    require(zSlot != UINT32_MAX, "Celtic_R9 restored PoP zombie must be active");
+    require(cAfter.world.creatures[zSlot].ai.gateFC == 1u &&
+                cAfter.maintenance[zSlot].upkeepDeadline == 1018u,
+            "applyOriginalSavedWorld must restore gateFC (+0xfc) and popNextTick100 (+0x100)");
+    require(cAfter.world.creatures[zSlot].chosenDestination == cs::model::Cell{0, 0, 0},
+            "applyOriginalSavedWorld must restore raw chosenDestination (+0x650..+0x658)");
+
+    const auto snap0 = sess.runner().snapshot();
+    require(snap0.slots.size() >= 4u && snap0.slots[3].activeDialogue &&
+                !snap0.slots[3].completed,
+            "DIALOGUE saved in state==1, pre==0, post==0, rem>0 must restore as activeDialogue");
+
+    // Step 16 ticks (1003..1018): mana must remain 7936 and Event 4 must remain activeDialogue.
+    for (int t = 0; t < 16; ++t) {
+      (void)sess.step();
+    }
+    require(sess.continuation().native.wizards->admission.resource.at(0) == 7936u,
+            "per-creature PoP pulse must NOT fire before popNextTick100 + 1 (tick 1019)");
+    const auto snap16 = sess.runner().snapshot();
+    require(snap16.slots[3].activeDialogue && !snap16.slots[3].completed,
+            "activeDialogue Event 4 must neither re-fire nor complete");
+
+    // Tick 1019 (17th step): exact PoP pulse (+256 fp8 -> 8192) and deadline advances to 1019 + 30 = 1049.
+    (void)sess.step();
+    require(sess.continuation().native.wizards->admission.resource.at(0) == 8192u &&
+                sess.continuation().maintenance[zSlot].upkeepDeadline == 1049u,
+            "per-creature PoP pulse must fire on exact tick popNextTick100 + 1 and re-arm +ManaRecoveryDelay");
+  }
+
+  // (g) ScenarioRunner Pass 0 (TriggerLocation) vs Pass 1 (DependentLocation) cascade ordering.
+  {
+    mnm::assets::ScenarioScript sc;
+    // Event 1 (lower index): FLAG gated on Complete1 = 2 (TriggerLocation event).
+    mnm::assets::ScenarioEvent e1;
+    e1.id = 1u;
+    e1.valid = true;
+    e1.type = mnm::assets::ScenarioEventType::flag;
+    e1.numberOfActions = 1;
+    e1.completeIds = {2u};
+    e1.flag.setFlag = 10;
+    // Event 2 (higher index): TriggerLocation NULL event.
+    mnm::assets::ScenarioEvent e2;
+    e2.id = 2u;
+    e2.valid = true;
+    e2.type = mnm::assets::ScenarioEventType::none;
+    e2.numberOfActions = 1;
+    e2.conditions.triggerLocation = "ZoneA";
+    e2.conditions.triggerTarget = "CHARACTER";
+    e2.conditions.triggerCharacter = "Hero";
+    // Event 3 (lower index): FLAG gated on Complete1 = 4 (non-TriggerLocation event).
+    mnm::assets::ScenarioEvent e3;
+    e3.id = 3u;
+    e3.valid = true;
+    e3.type = mnm::assets::ScenarioEventType::flag;
+    e3.numberOfActions = 1;
+    e3.completeIds = {4u};
+    e3.flag.setFlag = 11;
+    // Event 4 (higher index): non-TriggerLocation NULL event (DependentLocation only).
+    mnm::assets::ScenarioEvent e4;
+    e4.id = 4u;
+    e4.valid = true;
+    e4.type = mnm::assets::ScenarioEventType::none;
+    e4.numberOfActions = 1;
+    e4.conditions.dependentCharacter = "Hero";
+    e4.conditions.dependentCharacterStatus = "ALIVE_IN_BATTLE";
+    e4.conditions.dependentLocation = "ZoneA";
+    sc.events = {e1, e2, e3, e4};
+
+    game::ScenarioAreaIndex areas;
+    areas.addArea("ZoneA", {5, 5, 1}, {7, 7, 2});
+    game::ScenarioRunner runner(std::move(sc), std::move(areas));
+    game::ScenarioWorldView wv;
+    game::ScenarioActorState hero;
+    hero.name = "Hero";
+    hero.status = game::ScenarioCharacterStatus::aliveInBattle;
+    hero.position = {6, 6, 1};
+    wv.actors.push_back(hero);
+
+    (void)runner.step(wv);
+    require(runner.isCompleted(1u) && !runner.isCompleted(3u),
+            "TriggerLocation event must fire in Pass 0 enabling lower-indexed Complete1 same-tick, while Pass 1 non-TriggerLocation completion waits 1 tick");
+    (void)runner.step(wv);
+    require(runner.isCompleted(3u),
+            "Pass 1 lower-indexed dependent must fire on the following tick");
+  }
 }
 
 void testDim2ThirtySevenRegionParityFixes(const std::filesystem::path &install) {

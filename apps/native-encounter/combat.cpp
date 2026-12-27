@@ -381,33 +381,38 @@ void Combat::bindMaintenanceServices(const std::shared_ptr<Combat> &self,
     self->updateActorColor(a.ai.slot, op, key);
   };
   f.maintenance.upkeep = [self](auto &a) {
-    if (a.ai.type == 27u)
-      return; // Hermes (species 27) never generates PoP mana pulses (Celtic R1).
-    if (self->c.native.wizards && self->c.native.wizards->economy.originalRules &&
-        self->c.native.tick > 1u)
-      return; // Original-rules PoP mana regen on live ticks (> 1) is handled in wizards.cpp (0x00509fb0).
-    if (a.ai.owner >= 0) {
-      // When originalRules is active and a is standing on an active Place of Power
-      // (OBJECT_61), wizards.cpp::step already awards exact ManaRecoveryDelay pulses
-      // and updates economy.powerPointTicks. Keep upkeep active for synthetic tests
-      // that set a.ai.gateFC directly without OBJECT_61 world objects.
-      if (self->c.native.wizards && self->c.native.wizards->economy.originalRules) {
-        const int span = std::max(1, int(a.width));
-        for (const auto &obj : self->c.native.worldObjects) {
-          if (obj.active && obj.owner != 2 && obj.objectType == 61u &&
-              obj.position.z == a.ai.position.z &&
-              obj.position.x >= a.ai.position.x &&
-              obj.position.x < a.ai.position.x + span &&
-              obj.position.y >= a.ai.position.y &&
-              obj.position.y < a.ai.position.y + span) {
-            return;
-          }
+    // Exact Chaos.exe Creature::Update PoP mana pulse (0x00509fa4..0x0050a0da):
+    // every living non-illusion, non-Hermes creature with +0xfc (gateFC) != 0 and
+    // g_gameTick > +0x100 (upkeepDeadline) awards ManaRecovery << 8 fp8 to its
+    // owner wizard and advances +0x100 = g_gameTick + ManaRecoveryDelay.
+    if (!a.ai.active || a.ai.health == 0u || a.block7c != 0u || a.ai.type == 27u)
+      return;
+    if (a.ai.owner < 0)
+      return;
+    if (self->c.native.wizards && self->c.native.wizards->economy.originalRules) {
+      auto &ws = *self->c.native.wizards;
+      const unsigned pulseFp8 =
+          game::pe32PowerPointPulseFp8(self->p->pe32ManaSystemRules);
+      if (pulseFp8 == 0u)
+        return;
+      for (auto &ctrl : ws.controllers) {
+        if (ctrl.actor >= self->c.world.creatures.size())
+          continue;
+        const auto &wiz = self->c.world.creatures[ctrl.actor];
+        if (wiz.ai.active && wiz.ai.health > 0u && wiz.ai.owner == a.ai.owner) {
+          auto &res = ws.admission.resource.at(ctrl.actor);
+          const unsigned cap = ctrl.maximumMana * 256u;
+          res = std::min(cap, res + pulseFp8);
+          ++ws.regeneration;
+          ++ws.economy.powerPointTicks;
+          return;
         }
       }
-      self->grantOwnerMana(
-          a.ai.owner,
-          unsigned(std::max<std::int32_t>(0, self->p->pe32StatusTick.manaPerPulse)), 0u);
+      return;
     }
+    self->grantOwnerMana(
+        a.ai.owner,
+        unsigned(std::max<std::int32_t>(0, self->p->pe32StatusTick.manaPerPulse)), 0u);
   };
   f.maintenance.health = [self](auto &a, int n, int owner, bool notify) {
     self->health(a, m::Entry::signedHealth, n, owner, -1, notify);

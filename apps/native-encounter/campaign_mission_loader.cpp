@@ -567,7 +567,15 @@ void applySavedActorPlacementAndCommand(
     actor.ai.home = stand;
   }
   actor.destination = stand;
-  actor.chosenDestination = stand;
+  if (config.coordTransform.scriptWidth <= 0 &&
+      sc.chosenDestX650 >= 0 && sc.chosenDestX650 < dims.x &&
+      sc.chosenDestY654 >= 0 && sc.chosenDestY654 < dims.y &&
+      sc.chosenDestZ658 >= 0 && sc.chosenDestZ658 < dims.z) {
+    actor.chosenDestination = {sc.chosenDestX650, sc.chosenDestY654, sc.chosenDestZ658};
+  } else {
+    actor.chosenDestination = clampSavedTileToArena(
+        config, dims, sc.chosenDestX650, sc.chosenDestY654, sc.chosenDestZ658);
+  }
   if (chosenSlot < c.execution.size()) {
     auto &exec = c.execution[chosenSlot];
     if (sc.hasRoamState) {
@@ -621,6 +629,7 @@ void applySavedActorPlacementAndCommand(
   actor.ai.readiness = sc.rangedLatch164;
   actor.cooldown = sc.cooldown66c;
   actor.ai.dirty932 = sc.dirty932;
+  actor.ai.gateFC = (sc.onPoPFc != 0u) ? 1u : 0u;
   if (chosenSlot < c.actions.segments.size())
     c.actions.segments[chosenSlot].scorePendingFc = (sc.onPoPFc != 0u);
   if (chosenSlot < c.execution.size()) {
@@ -658,7 +667,8 @@ void applySavedActorPlacementAndCommand(
     maint.suspension = sc.suspensionDdf;
     maint.flight110 = std::min(sc.earthbind110, 65535u);
     maint.status114 = sc.pestilence114;
-    maint.upkeepDeadline = sc.upkeepDeadline118;
+    maint.status118 = sc.upkeepDeadline118;
+    maint.upkeepDeadline = sc.popNextTick100;
     maint.block71d = sc.block71d;
     if (sc.status744 > 0u) {
       maint.status744 = std::min(sc.status744, 65535u);
@@ -712,7 +722,6 @@ void applySavedActorPlacementAndCommand(
     const auto cmdArena =
         clampSavedTileToArena(config, dims, cmd.x, cmd.y, cmd.z);
     actor.destination = cmdArena;
-    actor.chosenDestination = cmdArena;
     // Resume active mid-march move commands (PE32 command type 2 = MOVE) so moving wizards
     // and creatures continue toward their saved destination rather than freezing at load.
     if (cmd.type == 2 && !(cmdArena == stand) && !sc.hasRouteSnapshot)
@@ -997,7 +1006,6 @@ void restoreSavedActorsRuntimeState(
           } else {
             actor.destination = clampSavedTileToArena(config, dims, dstX, dstY, dstZ);
           }
-          actor.chosenDestination = actor.destination;
           seg.cursor = cursor;
           seg.count = count;
           for (unsigned i = 0u; i < 16u; ++i) {
@@ -3013,10 +3021,21 @@ std::set<std::uint32_t> CampaignMissionSession::restoreSavedEventsAndDiplomacy(
               snap.slots[i].actionsExecuted =
                   static_cast<std::uint32_t>(limit - se.remainingActions);
             }
-          } else if (ev.type == assets::ScenarioEventType::dialogue &&
-                     limit > 0 && se.remainingActions == 0) {
-            snap.slots[i].completed = true;
-            snap.slots[i].actionsExecuted = static_cast<std::uint32_t>(limit);
+          } else if (ev.type == assets::ScenarioEventType::dialogue) {
+            if (limit > 0 && se.remainingActions == 0) {
+              snap.slots[i].completed = true;
+              snap.slots[i].actionsExecuted = static_cast<std::uint32_t>(limit);
+            } else {
+              // Exact Chaos.exe EventManager::Update (0x00564b47): a DIALOGUE event saved
+              // in state == 1 with prePause == 0, postPause == 0, and remainingActions != 0
+              // (e.g. Celtic_R9 EVENT_4 whose SpeechBox was superseded before close) remains
+              // ACTIVE (state == 1) and never re-fires or auto-completes on tick base+1.
+              snap.slots[i].activeDialogue = true;
+              if (limit > 0 && se.remainingActions >= 0 && se.remainingActions <= limit) {
+                snap.slots[i].actionsExecuted =
+                    static_cast<std::uint32_t>(limit - se.remainingActions);
+              }
+            }
           } else if (limit > 0 && se.remainingActions >= 0 && se.remainingActions <= limit) {
             snap.slots[i].actionsExecuted =
                 static_cast<std::uint32_t>(limit - se.remainingActions);

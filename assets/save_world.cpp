@@ -526,6 +526,7 @@ void Reader::creature() {
         rec.modeA0=persistence_detail::word(c.b,preOff+132u);
         rec.fallStartZA4=persistence_detail::word(c.b,preOff+136u);
         rec.onPoPFc=persistence_detail::word(c.b,s48Off+4u);
+        rec.popNextTick100=persistence_detail::word(c.b,s48Off+8u);
         rec.flag104=persistence_detail::word(c.b,s48Off+12u);
         rec.flying108=persistence_detail::word(c.b,s48Off+16u);
         rec.mode10c=persistence_detail::word(c.b,s48Off+20u);
@@ -543,6 +544,9 @@ void Reader::creature() {
         rec.animFacing60c=persistence_detail::word(c.b,b469Off+144u);
         rec.motion618=persistence_detail::word(c.b,b469Off+156u);
         rec.targetCreatureId=persistence_detail::signedWord(c.b,b469Off+208u);
+        rec.chosenDestX650=persistence_detail::signedWord(c.b,b469Off+212u);
+        rec.chosenDestY654=persistence_detail::signedWord(c.b,b469Off+216u);
+        rec.chosenDestZ658=persistence_detail::signedWord(c.b,b469Off+220u);
         rec.timer660=persistence_detail::word(c.b,b469Off+228u);
         rec.engaged664=persistence_detail::word(c.b,b469Off+232u);
         rec.incoming668=persistence_detail::word(c.b,b469Off+236u);
@@ -815,6 +819,7 @@ bool encodeSavedWorldCreature(
     }
     std::vector<std::uint8_t> s48(48u, 0u);
     putI32(s48, 4u, static_cast<std::int32_t>(creature.onPoPFc));
+    putI32(s48, 8u, static_cast<std::int32_t>(creature.popNextTick100));
     putI32(s48, 12u, static_cast<std::int32_t>(creature.flag104));
     putI32(s48, 16u, static_cast<std::int32_t>(creature.flying108));
     putI32(s48, 20u, static_cast<std::int32_t>(creature.mode10c));
@@ -858,6 +863,9 @@ bool encodeSavedWorldCreature(
     putI32(b469, 144u, static_cast<std::int32_t>(creature.animFacing60c));
     putI32(b469, 156u, static_cast<std::int32_t>(creature.motion618));
     putI32(b469, 208u, creature.targetCreatureId);
+    putI32(b469, 212u, creature.chosenDestX650);
+    putI32(b469, 216u, creature.chosenDestY654);
+    putI32(b469, 220u, creature.chosenDestZ658);
     putI32(b469, 228u, static_cast<std::int32_t>(creature.timer660));
     putI32(b469, 232u, static_cast<std::int32_t>(creature.engaged664));
     putI32(b469, 236u, static_cast<std::int32_t>(creature.incoming668));

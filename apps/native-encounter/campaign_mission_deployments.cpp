@@ -997,7 +997,13 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
             sites[si].position.y < actor.ai.position.y + span &&
             sites[si].position.z == actor.ai.position.z &&
             actor.finePosition.z >= sites[si].position.z * 16) {
-          actor.ai.gateFC = 1u;
+          if (actor.block7c == 0u && actor.ai.gateFC == 0u) {
+            actor.ai.gateFC = 1u;
+            if (actor.ai.slot < c.maintenance.size()) {
+              c.maintenance[actor.ai.slot].upkeepDeadline =
+                  std::max(1u, c.native.tick) + profile_.native.maintenance.upkeepInterval;
+            }
+          }
           if (c.native.tick >= 1u && ws.popEffectAllocTick[si] == 0u) {
             ws.popEffectAllocTick[si] = c.native.tick;
             recordSimulationCue(

@@ -62,7 +62,8 @@ ScenarioDialogueChainResult ScenarioRunner::processDialogueChain(const ScenarioW
         const auto& slot = slots_[i];
         if (slot.completed)
             return simulation::Pe32EvtState::Completed;
-        if (slot.prePauseRemaining >= 0 || slot.postPauseRemaining > 0)
+        if (slot.activeCommand || slot.activeDialogue ||
+            slot.prePauseRemaining >= 0 || slot.postPauseRemaining > 0)
             return simulation::Pe32EvtState::PrePause;
         return simulation::Pe32EvtState::Idle;
     };
@@ -215,7 +216,7 @@ ScenarioInterfaceCommandResult ScenarioRunner::handleInterfaceCommand(
             break;
         const auto& ev = script_.events[i];
         auto& slot = slots_[i];
-        if (!ev.valid || slot.completed)
+        if (!ev.valid || slot.completed || slot.activeDialogue)
             continue;
         if (slot.prePauseRemaining >= 0 || slot.postPauseRemaining > 0)
             continue;
@@ -274,7 +275,7 @@ std::vector<ScenarioAction> ScenarioRunner::handleArtefactEvent(
             break;
         const auto& ev = script_.events[i];
         auto& slot = slots_[i];
-        if (!ev.valid || slot.completed)
+        if (!ev.valid || slot.completed || slot.activeDialogue)
             continue;
         if (slot.prePauseRemaining >= 0 || slot.postPauseRemaining > 0)
             continue;
@@ -347,7 +348,8 @@ ScenarioExitGateResult ScenarioRunner::evaluatePlayerExitGate(const ScenarioWorl
         const simulation::Pe32EvtState state =
             slot.completed
                 ? simulation::Pe32EvtState::Completed
-                : ((slot.prePauseRemaining >= 0 || slot.postPauseRemaining > 0 ||
+                : ((slot.activeCommand || slot.activeDialogue ||
+                    slot.prePauseRemaining >= 0 || slot.postPauseRemaining > 0 ||
                     (pendingDialogueSlot_ && *pendingDialogueSlot_ == i))
                        ? simulation::Pe32EvtState::PrePause
                        : simulation::Pe32EvtState::Idle);

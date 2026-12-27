@@ -428,7 +428,8 @@ std::vector<ScenarioAction> ScenarioRunner::advanceAutoDismissDialogues(
             for (std::size_t i = 0; i < script_.events.size(); ++i) {
                 const auto& ev = script_.events[i];
                 auto& slot = slots_[i];
-                if (slot.completed || slot.activeCommand || slot.dialogueDismissRemaining > 0 ||
+                if (slot.completed || slot.activeCommand || slot.activeDialogue ||
+                    slot.dialogueDismissRemaining > 0 ||
                     !ev.valid || ev.type != assets::ScenarioEventType::dialogue)
                     continue;
                 if (slot.postPauseRemaining > 0 || slot.prePauseRemaining >= 0)
@@ -515,25 +516,30 @@ std::vector<ScenarioAction> ScenarioRunner::step(const ScenarioWorldView& world)
     }
     autoDismissAdvancedThisTick_ = false;
 
-    // Exact Chaos.exe World::Update order (0x0046b90b CheckEvents -> 0x0046b915 EventManager::Update):
-    // Pass 1 (CheckEvents): scan IDLE (state == 0) events in script order.
-    //   - Events with PrePause > 0 (except COMMAND, 0x00566d87) enter PrePause (state = 1)
-    //     at full configured prePause so Pass 2 decrements them by 1 on this same tick.
-    //   - Zero-PrePause events fire immediately (entering PostPause if postPause > 0, or
-    //     completing immediately so later events in Pass 1 see Complete1 on this same tick).
+    // Exact Chaos.exe World::Update order:
+    // Pass 0 (Creature::Move / cell flag 0x4000 TriggerLocation, 0x005121c0 -> 0x00564e90(1)):
+    //   TriggerLocation events fire during creature movement BEFORE Phase 24 CheckEvents(0),
+    //   so any lower-indexed event gated by Complete1..4 on a TriggerLocation event
+    //   (e.g. Celtic_R9 EVENT_82 gated on EVENT_95) evaluates on the SAME tick in Pass 1.
+    // Pass 1 (Phase 24 CheckEvents(0), 0x0046b90b): single linear scan 0..N-1 of IDLE events.
+    //   Events with PrePause > 0 (except COMMAND, 0x00566d87) enter PrePause (state = 1)
+    //   at full configured prePause so Pass 2 decrements them by 1 on this same tick.
+    //   Lower-indexed events gated on a non-TriggerLocation event completing in Pass 1
+    //   (e.g. Celtic_R9 EVENT_17 gated on EVENT_36) wait until the next tick.
     std::vector<bool> firedInPass2PrePause(script_.events.size(), false);
-    for (std::size_t i = 0; i < script_.events.size(); ++i) {
+    auto tryFirePass1Slot = [&](std::size_t i) {
         if (emitted.size() >= config_.maxActionsPerTick)
-            break;
+            return;
         const auto& ev = script_.events[i];
         auto& slot = slots_[i];
-        if (slot.completed || slot.activeCommand || slot.dialogueDismissRemaining > 0 || !ev.valid)
-            continue;
+        if (slot.completed || slot.activeCommand || slot.activeDialogue ||
+            slot.dialogueDismissRemaining > 0 || !ev.valid)
+            return;
         if (slot.postPauseRemaining > 0 || slot.prePauseRemaining >= 0)
-            continue;
+            return;
         if (pendingDialogueSlot_ && (*pendingDialogueSlot_ == i ||
                                      ev.type == assets::ScenarioEventType::dialogue)) {
-            continue;
+            return;
         }
 
         if (ev.type == assets::ScenarioEventType::command &&
@@ -546,13 +552,13 @@ std::vector<ScenarioAction> ScenarioRunner::step(const ScenarioWorldView& world)
                 cmdActor &&
                 areas_.contains(*ev.command.destinationLocation, cmdActor->position,
                                 config_.strictAreaZ)) {
-                continue;
+                return;
             }
         }
 
         const auto match = evaluateConditions(ev, stepWorld);
         if (!match.satisfied)
-            continue;
+            return;
 
         // Exact Chaos.exe 0x00566d80..0x00566da5: non-COMMAND events with PrePause > 0
         // enter PrePause directly; COMMAND events with PrePause > 0 enter PrePause
@@ -565,11 +571,24 @@ std::vector<ScenarioAction> ScenarioRunner::step(const ScenarioWorldView& world)
              ev.prePause.value_or(0) > 0);
         if (enterPrePause) {
             slot.prePauseRemaining = *ev.prePause;
-            continue;
+            return;
         }
 
         emitted.push_back(fireEvent(i, ev, stepWorld, match.activeActor));
         recordInlineDeployment(emitted.back());
+    };
+    for (std::size_t i = 0; i < script_.events.size(); ++i) {
+        if (emitted.size() >= config_.maxActionsPerTick)
+            break;
+        const auto& ev = script_.events[i];
+        if (!ev.conditions.triggerLocation || ev.conditions.triggerLocation->empty())
+            continue;
+        tryFirePass1Slot(i);
+    }
+    for (std::size_t i = 0; i < script_.events.size(); ++i) {
+        if (emitted.size() >= config_.maxActionsPerTick)
+            break;
+        tryFirePass1Slot(i);
     }
 
     // Pass 2 (EventManager::Update, 0x00564b47): tick ACTIVE (state == 1) events.
@@ -580,7 +599,8 @@ std::vector<ScenarioAction> ScenarioRunner::step(const ScenarioWorldView& world)
     for (std::size_t i = 0; i < script_.events.size(); ++i) {
         const auto& ev = script_.events[i];
         auto& slot = slots_[i];
-        if (slot.completed || slot.activeCommand || slot.dialogueDismissRemaining > 0 || !ev.valid)
+        if (slot.completed || slot.activeCommand || slot.activeDialogue ||
+            slot.dialogueDismissRemaining > 0 || !ev.valid)
             continue;
         if (pendingDialogueSlot_ && *pendingDialogueSlot_ == i)
             continue;

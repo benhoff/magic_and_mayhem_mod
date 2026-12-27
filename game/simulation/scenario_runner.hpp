@@ -186,6 +186,7 @@ private:
         std::int32_t postPauseRemaining = 0;
         bool completed = false;
         bool activeCommand = false;
+        bool activeDialogue = false;
         std::int32_t artefactTriggerCount = 0; // Exact Chaos.exe event+0x24
         std::int32_t dialogueDismissRemaining = 0; // Auto-dismiss SpeechBox timer
     };

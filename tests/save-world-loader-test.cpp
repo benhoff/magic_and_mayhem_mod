@@ -286,6 +286,7 @@ int main(int argc, char** argv) try {
         orig.modeA0 = 1u;
         orig.fallStartZA4 = 6u;
         orig.onPoPFc = 1u;
+        orig.popNextTick100 = 1018u;
         orig.flag104 = 1u;
         orig.flying108 = 1u;
         orig.mode10c = 2u;
@@ -303,6 +304,9 @@ int main(int argc, char** argv) try {
         orig.animFacing60c = 3u;
         orig.motion618 = 1u;
         orig.targetCreatureId = 4;
+        orig.chosenDestX650 = 12;
+        orig.chosenDestY654 = 34;
+        orig.chosenDestZ658 = 6;
         orig.timer660 = 8u;
         orig.engaged664 = 1u;
         orig.incoming668 = 2u;
@@ -437,7 +441,8 @@ int main(int argc, char** argv) try {
               dec.mitigation90 == orig.mitigation90 && dec.bloodLust94 == orig.bloodLust94 &&
               dec.lifespan98 == orig.lifespan98 && dec.suspension9c == orig.suspension9c &&
               dec.modeA0 == orig.modeA0 && dec.fallStartZA4 == orig.fallStartZA4 &&
-              dec.onPoPFc == orig.onPoPFc && dec.flag104 == orig.flag104 &&
+              dec.onPoPFc == orig.onPoPFc && dec.popNextTick100 == orig.popNextTick100 &&
+              dec.flag104 == orig.flag104 &&
               dec.flying108 == orig.flying108 && dec.mode10c == orig.mode10c &&
               dec.earthbind110 == orig.earthbind110 && dec.pestilence114 == orig.pestilence114 &&
               dec.upkeepDeadline118 == orig.upkeepDeadline118 &&
@@ -448,7 +453,11 @@ int main(int argc, char** argv) try {
               dec.behavior == orig.behavior && dec.prevBehavior == orig.prevBehavior &&
               dec.action == orig.action && dec.direction608 == orig.direction608 &&
               dec.animFacing60c == orig.animFacing60c && dec.motion618 == orig.motion618 &&
-              dec.targetCreatureId == orig.targetCreatureId && dec.timer660 == orig.timer660 &&
+              dec.targetCreatureId == orig.targetCreatureId &&
+              dec.chosenDestX650 == orig.chosenDestX650 &&
+              dec.chosenDestY654 == orig.chosenDestY654 &&
+              dec.chosenDestZ658 == orig.chosenDestZ658 &&
+              dec.timer660 == orig.timer660 &&
               dec.engaged664 == orig.engaged664 && dec.incoming668 == orig.incoming668 &&
               dec.cooldown66c == orig.cooldown66c && dec.rangedLatch670 == orig.rangedLatch670 &&
               dec.targetMovingAttacker680 == orig.targetMovingAttacker680 &&

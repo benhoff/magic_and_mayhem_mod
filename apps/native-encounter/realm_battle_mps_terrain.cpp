@@ -569,6 +569,10 @@ void projectMapNavigationAndMaintenance(const DecodedRealmBattleInputs &d, Profi
   }
   p.native.maintenance.localOwner = primaryLocalOwner;
   p.native.maintenance.drainDivisor = 1;
+  p.pe32StatusTick.manaGenDelay =
+      std::max<std::int32_t>(1, p.pe32ManaSystemRules.manaRecoveryDelay);
+  p.pe32StatusTick.manaPerPulse =
+      std::max<std::int32_t>(0, p.pe32ManaSystemRules.manaRecovery);
   p.pe32StatusTick.poisonDelay =
       std::clamp<std::int32_t>(p.pe32RecoveryTimers.poisonDelay, 0,
                                game::simulation::kPe32PoisonDelayMax);
@@ -578,7 +582,7 @@ void projectMapNavigationAndMaintenance(const DecodedRealmBattleInputs &d, Profi
   if (d.enableFullSpellbook || d.enableStrategicAI) {
     // [POISON_POINTS] PoisonDelay (0x004e7c42: missing def=5, clamped [0, 25]),
     // [MR_RECOVERY] MRDelay (native fix: honor retail chaos.cfg MRDelay = 60, clamped [0, 1000]),
-    // PoP upkeep delay (0x005e1904 = 5), and SPELL_58/SPELL_80 intervals.
+    // PoP upkeep delay (0x005e1904 = [MANA_SYSTEM] ManaRecoveryDelay, default 30), and SPELL_58/80 intervals.
     p.native.maintenance.upkeepInterval =
         unsigned(std::max<std::int32_t>(1, p.pe32StatusTick.manaGenDelay));
     p.native.maintenance.poisonInterval =
