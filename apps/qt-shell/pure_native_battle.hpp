@@ -241,6 +241,7 @@ Q_SIGNALS:
   void checkpointSaved(const QString &path);
   void fullscreenToggled(bool enabled);
   void performanceHudToggled(bool visible);
+  void audioQuickMuteToggled(bool muted);
 
 protected:
   void showEvent(QShowEvent *event) override;

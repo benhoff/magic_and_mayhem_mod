@@ -166,9 +166,19 @@ int NativeCursorPresenter::loadFromDirectory(const QString& directory) {
     const QDir dir(directory);
     if (!dir.exists())
         return 0;
+    QHash<QString, QString> lowerFileMap;
+    for (const QString& entryName : dir.entryList(QDir::Files))
+        lowerFileMap.insert(entryName.toLower(), entryName);
     int loaded = 0;
     for (const auto& [id, name] : kMappings) {
-        QFile file(dir.filePath(QString::fromLatin1(name)));
+        QString resolvedName = QString::fromLatin1(name);
+        if (!dir.exists(resolvedName)) {
+            const auto it = lowerFileMap.constFind(resolvedName.toLower());
+            if (it == lowerFileMap.cend())
+                continue;
+            resolvedName = it.value();
+        }
+        QFile file(dir.filePath(resolvedName));
         if (!file.open(QIODevice::ReadOnly) || file.size() <= 0 || file.size() > 256 * 1024)
             continue;
         const QByteArray raw = file.readAll();

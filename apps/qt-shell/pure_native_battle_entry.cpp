@@ -93,6 +93,10 @@ QWidget *createEmbeddedPureNativeBattle(PureNativeEmbeddedBattleSpec spec, QWidg
     QObject::connect(window, &PureNativeBattleWindow::performanceHudToggled, window,
                      [cb = std::move(spec.onPerformanceHudToggled)](bool vis) { cb(vis); });
   }
+  if (spec.onAudioMuteToggled) {
+    QObject::connect(window, &PureNativeBattleWindow::audioQuickMuteToggled, window,
+                     [cb = std::move(spec.onAudioMuteToggled)](bool muted) { cb(muted); });
+  }
   return window;
 }
 

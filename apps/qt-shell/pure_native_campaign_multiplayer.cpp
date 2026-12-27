@@ -689,6 +689,7 @@ void PureNativeCampaignWindow::launchMultiplayerBattleFromLobby() {
     if (music_)
       music_->setDucked(active);
   };
+  spec.onAudioMuteToggled = [this](bool muted) { setCampaignMusicMuted(muted); };
 
   teardownActiveBattle();
   activeBattleRegion_.reset();

@@ -453,7 +453,11 @@ std::optional<PureNativeCampaignState> loadPureNativeCampaign(
   return loadPureNativeCampaignFile(saveDir / (id.toStdString() + ".json"), errorOut);
 }
 
-std::vector<CampaignSaveEntry> listPureNativeCampaignSaves(const std::filesystem::path &saveDir) {
+std::vector<CampaignSaveEntry> listPureNativeCampaignSaves(
+    const std::filesystem::path &saveDir,
+    std::size_t *corruptSkippedOut) {
+  if (corruptSkippedOut)
+    *corruptSkippedOut = 0u;
   std::vector<CampaignSaveEntry> entries;
   std::error_code ec;
   const auto dirSt = std::filesystem::symlink_status(saveDir, ec);
@@ -471,22 +475,42 @@ std::vector<CampaignSaveEntry> listPureNativeCampaignSaves(const std::filesystem
       continue;
     const QString id = QString::fromStdString(item.path().stem().string());
     const auto loaded = loadPureNativeCampaignFile(item.path());
-    if (!loaded)
+    if (!loaded) {
+      if (corruptSkippedOut)
+        ++(*corruptSkippedOut);
       continue;
+    }
     CampaignSaveEntry entry;
     entry.id = id;
     entry.fileName = QString::fromStdString(item.path().filename().string());
     entry.path = item.path();
+    entry.savedTimestampUtc = loaded->savedTimestampUtc.trimmed();
+    QString savedLabel;
+    if (!entry.savedTimestampUtc.isEmpty()) {
+      const QDateTime parsed = QDateTime::fromString(entry.savedTimestampUtc, Qt::ISODate);
+      savedLabel = parsed.isValid()
+                       ? parsed.toUTC().toString(QStringLiteral("yyyy-MM-dd HH:mm 'UTC'"))
+                       : entry.savedTimestampUtc;
+    }
     entry.summary = QStringLiteral("%1 (%2) • %3 regions cleared • %4 XP • %5 spells • %6 Grimoire")
                         .arg(loaded->wizardName, loaded->wizardRating())
                         .arg(qulonglong(loaded->completedRegionCount()))
                         .arg(loaded->experiencePoints)
                         .arg(qulonglong(loaded->progression.spellbook().unlockedSpells.size()))
                         .arg(qulonglong(loaded->progression.spellbook().grimoire.size()));
+    if (!savedLabel.isEmpty())
+      entry.summary += QStringLiteral("\nSaved: %1").arg(savedLabel);
     entries.push_back(std::move(entry));
   }
   std::sort(entries.begin(), entries.end(),
             [](const CampaignSaveEntry &a, const CampaignSaveEntry &b) {
+              if (a.savedTimestampUtc != b.savedTimestampUtc) {
+                if (a.savedTimestampUtc.isEmpty())
+                  return false;
+                if (b.savedTimestampUtc.isEmpty())
+                  return true;
+                return a.savedTimestampUtc > b.savedTimestampUtc;
+              }
               return a.id.compare(b.id, Qt::CaseInsensitive) < 0;
             });
   return entries;

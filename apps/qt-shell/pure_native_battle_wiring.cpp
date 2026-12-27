@@ -186,6 +186,12 @@ void PureNativeBattleWindow::setupInputRouter() {
       return lastHoverHint_.cursor;
     return std::nullopt;
   };
+  pickAdapter.activeViewportRect = [this]() -> QRect {
+    if (!viewport_)
+      return {};
+    const QRect img = viewport_->imageRect().toRect();
+    return img.isEmpty() ? viewport_->rect() : img;
+  };
   router_->setPickAdapter(std::move(pickAdapter));
 
   // Connect NativeInputRouter semantic signals.

@@ -482,6 +482,17 @@ void PureNativeCampaignWindow::toggleFullscreen() {
     preferencesWidget_->setNativeOptions(nativeOptions_);
 }
 
+void PureNativeCampaignWindow::setCampaignMusicMuted(bool muted) {
+  if (music_)
+    music_->setMuted(muted);
+  if (musicToggleButton_) {
+    QSignalBlocker block(musicToggleButton_);
+    musicToggleButton_->setChecked(!muted);
+    musicToggleButton_->setText(muted ? QStringLiteral("Music Off")
+                                      : QStringLiteral("Music On"));
+  }
+}
+
 const mnm::shell::CampaignRegionRecord *PureNativeCampaignWindow::findRegion(
     const QString &regionId) const {
   for (int r = 0; r < 3; ++r) {

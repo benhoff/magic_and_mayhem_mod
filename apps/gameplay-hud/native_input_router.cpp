@@ -14,8 +14,10 @@
 #include <QTextEdit>
 #include <QWidget>
 #include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <fstream>
+#include <unordered_map>
 
 namespace mnm::hud {
 namespace {
@@ -187,10 +189,32 @@ int NativeCursorSet::loadFromDirectory(const std::filesystem::path &directory) {
       {CursorKind::pickupObject, "object.cur"},
       {CursorKind::openChest, "chest.cur"},
   };
+  std::unordered_map<std::string, std::filesystem::path> lowerEntries;
+  std::error_code dirEc;
+  if (std::filesystem::is_directory(directory, dirEc)) {
+    for (const auto &de : std::filesystem::directory_iterator(directory, dirEc)) {
+      std::error_code fEc;
+      if (!de.is_regular_file(fEc))
+        continue;
+      std::string name = de.path().filename().string();
+      std::transform(name.begin(), name.end(), name.begin(),
+                     [](unsigned char c) { return char(std::tolower(c)); });
+      lowerEntries.emplace(std::move(name), de.path());
+    }
+  }
   int loaded = 0;
   for (const auto &[kind, filename] : kMappings) {
-    const auto path = directory / filename;
+    auto path = directory / filename;
     std::ifstream input(path, std::ios::binary | std::ios::ate);
+    if (!input && !lowerEntries.empty()) {
+      std::string lower(filename);
+      std::transform(lower.begin(), lower.end(), lower.begin(),
+                     [](unsigned char c) { return char(std::tolower(c)); });
+      if (const auto it = lowerEntries.find(lower); it != lowerEntries.end()) {
+        path = it->second;
+        input.open(path, std::ios::binary | std::ios::ate);
+      }
+    }
     if (!input)
       continue;
     const auto size = input.tellg();
@@ -424,7 +448,9 @@ void NativeInputRouter::updateEdgeScroll(const QPoint &pos) {
     stopEdgeScroll();
     return;
   }
-  const QRect bounds = viewport_->rect();
+  QRect bounds = adapter_.activeViewportRect ? adapter_.activeViewportRect() : QRect();
+  if (bounds.width() <= 0 || bounds.height() <= 0)
+    bounds = viewport_->rect();
   if (bounds.width() <= 0 || bounds.height() <= 0) {
     stopEdgeScroll();
     return;

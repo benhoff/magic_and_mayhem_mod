@@ -115,10 +115,14 @@ void SaveGameWidget::discardConfirmation() {
 }
 void SaveGameWidget::requestSave() {
     if (!validName(fileName_->text()) || confirmation_) return;
-    if (selectedSaveId().isEmpty()||originalOverwriteConfirmation_) emit saveRequested(fileName_->text(),selectedSaveId());
+    if (selectedSaveId().isEmpty()||originalOverwriteConfirmation_||externalConfirmations_) emit saveRequested(fileName_->text(),selectedSaveId());
     else confirmAction(false);
 }
-void SaveGameWidget::requestDelete() { if (!selectedSaveId().isEmpty() && !confirmation_) confirmAction(true); }
+void SaveGameWidget::requestDelete() {
+    if (selectedSaveId().isEmpty() || confirmation_) return;
+    if (externalConfirmations_) emit deleteRequested(selectedSaveId());
+    else confirmAction(true);
+}
 void SaveGameWidget::confirmAction(bool deleting) {
     const auto id=selectedSaveId(),name=fileName_->text(); const auto revision=revision_;
     auto* dialog=new QMessageBox(QMessageBox::Question,deleting?"Delete save":"Overwrite save",

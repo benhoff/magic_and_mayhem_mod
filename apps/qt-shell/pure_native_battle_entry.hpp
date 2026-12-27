@@ -100,6 +100,7 @@ struct PureNativeEmbeddedBattleSpec {
   std::function<void(const std::filesystem::path &path)> onCheckpointSaved;
   std::function<void(bool fullscreen)> onFullscreenToggled;
   std::function<void(bool visible)> onPerformanceHudToggled;
+  std::function<void(bool muted)> onAudioMuteToggled;
 };
 
 struct PureNativeQuickBattleWizardScore {

@@ -69,6 +69,9 @@ struct ViewportPickAdapter {
   std::function<CommanderDirective()> activeDirective;
   // Optional contextual hover cursor override (e.g. chests, pickups, destructibles, open portals).
   std::function<std::optional<CursorKind>(QPoint)> resolveContextCursor;
+  // Optional active battlefield image rectangle inside the viewport (for letterboxed/pillarboxed
+  // widescreen or integer-scaled displays). Falls back to viewport_->rect() when unset/empty.
+  std::function<QRect()> activeViewportRect;
 };
 
 // Direct Qt mouse/keyboard input router replacing Wine/X11 InputForwarder for

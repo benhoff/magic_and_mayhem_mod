@@ -7,6 +7,7 @@
 #include <QFileDialog>
 #include <QStatusBar>
 #include <algorithm>
+#include <cmath>
 #include <set>
 #include <stdexcept>
 #include <utility>
@@ -530,8 +531,14 @@ bool PureNativeCampaignWindow::playCutsceneSequence(const QStringList &relativeP
     music_->setMuted(true);
   pendingCutsceneFinished_ = std::move(onFinished);
 
-  const bool audible = options_.enableAudio && !options_.silentAudio && !options_.smokeTest;
-  const float volume = std::clamp(1.0f + float(preferences_.musicLevel) / 5000.0f, 0.0f, 1.0f);
+  const bool audible = options_.enableAudio && !options_.silentAudio && !options_.smokeTest && !prevMuted;
+  const float volume =
+      (prevMuted || preferences_.musicLevel <= -4950)
+          ? 0.0f
+          : (preferences_.musicLevel >= 0
+                 ? 1.0f
+                 : static_cast<float>(
+                       std::clamp(std::pow(10.0, double(preferences_.musicLevel) / 2000.0), 0.0, 1.0)));
   if (!fmvWidget_->startSequence(options_.assetsRoot, relativePaths, audible, volume)) {
     if (pendingCutsceneFinished_) {
       pendingCutsceneFinished_ = {};
@@ -579,6 +586,7 @@ void PureNativeCampaignWindow::skipActiveCutscene() {
 bool PureNativeCampaignWindow::openSaveGame(QString *error) {
   if (!saveGame_) {
     saveGame_ = new SaveGameWidget(stack_);
+    saveGame_->setExternalConfirmations(true);
     stack_->addWidget(saveGame_);
     connect(saveGame_, &SaveGameWidget::cancelled, this, [this] {
       playUiSfx(UiSfx::Click);
@@ -633,16 +641,22 @@ bool PureNativeCampaignWindow::openSaveGame(QString *error) {
 
   if (!saveGame_->loadAssets(assetsRootQt_, error))
     return false;
-  const auto saves = mnm::shell::listPureNativeCampaignSaves(options_.saveDir);
+  std::size_t corruptSkipped = 0u;
+  const auto saves = mnm::shell::listPureNativeCampaignSaves(options_.saveDir, &corruptSkipped);
   QVector<SaveGameWidget::Save> uiSaves;
   for (const auto &entry : saves)
     uiSaves.push_back({entry.id, entry.fileName});
   if (!saveGame_->setSaves(uiSaves, uiSaves.isEmpty() ? QString{} : uiSaves.front().id, error))
     return false;
-  if (!saves.empty())
+  if (!saves.empty()) {
     saveGame_->setSaveDetails(saves.front().summary);
-  else
+  } else if (corruptSkipped > 0u) {
+    saveGame_->setSaveDetails(
+        QStringLiteral("No readable campaign saves found (%1 unreadable/corrupt file(s) skipped — inspect in Save Library).\nEnter a name and click Save.")
+            .arg(qulonglong(corruptSkipped)));
+  } else {
     saveGame_->setSaveDetails(QStringLiteral("No campaign saves yet. Enter a name and click Save."));
+  }
 
   if (screen_ != Screen::SaveGame) {
     if (screen_ == Screen::MiniMenu)
@@ -652,8 +666,13 @@ bool PureNativeCampaignWindow::openSaveGame(QString *error) {
           (screen_ == Screen::RegionEntry) ? Screen::RegionEntry : Screen::RealmViewer;
   }
   setActiveScreen(Screen::SaveGame, saveGame_, QStringLiteral("Magic & Mayhem • Save Campaign"));
-  statusBar()->showMessage(
-      QStringLiteral("Save Campaign — enter a save name or select an existing slot to overwrite/delete."));
+  QString statusMsg = QStringLiteral(
+      "Save Campaign — enter a save name or select an existing slot to overwrite/delete.");
+  if (corruptSkipped > 0u) {
+    statusMsg += QStringLiteral(" • %1 unreadable save file(s) skipped (inspect in Save Library)")
+                     .arg(qulonglong(corruptSkipped));
+  }
+  statusBar()->showMessage(statusMsg);
   saveGame_->focusSelection();
   return true;
 }
@@ -712,17 +731,23 @@ bool PureNativeCampaignWindow::openLoadGame(QString *error) {
 
   if (!loadGame_->loadAssets(assetsRootQt_, error))
     return false;
-  const auto saves = mnm::shell::listPureNativeCampaignSaves(options_.saveDir);
+  std::size_t corruptSkipped = 0u;
+  const auto saves = mnm::shell::listPureNativeCampaignSaves(options_.saveDir, &corruptSkipped);
   QVector<LoadGameWidget::Save> uiSaves;
   for (const auto &entry : saves)
     uiSaves.push_back({entry.id, entry.fileName});
   if (!loadGame_->setSaves(uiSaves, uiSaves.isEmpty() ? QString{} : uiSaves.front().id, error))
     return false;
-  if (!saves.empty())
+  if (!saves.empty()) {
     loadGame_->setSaveDetails(saves.front().summary);
-  else
+  } else if (corruptSkipped > 0u) {
+    loadGame_->setSaveDetails(
+        QStringLiteral("No readable campaign saves found (%1 unreadable/corrupt file(s) skipped — inspect or delete them in Save Library).")
+            .arg(qulonglong(corruptSkipped)));
+  } else {
     loadGame_->setSaveDetails(
         QStringLiteral("No pure-native campaign saves yet. Click 'Import Original .sav' to import an original save."));
+  }
 
   if (screen_ != Screen::LoadGame) {
     if (screen_ == Screen::MiniMenu)
@@ -731,8 +756,13 @@ bool PureNativeCampaignWindow::openLoadGame(QString *error) {
       auxiliaryReturnScreen_ = Screen::MainMenu;
   }
   setActiveScreen(Screen::LoadGame, loadGame_, QStringLiteral("Magic & Mayhem • Load Campaign"));
-  statusBar()->showMessage(
-      QStringLiteral("Load Campaign — select a saved campaign or import an original .sav file."));
+  QString statusMsg = QStringLiteral(
+      "Load Campaign — select a saved campaign or import an original .sav file.");
+  if (corruptSkipped > 0u) {
+    statusMsg += QStringLiteral(" • %1 unreadable save file(s) skipped (inspect in Save Library)")
+                     .arg(qulonglong(corruptSkipped));
+  }
+  statusBar()->showMessage(statusMsg);
   loadGame_->focusSelection();
   return true;
 }

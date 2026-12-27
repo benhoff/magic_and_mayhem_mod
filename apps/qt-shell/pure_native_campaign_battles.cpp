@@ -557,6 +557,7 @@ bool PureNativeCampaignWindow::launchTutorial(QString *error) {
       savePreferences();
     }
   };
+  spec.onAudioMuteToggled = [this](bool muted) { setCampaignMusicMuted(muted); };
 
   try {
     battle_ = createEmbeddedPureNativeBattle(std::move(spec), stack_);
@@ -684,6 +685,7 @@ bool PureNativeCampaignWindow::launchRegionBattle(const QString &regionId,
       savePreferences();
     }
   };
+  spec.onAudioMuteToggled = [this](bool muted) { setCampaignMusicMuted(muted); };
 
   try {
     battle_ = createEmbeddedPureNativeBattle(std::move(spec), stack_);

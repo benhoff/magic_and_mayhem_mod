@@ -37,6 +37,8 @@ void PureNativeBattleWindow::resizeEvent(QResizeEvent *event) {
     grimoireOverlay_->setGeometry(rect());
   if (scrollViewer_ && scrollViewer_->modalActive())
     scrollViewer_->setGeometry(rect());
+  if (confirmModal_ && confirmModal_->modalActive())
+    confirmModal_->setGeometry(rect());
 }
 
 void PureNativeBattleWindow::keyPressEvent(QKeyEvent *event) {
@@ -558,10 +560,17 @@ void PureNativeBattleWindow::refreshPerformanceHud() {
 void PureNativeBattleWindow::layoutPerformanceHud() {
   if (!perfOverlay_ || !viewport_)
     return;
-  perfOverlay_->adjustSize();
+  const QRect image = viewport_->imageRect().toRect();
+  const QRect bounds = image.isEmpty() ? viewport_->rect() : image;
   const int margin = 10;
-  const int x = std::max(margin, viewport_->width() - perfOverlay_->width() - margin);
-  perfOverlay_->move(x, margin);
+  const int maxW = std::max(180, bounds.width() - margin * 2);
+  perfOverlay_->setMaximumWidth(maxW);
+  perfOverlay_->adjustSize();
+  const int w = std::min(perfOverlay_->width(), maxW);
+  if (perfOverlay_->width() != w)
+    perfOverlay_->resize(w, perfOverlay_->height());
+  const int x = std::max(bounds.left() + margin, bounds.right() - w - margin + 1);
+  perfOverlay_->move(x, bounds.top() + margin);
   layoutIdleCreaturesOverlay();
 }
 
@@ -624,6 +633,7 @@ void PureNativeBattleWindow::toggleQuickAudioMute() {
   }
   showViewportToast(audioQuickMuted_ ? QStringLiteral("Audio Muted  (Ctrl+M)")
                                      : QStringLiteral("Audio Unmuted  (Ctrl+M)"));
+  Q_EMIT audioQuickMuteToggled(audioQuickMuted_);
 }
 
 void PureNativeBattleWindow::showViewportToast(const QString &text, int durationMs) {

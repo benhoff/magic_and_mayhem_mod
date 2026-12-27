@@ -195,6 +195,7 @@ struct CampaignSaveEntry {
   QString id;       // Stem / identifier inside save directory
   QString fileName; // Display filename (e.g. "hero-run.json")
   QString summary;  // Human-readable wizard XP / regions / timestamp details
+  QString savedTimestampUtc;
   std::filesystem::path path;
 };
 
@@ -229,7 +230,9 @@ std::optional<PureNativeCampaignState> loadPureNativeCampaignFile(
     const std::filesystem::path &filePath,
     QString *errorOut = nullptr);
 
-std::vector<CampaignSaveEntry> listPureNativeCampaignSaves(const std::filesystem::path &saveDir);
+std::vector<CampaignSaveEntry> listPureNativeCampaignSaves(
+    const std::filesystem::path &saveDir,
+    std::size_t *corruptSkippedOut = nullptr);
 
 struct PureNativeCampaignPreferences {
   static constexpr int kSchemaVersion = 1;

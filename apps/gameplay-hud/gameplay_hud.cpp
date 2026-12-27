@@ -144,6 +144,7 @@ GameplayHudWidget::GameplayHudWidget(QWidget *viewport, QWidget *parent)
           &GameplayHudWidget::saveRequested);
   connect(missionOverlay_, &MissionOverlay::loadRequested, this,
           &GameplayHudWidget::loadRequested);
+  updateCompactChrome();
 }
 
 void GameplayHudWidget::applySnapshot(const HudSnapshot &snapshot) {
@@ -185,17 +186,20 @@ void GameplayHudWidget::resizeEvent(QResizeEvent *event) {
 }
 
 void GameplayHudWidget::updateCompactChrome() {
-  const bool compact = width() <= 720 || height() <= 520;
+  const bool tiny = width() <= 720 || height() <= 520;
+  const bool classic800 = !tiny && (width() <= 860 || height() <= 640);
   if (minimap_) {
-    if (compact) {
+    if (tiny) {
       minimap_->setFixedSize(104, 104);
+    } else if (classic800) {
+      minimap_->setFixedSize(112, 112);
     } else {
       minimap_->setMinimumSize(136, 136);
       minimap_->setMaximumSize(168, 168);
     }
   }
   if (manaOrb_) {
-    const int orbSz = compact ? 76 : 96;
+    const int orbSz = tiny ? 76 : (classic800 ? 80 : 96);
     if (manaOrb_->width() != orbSz || manaOrb_->height() != orbSz)
       manaOrb_->setFixedSize(orbSz, orbSz);
   }

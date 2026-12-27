@@ -747,6 +747,7 @@ bool PureNativeCampaignWindow::launchQuickBattle(
       savePreferences();
     }
   };
+  spec.onAudioMuteToggled = [this](bool muted) { setCampaignMusicMuted(muted); };
 
   try {
     battle_ = createEmbeddedPureNativeBattle(std::move(spec), stack_);

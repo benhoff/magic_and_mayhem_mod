@@ -18,6 +18,7 @@ public:
     QString selectedSaveId() const;
     void setSaveDetails(const QString& details);
     void setOriginalOverwriteConfirmation(bool enabled){originalOverwriteConfirmation_=enabled;}
+    void setExternalConfirmations(bool enabled){externalConfirmations_=enabled;}
     QRect contentRect() const;
     void focusSelection();
 signals:
@@ -50,5 +51,6 @@ private:
     QPointer<QMessageBox> confirmation_;
     quint64 revision_ = 0;
     bool originalOverwriteConfirmation_=false;
+    bool externalConfirmations_=false;
     QRect headingRectangle_, listRectangle_, editRectangle_, saveRectangle_, cancelRectangle_, deleteRectangle_;
 };

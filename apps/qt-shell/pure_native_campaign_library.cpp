@@ -261,6 +261,7 @@ bool PureNativeCampaignWindow::watchReplay(const std::filesystem::path &path, QS
       savePreferences();
     }
   };
+  spec.onAudioMuteToggled = [this](bool muted) { setCampaignMusicMuted(muted); };
 
   try {
     battle_ = createEmbeddedPureNativeBattle(std::move(spec), stack_);
@@ -387,6 +388,7 @@ bool PureNativeCampaignWindow::resumeCheckpoint(const std::filesystem::path &pat
       savePreferences();
     }
   };
+  spec.onAudioMuteToggled = [this](bool muted) { setCampaignMusicMuted(muted); };
 
   try {
     battle_ = createEmbeddedPureNativeBattle(std::move(spec), stack_);
