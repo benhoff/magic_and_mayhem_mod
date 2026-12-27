@@ -113,6 +113,7 @@ enum OracleRecordKind {
   ORACLE_REC_MISSION_MILESTONE = 28u,
   ORACLE_REC_PLAYER_ITEM = 29u,
   ORACLE_REC_QB_PLAYER_STATE = 30u,
+  ORACLE_REC_FOW_HASH = 31u,
 };
 
 /* Shared simulation status bitmask (matches native tools & Python decoders) */
@@ -203,6 +204,7 @@ static uint32_t g_last_cam_meta = 0xffffffffu;
 static uint32_t g_last_sp_flags = 0xffffffffu;
 static uint32_t g_last_sp_event = 0xffffffffu;
 static uint32_t g_last_sim_snap_tick = 0xffffffffu;
+static uint32_t g_last_fow_hash_tick = 0xffffffffu;
 static uint32_t g_sim_records_written = 0;
 static uint32_t g_last_evt_scan_tick = 0xffffffffu;
 static uint32_t g_evt_last_state[256];
@@ -2198,6 +2200,89 @@ static void sample_sim_state_snapshot(uint32_t tick) {
   ++g_sim_records_written;
 }
 
+static uint32_t fnv1a_32_fow_grid(uint32_t ptr, uint32_t byte_len, uint32_t *out_lit) {
+  if (out_lit)
+    *out_lit = 0u;
+  if (ptr < 0x00010000u || ptr > 0x7fff0000u || byte_len == 0u || byte_len > 1048576u ||
+      byte_len > (0x7fff0000u - ptr)) {
+    return 0u;
+  }
+  const volatile uint8_t *p = (const volatile uint8_t *)(uintptr_t)ptr;
+  uint32_t h = 2166136261u;
+  uint32_t lit = 0u;
+  for (uint32_t i = 0u; i < byte_len; ++i) {
+    uint8_t b = p[i];
+    h ^= (uint32_t)b;
+    h *= 16777619u;
+    if ((int8_t)b > -127)
+      ++lit;
+  }
+  if (out_lit)
+    *out_lit = lit;
+  return h;
+}
+
+static void sample_fow_hash(uint32_t tick) {
+  if (tick == 0u || tick == g_last_fow_hash_tick)
+    return;
+  g_last_fow_hash_tick = tick;
+
+  /* g_map (0x006c5490): +0x7cc displayGrid, +0x7d4 fowSnapshot, +0x7dc shroudGrid,
+   * +0x7e0 gridByteSize = w*h*((d+1)/2), +0x642e fowDirectToDisplay. */
+  uint32_t grid_bytes = read_u32_safe(0x006c5c70u);
+  uint32_t shroud_ptr = read_u32_safe(0x006c5c6cu);
+  uint8_t fow_direct = read_u8_safe(0x006cb8beu);
+  uint32_t fow_ptr = read_u32_safe(fow_direct ? 0x006c5c5cu : 0x006c5c64u);
+  uint32_t fow_subtick = read_u32_safe(0x006e8d90u) & 0x0fu;
+  int32_t local_raw = (int32_t)read_u32_safe(0x00644520u);
+  uint32_t local_packed = (local_raw >= 0 && local_raw < 8) ? (uint32_t)local_raw : 0x0fu;
+
+  uint32_t shroud_explored = 0u;
+  uint32_t shroud_hash = fnv1a_32_fow_grid(shroud_ptr, grid_bytes, &shroud_explored);
+  uint32_t fow_lit = 0u;
+  uint32_t fow_hash = fnv1a_32_fow_grid(fow_ptr, grid_bytes, &fow_lit);
+
+  /* Per-owner tactical creature visibility counts ([creature + 0x24 + owner*4] != 0). */
+  uint32_t vis_owner[8];
+  for (uint32_t o = 0u; o < 8u; ++o)
+    vis_owner[o] = 0u;
+  uint32_t creatures_base = read_u32_safe(0x006def58u);
+  uint32_t creature_cap = read_u32_safe(0x006def5cu);
+  uint32_t creature_hi = read_u32_safe(0x006df180u);
+  if (creatures_base >= 0x00010000u && creature_cap > 0u && creature_cap <= 512u) {
+    uint32_t limit = creature_hi;
+    if (limit > creature_cap)
+      limit = creature_cap;
+    if (limit > 256u)
+      limit = 256u;
+    for (uint32_t slot = 0u; slot < limit; ++slot) {
+      uint32_t cptr = creatures_base + slot * 0xe4bu;
+      if (read_u32_safe(cptr + 0x04u) == 0u)
+        continue;
+      if (read_u32_safe(cptr + 0x00u) != slot)
+        continue;
+      int32_t hp_signed = (int32_t)read_u32_safe(cptr + 0xe4u);
+      if (hp_signed <= 0)
+        continue;
+      for (uint32_t o = 0u; o < 8u; ++o) {
+        if (read_u32_safe(cptr + 0x24u + o * 4u) != 0u && vis_owner[o] < 255u)
+          ++vis_owner[o];
+      }
+    }
+  }
+
+  struct OracleRecord frec;
+  frec.kind = ORACLE_REC_FOW_HASH;
+  frec.tick = tick;
+  frec.a = shroud_hash;
+  frec.b = fow_hash;
+  frec.c = shroud_explored;
+  frec.d = (fow_lit & 0x00ffffffu) | (fow_subtick << 24) | (local_packed << 28);
+  frec.e = vis_owner[0] | (vis_owner[1] << 8) | (vis_owner[2] << 16) | (vis_owner[3] << 24);
+  frec.f = vis_owner[4] | (vis_owner[5] << 8) | (vis_owner[6] << 16) | (vis_owner[7] << 24);
+  write_record(&frec);
+}
+
 static void sample_world_deltas(uint32_t tick) {
   if (tick == 0u || tick == g_last_world_delta_tick)
     return;
@@ -2851,6 +2936,8 @@ void oracle_on_world_update(uint32_t ecx_this, uint32_t *esp_entry) {
   sample_active_effect_trajectories(tick);
   /* Sample per-tick wizard/creature/PoP/status simulation snapshot once per simulation tick. */
   sample_sim_state_snapshot(tick);
+  /* Sample per-tick FOW shroud/live grid FNV-1a hashes & per-owner visibility counts. */
+  sample_fow_hash(tick);
   /* Sample per-tick terrain cell (kind/door/hazard flags) and WorldObject/artifact deltas. */
   sample_world_deltas(tick);
   /* Track every EVT event state / remainingActions transition across the mission. */

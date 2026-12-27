@@ -36,6 +36,17 @@ def test_prng_and_cmd_binary_decoding():
     buf += struct.pack("<8I", v4.REC_EFFECT_POS, 8, (2 << 16) | 3, 71, 336, 2288, 72, 10 | (71 << 8) | (4 << 16))
     buf += struct.pack("<8I", v4.REC_TERRAIN_DELTA, 10, 8 | (50 << 8) | (7 << 16), 120 | (0 << 16), 0x0180 | (0x0000 << 16), 0, 0, 0)
     buf += struct.pack("<8I", v4.REC_WORLD_OBJ_DELTA, 12, 3 | (4 << 16), 14 | (53 << 8) | (4 << 16) | (2 << 24), 1, 0, 0, 0)
+    buf += struct.pack(
+        "<8I",
+        v4.REC_FOW_HASH,
+        15,
+        0x12345678,
+        0x9ABCDEF0,
+        412,
+        520 | (3 << 24) | (0 << 28),
+        5 | (2 << 8) | (1 << 16) | (0 << 24),
+        0 | (0 << 8) | (0 << 16) | (0 << 24),
+    )
 
     dec = v4.decode_oracle_v4_bin(bytes(buf))
     assert len(dec["prngSeeds"]) == 1
@@ -57,6 +68,17 @@ def test_prng_and_cmd_binary_decoding():
     assert dec["terrainDeltas"][0] == {"tick": 10, "cell": [8, 50, 7], "prevKind": 120, "kind": 0, "prevFlags": 0x0180, "flags": 0}
     assert len(dec["worldObjectDeltas"]) == 1
     assert dec["worldObjectDeltas"][0] == {"tick": 12, "slot": 3, "objectId": 4, "event": "despawn", "cell": [14, 53, 4], "charges": 1}
+    assert len(dec["fowHashes"]) == 1
+    assert dec["fowHashes"][0] == {
+        "tick": 15,
+        "shroudHash": "0x12345678",
+        "fowHash": "0x9abcdef0",
+        "shroudExplored": 412,
+        "fowLit": 520,
+        "fowSubTick": 3,
+        "localPlayer": 0,
+        "visByOwner": [5, 2, 1, 0, 0, 0, 0, 0],
+    }
 
 
 def test_exact_first_tick_first_field_divergence(micro_mod):
@@ -287,6 +309,43 @@ def test_exact_first_tick_first_field_divergence(micro_mod):
     assert d_s2["firstSound2dDivergence"]["native"] == []
     s2_n["sounds2d"] = [{"tick": 3, "soundId": 1044, "source": "portal_open"}]
     assert micro_mod.diff_micro_traces(s2_w, s2_n, compare_sounds_2d=True)["exactMatch"] is True
+
+    # Optional per-tick FOW grid hash & per-owner visibility comparison (REC_FOW_HASH)
+    fw_w = copy.deepcopy(wine)
+    fw_n = copy.deepcopy(wine)
+    base_fow = {
+        "tick": 2,
+        "shroudHash": "0x11223344",
+        "fowHash": "0x55667788",
+        "shroudExplored": 412,
+        "fowLit": 520,
+        "fowSubTick": 1,
+        "localPlayer": 0,
+        "visByOwner": [3, 1, 0, 0, 0, 0, 0, 0],
+    }
+    fw_w["fowHashes"] = [dict(base_fow)]
+    fw_n["fowHashes"] = [dict(base_fow)]
+    assert micro_mod.diff_micro_traces(fw_w, fw_n, compare_fow=True)["exactMatch"] is True
+    fw_n["fowHashes"][0]["shroudHash"] = "0xdeadbeef"
+    fw_n["fowHashes"][0]["shroudExplored"] = 498
+    assert micro_mod.diff_micro_traces(fw_w, fw_n, compare_fow=False)["exactMatch"] is True
+    d_fw_sh = micro_mod.diff_micro_traces(fw_w, fw_n, compare_fow=True)
+    assert d_fw_sh["exactMatch"] is False
+    assert d_fw_sh["firstFowDivergence"]["tick"] == 2
+    assert d_fw_sh["firstFowDivergence"]["field"] == "shroudGrid"
+    assert d_fw_sh["firstFowDivergence"]["wine"]["explored"] == 412
+    assert d_fw_sh["firstFowDivergence"]["native"]["explored"] == 498
+    fw_n["fowHashes"][0]["shroudHash"] = base_fow["shroudHash"]
+    fw_n["fowHashes"][0]["shroudExplored"] = base_fow["shroudExplored"]
+    fw_n["fowHashes"][0]["visByOwner"] = [4, 1, 0, 0, 0, 0, 0, 0]
+    d_fw_vis = micro_mod.diff_micro_traces(fw_w, fw_n, compare_fow=True)
+    assert d_fw_vis["exactMatch"] is False
+    assert d_fw_vis["firstFowDivergence"]["field"] == "visByOwner"
+    fw_n["fowHashes"][0]["visByOwner"] = list(base_fow["visByOwner"])
+    fw_n["fowHashes"][0]["fowHash"] = "0xbad00001"
+    d_fw_fg = micro_mod.diff_micro_traces(fw_w, fw_n, compare_fow=True)
+    assert d_fw_fg["exactMatch"] is False
+    assert d_fw_fg["firstFowDivergence"]["field"] == "fowGrid"
 
 
 def test_native_micro_determinism_and_commands(micro_mod):

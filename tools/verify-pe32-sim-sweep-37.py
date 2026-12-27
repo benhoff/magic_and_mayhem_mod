@@ -361,14 +361,16 @@ def evaluate_locked_extra_channels(
     compare_effect_positions: bool = True,
     compare_anim_sequences: bool = True,
     compare_sounds_2d: bool = True,
+    compare_fow: bool = True,
 ) -> dict[str, Any]:
-    """Compare effectPositions, animSequences, and sounds2d on the AI-lock prefix [t_start+1..locked_end].
+    """Compare effectPositions, animSequences, sounds2d, and FOW hashes on the AI-lock prefix [t_start+1..locked_end].
 
     Bounding to locked_end = (first_div_t - 1) avoids false positives from rival-AI
-    drift at or after first_div_t while catching any trajectory, creature-animation, or
-    direct 2D sound parity bug occurring while the core simulation is bit-locked.
+    drift at or after first_div_t while catching any trajectory, creature-animation,
+    direct 2D sound, or FOW shroud/visibility parity bug occurring while the core
+    simulation is bit-locked.
     """
-    any_enabled = compare_effect_positions or compare_anim_sequences or compare_sounds_2d
+    any_enabled = compare_effect_positions or compare_anim_sequences or compare_sounds_2d or compare_fow
     locked_end = (first_div_t - 1) if first_div_t is not None else t_end
     if not any_enabled or locked_end < (t_start + 1):
         return {
@@ -378,6 +380,7 @@ def evaluate_locked_extra_channels(
             "firstEffectPosDivergence": None,
             "firstAnimDivergence": None,
             "firstSound2dDivergence": None,
+            "firstFowDivergence": None,
         }
     ex_diff = micro_diff.diff_micro_traces(
         wine_seg,
@@ -398,12 +401,14 @@ def evaluate_locked_extra_channels(
         compare_world_deltas=False,
         compare_inventory=False,
         compare_evt=False,
+        compare_fow=compare_fow,
     )
     first_ep = ex_diff.get("firstEffectPosDivergence")
     first_an = ex_diff.get("firstAnimDivergence")
     first_s2 = ex_diff.get("firstSound2dDivergence")
+    first_fw = ex_diff.get("firstFowDivergence")
     first_ex = None
-    for cand in (first_ep, first_an, first_s2):
+    for cand in (first_ep, first_an, first_s2, first_fw):
         if cand is not None and (first_ex is None or int(cand["tick"]) < int(first_ex["tick"])):
             first_ex = cand
     return {
@@ -413,6 +418,7 @@ def evaluate_locked_extra_channels(
         "firstEffectPosDivergence": first_ep,
         "firstAnimDivergence": first_an,
         "firstSound2dDivergence": first_s2,
+        "firstFowDivergence": first_fw,
     }
 
 
@@ -436,6 +442,7 @@ def process_one_region(
     compare_effect_positions: bool = True,
     compare_anim_sequences: bool = True,
     compare_sounds_2d: bool = True,
+    compare_fow: bool = True,
     fail_on_extra_channels: bool = True,
     compare_brain_prng: bool = True,
     fail_on_brain_prng: bool = False,
@@ -695,6 +702,7 @@ def process_one_region(
                 compare_effect_positions=compare_effect_positions,
                 compare_anim_sequences=compare_anim_sequences,
                 compare_sounds_2d=compare_sounds_2d,
+                compare_fow=compare_fow,
             )
             brain_res = (
                 evaluate_brain_prng(
@@ -760,6 +768,7 @@ def process_one_region(
                 "firstEffectPosDivergence": extra_res["firstEffectPosDivergence"],
                 "firstAnimDivergence": extra_res["firstAnimDivergence"],
                 "firstSound2dDivergence": extra_res["firstSound2dDivergence"],
+                "firstFowDivergence": extra_res["firstFowDivergence"],
                 "wineBrainPrngDraws": brain_res["wineBrainPrngDraws"],
                 "nativeBrainPrngDraws": brain_res["nativeBrainPrngDraws"],
                 "firstBrainPrngDivergence": brain_res["firstBrainPrngDivergence"],
@@ -993,6 +1002,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-compare-effect-positions", dest="compare_effect_positions", action="store_false", default=True, help="Disable locked-prefix trajectory effectPositions checks")
     ap.add_argument("--no-compare-anim-sequences", dest="compare_anim_sequences", action="store_false", default=True, help="Disable locked-prefix creature body animSequences checks")
     ap.add_argument("--no-compare-sounds-2d", dest="compare_sounds_2d", action="store_false", default=True, help="Disable locked-prefix direct gameplay sounds2d checks")
+    ap.add_argument("--no-compare-fow", dest="compare_fow", action="store_false", default=True, help="Disable locked-prefix FOW shroud/live grid hash & per-owner visibility checks")
     ap.add_argument("--no-fail-on-extra-channels", dest="fail_on_extra_channels", action="store_false", default=True, help="Report locked-prefix extra-channel divergences without failing segments")
     ap.add_argument("--no-compare-brain-prng", dest="compare_brain_prng", action="store_false", default=True, help="Disable OwnerBrain AI PRNG (0x006a29d8) diagnostic diffing")
     ap.add_argument("--fail-on-brain-prng", action="store_true", default=False, help="Treat OwnerBrain AI PRNG (0x006a29d8) divergences as SIM_FAIL")
@@ -1111,6 +1121,7 @@ def main(argv: list[str] | None = None) -> int:
                     compare_effect_positions=args.compare_effect_positions,
                     compare_anim_sequences=args.compare_anim_sequences,
                     compare_sounds_2d=args.compare_sounds_2d,
+                    compare_fow=args.compare_fow,
                     fail_on_extra_channels=args.fail_on_extra_channels,
                     compare_brain_prng=args.compare_brain_prng,
                     fail_on_brain_prng=args.fail_on_brain_prng,

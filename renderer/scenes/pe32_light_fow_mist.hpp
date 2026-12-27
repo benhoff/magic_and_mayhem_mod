@@ -181,6 +181,8 @@ public:
     std::int8_t fowSnapshotAt(int x, int y, int z) const;
     const std::vector<std::int8_t>& displayGrid() const { return displayGrid_; }
     const std::vector<std::int8_t>& shroudGrid() const { return shroudGrid_; }
+    const std::vector<std::int8_t>& fowSnapshotGrid() const { return fowSnapshot_; }
+    bool fowDirectToDisplay() const { return fowDirectToDisplay_; }
 
     // Exports one Z layer as continuous [0, 255] brightness values for native HUD/FOW draws.
     std::vector<std::uint8_t> exportLayerVisibilityU8(int z) const;

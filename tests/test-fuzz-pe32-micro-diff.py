@@ -677,6 +677,20 @@ def main() -> int:
     )
     assert not rm_ex_bad["passed"] and rm_ex_bad["status"] == "EXTRA_CHANNEL_FAIL"
 
+    # Opt-in FOW grid hash check on evaluate_ai_duel_parity
+    w_duel_fw = copy.deepcopy(w_duel)
+    n_duel_fw = copy.deepcopy(n_duel_ok)
+    w_duel_fw["fowHashes"] = [{"tick": 2, "shroudHash": "0x11111111", "fowHash": "0x22222222", "shroudExplored": 100, "fowLit": 120, "fowSubTick": 1, "localPlayer": 0, "visByOwner": [1, 0, 0, 0, 0, 0, 0, 0]}]
+    n_duel_fw["fowHashes"] = [{"tick": 2, "shroudHash": "0x99999999", "fowHash": "0x22222222", "shroudExplored": 140, "fowLit": 120, "fowSubTick": 1, "localPlayer": 0, "visByOwner": [1, 0, 0, 0, 0, 0, 0, 0]}]
+    assert mod.evaluate_ai_duel_parity(
+        w_duel_fw, n_duel_fw, micro_mod=verify_mod, arena=duel_arena, case=duel_case,
+        compare_fow=False,
+    )["passed"]
+    assert not mod.evaluate_ai_duel_parity(
+        w_duel_fw, n_duel_fw, micro_mod=verify_mod, arena=duel_arena, case=duel_case,
+        compare_fow=True,
+    )["passed"]
+
     print("test-fuzz-pe32-micro-diff: all checks passed")
     return 0
 

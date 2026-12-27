@@ -2652,6 +2652,7 @@ def diff_micro_traces(
     compare_world_deltas: bool = False,
     compare_inventory: bool = False,
     compare_evt: bool = False,
+    compare_fow: bool = False,
 ) -> dict:
     """Exact tick-by-tick diff pinpointing the first tick, first actor/stream, and first field divergence."""
     w_snaps = {int(s["tick"]): s for s in (wine_trace.get("simSnapshots") or [])}
@@ -3076,6 +3077,15 @@ def diff_micro_traces(
     first_world_delta_div = None
     first_inventory_div = None
     first_evt_div = None
+    first_fow_div = None
+    fow_ticks_compared = 0
+    w_fow_by_tick: dict[int, dict] = {}
+    n_fow_by_tick: dict[int, dict] = {}
+    if compare_fow:
+        for ev in wine_trace.get("fowHashes") or []:
+            w_fow_by_tick[int(ev.get("tick", 0))] = ev
+        for ev in native_trace.get("fowHashes") or []:
+            n_fow_by_tick[int(ev.get("tick", 0))] = ev
     w_known_anim_seq: dict[tuple[int, int, int], int] = {}
 
     w_inv_events_by_tick: dict[int, list[dict]] = {}
@@ -3516,6 +3526,59 @@ def diff_micro_traces(
                 if first_evt_div is None:
                     first_evt_div = div
 
+        # 8. Optional per-tick FOW grid hash & per-owner visibility comparison (REC_FOW_HASH)
+        if compare_fow and tick >= eff_delta_min and tick in w_fow_by_tick and tick in n_fow_by_tick:
+            fow_ticks_compared += 1
+            wf = w_fow_by_tick[tick]
+            nf = n_fow_by_tick[tick]
+            w_sh = str(wf.get("shroudHash", "0x00000000")).lower()
+            n_sh = str(nf.get("shroudHash", "0x00000000")).lower()
+            if w_sh != "0x00000000" and n_sh != "0x00000000" and w_sh != n_sh:
+                div = {
+                    "tick": tick,
+                    "category": "fow",
+                    "field": "shroudGrid",
+                    "wine": {"hash": w_sh, "explored": int(wf.get("shroudExplored", 0))},
+                    "native": {"hash": n_sh, "explored": int(nf.get("shroudExplored", 0))},
+                }
+                all_divergences.append(div)
+                if first_fow_div is None:
+                    first_fow_div = div
+            w_fh = str(wf.get("fowHash", "0x00000000")).lower()
+            n_fh = str(nf.get("fowHash", "0x00000000")).lower()
+            if w_fh != "0x00000000" and n_fh != "0x00000000" and w_fh != n_fh:
+                div = {
+                    "tick": tick,
+                    "category": "fow",
+                    "field": "fowGrid",
+                    "wine": {
+                        "hash": w_fh,
+                        "lit": int(wf.get("fowLit", 0)),
+                        "subTick": int(wf.get("fowSubTick", 0)),
+                    },
+                    "native": {
+                        "hash": n_fh,
+                        "lit": int(nf.get("fowLit", 0)),
+                        "subTick": int(nf.get("fowSubTick", 0)),
+                    },
+                }
+                all_divergences.append(div)
+                if first_fow_div is None:
+                    first_fow_div = div
+            w_vis = [int(x) for x in (wf.get("visByOwner") or [])]
+            n_vis = [int(x) for x in (nf.get("visByOwner") or [])]
+            if w_vis and n_vis and w_vis != n_vis:
+                div = {
+                    "tick": tick,
+                    "category": "fow",
+                    "field": "visByOwner",
+                    "wine": w_vis,
+                    "native": n_vis,
+                }
+                all_divergences.append(div)
+                if first_fow_div is None:
+                    first_fow_div = div
+
     # 7b. Mission-level EVT outcomes (victory/defeat/victoryTick/defeatTick/totalExperience)
     if compare_evt and common_ticks:
         end_tick = common_ticks[-1]
@@ -3548,6 +3611,59 @@ def diff_micro_traces(
                 if first_evt_div is None:
                     first_evt_div = div
 
+        # 8. Optional per-tick FOW grid hash & per-owner visibility comparison (REC_FOW_HASH)
+        if compare_fow and tick >= eff_delta_min and tick in w_fow_by_tick and tick in n_fow_by_tick:
+            fow_ticks_compared += 1
+            wf = w_fow_by_tick[tick]
+            nf = n_fow_by_tick[tick]
+            w_sh = str(wf.get("shroudHash", "0x00000000")).lower()
+            n_sh = str(nf.get("shroudHash", "0x00000000")).lower()
+            if w_sh != "0x00000000" and n_sh != "0x00000000" and w_sh != n_sh:
+                div = {
+                    "tick": tick,
+                    "category": "fow",
+                    "field": "shroudGrid",
+                    "wine": {"hash": w_sh, "explored": int(wf.get("shroudExplored", 0))},
+                    "native": {"hash": n_sh, "explored": int(nf.get("shroudExplored", 0))},
+                }
+                all_divergences.append(div)
+                if first_fow_div is None:
+                    first_fow_div = div
+            w_fh = str(wf.get("fowHash", "0x00000000")).lower()
+            n_fh = str(nf.get("fowHash", "0x00000000")).lower()
+            if w_fh != "0x00000000" and n_fh != "0x00000000" and w_fh != n_fh:
+                div = {
+                    "tick": tick,
+                    "category": "fow",
+                    "field": "fowGrid",
+                    "wine": {
+                        "hash": w_fh,
+                        "lit": int(wf.get("fowLit", 0)),
+                        "subTick": int(wf.get("fowSubTick", 0)),
+                    },
+                    "native": {
+                        "hash": n_fh,
+                        "lit": int(nf.get("fowLit", 0)),
+                        "subTick": int(nf.get("fowSubTick", 0)),
+                    },
+                }
+                all_divergences.append(div)
+                if first_fow_div is None:
+                    first_fow_div = div
+            w_vis = [int(x) for x in (wf.get("visByOwner") or [])]
+            n_vis = [int(x) for x in (nf.get("visByOwner") or [])]
+            if w_vis and n_vis and w_vis != n_vis:
+                div = {
+                    "tick": tick,
+                    "category": "fow",
+                    "field": "visByOwner",
+                    "wine": w_vis,
+                    "native": n_vis,
+                }
+                all_divergences.append(div)
+                if first_fow_div is None:
+                    first_fow_div = div
+
     first_div = None
     for cand in (
         first_state_div,
@@ -3562,6 +3678,7 @@ def diff_micro_traces(
         first_world_delta_div,
         first_inventory_div,
         first_evt_div,
+        first_fow_div,
     ):
         if cand is not None and (first_div is None or cand["tick"] < first_div["tick"]):
             first_div = cand
@@ -3591,6 +3708,8 @@ def diff_micro_traces(
         "firstWorldDeltaDivergence": first_world_delta_div,
         "firstInventoryDivergence": first_inventory_div,
         "firstEvtDivergence": first_evt_div,
+        "firstFowDivergence": first_fow_div,
+        "fowTicksCompared": fow_ticks_compared,
         "totalDivergences": len(all_divergences),
         "sampleDivergences": all_divergences[:64],
     }
@@ -4070,6 +4189,7 @@ def run_micro_suite(
     compare_world_deltas: bool = False,
     compare_inventory: bool = False,
     compare_evt: bool = False,
+    compare_fow: bool = False,
 ) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     w_dir = wine_dir or (out_dir / "wine-micro")
@@ -4137,6 +4257,7 @@ def run_micro_suite(
             compare_world_deltas=compare_world_deltas,
             compare_inventory=compare_inventory,
             compare_evt=compare_evt,
+            compare_fow=compare_fow,
         )
         diff["scenario"] = name
         if sc.get("mode") == "ai_parity" and sc.get("checks"):
@@ -4299,6 +4420,12 @@ def main() -> int:
                 default=False,
                 help="Also compare per-tick OwnerBrain fuzzy-AI R250 PRNG draws (0x006a29d8 <-> native stream='brain')",
             )
+            sp.add_argument(
+                "--compare-fow",
+                action="store_true",
+                default=False,
+                help="Also compare per-tick 3D FOW shroud/live grid hashes & per-owner visibility counts (REC_FOW_HASH)",
+            )
         if name == "diff":
             sp.add_argument("--wine-dir", type=Path, required=True)
 
@@ -4376,6 +4503,7 @@ def main() -> int:
         compare_world_deltas=getattr(args, "compare_world_deltas", False),
         compare_inventory=getattr(args, "compare_inventory", False),
         compare_evt=getattr(args, "compare_evt", False),
+        compare_fow=getattr(args, "compare_fow", False),
     )
     if any(r["ticksCompared"] == 0 for r in report["scenarios"]):
         return 1

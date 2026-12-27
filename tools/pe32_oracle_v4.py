@@ -77,6 +77,7 @@ REC_WORLD_OBJ_DELTA = 27
 REC_MISSION_MILESTONE = 28
 REC_PLAYER_ITEM = 29
 REC_QB_PLAYER_STATE = 30
+REC_FOW_HASH = 31
 
 WORLD_OBJ_EVENT_NAMES = {
     0: "init",
@@ -247,6 +248,7 @@ def decode_oracle_v4_bin(
     mission_milestones = []
     player_items = []
     qb_player_states = []
+    fow_hashes = []
     prng_seeds = []
     prng_draws = []
     commands_injected = []
@@ -734,6 +736,26 @@ def decode_oracle_v4_bin(
                 "wizHp": e,
                 "activeManaSprites": f,
             })
+        elif kind == REC_FOW_HASH:
+            fow_hashes.append({
+                "tick": tick,
+                "shroudHash": f"0x{a:08x}",
+                "fowHash": f"0x{b:08x}",
+                "shroudExplored": c_val,
+                "fowLit": d & 0x00FFFFFF,
+                "fowSubTick": (d >> 24) & 0x0F,
+                "localPlayer": (d >> 28) & 0x0F,
+                "visByOwner": [
+                    e & 0xFF,
+                    (e >> 8) & 0xFF,
+                    (e >> 16) & 0xFF,
+                    (e >> 24) & 0xFF,
+                    f & 0xFF,
+                    (f >> 8) & 0xFF,
+                    (f >> 16) & 0xFF,
+                    (f >> 24) & 0xFF,
+                ],
+            })
 
     # Attach matrices to creatureDefs
     for sp, entry in creature_defs.items():
@@ -794,6 +816,7 @@ def decode_oracle_v4_bin(
         "missionMilestones": mission_milestones,
         "playerItems": player_items,
         "qbPlayerStates": qb_player_states,
+        "fowHashes": fow_hashes,
         "outcome": outcome,
         "victory": victory,
         "defeat": defeat,

@@ -239,8 +239,32 @@ def test_evaluate_locked_extra_channels(sweep_mod, micro_mod) -> None:
         compare_effect_positions=False,
         compare_anim_sequences=False,
         compare_sounds_2d=False,
+        compare_fow=False,
     )
     assert res_all_off["checkedTicks"] == 0 and res_all_off["passed"] is True
+
+    # 7b. Locked-prefix FOW shroud/visibility hash check (and boundary isolation at first_div_t).
+    fw_w = copy.deepcopy(base_w)
+    fw_n = copy.deepcopy(base_n)
+    fw_w["fowHashes"] = [
+        {"tick": 26, "shroudHash": "0x11111111", "fowHash": "0x22222222", "shroudExplored": 100, "fowLit": 120, "fowSubTick": 1, "localPlayer": 0, "visByOwner": [1, 0, 0, 0, 0, 0, 0, 0]},
+        {"tick": 28, "shroudHash": "0x33333333", "fowHash": "0x44444444", "shroudExplored": 110, "fowLit": 130, "fowSubTick": 3, "localPlayer": 0, "visByOwner": [1, 0, 0, 0, 0, 0, 0, 0]},
+    ]
+    fw_n["fowHashes"] = copy.deepcopy(fw_w["fowHashes"])
+    fw_n["fowHashes"][1]["shroudHash"] = "0xdeadbeef"
+    # Divergence at tick 28 == first_div_t must be ignored; divergence at tick 26 inside locked prefix must fail.
+    res_fw_bd = sweep_mod.evaluate_locked_extra_channels(
+        fw_w, fw_n, micro_diff=micro_mod, t_start=t_start, t_end=t_end, first_div_t=28,
+    )
+    assert res_fw_bd["passed"] is True and res_fw_bd["firstFowDivergence"] is None
+    fw_n["fowHashes"][0]["shroudHash"] = "0xbadf0001"
+    res_fw_fail = sweep_mod.evaluate_locked_extra_channels(
+        fw_w, fw_n, micro_diff=micro_mod, t_start=t_start, t_end=t_end, first_div_t=28,
+    )
+    assert res_fw_fail["passed"] is False and res_fw_fail["firstFowDivergence"]["tick"] == 26
+    assert sweep_mod.evaluate_locked_extra_channels(
+        fw_w, fw_n, micro_diff=micro_mod, t_start=t_start, t_end=t_end, first_div_t=28, compare_fow=False,
+    )["passed"] is True
 
     # 8. OwnerBrain AI PRNG (0x006a29d8 <-> native stream="brain") diagnostic evaluation.
     br_w = copy.deepcopy(base_w)
@@ -283,6 +307,7 @@ def test_cli_signature_and_leaderboard(sweep_mod) -> None:
         ("compare_effect_positions", True),
         ("compare_anim_sequences", True),
         ("compare_sounds_2d", True),
+        ("compare_fow", True),
         ("fail_on_extra_channels", True),
         ("compare_brain_prng", True),
         ("fail_on_brain_prng", False),
@@ -302,6 +327,7 @@ def test_cli_signature_and_leaderboard(sweep_mod) -> None:
         "--no-compare-effect-positions",
         "--no-compare-anim-sequences",
         "--no-compare-sounds-2d",
+        "--no-compare-fow",
         "--no-fail-on-extra-channels",
         "--no-compare-brain-prng",
         "--fail-on-brain-prng",

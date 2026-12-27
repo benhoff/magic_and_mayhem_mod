@@ -14,11 +14,13 @@
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_sources.hpp"
 #include "../../game/simulation/pe32_sound_tables.hpp"
+#include "../../renderer/scenes/pe32_light_fow_mist.hpp"
 #include "campaign_mission.hpp"
 #include "species.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -955,6 +957,7 @@ int runMicroDiff(const fs::path &install,
   std::ostringstream sounds3dJson;
   std::ostringstream sounds2dJson;
   std::ostringstream animSeqJson;
+  std::ostringstream fowHashesJson;
   std::ostringstream audioCuesJson;
   std::ostringstream terrainDeltasJson;
   std::ostringstream worldObjectDeltasJson;
@@ -968,6 +971,7 @@ int runMicroDiff(const fs::path &install,
   bool firstSound3d = true;
   bool firstSound2d = true;
   bool firstAnimSeq = true;
+  bool firstFowHash = true;
   bool firstAudioCue = true;
   bool firstTerrainDelta = true;
   bool firstWorldObjDelta = true;
@@ -1221,6 +1225,128 @@ int runMicroDiff(const fs::path &install,
     ticksJson << "]}";
   };
 
+  // Exact PE32 5-buffer 3D toroidal FOW compositor (0x004f27a0) + per-owner tactical
+  // creature visibility counts for headless ORACLE_REC_FOW_HASH parity diffing.
+  std::optional<mnm::render::Pe32LightFowGrid> fowGrid;
+  {
+    const auto dims = mission.continuation().world.dimensions;
+    if (dims.x > 0 && dims.y > 0 && dims.z > 0) {
+      fowGrid.emplace(dims.x, dims.y, dims.z, mnm::render::Pe32LightConfig::retailDefaults());
+      const auto &savedShroud = mission.savedFowShroudGrid();
+      const std::size_t expectedShroud =
+          std::size_t(dims.x) * std::size_t(dims.y) * std::size_t(fowGrid->halfDepth());
+      if (savedShroud.size() == expectedShroud) {
+        fowGrid->loadShroudGrid(savedShroud);
+        if (mission.savedWorldCounter() > 0u) {
+          fowGrid->setFowSubTick(int(
+              (mission.savedWorldCounter() + baseTick) %
+              std::uint32_t(mnm::render::kPe32FowAmortizedTicks)));
+        }
+      }
+    }
+  }
+  std::size_t consumedFowStamps = mission.illuminationStamps().size();
+  auto fnv1a32FowGrid = [](const std::vector<std::int8_t> &grid, std::uint32_t &outLit) -> std::uint32_t {
+    outLit = 0u;
+    if (grid.empty())
+      return 0u;
+    std::uint32_t h = 2166136261u;
+    for (std::int8_t sv : grid) {
+      const std::uint8_t b = static_cast<std::uint8_t>(sv);
+      h ^= static_cast<std::uint32_t>(b);
+      h *= 16777619u;
+      if (sv > -127)
+        ++outLit;
+    }
+    return h;
+  };
+  auto stepFowGridFor = [&](const cs::Continuation &snapC) {
+    if (!fowGrid)
+      return;
+    const int localOwner =
+        (snapC.world.localOwner >= 0 && snapC.world.localOwner < 8) ? snapC.world.localOwner : 0;
+    std::vector<mnm::render::Pe32FowUnitProbe> probes;
+    probes.reserve(snapC.world.creatures.size() + snapC.native.observationPoints.size());
+    for (const auto &cr : snapC.world.creatures) {
+      if (!cr.ai.active || cr.ai.health == 0)
+        continue;
+      probes.push_back({cr.ai.position.x, cr.ai.position.y, cr.ai.position.z,
+                        cr.ai.owner, true, true, mnm::render::kPe32FowRadiusIndex});
+    }
+    for (const auto &op : snapC.native.observationPoints) {
+      if (!op.permanent && op.remaining == 0)
+        continue;
+      probes.push_back({op.position.x, op.position.y, op.position.z,
+                        op.owner, true, true, mnm::render::kPe32FowRadiusIndex});
+    }
+    mnm::render::Pe32VisionRelations rel;
+    rel.localPlayer = localOwner;
+    rel.alliedSharedVision = [&](int owner, int local) -> bool {
+      if (owner < 0 || owner >= 8 || local < 0 || local >= 8)
+        return false;
+      if (owner == local)
+        return true;
+      if (snapC.world.relation[unsigned(owner)][unsigned(local)] == 0)
+        return false;
+      if (snapC.native.ownerVisibility)
+        return snapC.native.ownerVisibility->sharing[unsigned(owner)][unsigned(local)];
+      return true;
+    };
+    (void)fowGrid->stepTick(probes, rel, {});
+    const auto &stamps = mission.illuminationStamps();
+    while (consumedFowStamps < stamps.size()) {
+      const auto &sc = stamps[consumedFowStamps++];
+      fowGrid->stampImmediateFowReveal(sc.x, sc.y, sc.z, mnm::render::kPe32FowRadiusIndex);
+    }
+  };
+  bool fowGridSteppedOrLoaded = !mission.savedFowShroudGrid().empty();
+  auto emitFowHash = [&](const cs::Continuation &snapC, bool stepAfter) {
+    const int localOwner =
+        (snapC.world.localOwner >= 0 && snapC.world.localOwner < 8) ? snapC.world.localOwner : 0;
+    std::uint32_t shroudExplored = 0u;
+    std::uint32_t shroudHash = 0u;
+    std::uint32_t fowLit = 0u;
+    std::uint32_t fowHash = 0u;
+    int fowSubTick = 0;
+    if (fowGrid && fowGridSteppedOrLoaded) {
+      shroudHash = fnv1a32FowGrid(fowGrid->shroudGrid(), shroudExplored);
+      const auto &committedFow =
+          fowGrid->fowDirectToDisplay() ? fowGrid->displayGrid() : fowGrid->fowSnapshotGrid();
+      fowHash = fnv1a32FowGrid(committedFow, fowLit);
+      fowSubTick = fowGrid->fowSubTick();
+    }
+    std::array<unsigned, 8> visOwner{};
+    for (const auto &cr : snapC.world.creatures) {
+      if (!cr.ai.active || cr.ai.health == 0)
+        continue;
+      for (unsigned o = 0u; o < 8u; ++o) {
+        if (cr.ai.visible[o] != 0 && visOwner[o] < 255u)
+          ++visOwner[o];
+      }
+    }
+    char shBuf[16];
+    char fhBuf[16];
+    std::snprintf(shBuf, sizeof(shBuf), "0x%08x", shroudHash);
+    std::snprintf(fhBuf, sizeof(fhBuf), "0x%08x", fowHash);
+    if (!firstFowHash) fowHashesJson << ",\n";
+    firstFowHash = false;
+    fowHashesJson << "    {\"tick\":" << snapC.native.tick
+                  << ",\"shroudHash\":\"" << shBuf << "\""
+                  << ",\"fowHash\":\"" << fhBuf << "\""
+                  << ",\"shroudExplored\":" << shroudExplored
+                  << ",\"fowLit\":" << fowLit
+                  << ",\"fowSubTick\":" << fowSubTick
+                  << ",\"localPlayer\":" << localOwner
+                  << ",\"visByOwner\":["
+                  << visOwner[0] << "," << visOwner[1] << "," << visOwner[2] << "," << visOwner[3] << ","
+                  << visOwner[4] << "," << visOwner[5] << "," << visOwner[6] << "," << visOwner[7]
+                  << "]}";
+    if (stepAfter) {
+      stepFowGridFor(snapC);
+      fowGridSteppedOrLoaded = true;
+    }
+  };
+
   if (savImportReport) {
     // Emit immediate post-.sav-load snapshot at baseTick (matching Chaos.exe's tick == baseTick
     // snapshot captured right after ORACLE_CMD_SAVE), seed terrain/worldObject delta baselines
@@ -1228,6 +1354,7 @@ int runMicroDiff(const fs::path &install,
     // command so post-save tick baseTick+1 shares the exact R250 PRNG stream with Chaos.exe.
     const auto &loadedC = mission.continuation();
     emitSimSnapshot(loadedC);
+    emitFowHash(loadedC, /*stepAfter=*/true);
     {
       const auto dims = loadedC.world.dimensions;
       const std::size_t expectedCells =
@@ -2301,6 +2428,7 @@ int runMicroDiff(const fs::path &install,
     }
 
     emitSimSnapshot(afterC);
+    emitFowHash(afterC, /*stepAfter=*/true);
     if (stopOnOutcome && mission.outcome() != enc::MissionOutcome::inProgress) {
       if (++postOutcomeTicks >= 3u)
         break;
@@ -2363,6 +2491,7 @@ int runMicroDiff(const fs::path &install,
   *os << "  \"sounds3d\": [\n" << sounds3dJson.str() << "\n  ],\n";
   *os << "  \"sounds2d\": [\n" << sounds2dJson.str() << "\n  ],\n";
   *os << "  \"animSequences\": [\n" << animSeqJson.str() << "\n  ],\n";
+  *os << "  \"fowHashes\": [\n" << fowHashesJson.str() << "\n  ],\n";
   *os << "  \"audioCues\": [\n" << audioCuesJson.str() << "\n  ],\n";
   *os << "  \"terrainDeltas\": [\n" << terrainDeltasJson.str() << "\n  ],\n";
   *os << "  \"worldObjectDeltas\": [\n" << worldObjectDeltasJson.str() << "\n  ],\n";
