@@ -447,16 +447,18 @@ void evaluateEnemyAreaAndTerrainSpells(WizardTacticalContext &ctx, unsigned eid)
   const auto &c = ctx.c;
   const auto &s = ctx.s;
   const auto &v = ctx.v;
-  const auto &wizard = ctx.wizard;
   const auto &e = c.world.creatures[eid];
   const auto &eMetrics = ctx.metricsOf(eid);
   const bool enemyWizard = m::isWizardKind(e.ai.kind);
 
-  for (unsigned aoeSpell : {34u, 88u, 58u, 65u, 75u, 76u, 77u, 81u, 38u}) {
+  for (unsigned aoeSpell : {58u, 65u, 75u, 76u, 77u, 81u, 38u}) {
     if (!ctx.readyNow(aoeSpell))
       continue;
     ctx.brainCostUnits += 1;
-    if (hasActiveEffectForSpell(s, aoeSpell, unsigned(ctx.owner), e.ai.position, 4u))
+    if (hasActiveEffectForSpell(
+            s, aoeSpell, unsigned(ctx.owner), e.ai.position, 4u,
+            ctx.profile.navigationSeal.empty() ? c.world.dimensions
+                                               : m::Extent{0, 0, 0}))
       continue;
     if (aoeSpell == 81u && enemyWizard)
       continue;
@@ -477,8 +479,7 @@ void evaluateEnemyAreaAndTerrainSpells(WizardTacticalContext &ctx, unsigned eid)
         buryFalloff = s.spells[38u].duration;
       rad = std::min(unsigned(buryPower / std::max(1, buryFalloff)), 9u);
     }
-    const bool selfHarming = (aoeSpell == 34u || aoeSpell == 88u || aoeSpell == 58u ||
-                              aoeSpell == 65u || aoeSpell == 75u);
+    const bool selfHarming = (aoeSpell == 58u || aoeSpell == 65u || aoeSpell == 75u);
     const unsigned safetyRad = selfHarming ? (rad + 1u) : 0u;
     const m::Cell aoeAim =
         (aoeSpell == 65u) ? ctx.findTotemHazardCell(e.ai.position, 65u) : e.ai.position;
@@ -492,43 +493,22 @@ void evaluateEnemyAreaAndTerrainSpells(WizardTacticalContext &ctx, unsigned eid)
             mapDims, wrapToroidal)) {
       continue;
     }
-    // Bombardment (34/88) casts directly without stand-search (owner_campaign_bombardment.cpp).
-    ResolvedStand st;
-    if (aoeSpell == 34u || aoeSpell == 88u) {
-      if (!ctx.inRangeCell(aoeSpell, aoeAim) ||
-          withinRadius(wizard.ai.position, aoeAim, safetyRad))
-        continue;
-      st = {true, wizard.ai.position, 0};
-    } else {
-      st = ctx.resolveSpellStand(aoeSpell, eid, aoeAim, false, true, safetyRad,
-                                 aoeSpell == 65u ? 100 : 50);
-      if (!st.found)
-        continue;
-    }
-    const unsigned castDist = cellChebyshev(st.stand, aoeAim);
-    // Meteor Shower (34) and Bury (38) filter affected enemies/allies through
-    // Chaos.exe 0x004571c0/0x004558b0 -> 0x0049f6e0/0x0049f7e0 3D blast-wave attenuation.
-    // Group 4 collectors: 0x004100b0/0x00411be0 open-sky (Storm Lightning 88),
-    // 0x00410390/0x00411d20 non-undead (Pestilence 65), 0x00410ea0/0x00412500
-    // undead-only (Bury 38), 0x0040ff50/0x00411ab0 3D range (Fire/Tornado/Judgement).
+    const ResolvedStand st = ctx.resolveSpellStand(
+        aoeSpell, eid, aoeAim, false, true, safetyRad, aoeSpell == 65u ? 100 : 50);
+    if (!st.found)
+      continue;
+    const unsigned castDist =
+        wrapToroidal ? cellChebyshevWrapped(st.stand, aoeAim, dims)
+                     : cellChebyshev(st.stand, aoeAim);
+    // Bury (38) filters affected enemies/allies through
+    // Chaos.exe 0x004558b0 -> 0x0049f6e0/0x0049f7e0 3D blast-wave attenuation.
+    // Group 4 collectors: 0x00410390/0x00411d20 non-undead (Pestilence 65),
+    // 0x00410ea0/0x00412500 undead-only (Bury 38),
+    // 0x0040ff50/0x00411ab0 3D range (Fire/Tornado/Judgement).
     std::vector<game::Pe32AiCreatureMetrics> affEnemies;
     std::vector<game::Pe32AiCreatureMetrics> affAllies;
     std::int32_t buryNetImpact = 0;
-    if (aoeSpell == 34u) {
-      const std::int32_t mDmg =
-          (34u < s.spellMeta.size() && s.spellMeta[34u].damage > 0)
-              ? s.spellMeta[34u].damage
-              : 80;
-      const auto wave =
-          propagateNativeBlastWaveCached(c, ctx.profile, aoeAim, mDmg, 10, false);
-      affEnemies = ctx.collectBlastExposedMetrics(ctx.enemies, aoeAim, rad, wave);
-      affAllies = ctx.collectBlastExposedMetrics(ctx.allies, aoeAim, rad, wave);
-    } else if (aoeSpell == 88u) {
-      affEnemies = ctx.collectPe32ObsGroup(
-          ctx.enemies, aoeAim, rad, game::pe32AiObsFilterForOpenSky(false));
-      affAllies = ctx.collectPe32ObsGroup(
-          ctx.allies, aoeAim, rad, game::pe32AiObsFilterForOpenSky(true));
-    } else if (aoeSpell == 65u) {
+    if (aoeSpell == 65u) {
       affEnemies = ctx.collectPe32ObsGroup(
           ctx.enemies, aoeAim, rad, game::pe32AiObsFilterForPestilence(false));
       affAllies = ctx.collectPe32ObsGroup(
@@ -625,22 +605,7 @@ void evaluateEnemyAreaAndTerrainSpells(WizardTacticalContext &ctx, unsigned eid)
     ai.cast = ctx.makeCastCommon(aoeSpell, castDist, st.travelTicks);
 
     game::Pe32AiSpellEvalResult ev{};
-    if (aoeSpell == 34u || aoeSpell == 88u) {
-      const std::int32_t dmg =
-          (aoeSpell < s.spells.size() && s.spells[aoeSpell].magnitude > 0)
-              ? s.spells[aoeSpell].magnitude
-              : 35;
-      // Exact PE32 0x00414BC0 hostile/allied totem count in bombardment radius.
-      const std::int32_t hostileTotems = game::pe32AiCountTotemsInRange(
-          ctx.activeTotemEntries, {aoeAim.x, aoeAim.y, aoeAim.z}, int(rad), true,
-          mapDims, wrapToroidal);
-      const std::int32_t alliedTotems = game::pe32AiCountTotemsInRange(
-          ctx.activeTotemEntries, {aoeAim.x, aoeAim.y, aoeAim.z}, int(rad), false,
-          mapDims, wrapToroidal);
-      const std::int32_t wDmg = (3 * dmg) / 2;
-      ai.netImpact = (hostileTotems - alliedTotems) * wDmg;
-      ev = game::pe32AiScoreBombardment(aoeSpell == 34u, ai, ctx.aiSlots);
-    } else if (aoeSpell == 58u) {
+    if (aoeSpell == 58u) {
       const std::int32_t fireVal =
           (58u < s.spells.size() && s.spells[58u].magnitude > 0)
               ? s.spells[58u].magnitude
@@ -1060,6 +1025,119 @@ void evaluateHostileTotemFallback(WizardTacticalContext &ctx) {
 
 } // namespace
 
+// Exact Chaos.exe 0x004473a0 (Storm Lightning 88) & 0x00448100 (Meteor Shower 34):
+// Bombardment targets 0x00413330 hostile observation cluster centroids (and active
+// hostile totems 69/70) directly without stand-search, rather than evaluating every
+// individual enemy creature tile (owner_campaign_bombardment.cpp).
+void evaluateSpatialBombardmentSpells(
+    WizardTacticalContext &ctx,
+    const std::vector<game::Pe32AiUnitCluster> &enemyClusters) {
+  const auto &c = ctx.c;
+  const auto &s = ctx.s;
+  const auto &v = ctx.v;
+  const auto &wizard = ctx.wizard;
+  const auto dims = c.world.dimensions;
+  const bool wrapToroidal = ctx.profile.navigationSeal.empty();
+  const game::Pe32AiGridCell mapDims{dims.x, dims.y, dims.z};
+
+  for (unsigned aoeSpell : {34u, 88u}) {
+    if (!ctx.readyNow(aoeSpell))
+      continue;
+    const unsigned rad =
+        (aoeSpell < s.spellMeta.size() && s.spellMeta[aoeSpell].radius > 0u)
+            ? s.spellMeta[aoeSpell].radius
+            : 4u;
+    const unsigned safetyRad = rad + 1u;
+    const unsigned overlapRad = (rad + 1u) / 2u;
+    const std::int32_t dmg =
+        (aoeSpell < s.spells.size() && s.spells[aoeSpell].magnitude > 0)
+            ? s.spells[aoeSpell].magnitude
+            : 35;
+
+    auto evalAim = [&](m::Cell aoeAim, unsigned targetSlot, bool observedTotem) {
+      if (!ctx.inRangeCell(aoeSpell, aoeAim))
+        return;
+      if (hasActiveEffectForSpell(
+              s, aoeSpell, unsigned(ctx.owner), aoeAim,
+              std::max(1u, overlapRad),
+              wrapToroidal ? dims : m::Extent{0, 0, 0}))
+        return;
+      const bool tooClose =
+          wrapToroidal
+              ? withinRadiusWrapped(wizard.ai.position, aoeAim, safetyRad, dims)
+              : withinRadius(wizard.ai.position, aoeAim, safetyRad);
+      if (tooClose ||
+          game::pe32AiCasterWillEnterEffect(
+              ctx.casterRouteState, {aoeAim.x, aoeAim.y, aoeAim.z},
+              int(safetyRad), mapDims, wrapToroidal)) {
+        return;
+      }
+      ctx.brainCostUnits += 1;
+      std::vector<game::Pe32AiCreatureMetrics> affEnemies;
+      std::vector<game::Pe32AiCreatureMetrics> affAllies;
+      if (aoeSpell == 34u) {
+        const std::int32_t mDmg =
+            (34u < s.spellMeta.size() && s.spellMeta[34u].damage > 0)
+                ? s.spellMeta[34u].damage
+                : 80;
+        const auto wave =
+            propagateNativeBlastWaveCached(c, ctx.profile, aoeAim, mDmg, 10, false);
+        affEnemies = ctx.collectBlastExposedMetrics(ctx.enemies, aoeAim, rad, wave);
+        affAllies = ctx.collectBlastExposedMetrics(ctx.allies, aoeAim, rad, wave);
+      } else {
+        affEnemies = ctx.collectPe32ObsGroup(
+            ctx.enemies, aoeAim, rad, game::pe32AiObsFilterForOpenSky(false));
+        affAllies = ctx.collectPe32ObsGroup(
+            ctx.allies, aoeAim, rad, game::pe32AiObsFilterForOpenSky(true));
+      }
+      if (!observedTotem && affEnemies.empty())
+        return;
+      const std::int32_t hostileTotems = game::pe32AiCountTotemsInRange(
+          ctx.activeTotemEntries, {aoeAim.x, aoeAim.y, aoeAim.z}, int(rad), true,
+          mapDims, wrapToroidal);
+      const std::int32_t alliedTotems = game::pe32AiCountTotemsInRange(
+          ctx.activeTotemEntries, {aoeAim.x, aoeAim.y, aoeAim.z}, int(rad), false,
+          mapDims, wrapToroidal);
+      const std::int32_t wDmg = (3 * dmg) / 2;
+      const unsigned castDist =
+          wrapToroidal ? cellChebyshevWrapped(wizard.ai.position, aoeAim, dims)
+                       : cellChebyshev(wizard.ai.position, aoeAim);
+      game::Pe32AiAreaSpellInput ai;
+      ai.caster = ctx.casterMetrics();
+      ai.primaryTarget = targetSlot < c.world.creatures.size()
+                             ? ctx.metricsOf(targetSlot)
+                             : ctx.casterMetrics();
+      ai.distance = std::int32_t(castDist);
+      ai.pressured = ctx.wizardPressured;
+      ai.knowsCure = v.learned[41u];
+      ai.maxMana = std::int32_t(v.maximumMana);
+      ai.affectedAllies = std::move(affAllies);
+      ai.affectedEnemies = std::move(affEnemies);
+      ai.contextAllies = ctx.wizardAreaAllies;
+      ai.contextEnemies = ctx.enemyMetrics;
+      ai.ctx = ctx.groupCtx;
+      ai.cast = ctx.makeCastCommon(aoeSpell, castDist, 0);
+      ai.netImpact = (hostileTotems - alliedTotems) * wDmg;
+      const auto ev = game::pe32AiScoreBombardment(aoeSpell == 34u, ai, ctx.aiSlots);
+      if (ev.admissible)
+        ctx.consider(aoeSpell, targetSlot, aoeAim,
+                     WizardTacticalContext::biased(ev.finalScore, ctx.offPref),
+                     0, wizard.ai.position);
+    };
+
+    for (const auto &tot : ctx.activeTotemEntries) {
+      if (tot.alliedToQueryOwner)
+        continue;
+      evalAim(m::Cell{tot.position.x, tot.position.y, tot.position.z}, v.actor, true);
+    }
+    for (const auto &cl : enemyClusters) {
+      const m::Cell clAim{cl.centroid.x, cl.centroid.y, cl.centroid.z};
+      const unsigned targetSlot = cl.members.empty() ? v.actor : cl.members.front();
+      evalAim(clAim, targetSlot, false);
+    }
+  }
+}
+
 void evaluateWizardOffenseAndSpatialSpells(WizardTacticalContext &ctx) {
   // 4. Per-enemy offensive spells, CC, lightning, projectiles, AoE, hazards, terrain.
   for (unsigned eid : ctx.enemies) {
@@ -1073,26 +1151,29 @@ void evaluateWizardOffenseAndSpatialSpells(WizardTacticalContext &ctx) {
   evaluateHostileTotemFallback(ctx);
 
   // 4b. PE32 Brain1 Tactical Spell-Aiming Helpers (0x00414180, 0x00413940, 0x00412630)
+  std::vector<game::Pe32AiUnitCluster> enemyClusters;
+  if (!ctx.enemies.empty()) {
+    std::vector<game::Pe32AiClusterUnit> enemyClusterUnits;
+    enemyClusterUnits.reserve(ctx.enemies.size());
+    for (unsigned eid : ctx.enemies) {
+      const auto &e = ctx.c.world.creatures[eid];
+      const bool flier = e.flag104 != 0u || e.ai.flying != 0u ||
+                         (e.ai.type < ctx.profile.native.types.size() &&
+                          ctx.profile.native.types[e.ai.type].canFly);
+      const int reg =
+          (e.region >= 0 && std::size_t(e.region) < ctx.c.native.regions.size())
+              ? e.region
+              : -1;
+      enemyClusterUnits.push_back({eid, e.ai.position.x, e.ai.position.y,
+                                   e.ai.position.z, flier,
+                                   int(std::max(1u, e.ai.health)), reg});
+    }
+    enemyClusters = clusterOwnerUnitsLive(ctx.c, ctx.profile, enemyClusterUnits);
+  }
+
+  evaluateSpatialBombardmentSpells(ctx, enemyClusters);
   if (ctx.enemies.empty())
     return;
-
-  std::vector<game::Pe32AiClusterUnit> enemyClusterUnits;
-  enemyClusterUnits.reserve(ctx.enemies.size());
-  for (unsigned eid : ctx.enemies) {
-    const auto &e = ctx.c.world.creatures[eid];
-    const bool flier = e.flag104 != 0u || e.ai.flying != 0u ||
-                       (e.ai.type < ctx.profile.native.types.size() &&
-                        ctx.profile.native.types[e.ai.type].canFly);
-    const int reg =
-        (e.region >= 0 && std::size_t(e.region) < ctx.c.native.regions.size())
-            ? e.region
-            : -1;
-    enemyClusterUnits.push_back({eid, e.ai.position.x, e.ai.position.y,
-                                 e.ai.position.z, flier,
-                                 int(std::max(1u, e.ai.health)), reg});
-  }
-  const auto enemyClusters =
-      clusterOwnerUnitsLive(ctx.c, ctx.profile, enemyClusterUnits);
 
   evaluateSpatialEntanglingSpells(ctx, enemyClusters);
   evaluateSpatialSlothSpell(ctx);

@@ -42,9 +42,22 @@ inline unsigned cellChebyshev(m::Cell a, m::Cell b) {
   return unsigned(std::max(std::abs(a.x - b.x), std::abs(a.y - b.y)));
 }
 
+inline unsigned cellChebyshevWrapped(m::Cell a, m::Cell b, m::Extent dims) {
+  const int dx = dims.x > 0 ? game::pe32TorusSignedDelta(a.x, b.x, dims.x) : (b.x - a.x);
+  const int dy = dims.y > 0 ? game::pe32TorusSignedDelta(a.y, b.y, dims.y) : (b.y - a.y);
+  return unsigned(std::max(std::abs(dx), std::abs(dy)));
+}
+
 inline bool withinRadius(m::Cell a, m::Cell b, unsigned radius) {
   const int dx = a.x - b.x;
   const int dy = a.y - b.y;
+  return dx * dx + dy * dy <= int(radius * radius) && std::abs(a.z - b.z) <= 3;
+}
+
+inline bool withinRadiusWrapped(m::Cell a, m::Cell b, unsigned radius,
+                                m::Extent dims) {
+  const int dx = dims.x > 0 ? game::pe32TorusSignedDelta(a.x, b.x, dims.x) : (b.x - a.x);
+  const int dy = dims.y > 0 ? game::pe32TorusSignedDelta(a.y, b.y, dims.y) : (b.y - a.y);
   return dx * dx + dy * dy <= int(radius * radius) && std::abs(a.z - b.z) <= 3;
 }
 
@@ -91,11 +104,17 @@ findOwnerWizardConst(const cs::Continuation &c, int owner) {
 
 inline bool hasActiveEffectForSpell(const cs::NativeWizardState &s,
                                     unsigned spell, unsigned owner,
-                                    m::Cell near, unsigned radius) {
+                                    m::Cell near, unsigned radius,
+                                    m::Extent dims = {0, 0, 0}) {
+  const auto inRad = [&](m::Cell a) {
+    return (dims.x > 0 && dims.y > 0)
+               ? withinRadiusWrapped(a, near, radius, dims)
+               : withinRadius(a, near, radius);
+  };
   for (const auto &e : s.effects) {
     if (!e.active || e.spell != spell || !e.extended)
       continue;
-    if (e.extended->owner == owner && withinRadius(e.extended->aim, near, radius))
+    if (e.extended->owner == owner && inRad(e.extended->aim))
       return true;
   }
   // Bury (38) and restored Disenchant (43) release their parent ET 6 slot on
@@ -104,12 +123,12 @@ inline bool hasActiveEffectForSpell(const cs::NativeWizardState &s,
   // over an already in-flight wave.
   if (spell == 38u) {
     for (const auto &node : s.holyWaterNodes) {
-      if (withinRadius(node.cell, near, radius))
+      if (inRad(node.cell))
         return true;
     }
   } else if (spell == 43u) {
     for (const auto &node : s.disenchantNodes) {
-      if (node.owner == owner && withinRadius(node.cell, near, radius))
+      if (node.owner == owner && inRad(node.cell))
         return true;
     }
   }

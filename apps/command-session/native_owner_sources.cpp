@@ -1094,12 +1094,12 @@ void updateNativeOwnerBrain(Continuation &c,
   };
   const int allocation = computeOwnerBrainAllocation(c, wizard, strategic);
   (void)model::advanceOwnerBrainDriver(*s.driver, storage, allocation, lower);
-  if (pe32RoundRobinWizards && !aiWizardPlannedThisTick && wizard &&
-      s.driver && s.driver->current &&
-      !wizardSourceActor(c, *s.driver->current)) {
+  if (pe32RoundRobinWizards && !aiWizardPlannedThisTick && wizard) {
     // Exact Chaos.exe 0x0046b5e3: Brain 1 (AI wizards) has its own independent
-    // AI_timelimit/2 budget, so Brain 0 retaining an ordinary creature root
-    // across multi-tick regional search must not starve ready AI wizards.
+    // AI_timelimit/2 budget (0x644550), separate from Brain 0 (0x690600), so
+    // Brain 0 working through ordinary creature roots in pendingRoots (whether
+    // retaining s.driver->current or popping one creature root per tick) must
+    // never starve ready AI wizards.
     std::vector<unsigned> readyWizards;
     for (const auto &ctrl : c.native.wizards->controllers) {
       const auto &a = c.world.creatures.at(ctrl.actor);
@@ -1109,15 +1109,27 @@ void updateNativeOwnerBrain(Continuation &c,
         readyWizards.push_back(ctrl.actor);
       }
     }
+    auto wizardCursor = [&](unsigned actor) -> unsigned {
+      for (const auto &ctrl : c.native.wizards->controllers)
+        if (ctrl.actor == actor)
+          return ctrl.cursor;
+      return 0u;
+    };
     std::sort(readyWizards.begin(), readyWizards.end(),
               [&](unsigned lhs, unsigned rhs) {
+                const bool lr = wizardCursor(lhs) > 0u;
+                const bool rr = wizardCursor(rhs) > 0u;
+                if (lr != rr)
+                  return lr;
                 const std::uint32_t lp = wizardPhaseSlotFor(c, lhs);
                 const std::uint32_t rp = wizardPhaseSlotFor(c, rhs);
                 return (lp != rp) ? (lp < rp) : (lhs < rhs);
               });
-    if (!readyWizards.empty()) {
-      int wizBudget = std::max(4, allocation);
-      wizard->plan(readyWizards.front(), wizBudget);
+    int wizBudget = std::max(4, allocation);
+    for (unsigned actor : readyWizards) {
+      if (wizBudget <= 0)
+        break;
+      wizard->plan(actor, wizBudget);
     }
   }
 }

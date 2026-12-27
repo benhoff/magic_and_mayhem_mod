@@ -373,11 +373,16 @@ WizardTacticalContext::WizardTacticalContext(
   evadePref = std::clamp(std::max(wEvade, wRetreat), 0, 200);
 
   closestEnemyPos = wizard.ai.position;
+  const auto dims = c.world.dimensions;
+  const bool wrapToroidal = profile.navigationSeal.empty() && dims.x > 0 && dims.y > 0;
   for (unsigned eid : enemies) {
-    const unsigned d = cellChebyshev(wizard.ai.position, c.world.creatures[eid].ai.position);
+    const auto epos = c.world.creatures[eid].ai.position;
+    const unsigned d =
+        wrapToroidal ? cellChebyshevWrapped(wizard.ai.position, epos, dims)
+                     : cellChebyshev(wizard.ai.position, epos);
     if (d < closestEnemyDist) {
       closestEnemyDist = d;
-      closestEnemyPos = c.world.creatures[eid].ai.position;
+      closestEnemyPos = epos;
     }
   }
   wizardPressured = closestEnemyDist <= 6u || wizard.ai.engaged != 0u;
@@ -472,7 +477,22 @@ unsigned WizardTacticalContext::spellRangeOf(unsigned spell) const {
 }
 
 bool WizardTacticalContext::inRangeCell(unsigned spell, m::Cell targetPos) const {
-  return cellChebyshev(wizard.ai.position, targetPos) <= spellRangeOf(spell);
+  const auto dims = c.world.dimensions;
+  const unsigned rng = spellRangeOf(spell);
+  if (s.economy.originalRules && profile.navigationSeal.empty() && dims.x > 0 && dims.y > 0) {
+    // Exact Chaos.exe 0x004e1400 (canCast range check): 3D sub-tile Euclidean
+    // distance with toroidal XY wrap (< Range * 32).
+    const game::Pe32IntVec3 src{wizard.ai.position.x * 32 + 16,
+                                wizard.ai.position.y * 32 + 16,
+                                wizard.ai.position.z * 16 + 8};
+    const game::Pe32IntVec3 dst{targetPos.x * 32 + 16,
+                                targetPos.y * 32 + 16,
+                                targetPos.z * 16 + 8};
+    return game::pe32IsWithinSubTileRange3D(src, dst, int(rng) * 32, dims.x, dims.y);
+  }
+  if (profile.navigationSeal.empty() && dims.x > 0 && dims.y > 0)
+    return cellChebyshevWrapped(wizard.ai.position, targetPos, dims) <= rng;
+  return cellChebyshev(wizard.ai.position, targetPos) <= rng;
 }
 
 ResolvedStand WizardTacticalContext::resolveSpellStand(

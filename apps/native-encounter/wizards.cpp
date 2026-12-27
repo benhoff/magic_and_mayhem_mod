@@ -791,6 +791,7 @@ void WizardFrame::runPreCreature() {
   advancePreCreatureWizardEffects(c, profile, commands, fx);
   if (s.mixed)
     runMixed();
+  s.pe32Brain1Bootstrap = false;
 }
 
 void WizardFrame::runPostCreatureSpells(

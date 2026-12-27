@@ -482,7 +482,10 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
       }
     }
 
-    if (!ctx.enemies.empty() && combatAlly && ctx.readyNow(42) && am.timer94 == 0 &&
+    // Exact Chaos.exe 0x0045cac0..0x0045cb02 (Blood Lust 42): iterates friendly
+    // combat creatures without requiring visible enemies (pe32AiScoreBloodLust
+    // scores the empty-threat branch with -0.6/+0.6 plus target HTH/LRC metrics).
+    if (combatAlly && ctx.readyNow(42) && am.timer94 == 0 &&
         !hasPendingTargetedSpell(s, 42, aid)) {
       if (const auto st = ctx.resolveSpellStand(42u, aid, a.ai.position, false, true, 0u, 50);
           st.found) {

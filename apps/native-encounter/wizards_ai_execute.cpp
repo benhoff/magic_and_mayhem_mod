@@ -51,8 +51,12 @@ bool WizardFrame::execute(cs::NativeWizardController &v) {
       directTargetBuffSpell && p.target < c.world.creatures.size() &&
       living(c.world.creatures[p.target]) &&
       (p.target == v.actor || inRange(v.actor, p.spell, p.target));
+  // Exact Chaos.exe owner_campaign_bombardment.cpp (0x00457e60 / 0x00456900):
+  // Meteor Shower (34) and Storm Lightning (88) cast directly in-place without
+  // stand-walk or action != 2 gating (even while the wizard is walking).
+  const bool bombardmentSpell = (p.spell == 34u || p.spell == 88u);
   if (!s.spellMeta.empty() && !p.issued && !cs::isSummonSpell(p.spell) &&
-      !inRangeDirectBuff) {
+      !inRangeDirectBuff && !bombardmentSpell) {
     const bool isGround = cs::spellTargetsGround(p.spell);
     const bool actorTargeted = !isGround && p.target < c.world.creatures.size();
     if (actorTargeted && !living(c.world.creatures[p.target])) {
@@ -118,12 +122,13 @@ bool WizardFrame::execute(cs::NativeWizardController &v) {
       return false;
     }
   }
-  if (!s.spellMeta.empty() && !p.issued &&
+  if (!s.economy.originalRules && !s.spellMeta.empty() && !p.issued &&
       (cs::isSummonSpell(p.spell) || wizard.ai.position == p.stand) &&
       wizard.ai.behavior == 2u && !(wizard.destination == p.stand) &&
       wait(v.actor, p.spell, 1) == 0) {
     // Cancel leftover retreat/evasion walk so the wizard finishes its current
-    // micro-step and casts instead of fleeing until the spell task expires.
+    // micro-step and casts instead of fleeing until the spell task expires
+    // (only needed outside originalRules where a.ai.motion blocks prepare()).
     commands.clear(wizard);
     commands.reset(wizard);
   }

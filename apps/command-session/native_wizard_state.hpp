@@ -430,6 +430,11 @@ struct NativeWizardState {
   // partial/retained ticks (0x00415c40), persisted in CMD1 v46 for cold-reload
   // and multi-wizard lockstep determinism.
   std::array<int, 8> brain1UnitsPaid{};
+  // Transient per-continuation flag (not persisted in CMD1): exact Chaos.exe
+  // 0x0046a4b9 / 0x0046b598 one-shot [esi+0x100b0] bootstrap flag set on .sav
+  // load so the first post-load tick runs Brain 1 with unlimited (0x7fffffff)
+  // planning budget just like tick 1 of a fresh battle.
+  bool pe32Brain1Bootstrap = false;
   // Transient per-continuation cache (not persisted in CMD1): exact Chaos.exe
   // 0x0048d679 -> 0x005340b0 Magic Mist per-(x,y) column [minZ, maxZ] extents
   // keyed by (slotIdx<<32)|generation -> (y<<16)|x -> {minZ, maxZ}.

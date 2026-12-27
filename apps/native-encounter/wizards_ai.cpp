@@ -301,13 +301,15 @@ void WizardFrame::selectFullTacticalWizardPlan(cs::NativeWizardController &v,
   // brain retains the wizard on pendingRoots for 1 + brainCostUnits / 7 ticks before
   // installing the winning task.
   const auto &selWizard = c.world.creatures.at(v.actor);
-  // Exact Chaos.exe 0x0046b598: Tick 1 runs with unlimited bootstrap budget (0x7fffffff),
-  // so pre-spawned Quick Battle AI wizards plan & cast immediately on Tick 1; steady-state
-  // multi-tick Brain 1 retention applies from Tick 2 onward.
+  // Exact Chaos.exe 0x0046b598 / 0x0046a4b9: Tick 1 and the first tick after
+  // LoadGame ([esi+0x100b0] == 1) run with unlimited bootstrap budget (0x7fffffff),
+  // so ready AI wizards plan & cast immediately on that tick; steady-state
+  // multi-tick Brain 1 retention applies on subsequent ticks.
   const bool pe32Brain1Budget =
-      s.tick > 1u && s.economy.originalRules && c.native.ownerSources.has_value() &&
-      s.controllers.size() > 1u && selWizard.ai.owner >= 0 &&
-      selWizard.ai.owner < 8 && !c.world.human.at(unsigned(selWizard.ai.owner));
+      s.tick > 1u && !s.pe32Brain1Bootstrap && s.economy.originalRules &&
+      c.native.ownerSources.has_value() && s.controllers.size() > 1u &&
+      selWizard.ai.owner >= 0 && selWizard.ai.owner < 8 &&
+      !c.world.human.at(unsigned(selWizard.ai.owner));
   if (pe32Brain1Budget) {
     // Exact Chaos.exe 0x00415c40: Brain 1 shares a 7-unit planning budget per tick
     // across ready AI wizards (from Tick 2 onward; Tick 1 has unlimited bootstrap

@@ -2917,6 +2917,10 @@ void CampaignMissionSession::restoreSavedDoorStates(
     if (changed) {
       ++c.native.cellEpoch;
       c.native.geometryCache.reset();
+      // Exact Chaos.exe LoadGame (0x0046a4b9 -> 0x0046b598): set the one-shot
+      // Brain 1 bootstrap flag [edi+0x100b0] = 1 so the first post-load tick runs
+      // with unlimited (0x7fffffff) planning budget across all ready AI wizards.
+      c.native.wizards->pe32Brain1Bootstrap = true;
     }
   });
 
@@ -3605,6 +3609,10 @@ CampaignMissionSession::applyOriginalSavedWorld(
           }
         }
       }
+      // Exact Chaos.exe LoadGame (0x0046a4b9 -> 0x0046b598): set the one-shot
+      // Brain 1 bootstrap flag [edi+0x100b0] = 1 so the first post-load tick runs
+      // with unlimited (0x7fffffff) planning budget across all ready AI wizards.
+      c.native.wizards->pe32Brain1Bootstrap = true;
     }
   });
 

@@ -13413,6 +13413,141 @@ void testFuzzFrontier661To680Parity(const std::filesystem::path &install) {
   }
 }
 
+void testGreekEarlyAiDriftParityFixes(const std::filesystem::path &install) {
+  // 1. Toroidal-seam SPELL_88 (Storm Lightning): exact 0x004e1400 3D Euclidean range
+  //    rejects Chebyshev-in-range / Euclidean-out-of-range targets across the seam
+  //    (40x40 map: wrapped dx=19, dy=18 -> Chebyshev=19 <= 24, Euclidean=26.2 > 24),
+  //    accepts Euclidean-in-range targets across the seam (wrapped dx=10, dy=8 -> 12.8 <= 24),
+  //    and evaluates 0x00413330 cluster centroids (1 brain unit per cluster, not per enemy).
+  {
+    auto prof = makeTestProfile(install, {1u, 14u}, {{14u, 1}, {14u, 1}}, {88u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 68101);
+    live.mutate([&](cs::Continuation &c) {
+      auto &ctrl = c.native.wizards->controllers[1];
+      ctrl.learned.fill(false);
+      ctrl.learned[88u] = true;
+      c.native.wizards->admission.resource[1] = ctrl.maximumMana * 256u;
+      const auto d = c.world.dimensions;
+      // Place AI wizard 1 at (2, d.y - 4, 2) and enemy across Y seam at (21, d.y - 22, 2):
+      // on 40x40: wrapped dx=19, dy=18 => Chebyshev=19 <= 24, Euclidean=26.2 > 24 (out of range).
+      const int wy = std::max(2, d.y - 4);
+      const int ey = (wy + 18) % d.y;
+      const int ex = (2 + 19) % d.x;
+      c.world.creatures[1].ai.position = {2, wy, 2};
+      c.world.creatures[1].finePosition = {2 * 32, wy * 32, 2 * 16};
+      c.world.creatures[0].ai.position = {ex, ey, 2};
+      c.world.creatures[0].finePosition = {ex * 32, ey * 32, 2 * 16};
+      c.world.creatures[0].ai.visible[1] = 30;
+      for (unsigned i = 2; i < c.world.creatures.size(); ++i)
+        c.world.creatures[i].ai.visible[1] = 0;
+    });
+    const auto outOfRangePlan = encounter::selectFullWizardTacticalPlan(
+        live.continuation(), prof, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(!outOfRangePlan.has_value() || outOfRangePlan->spell != 88u,
+            "SPELL_88 must reject wrapped dx=19,dy=18 (Euclidean 26.2 > 24, 0x004e1400)");
+
+    // Move enemy cluster across Y seam to (12, 4, 2): wrapped dx=10, dy=8 => Euclidean=12.8 <= 24.
+    // Place 2 enemies in the same cluster and verify 1 cluster eval (low brainCostUnits).
+    live.mutate([&](cs::Continuation &c) {
+      const auto d = c.world.dimensions;
+      c.world.creatures[0].ai.position = {12, 4, 2};
+      c.world.creatures[0].finePosition = {12 * 32, 4 * 32, 2 * 16};
+      c.world.creatures[0].ai.visible[1] = 30;
+      if (c.world.creatures.size() > 2u && c.world.creatures[2].ai.owner == 0) {
+        c.world.creatures[2].ai.position = {13, 4, 2};
+        c.world.creatures[2].finePosition = {13 * 32, 4 * 32, 2 * 16};
+        c.world.creatures[2].ai.visible[1] = 30;
+      }
+      // Ensure open sky above enemy cells so 0x00522610 admits them.
+      if (c.native.cells.size() >= std::size_t(d.x) * std::size_t(d.y) * std::size_t(d.z)) {
+        for (int x : {12, 13}) {
+          for (int z = 3; z < d.z; ++z) {
+            const std::size_t idx =
+                (std::size_t(z) * std::size_t(d.y) + 4u) * std::size_t(d.x) + std::size_t(x);
+            c.native.cells[idx].kind = 0u;
+          }
+        }
+      }
+    });
+    int costUnits = 0;
+    const auto inRangePlan = encounter::selectFullWizardTacticalPlan(
+        live.continuation(), prof, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; }, &costUnits);
+    require(inRangePlan.has_value() && inRangePlan->spell == 88u,
+            "SPELL_88 must accept wrapped dx=10,dy=8 across seam (Euclidean 12.8 <= 24, 0x004e1400)");
+    require(costUnits <= 4,
+            "Spatial Bombardment (0x004473a0 -> 0x00413330) must evaluate cluster centroids, not every enemy");
+  }
+
+  // 2. Blood Lust (SPELL_42, 0x0045cac0..0x0045cb02): admits owned combat allies even
+  //    when no hostile enemies are visible (ctx.enemies.empty()), scoring Troll positively.
+  {
+    auto prof = makeTestProfile(install, {21u}, {{21u, 1}}, {42u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 68102);
+    live.mutate([&](cs::Continuation &c) {
+      auto &ctrl = c.native.wizards->controllers[1];
+      ctrl.learned.fill(false);
+      ctrl.learned[42u] = true;
+      c.native.wizards->admission.resource[1] = ctrl.maximumMana * 256u;
+      for (auto &cr : c.world.creatures) {
+        if (cr.ai.owner != 1)
+          cr.ai.visible[1] = 0;
+      }
+      // Position AI wizard 1 and an owned Troll adjacent with zero visible enemies.
+      for (auto &cr : c.world.creatures) {
+        if (cr.ai.owner == 1 && cr.ai.slot != 1u && cr.ai.active && cr.ai.health > 0) {
+          cr.ai.position = {c.world.creatures[1].ai.position.x + 1,
+                            c.world.creatures[1].ai.position.y,
+                            c.world.creatures[1].ai.position.z};
+          cr.finePosition = {cr.ai.position.x * 32, cr.ai.position.y * 32, cr.ai.position.z * 16};
+          c.maintenance[cr.ai.slot].timer94 = 0u;
+        }
+      }
+    });
+    const auto blPlan = encounter::selectFullWizardTacticalPlan(
+        live.continuation(), prof, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(blPlan.has_value() && blPlan->spell == 42u,
+            "Blood Lust (42) must evaluate friendly combat allies with zero visible enemies (0x0045cac0)");
+  }
+
+  // 3. Walking AI wizard casting summon under originalRules does NOT cancel its active walk,
+  //    and one-shot pe32Brain1Bootstrap (0x0046a4b9 -> 0x0046b598) clears after 1 tick.
+  {
+    auto prof = makeTestProfile(install, {1u}, {}, {1u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 68103);
+    const auto wPos = live.continuation().world.creatures[1].ai.position;
+    const m::Cell walkDest{std::clamp(wPos.x + 4, 2, live.continuation().world.dimensions.x - 3),
+                           wPos.y, wPos.z};
+    live.mutate([&](cs::Continuation &c) {
+      c.native.wizards->pe32Brain1Bootstrap = true;
+      auto &ctrl = c.native.wizards->controllers[1];
+      ctrl.learned.fill(false);
+      ctrl.learned[1u] = true;
+      ctrl.nextThink = 0u;
+      c.native.wizards->admission.resource[1] = ctrl.maximumMana * 256u;
+      auto &w = c.world.creatures[1];
+      w.ai.behavior = 2u;
+      w.destination = walkDest;
+      w.routePhase = 1u;
+    });
+    live.step();
+    const auto &after = live.continuation();
+    require(!after.native.wizards->pe32Brain1Bootstrap,
+            "pe32Brain1Bootstrap must clear after its one-shot post-load tick (0x0046b5bc)");
+    require(after.world.creatures[1].ai.behavior == 2u &&
+                after.world.creatures[1].destination == walkDest,
+            "Walking AI wizard casting summon under originalRules must preserve active walk (0x0057baea)");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -13489,7 +13624,8 @@ int main(int argc, char **argv) try {
   run("SavContinueAllDifficultyParity", testSavContinueAllDifficultyParity);
   run("Dim2ThirtySevenRegionParityFixes", testDim2ThirtySevenRegionParityFixes);
   run("FuzzFrontier661To680Parity", testFuzzFrontier661To680Parity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 63 parity suites passed\n";
+  run("GreekEarlyAiDriftParityFixes", testGreekEarlyAiDriftParityFixes);
+  std::cout << "pure-native-spell-artifact-parity-test: all 64 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";
