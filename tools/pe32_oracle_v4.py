@@ -13,6 +13,8 @@ from __future__ import annotations
 import atexit
 import configparser
 import ctypes as c
+from contextlib import contextmanager
+import gzip
 import hashlib
 import importlib.util
 import json
@@ -213,9 +215,19 @@ def load_tool_module(name: str, rel_path: str):
     return mod
 
 
-def decode_oracle_v4_bin(data: bytes) -> dict:
-    """Decode MNMORCL1 v1..v4 binary stream into structured simulation, PRNG, cmd, and init tables."""
-    if len(data) < 16 or data[:8] != b"MNMORCL1":
+def decode_oracle_v4_bin(
+    data: bytes | memoryview,
+    *,
+    min_tick: int | None = None,
+    max_tick: int | None = None,
+) -> dict:
+    """Decode MNMORCL1 v1..v4 binary stream into structured simulation, PRNG, cmd, and init tables.
+
+    When min_tick / max_tick are specified, only records in that tick window are retained
+    (always keeping REC_INIT, and keeping REC_CMD_INJECTED from min_tick - 2 so 2-tick
+    NetClient delay commands crossing the segment start are preserved).
+    """
+    if len(data) < 16 or bytes(data[:8]) != b"MNMORCL1":
         raise ValueError("Invalid MNMORCL1 oracle log header")
     version, rec_size = struct.unpack_from("<II", data, 8)
     if version not in (1, 2, 3, 4) or rec_size != 32:
@@ -271,8 +283,18 @@ def decode_oracle_v4_bin(data: bytes) -> dict:
             sim_by_tick[t] = entry
         return entry
 
+    cmd_min_tick = (min_tick - 2) if min_tick is not None else None
     for off in range(16, len(data) - 31, 32):
         kind, tick, a, b, c_val, d, e, f = struct.unpack_from("<8I", data, off)
+        if kind != REC_INIT:
+            if max_tick is not None and tick > max_tick:
+                continue
+            if min_tick is not None:
+                if kind == REC_CMD_INJECTED:
+                    if tick < cmd_min_tick:
+                        continue
+                elif tick < min_tick:
+                    continue
         if kind == REC_INIT:
             init_info = {
                 "version": version,
@@ -670,6 +692,7 @@ def decode_oracle_v4_bin(data: bytes) -> dict:
                 "a0": b & 0xFFFF,
                 "a1": (b >> 16) & 0xFFFF,
                 "a2": _i32(c_val),
+                "a3": d & 0xFFFF,
                 "accepted": bool(f),
             })
         elif kind == REC_TERRAIN_DELTA:
@@ -787,6 +810,239 @@ def decode_oracle_v4_bin(data: bytes) -> dict:
     }
 
 
+def compress_oracle_bin(src: Path, out_dir: Path, stem: str = "oracle.bin") -> Path:
+    """Compress raw MNMORCL1 binary trace into .zst (preferred) or .gz, deleting raw src."""
+    src = Path(src).resolve()
+    out_dir = Path(out_dir).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    zstd_bin = shutil.which("zstd")
+    if zstd_bin:
+        dst = out_dir / f"{stem}.zst"
+        subprocess.run(
+            [zstd_bin, "-3", "-q", "-f", "--rm", str(src), "-o", str(dst)],
+            check=True,
+        )
+        return dst
+    dst = out_dir / f"{stem}.gz"
+    with src.open("rb") as fi, gzip.open(dst, "wb", compresslevel=5) as fo:
+        shutil.copyfileobj(fi, fo, length=1024 * 1024)
+    src.unlink(missing_ok=True)
+    return dst
+
+
+@contextmanager
+def open_oracle_bin_uncompressed(path: Path):
+    """Yield an uncompressed oracle.bin Path (decompressing .zst/.gz to a temp file if needed)."""
+    p = Path(path).resolve()
+    if p.suffix == ".zst":
+        zstd_bin = shutil.which("zstd")
+        if not zstd_bin:
+            raise RuntimeError(f"zstd binary required to read {p}")
+        with tempfile.TemporaryDirectory(prefix="mnm-orc-zst-", dir="/tmp") as td:
+            raw = Path(td) / "oracle.bin"
+            subprocess.run([zstd_bin, "-d", "-q", "-f", str(p), "-o", str(raw)], check=True)
+            yield raw
+    elif p.suffix == ".gz":
+        with tempfile.TemporaryDirectory(prefix="mnm-orc-gz-", dir="/tmp") as td:
+            raw = Path(td) / "oracle.bin"
+            with gzip.open(p, "rb") as fi, raw.open("wb") as fo:
+                shutil.copyfileobj(fi, fo, length=1024 * 1024)
+            yield raw
+    else:
+        yield p
+
+
+def scan_oracle_v4_file(raw_path: Path) -> dict[str, Any]:
+    """Single-pass streaming scan of an uncompressed MNMORCL1 file (constant RAM).
+
+    Returns save events, world-tick repeat counts (for SpeechBox pause alignment),
+    outcome summary, and a coarse (tick, byte_offset) index for fast windowed seeks.
+    """
+    raw_path = Path(raw_path).resolve()
+    file_size = raw_path.stat().st_size
+    if file_size < 16:
+        raise ValueError(f"MNMORCL1 file too small: {raw_path} ({file_size} bytes)")
+
+    init_info = None
+    save_events: list[dict[str, Any]] = []
+    world_tick_counts: dict[int, int] = {}
+    player_item_history: list[dict[str, Any]] = []
+    max_tick = 0
+    victory = False
+    defeat = False
+    victory_tick: int | None = None
+    defeat_tick: int | None = None
+    total_experience = 0
+    record_count = 0
+    tick_index: list[tuple[int, int]] = []
+    last_indexed_tick = -1
+
+    chunk_bytes = 4 * 1024 * 1024  # multiple of 32
+    with raw_path.open("rb") as fh:
+        hdr = fh.read(16)
+        if hdr[:8] != b"MNMORCL1":
+            raise ValueError(f"Invalid MNMORCL1 header in {raw_path}")
+        version, rec_size = struct.unpack_from("<II", hdr, 8)
+        if version not in (1, 2, 3, 4) or rec_size != 32:
+            raise ValueError(f"Unsupported MNMORCL1 version={version} rec_size={rec_size}")
+
+        cur_off = 16
+        while True:
+            buf = fh.read(chunk_bytes)
+            if not buf:
+                break
+            usable = (len(buf) // 32) * 32
+            for off in range(0, usable, 32):
+                kind, tick, a, b, c_val, d, e, f = struct.unpack_from("<8I", buf, off)
+                rec_off = cur_off + off
+                record_count += 1
+                if tick > max_tick:
+                    max_tick = tick
+                if kind in (REC_SIM_WORLD, REC_WORLD_TICK) and tick > last_indexed_tick:
+                    if last_indexed_tick < 0 or (tick - last_indexed_tick) >= 25:
+                        tick_index.append((tick, rec_off))
+                        last_indexed_tick = tick
+                if kind == REC_INIT:
+                    init_info = {
+                        "version": version,
+                        "installedMask": a,
+                        "expectedHooks": b,
+                        "targetBuild": f"0x{c_val:08x}",
+                        "tickCountMs": d,
+                        "v4Flags": e,
+                        "seedOverride": f,
+                    }
+                elif kind == REC_WORLD_TICK:
+                    world_tick_counts[tick] = world_tick_counts.get(tick, 0) + 1
+                elif kind == REC_PLAYER_ITEM:
+                    src_name = (
+                        "exp_item_gained"
+                        if a == 1
+                        else ("inventory_clear" if a == 3 else "inventory")
+                    )
+                    if src_name != "exp_item_gained":
+                        player_item_history.append({
+                            "tick": tick,
+                            "source": src_name,
+                            "itemId": _i32(b),
+                            "chargesOrPoints": _i32(c_val),
+                            "slotOrIndex": d,
+                            "invCount": e,
+                            "charges": f,
+                        })
+                elif kind == REC_CMD_INJECTED:
+                    kind_id = (a >> 16) & 0xFFFF
+                    if kind_id == 7:  # save
+                        save_events.append({
+                            "index": a & 0xFFFF,
+                            "tick": tick,
+                            "slot": b & 0xFFFF,
+                            "inflight": (b >> 16) & 0xFFFF,
+                            "normAnim": _i32(c_val),
+                            "reseedVal": d & 0xFFFF,
+                            "accepted": bool(f),
+                        })
+                elif kind == REC_MISSION_MILESTONE:
+                    v_now = (a & 0xFF) != 0
+                    d_now = ((a >> 16) & 0xFF) != 0
+                    victory = v_now
+                    defeat = d_now
+                    if v_now:
+                        victory_tick = tick
+                    elif victory_tick is not None:
+                        victory_tick = None
+                    if d_now:
+                        defeat_tick = tick
+                    elif defeat_tick is not None:
+                        defeat_tick = None
+                    total_experience = _i32(b)
+            cur_off += usable
+
+    outcome = "victory" if victory else ("defeat" if defeat else "inProgress")
+    return {
+        "init": init_info,
+        "fileSizeBytes": file_size,
+        "recordCount": record_count,
+        "maxTick": max_tick,
+        "outcome": outcome,
+        "victory": victory,
+        "defeat": defeat,
+        "victoryTick": victory_tick,
+        "defeatTick": defeat_tick,
+        "totalExperience": total_experience,
+        "saveEvents": save_events,
+        "worldTickCounts": world_tick_counts,
+        "playerItemHistory": player_item_history,
+        "tickIndex": tick_index,
+    }
+
+
+def decode_oracle_v4_window(
+    raw_path: Path,
+    *,
+    min_tick: int,
+    max_tick: int,
+    tick_index: list[tuple[int, int]] | None = None,
+    player_item_history: list[dict[str, Any]] | None = None,
+) -> dict:
+    """Decode only records in [min_tick, max_tick] from an uncompressed MNMORCL1 file.
+
+    When player_item_history is supplied (from scan_oracle_v4_file), synthesizes
+    the active player inventory slots carried over from ticks < min_tick at tick=min_tick
+    so edge-triggered REC_PLAYER_ITEM records remain accurate for mid-mission windows.
+    """
+    raw_path = Path(raw_path).resolve()
+    file_size = raw_path.stat().st_size
+    start_off = 16
+    end_off = file_size
+    if tick_index:
+        # Back up ~2 index entries before min_tick to capture all records for min_tick - 2
+        seek_target = max(0, min_tick - 5)
+        for idx_i, (t_idx, b_off) in enumerate(tick_index):
+            if t_idx >= seek_target:
+                start_off = tick_index[max(0, idx_i - 2)][1] if idx_i >= 2 else 16
+                break
+            start_off = b_off
+        stop_target = max_tick + 5
+        for idx_i, (t_idx, b_off) in enumerate(tick_index):
+            if t_idx > stop_target:
+                end_off = b_off
+                break
+
+    with raw_path.open("rb") as fh:
+        hdr = fh.read(16)
+        fh.seek(start_off)
+        body = fh.read(max(0, end_off - start_off))
+    decoded = decode_oracle_v4_bin(hdr + body, min_tick=min_tick, max_tick=max_tick)
+    if player_item_history:
+        carried: dict[int, dict[str, Any]] = {}
+        for ev in player_item_history:
+            if int(ev["tick"]) >= min_tick:
+                break
+            slot_idx = int(ev.get("slotOrIndex", -1))
+            if slot_idx < 0:
+                continue
+            if ev.get("source") == "inventory_clear":
+                carried.pop(slot_idx, None)
+            else:
+                carried[slot_idx] = ev
+        if carried:
+            baseline_events = [
+                {
+                    "tick": min_tick,
+                    "source": "inventory",
+                    "itemId": ev["itemId"],
+                    "chargesOrPoints": ev["chargesOrPoints"],
+                    "slotOrIndex": slot_idx,
+                    "invCount": len(carried),
+                    "charges": ev["charges"],
+                }
+                for slot_idx, ev in sorted(carried.items())
+            ]
+            decoded["playerItems"] = baseline_events + decoded["playerItems"]
+    return decoded
+
+
 def _find_case_insensitive(parent: Path, filename: str) -> Path | None:
     direct = parent / filename
     if direct.is_file():
@@ -865,10 +1121,12 @@ def run_wine_pe32_headless(
     init_dump_tick: int = 1,
     prng_seed: int | None = None,
     log_prng: bool = False,
+    unbounded_log: bool = False,
     command_script: str | None = None,
     auto_dismiss_dialogue: bool = False,
     load_sav_path: Path | None = None,
     save_out_dir: Path | None = None,
+    oracle_bin_out: Path | None = None,
     capture_dir: Path | None = None,
     capture_every_tick: int = 0,
     capture_start_tick: int = 1,
@@ -876,6 +1134,7 @@ def run_wine_pe32_headless(
     decode_trace: bool = True,
     stop_tick: int = 4,
     stop_on_outcome: bool = False,
+    stall_timeout_s: float = 0.0,
     timeout_s: int = 45,
 ) -> dict:
     """Run Chaos.exe under Wine with MnmOracle.dll v4, using engine stop-tick & command injection.
@@ -1032,6 +1291,8 @@ def run_wine_pe32_headless(
             env["MNM_ORACLE_PRNG_SEED"] = str(int(prng_seed))
         if log_prng:
             env["MNM_ORACLE_LOG_PRNG"] = "1"
+        if unbounded_log:
+            env["MNM_ORACLE_UNBOUNDED_LOG"] = "1"
         if command_script is not None:
             env["MNM_ORACLE_CMD_SCRIPT"] = "Z:" + str(cmd_file).replace("/", "\\")
         if stop_tick > 0:
@@ -1213,7 +1474,9 @@ def run_wine_pe32_headless(
         dismiss_attempt = 0
         scan_offset = 16
         max_t = 0
-        last_tick_advance_wall = time.monotonic()
+        t_loop_start = time.monotonic()
+        last_progress_wall = t_loop_start
+        last_tick_advance_wall = t_loop_start
         have_init_hdr = False
         latest_speech_active = False
         latest_speech_closing = False
@@ -1344,6 +1607,18 @@ def run_wine_pe32_headless(
                             if (r_a & 0xFF) != 0 or ((r_a >> 16) & 0xFF) != 0:
                                 outcome_reached = True
                     scan_offset = aligned_end
+                if unbounded_log and on_stream_frame is None and max_t > 0:
+                    now_p = time.monotonic()
+                    if (now_p - last_progress_wall) >= 30.0:
+                        elapsed_p = max(0.001, now_p - t_loop_start)
+                        mb_p = fsize / (1024.0 * 1024.0)
+                        print(
+                            f"[wine-sim] {name}: tick={max_t}/{target_wait_tick} "
+                            f"rate={max_t / elapsed_p:.1f} ticks/s oracle={mb_p:.1f}MB "
+                            f"elapsed={elapsed_p:.0f}s",
+                            flush=True,
+                        )
+                        last_progress_wall = now_p
                 have_init = (not init_dump) or have_init_hdr
                 if auto_dismiss_dialogue and not outcome_reached:
                     now = time.monotonic()
@@ -1368,9 +1643,16 @@ def run_wine_pe32_headless(
                     )
                 )
                 stream_stalled = (
-                    on_stream_frame is not None
-                    and stream_frame_count > 0
-                    and (time.monotonic() - last_tick_advance_wall) >= 45.0
+                    (
+                        on_stream_frame is not None
+                        and stream_frame_count > 0
+                        and (time.monotonic() - last_tick_advance_wall) >= 45.0
+                    )
+                    or (
+                        stall_timeout_s > 0.0
+                        and max_t > 0
+                        and (time.monotonic() - last_tick_advance_wall) >= stall_timeout_s
+                    )
                 )
                 allow_outcome_stop = stop_on_outcome and outcome_reached and (
                     on_stream_frame is None or stream_frame_count >= 5
@@ -1420,13 +1702,24 @@ def run_wine_pe32_headless(
         if decoded is None:
             if decode_trace and oracle_bin.exists() and oracle_bin.stat().st_size >= 48:
                 decoded = decode_oracle_v4_bin(oracle_bin.read_bytes())
-            elif not decode_trace and stream_frame_count > 0:
-                decoded = {"maxTick": max_t, "streamFrameCount": stream_frame_count}
+            elif not decode_trace and (stream_frame_count > 0 or (oracle_bin.exists() and oracle_bin.stat().st_size >= 48)):
+                decoded = {
+                    "maxTick": max_t,
+                    "streamFrameCount": stream_frame_count,
+                    "exitReason": "timeout",
+                    "outcomeReached": outcome_reached,
+                }
 
         if decoded is None:
             raise RuntimeError(f"[{name}] No MNMORCL1 data produced by Chaos.exe")
 
         decoded["streamFrameCount"] = stream_frame_count
+
+        if oracle_bin_out is not None and oracle_bin.is_file():
+            oracle_bin_out = Path(oracle_bin_out).resolve()
+            oracle_bin_out.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(oracle_bin, oracle_bin_out)
+            decoded["oracleBinPath"] = str(oracle_bin_out)
 
         saved_files: list[str] = []
         if save_out_dir is not None:

@@ -251,6 +251,7 @@ static uint32_t g_prng_seed_override_enabled = 0;
 static uint32_t g_prng_seed_override_val = 0;
 static uint32_t g_mapgen_seed_attempt = 0;
 static uint32_t g_log_prng_enabled = 0;
+static uint32_t g_unbounded_log_enabled = 0;
 static uint32_t g_prng_seed_seq = 0;
 static uint32_t g_prng_draw_seq = 0;
 static uint32_t g_stop_tick_cap = 0;
@@ -481,6 +482,9 @@ static void load_command_script(const char *path) {
       int norm_ok = 0;
       int32_t norm_val = parse_i32_token(&p, &norm_ok);
       cmd.a2 = (norm_ok && norm_val > 0) ? 1u : 0u; /* optional 1 => apply Anim::Load seek (0x00465370) */
+      int seed_ok = 0;
+      int32_t seed_val = parse_i32_token(&p, &seed_ok);
+      cmd.a3 = (seed_ok && seed_val > 0) ? (uint32_t)seed_val : 0u; /* optional post-save PRNG reseed */
     } else if (token_eq(word, wlen, "iface")) {
       cmd.kind = ORACLE_CMD_IFACE;
       cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;
@@ -599,7 +603,7 @@ static int is_trajectory_effect_type(uint32_t etype) {
 }
 
 static void sample_camera_and_dialogue(uint32_t tick, int force) {
-  if (g_cam_records_written >= 12000u)
+  if (!g_unbounded_log_enabled && g_cam_records_written >= 12000u)
     return;
   uint32_t cam_col = read_u32_safe(0x00689969u);
   uint32_t cam_row = read_u32_safe(0x0068996du);
@@ -642,7 +646,8 @@ static void sample_camera_and_dialogue(uint32_t tick, int force) {
 }
 
 static void sample_active_effect_trajectories(uint32_t tick) {
-  if (tick == 0u || tick == g_last_effect_pos_tick || g_effect_pos_written >= 24000u)
+  if (tick == 0u || tick == g_last_effect_pos_tick ||
+      (!g_unbounded_log_enabled && g_effect_pos_written >= 24000u))
     return;
   g_last_effect_pos_tick = tick;
 
@@ -1616,6 +1621,26 @@ static void dispatch_scheduled_commands(uint32_t tick) {
               }
             }
           }
+          /* Optional post-save deterministic PRNG reseed (cmd->a3 != 0) so live Wine
+           * continuing past a deferred save shares the exact R250 stream with Native
+           * after loading Save\ms_<slot>.sav and reseeding at actualSaveTick. */
+          if (cmd->a3 != 0u && g_tramp_prng_seed) {
+            SeedFn seed_raw = (SeedFn)g_tramp_prng_seed;
+            static const uint32_t kSimPrngs[3] = {0x006e1ac8u, 0x006574c8u, 0x006a29d8u};
+            for (uint32_t k = 0u; k < 3u; ++k) {
+              seed_raw((void *)(uintptr_t)kSimPrngs[k], cmd->a3);
+              struct OracleRecord srec;
+              srec.kind = ORACLE_REC_PRNG_SEED;
+              srec.tick = tick;
+              srec.a = kSimPrngs[k];
+              srec.b = cmd->a3;
+              srec.c = cmd->a3;
+              srec.d = 0u;
+              srec.e = 2u; /* flag: command-script reseed */
+              srec.f = ++g_prng_seed_seq;
+              write_record(&srec);
+            }
+          }
         }
       }
     } else if (cmd->kind == ORACLE_CMD_IFACE || cmd->kind == ORACLE_CMD_IFACE_EVT) {
@@ -2015,9 +2040,10 @@ static void sample_evt_transitions(uint32_t tick) {
 }
 
 static void sample_sim_state_snapshot(uint32_t tick) {
-  if (tick == 0u || tick == g_last_sim_snap_tick || g_sim_records_written >= 250000u)
+  if (tick == 0u || tick == g_last_sim_snap_tick ||
+      (!g_unbounded_log_enabled && g_sim_records_written >= 250000u))
     return;
-  if (g_sim_records_written >= 200000u && (tick & 1u) != 0u)
+  if (!g_unbounded_log_enabled && g_sim_records_written >= 200000u && (tick & 1u) != 0u)
     return;
   g_last_sim_snap_tick = tick;
 
@@ -2239,7 +2265,7 @@ static void sample_world_deltas(uint32_t tick) {
                   }
                 }
               }
-              if (g_world_delta_records_written < 120000u) {
+              if (g_unbounded_log_enabled || g_world_delta_records_written < 120000u) {
                 struct OracleRecord trec;
                 trec.kind = ORACLE_REC_TERRAIN_DELTA;
                 trec.tick = tick;
@@ -2294,7 +2320,7 @@ static void sample_world_deltas(uint32_t tick) {
       g_wobj_prev[slot].z = (uint8_t)wz;
       g_wobj_prev[slot].object_id = (uint16_t)oid;
       g_wobj_prev[slot].charges = (uint16_t)clamp_u16(charges);
-      if (g_world_delta_records_written < 120000u) {
+      if (g_unbounded_log_enabled || g_world_delta_records_written < 120000u) {
         struct OracleRecord wrec;
         wrec.kind = ORACLE_REC_WORLD_OBJ_DELTA;
         wrec.tick = tick;
@@ -2325,7 +2351,7 @@ static void sample_world_deltas(uint32_t tick) {
     uint32_t charges = active ? read_u32_safe(wp + 0x76u) : 0u;
 
     if (!prev.active && active) {
-      if (g_world_delta_records_written < 120000u) {
+      if (g_unbounded_log_enabled || g_world_delta_records_written < 120000u) {
         struct OracleRecord wrec;
         wrec.kind = ORACLE_REC_WORLD_OBJ_DELTA;
         wrec.tick = tick;
@@ -2339,7 +2365,7 @@ static void sample_world_deltas(uint32_t tick) {
         ++g_world_delta_records_written;
       }
     } else if (prev.active && !active) {
-      if (g_world_delta_records_written < 120000u) {
+      if (g_unbounded_log_enabled || g_world_delta_records_written < 120000u) {
         struct OracleRecord wrec;
         wrec.kind = ORACLE_REC_WORLD_OBJ_DELTA;
         wrec.tick = tick;
@@ -2354,7 +2380,7 @@ static void sample_world_deltas(uint32_t tick) {
         ++g_world_delta_records_written;
       }
     } else if (prev.object_id != (uint16_t)oid) {
-      if (g_world_delta_records_written + 1u < 120000u) {
+      if (g_unbounded_log_enabled || g_world_delta_records_written + 1u < 120000u) {
         struct OracleRecord drec;
         drec.kind = ORACLE_REC_WORLD_OBJ_DELTA;
         drec.tick = tick;
@@ -2379,7 +2405,7 @@ static void sample_world_deltas(uint32_t tick) {
         g_world_delta_records_written += 2u;
       }
     } else if (prev.x != (uint8_t)wx || prev.y != (uint8_t)wy || prev.z != (uint8_t)wz) {
-      if (g_world_delta_records_written < 120000u) {
+      if (g_unbounded_log_enabled || g_world_delta_records_written < 120000u) {
         struct OracleRecord mrec;
         mrec.kind = ORACLE_REC_WORLD_OBJ_DELTA;
         mrec.tick = tick;
@@ -2834,8 +2860,9 @@ void oracle_on_world_update(uint32_t ecx_this, uint32_t *esp_entry) {
   /* Track Quick Battle per-owner kills, deaths, score, lives, respawnTick, and Mana Sprites. */
   sample_qb_player_states(tick);
 
-  /* Log tick 1..120 every tick, then every 5th tick to stay compact on long runs */
-  if (g_world_ticks_seen > 120u && (g_world_ticks_seen % 5u) != 0u)
+  /* Log tick 1..120 every tick, then every 5th tick to stay compact on long runs
+   * (unless unbounded logging is enabled for full-mission SpeechBox/sim tracking). */
+  if (!g_unbounded_log_enabled && g_world_ticks_seen > 120u && (g_world_ticks_seen % 5u) != 0u)
     return;
 
   uint32_t cam_rot = (uint32_t)read_u8_safe(0x00689961u);
@@ -2931,7 +2958,7 @@ void oracle_on_play_sound_3d(uint32_t ecx_this, const uint32_t *esp_entry) {
 }
 
 void oracle_on_anim_start_seq(uint32_t ecx_this, const uint32_t *esp_entry) {
-  if (g_anim_records_written >= 20000u)
+  if (!g_unbounded_log_enabled && g_anim_records_written >= 20000u)
     return;
   uint32_t seq = esp_entry[1];
   uint32_t flags = esp_entry[2];
@@ -3021,7 +3048,7 @@ void oracle_on_prng_seed(uint32_t ecx_this, uint32_t *esp_entry) {
   }
   if (!g_log_prng_enabled && !g_prng_seed_override_enabled)
     return;
-  if (g_prng_seed_seq >= 4096u)
+  if (!g_unbounded_log_enabled && g_prng_seed_seq >= 4096u)
     return;
   struct OracleRecord rec;
   rec.kind = ORACLE_REC_PRNG_SEED;
@@ -3036,7 +3063,7 @@ void oracle_on_prng_seed(uint32_t ecx_this, uint32_t *esp_entry) {
 }
 
 void oracle_on_prng_draw(uint32_t this_ptr, uint32_t caller_va, uint32_t value) {
-  if (!g_log_prng_enabled || g_prng_draw_seq >= 120000u)
+  if (!g_log_prng_enabled || (!g_unbounded_log_enabled && g_prng_draw_seq >= 120000u))
     return;
   if (!is_sim_prng_instance(this_ptr))
     return;
@@ -3150,6 +3177,11 @@ static void read_v4_env_controls(void) {
     uint32_t v = parse_u32_str(buf, &ok);
     if (ok && v != 0u)
       g_log_prng_enabled = 1u;
+  }
+  if (GetEnvironmentVariableA("MNM_ORACLE_UNBOUNDED_LOG", buf, (DWORD)sizeof(buf)) > 0u) {
+    uint32_t v = parse_u32_str(buf, &ok);
+    if (ok && v != 0u)
+      g_unbounded_log_enabled = 1u;
   }
   if (GetEnvironmentVariableA("MNM_ORACLE_STOP_TICK", buf, (DWORD)sizeof(buf)) > 0u) {
     uint32_t v = parse_u32_str(buf, &ok);

@@ -1,0 +1,940 @@
+#!/usr/bin/env python3
+"""Full 37-Region End-to-End Segmented Tick-by-Tick Simulation Parity Sweep.
+
+Runs full campaign missions in headless Wine Chaos.exe (no OpenGL/KWin/Xvfb
+frame capture overhead) with MnmOracle.dll v4 unbounded logging + periodic
+`save <t> <slot> 10 1 <reseed>` re-anchor checkpoints (default every 500 ticks),
+then diffs every segment `[actualSaveTick, nextSaveTick]` tick-by-tick against
+Pure Native (`native-pe32-parity-dump --micro-diff`) across all simulation
+channels (PRNG 0x006e1ac8, fine coords, HP/mana, status masks/timers, EVTs,
+active effects, terrain/world-object deltas, inventory, and command acceptance).
+
+Disk-optimized by design:
+  - Keeps only compressed binary `oracle.bin.zst` (or `.gz`) + periodic `.sav`
+    checkpoints (~250 MB across all 37 regions) for fast offline `--skip-wine`
+    re-verification; never persists multi-GB JSON traces.
+  - Supports `--prune-passing` (< 50 MB total) and enforces a free-disk safety
+    floor before launching each region.
+
+Usage:
+  # Run a single long mission (e.g. Celtic_R8 or Greek_R9):
+  python3 -B tools/verify-pe32-sim-sweep-37.py \
+      --regions Celtic:8 --out working/sim-sweep-37/pilot
+
+  # Offline re-check of all segments after a C++ fix (zero Wine):
+  python3 -B tools/verify-pe32-sim-sweep-37.py \
+      --regions Celtic:8 --out working/sim-sweep-37/pilot --skip-wine
+
+  # Full 37-region sweep with resume:
+  python3 -B tools/verify-pe32-sim-sweep-37.py \
+      --out working/sim-sweep-37/full-37 --resume
+"""
+from __future__ import annotations
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import time
+from typing import Any
+
+TOOLS_DIR = Path(__file__).resolve().parent
+REPO = TOOLS_DIR.parent
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+
+import pe32_oracle_v4 as oracle_v4  # noqa: E402
+
+micro_diff = oracle_v4.load_tool_module("verify_pe32_micro_diff", "tools/verify-pe32-micro-diff.py")
+triple_check = oracle_v4.load_tool_module("verify_pe32_triple_check_37", "tools/verify-pe32-triple-check-37.py")
+
+ALL_37_REGIONS: tuple[tuple[str, int], ...] = oracle_v4.ALL_CAMPAIGN_REGIONS
+
+
+def free_disk_gib(path: Path) -> float:
+    path.mkdir(parents=True, exist_ok=True)
+    return shutil.disk_usage(path).free / (1024.0 ** 3)
+
+
+def dir_size_mb(path: Path) -> float:
+    total = 0
+    if not path.exists():
+        return 0.0
+    for root, _, files in os.walk(path):
+        for fn in files:
+            try:
+                total += (Path(root) / fn).stat().st_size
+            except OSError:
+                pass
+    return round(total / (1024.0 * 1024.0), 2)
+
+
+def region_key(realm: str, region_id: int) -> str:
+    return f"{realm}_R{region_id}"
+
+
+def parse_regions(regions_arg: str | None, realms_arg: list[str] | None) -> list[tuple[str, int]]:
+    if regions_arg is not None and regions_arg.strip().lower() != "all":
+        selected = triple_check.parse_regions_arg(regions_arg)
+    else:
+        selected = list(ALL_37_REGIONS)
+    if realms_arg:
+        realm_set = {r.lower() for r in realms_arg}
+        selected = [(r, rid) for r, rid in selected if r.lower() in realm_set]
+    return selected
+
+
+def resolve_sav_anchor(realm: str, region_id: int) -> tuple[Path, dict[str, Any]]:
+    main_repo = oracle_v4.find_main_repo()
+    rk = region_key(realm, region_id)
+    for base in (main_repo / "working/milestone-sav", main_repo / "working/triple-check-37/sav-corpus"):
+        rdir = base / rk
+        sav = rdir / "saves" / "ms_0.sav"
+        if sav.is_file():
+            mpath = rdir / "manifest.json"
+            manifest = json.loads(mpath.read_text(encoding="utf-8")) if mpath.is_file() else {}
+            return sav.resolve(), manifest
+    raise FileNotFoundError(f"Missing ms_0.sav anchor for {rk}")
+
+
+def resolve_binary(explicit: Path | None, candidates: list[Path], label: str) -> Path:
+    if explicit is not None:
+        if explicit.is_file():
+            return explicit.resolve()
+        raise FileNotFoundError(f"Specified {label} not found: {explicit}")
+    for p in candidates:
+        if p.is_file():
+            return p.resolve()
+    raise FileNotFoundError(f"Could not locate {label}; checked: {[str(c) for c in candidates]}")
+
+
+def inject_periodic_saves_with_reseed(
+    tape_raw: str,
+    base_tick: int,
+    total_ticks: int,
+    reanchor_every: int,
+    base_seed: int,
+    quiet_wait: int = 10,
+    max_cmds: int = 32000,
+) -> tuple[str, list[dict[str, int]]]:
+    """Preserve bot commands at indices 0..M-1 and append `save <t> <slot> <wait> 1 <reseed>`."""
+    save_specs: list[dict[str, int]] = []
+    if reanchor_every > 0:
+        slot = 10
+        t = base_tick + reanchor_every
+        end_t = base_tick + total_ticks - 20
+        while t <= end_t:
+            reseed_val = ((10000 + slot * 97 + base_seed * 13) % 30000) + 1
+            save_specs.append({
+                "scheduledTick": t,
+                "slot": slot,
+                "quietWait": max(0, quiet_wait),
+                "reseedVal": reseed_val,
+            })
+            slot += 1
+            t += reanchor_every
+
+    cmd_budget = max(0, max_cmds - len(save_specs))
+    kept: list[str] = []
+    cmd_count = 0
+    for raw in tape_raw.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith("#"):
+            kept.append(line)
+            continue
+        if cmd_count < cmd_budget:
+            kept.append(line)
+            cmd_count += 1
+
+    for sp in save_specs:
+        kept.append(
+            f"save {sp['scheduledTick']} {sp['slot']} {sp['quietWait']} 1 {sp['reseedVal']}"
+        )
+    return "\n".join(kept) + "\n", save_specs
+
+
+def build_segment_native_tape(
+    tape_raw_text: str,
+    world_tick_counts: dict[int, int],
+    seg_start: int,
+    reseed_val: int | None,
+) -> str:
+    """Keep exact 0-based bot command indices, apply SpeechBox -1 alignment, and append boundary reseed."""
+    out_lines: list[str] = []
+    for raw_line in tape_raw_text.splitlines():
+        s = raw_line.strip()
+        if not s or s.startswith("#"):
+            out_lines.append(raw_line)
+            continue
+        parts = s.split()
+        if len(parts) >= 2 and parts[0] not in ("reseed", "iface", "iface_evt", "give_item", "save"):
+            try:
+                ct = int(parts[1])
+                if ct > seg_start and world_tick_counts.get(ct, 0) >= 2:
+                    parts[1] = str(ct - 1)
+                    out_lines.append(" ".join(parts))
+                    continue
+            except ValueError:
+                pass
+        out_lines.append(raw_line)
+
+    if reseed_val is not None and reseed_val > 0:
+        out_lines.append(f"reseed {seg_start} {reseed_val}")
+    return "\n".join(out_lines) + "\n"
+
+
+def grade_segment_command_acceptance(
+    wine_trace: dict[str, Any],
+    native_trace: dict[str, Any],
+    seg_start: int,
+    cutoff_tick: int,
+    world_tick_counts: dict[int, int],
+) -> dict[str, Any]:
+    """Compare D1 command accepted bit for all script commands issued in [seg_start, cutoff_tick]."""
+    skip_kinds = {"reseed", "save", "capture", "cam", "iface_evt"}
+    w_cmds = [
+        c for c in (wine_trace.get("commandsInjected") or [])
+        if c.get("kind") not in skip_kinds
+        and seg_start <= int(c.get("tick", 0)) <= cutoff_tick
+    ]
+    n_cmds = [
+        c for c in (native_trace.get("commandsInjected") or [])
+        if c.get("kind") not in skip_kinds
+        and seg_start <= int(c.get("tick", 0)) <= cutoff_tick
+    ]
+    w_snaps_by_tick = {
+        int(s.get("tick", -1)): s for s in (wine_trace.get("simSnapshots") or [])
+    }
+
+    w_by_idx = {int(c.get("index", i)): c for i, c in enumerate(w_cmds)}
+    n_by_idx = {int(c.get("index", i)): c for i, c in enumerate(n_cmds)}
+    all_idxs = sorted(set(w_by_idx) | set(n_by_idx))
+    mismatches: list[dict[str, Any]] = []
+    for idx in all_idxs:
+        wc = w_by_idx.get(idx)
+        nc = n_by_idx.get(idx)
+        if wc is None or nc is None:
+            t_ref = int((wc or nc).get("tick", 0))
+            if abs(t_ref - cutoff_tick) <= 2 or abs(t_ref - seg_start) <= 1:
+                continue
+            mismatches.append({
+                "index": idx,
+                "kind": (wc or nc).get("kind"),
+                "tick": t_ref,
+                "wineAccepted": bool(wc.get("accepted")) if wc else None,
+                "nativeAccepted": bool(nc.get("accepted")) if nc else None,
+                "nativeError": nc.get("error") if nc else None,
+            })
+            continue
+        w_acc = bool(wc.get("accepted"))
+        n_acc = bool(nc.get("accepted"))
+        if w_acc != n_acc:
+            if (
+                w_acc
+                and not n_acc
+                and nc.get("error") is None
+                and wc.get("kind") in ("move", "attack", "stop")
+                and wc.get("a0") is not None
+            ):
+                t_cmd = int(wc.get("tick", 0))
+                t_exec = t_cmd + (1 if world_tick_counts.get(t_cmd, 0) >= 2 else 2)
+                prev_snap = w_snaps_by_tick.get(t_exec - 1)
+                if prev_snap is not None:
+                    a0 = int(wc["a0"])
+                    alive_in_wine = any(
+                        int(cr.get("slot", -1)) == a0
+                        for cr in (prev_snap.get("creatures") or [])
+                    )
+                    if not alive_in_wine:
+                        continue
+            mismatches.append({
+                "index": idx,
+                "kind": wc.get("kind"),
+                "tick": int(wc.get("tick", 0)),
+                "wineAccepted": w_acc,
+                "nativeAccepted": n_acc,
+                "nativeError": nc.get("error"),
+            })
+    return {
+        "status": "PASS" if not mismatches else "FAIL",
+        "comparedCount": len(all_idxs),
+        "cutoffTick": cutoff_tick,
+        "mismatchCount": len(mismatches),
+        "mismatches": mismatches[:10],
+    }
+
+
+def find_cached_oracle_bin(reg_dir: Path) -> Path | None:
+    for name in ("oracle.bin.zst", "oracle.bin.gz", "oracle.bin"):
+        p = reg_dir / name
+        if p.is_file():
+            return p
+    return None
+
+
+def summarize_div(div: dict[str, Any] | None) -> str:
+    if not div:
+        return "-"
+    cat = div.get("category", "")
+    fld = div.get("field", "")
+    actor = div.get("actor") or {}
+    slot_key = "wineSlot" if "wineSlot" in actor else ("slot" if "slot" in actor else None)
+    slot_s = (
+        f" slot={actor[slot_key]}(sp={actor.get('species')},own={actor.get('owner')})"
+        if slot_key is not None
+        else ""
+    )
+    w_val = div.get("wine")
+    n_val = div.get("native")
+    w_str = str(w_val)[:36]
+    n_str = str(n_val)[:36]
+    return f"{cat}.{fld}{slot_s} W={w_str} N={n_str}"
+
+
+def process_one_region(
+    realm: str,
+    region_id: int,
+    *,
+    install_dir: Path,
+    out_dir: Path,
+    bot_bin: Path,
+    dump_bin: Path,
+    reanchor_every: int,
+    max_ticks_opt: int,
+    seed: int,
+    quiet_wait: int,
+    timeout_per_region: int,
+    skip_wine: bool,
+    prune_passing: bool,
+    segment_filter: set[int] | None,
+    seg_workers: int = 4,
+) -> dict[str, Any]:
+    t0 = time.monotonic()
+    rk = region_key(realm, region_id)
+    reg_dir = (out_dir / rk).resolve()
+    reg_dir.mkdir(parents=True, exist_ok=True)
+    saves_dir = reg_dir / "saves"
+    saves_dir.mkdir(parents=True, exist_ok=True)
+
+    sav0_path, manifest = resolve_sav_anchor(realm, region_id)
+    difficulty = int(manifest.get("difficulty", 0 if (realm == "Celtic" and region_id == 9) else 1))
+
+    tape_raw_path = reg_dir / "tape_raw.txt"
+    meta_path = reg_dir / "wine_run_meta.json"
+
+    if skip_wine and tape_raw_path.is_file() and meta_path.is_file():
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        base_tick = int(meta["baseTick"])
+        bot_victory = bool(meta["botVictory"])
+        bot_ticks = int(meta["botTicks"])
+        run_ticks = int(meta["runTicks"])
+        tape_raw_text = tape_raw_path.read_text(encoding="ascii")
+        wine_wall_s = float(meta.get("wineWallSeconds", 0.0))
+        wine_exit_reason = str(meta.get("wineExitReason", "cached"))
+        wine_outcome = bool(meta.get("wineOutcome", False))
+    else:
+        to_victory = max_ticks_opt <= 0
+        bot_cmd = [
+            str(bot_bin),
+            str(install_dir),
+            "--realm", realm,
+            "--region", str(region_id),
+            "--difficulty", str(difficulty),
+            "--load-sav", str(sav0_path),
+            "--reseed", str(seed),
+            "--strict-pe32",
+        ]
+        if not to_victory:
+            bot_cmd.extend(["--max-ticks", str(max_ticks_opt)])
+        bot_cmd.extend(["--dump-oracle-script", str(tape_raw_path), "--quiet"])
+        bot_res = subprocess.run(bot_cmd, capture_output=True, text=True)
+        if bot_res.returncode != 0 or not tape_raw_path.is_file():
+            raise RuntimeError(
+                f"[{rk}] bot tape failed (rc={bot_res.returncode}):\n"
+                f"STDOUT:\n{bot_res.stdout}\nSTDERR:\n{bot_res.stderr}"
+            )
+        m_base = re.search(r"baseTick=(\d+)", bot_res.stdout)
+        base_tick = int(m_base.group(1)) if m_base else 25
+        bot_victory = "[VICTORY]" in bot_res.stdout
+        m_bticks = re.search(r"ticks=\s*(\d+)", bot_res.stdout)
+        bot_ticks = int(m_bticks.group(1)) if m_bticks else (max_ticks_opt if max_ticks_opt > 0 else 18000)
+        run_ticks = (bot_ticks + 60) if to_victory else max_ticks_opt
+        tape_raw_text = tape_raw_path.read_text(encoding="ascii")
+
+        tape_wine_text, save_specs = inject_periodic_saves_with_reseed(
+            tape_raw_text, base_tick, run_ticks, reanchor_every, seed, quiet_wait=quiet_wait
+        )
+        (reg_dir / "tape_wine.txt").write_text(tape_wine_text, encoding="ascii")
+
+        cached_oracle = find_cached_oracle_bin(reg_dir)
+        if skip_wine and cached_oracle is not None:
+            wine_wall_s = 0.0
+            wine_exit_reason = "cached"
+            wine_outcome = False
+        else:
+            # Clean any stale oracle.bin.* or ms_*.sav before fresh Wine capture
+            for old in reg_dir.glob("oracle.bin*"):
+                old.unlink(missing_ok=True)
+            for old in saves_dir.glob("ms_*.sav"):
+                old.unlink(missing_ok=True)
+
+            eff_timeout = (
+                timeout_per_region
+                if timeout_per_region > 0
+                else max(600, min(7200, int(run_ticks / 4.0) + 420))
+            )
+            print(
+                f"[{rk}] Running headless Wine: baseTick={base_tick} runTicks={run_ticks} "
+                f"(botVictory={bot_victory}, scheduledSaves={len(save_specs)}, timeout={eff_timeout}s)...",
+                flush=True,
+            )
+            t_w0 = time.monotonic()
+            raw_oracle_out = reg_dir / "oracle.bin"
+            wine_res = oracle_v4.run_wine_pe32_headless(
+                name=f"sim37_{rk}",
+                realm=realm,
+                region_id=region_id,
+                difficulty=difficulty,
+                prng_seed=None,
+                log_prng=True,
+                unbounded_log=True,
+                command_script=tape_wine_text,
+                auto_dismiss_dialogue=True,
+                load_sav_path=sav0_path,
+                save_out_dir=saves_dir,
+                oracle_bin_out=raw_oracle_out,
+                decode_trace=False,
+                stop_on_outcome=False,
+                stop_tick=base_tick + run_ticks + 2,
+                stall_timeout_s=60.0,
+                timeout_s=eff_timeout,
+            )
+            wine_wall_s = round(time.monotonic() - t_w0, 2)
+            wine_exit_reason = str(wine_res.get("exitReason") or "")
+            wine_outcome = bool(wine_res.get("outcomeReached"))
+            if not raw_oracle_out.is_file():
+                raise RuntimeError(f"[{rk}] Wine run did not produce oracle.bin")
+            raw_mb = round(raw_oracle_out.stat().st_size / (1024.0 * 1024.0), 2)
+            comp_path = oracle_v4.compress_oracle_bin(raw_oracle_out, reg_dir, "oracle.bin")
+            comp_mb = round(comp_path.stat().st_size / (1024.0 * 1024.0), 2)
+            print(
+                f"[{rk}] Wine done in {wine_wall_s}s: maxTick={wine_res.get('maxTick')} "
+                f"reason={wine_exit_reason} outcome={wine_outcome} "
+                f"oracle={raw_mb}MB->{comp_mb}MB ({comp_path.name}) "
+                f"savs={len(list(saves_dir.glob('ms_*.sav')))}",
+                flush=True,
+            )
+            meta_path.write_text(
+                json.dumps({
+                    "region": rk,
+                    "realm": realm,
+                    "regionId": region_id,
+                    "difficulty": difficulty,
+                    "seed": seed,
+                    "baseTick": base_tick,
+                    "botVictory": bot_victory,
+                    "botTicks": bot_ticks,
+                    "runTicks": run_ticks,
+                    "reanchorEvery": reanchor_every,
+                    "wineWallSeconds": wine_wall_s,
+                    "wineExitReason": wine_exit_reason,
+                    "wineOutcome": wine_outcome,
+                    "wineMaxTick": int(wine_res.get("maxTick") or 0),
+                }, indent=2) + "\n",
+                encoding="utf-8",
+            )
+
+    oracle_path = find_cached_oracle_bin(reg_dir)
+    if oracle_path is None:
+        raise FileNotFoundError(f"[{rk}] Missing cached oracle.bin(.zst/.gz) in {reg_dir}")
+
+    # Stream-scan & diff every segment against Native
+    t_n0 = time.monotonic()
+    segments_out: list[dict[str, Any]] = []
+    with oracle_v4.open_oracle_bin_uncompressed(oracle_path) as raw_oracle_path:
+        scan = oracle_v4.scan_oracle_v4_file(raw_oracle_path)
+        wt_counts: dict[int, int] = scan["worldTickCounts"]
+        tick_index: list[tuple[int, int]] = scan["tickIndex"]
+        player_item_history: list[dict[str, Any]] = scan["playerItemHistory"]
+        wine_max_tick = int(scan["maxTick"])
+        cap_end_tick = min(wine_max_tick, base_tick + run_ticks)
+
+        # Build ordered segment definitions from initial anchor + accepted periodic saves
+        seg_defs: list[dict[str, Any]] = [{
+            "segment": 0,
+            "slot": 0,
+            "savPath": sav0_path,
+            "tickStart": base_tick,
+            "reseedVal": None,
+            "inflight": 0,
+        }]
+        for ev in sorted(scan["saveEvents"], key=lambda e: int(e["tick"])):
+            if not ev.get("accepted"):
+                continue
+            st = int(ev["tick"])
+            slot = int(ev["slot"])
+            sav_file = saves_dir / f"ms_{slot}.sav"
+            if not sav_file.is_file():
+                continue
+            if st <= seg_defs[-1]["tickStart"] or st >= cap_end_tick:
+                continue
+            seg_defs.append({
+                "segment": len(seg_defs),
+                "slot": slot,
+                "savPath": sav_file,
+                "tickStart": st,
+                "reseedVal": int(ev["reseedVal"]) if int(ev.get("reseedVal", 0)) > 0 else None,
+                "inflight": int(ev.get("inflight", 0)),
+            })
+
+        # Assign tickEnd for each segment
+        for i, sd in enumerate(seg_defs):
+            next_start = seg_defs[i + 1]["tickStart"] if (i + 1) < len(seg_defs) else cap_end_tick
+            sd["tickEnd"] = min(cap_end_tick, next_start)
+
+        active_segs = [
+            sd for sd in seg_defs
+            if (segment_filter is None or int(sd["segment"]) in segment_filter)
+            and (int(sd["tickEnd"]) - int(sd["tickStart"])) > 0
+        ]
+
+        def eval_one_segment(sd: dict[str, Any]) -> dict[str, Any]:
+            seg_idx = int(sd["segment"])
+            t_start = int(sd["tickStart"])
+            t_end = int(sd["tickEnd"])
+            seg_len = t_end - t_start
+
+            ts0 = time.monotonic()
+            wine_seg = oracle_v4.decode_oracle_v4_window(
+                raw_oracle_path,
+                min_tick=t_start,
+                max_tick=t_end,
+                tick_index=tick_index,
+                player_item_history=player_item_history,
+            )
+            seg_native_tape = build_segment_native_tape(
+                tape_raw_text, wt_counts, t_start, sd["reseedVal"]
+            )
+            native_seg = oracle_v4.run_native_micro_diff(
+                clean_dir=install_dir,
+                dump_bin=dump_bin,
+                realm=realm,
+                region_id=region_id,
+                difficulty=difficulty,
+                seed=seed,
+                ticks=t_end,
+                command_delay_ticks=2,
+                command_script=seg_native_tape,
+                sav_path=sd["savPath"],
+                sav_base_tick=t_start,
+            )
+            sim_diff = micro_diff.diff_micro_traces(
+                wine_seg,
+                native_seg,
+                min_tick=t_start,
+                delta_min_tick=t_start + 1,
+                max_ticks=t_end,
+                compare_prng=True,
+                compare_fine=True,
+                compare_status_timers=True,
+                compare_world_summary=True,
+                compare_spell_sounds=False,
+                compare_sounds_3d=False,
+                compare_effects=True,
+                compare_world_deltas=True,
+                compare_inventory=True,
+                compare_evt=True,
+            )
+            d2 = triple_check.classify_sim_prng_diff(wine_seg, sim_diff, t_start, seg_len)
+            first_prng = sim_diff.get("firstPrngDivergence")
+            prng_cutoff = (int(first_prng["tick"]) - 1) if first_prng else t_end
+            d1 = grade_segment_command_acceptance(
+                wine_seg, native_seg, t_start, prng_cutoff, wt_counts
+            )
+
+            first_div_t = d2.get("firstDivergingTick")
+            sav_load_exact = (first_div_t != t_start)
+            if d2["status"] == "PASS" and d1["status"] == "PASS":
+                seg_class = "EXACT"
+            elif d2["status"] == "AI_DRIFT_ONLY" and d1["status"] == "PASS":
+                seg_class = "AI_DRIFT_ONLY"
+            elif not sav_load_exact:
+                seg_class = "SAV_LOAD_FAIL"
+            elif d2["status"] == "FAIL":
+                seg_class = "SIM_FAIL"
+            else:
+                seg_class = "CMD_FAIL"
+
+            seg_wall = round(time.monotonic() - ts0, 2)
+            seg_row = {
+                "segment": seg_idx,
+                "slot": sd["slot"],
+                "savFile": sd["savPath"].name,
+                "tickStart": t_start,
+                "tickEnd": t_end,
+                "ticks": seg_len,
+                "inflightAtSave": sd["inflight"],
+                "reseedVal": sd["reseedVal"],
+                "status": seg_class,
+                "savLoadExact": sav_load_exact,
+                "lockedTicks": int(d2.get("lockedTicks", 0)),
+                "firstDivergingTick": first_div_t,
+                "firstDivergence": d2.get("firstDivergence"),
+                "firstStateDivergence": d2.get("firstStateDivergence"),
+                "firstPrngDivergence": d2.get("firstPrngDivergence"),
+                "firstEvtDivergence": d2.get("firstEvtDivergence"),
+                "firstWorldDeltaDivergence": d2.get("firstWorldDeltaDivergence"),
+                "totalDivergences": int(d2.get("totalDivergences", 0)),
+                "winePrngDraws": int(d2.get("winePrngDraws", 0)),
+                "nativePrngDraws": int(d2.get("nativePrngDraws", 0)),
+                "d1Status": d1["status"],
+                "d1Compared": d1["comparedCount"],
+                "d1Mismatches": d1["mismatches"],
+                "wallSeconds": seg_wall,
+            }
+            div_desc = (
+                f" @t{first_div_t} ({summarize_div(d2.get('firstDivergence'))})"
+                if first_div_t is not None
+                else ""
+            )
+            print(
+                f"  [{rk} seg {seg_idx:2d}] {t_start:5d}..{t_end:5d} ({sd['savPath'].name:10s}) -> "
+                f"{seg_class:13s} lock={seg_row['lockedTicks']:3d}/{seg_len:3d} "
+                f"D1={d1['status']}({d1['comparedCount']}){div_desc} [{seg_wall:.2f}s]",
+                flush=True,
+            )
+            return seg_row
+
+        eff_seg_workers = max(1, min(int(seg_workers), len(active_segs) or 1))
+        if eff_seg_workers == 1:
+            segments_out = [eval_one_segment(sd) for sd in active_segs]
+        else:
+            with ThreadPoolExecutor(max_workers=eff_seg_workers) as seg_pool:
+                futs = [seg_pool.submit(eval_one_segment, sd) for sd in active_segs]
+                segments_out = sorted((f.result() for f in futs), key=lambda r: int(r["segment"]))
+
+    native_wall_s = round(time.monotonic() - t_n0, 2)
+    n_exact = sum(1 for s in segments_out if s["status"] == "EXACT")
+    n_ai_drift = sum(1 for s in segments_out if s["status"] == "AI_DRIFT_ONLY")
+    n_sav_fail = sum(1 for s in segments_out if s["status"] == "SAV_LOAD_FAIL")
+    n_sim_fail = sum(1 for s in segments_out if s["status"] == "SIM_FAIL")
+    n_cmd_fail = sum(1 for s in segments_out if s["status"] == "CMD_FAIL")
+    fail_segs = n_sav_fail + n_sim_fail + n_cmd_fail
+    total_seg_ticks = sum(int(s["ticks"]) for s in segments_out)
+    total_locked_ticks = sum(int(s["lockedTicks"]) for s in segments_out)
+
+    if prune_passing and fail_segs == 0:
+        for old in reg_dir.glob("oracle.bin*"):
+            old.unlink(missing_ok=True)
+        shutil.rmtree(saves_dir, ignore_errors=True)
+
+    result = {
+        "region": rk,
+        "realm": realm,
+        "regionId": region_id,
+        "difficulty": difficulty,
+        "baseTick": base_tick,
+        "botVictory": bot_victory,
+        "botTicks": bot_ticks,
+        "runTicks": run_ticks,
+        "wineMaxTick": wine_max_tick,
+        "wineExitReason": wine_exit_reason,
+        "wineOutcome": scan["outcome"],
+        "wineVictory": scan["victory"],
+        "wineDefeat": scan["defeat"],
+        "wineExperience": scan["totalExperience"],
+        "oracleRecordCount": scan["recordCount"],
+        "status": "PASS" if (segments_out and fail_segs == 0) else "FAIL",
+        "segmentCount": len(segments_out),
+        "exactSegments": n_exact,
+        "aiDriftSegments": n_ai_drift,
+        "savLoadFailSegments": n_sav_fail,
+        "simFailSegments": n_sim_fail,
+        "cmdFailSegments": n_cmd_fail,
+        "failSegments": fail_segs,
+        "totalSegmentTicks": total_seg_ticks,
+        "totalLockedTicks": total_locked_ticks,
+        "wineWallSeconds": wine_wall_s,
+        "nativeWallSeconds": native_wall_s,
+        "totalWallSeconds": round(time.monotonic() - t0, 2),
+        "outputDiskMb": dir_size_mb(reg_dir),
+        "segments": segments_out,
+    }
+    (reg_dir / "region_result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    return result
+
+
+def write_leaderboard(
+    out_root: Path,
+    results: dict[str, dict[str, Any]],
+    started_wall: float,
+) -> None:
+    ordered: list[dict[str, Any]] = []
+    for realm, rid in ALL_37_REGIONS:
+        rk = region_key(realm, rid)
+        if rk in results:
+            ordered.append(results[rk])
+
+    ok_regions = [r for r in ordered if r.get("status") == "PASS"]
+    fail_regions = [r for r in ordered if r.get("status") != "PASS"]
+    total_segs = sum(int(r.get("segmentCount", 0)) for r in ordered if "segmentCount" in r)
+    exact_segs = sum(int(r.get("exactSegments", 0)) for r in ordered)
+    ai_segs = sum(int(r.get("aiDriftSegments", 0)) for r in ordered)
+    sav_fail_segs = sum(int(r.get("savLoadFailSegments", 0)) for r in ordered)
+    sim_fail_segs = sum(int(r.get("simFailSegments", 0)) for r in ordered)
+    cmd_fail_segs = sum(int(r.get("cmdFailSegments", 0)) for r in ordered)
+    total_ticks = sum(int(r.get("totalSegmentTicks", 0)) for r in ordered)
+    locked_ticks = sum(int(r.get("totalLockedTicks", 0)) for r in ordered)
+    total_disk_mb = round(sum(float(r.get("outputDiskMb", 0.0)) for r in ordered), 2)
+    elapsed_s = round(time.monotonic() - started_wall, 1)
+
+    agg = {
+        "updatedAt": datetime.now().isoformat(timespec="seconds"),
+        "completedRegions": len(ordered),
+        "passRegions": len(ok_regions),
+        "failRegions": len(fail_regions),
+        "totalSegments": total_segs,
+        "exactSegments": exact_segs,
+        "aiDriftSegments": ai_segs,
+        "savLoadFailSegments": sav_fail_segs,
+        "simFailSegments": sim_fail_segs,
+        "cmdFailSegments": cmd_fail_segs,
+        "totalSegmentTicks": total_ticks,
+        "totalLockedTicks": locked_ticks,
+        "totalDiskMb": total_disk_mb,
+        "freeDiskGib": round(free_disk_gib(out_root), 2),
+        "elapsedWallSeconds": elapsed_s,
+        "regions": ordered,
+    }
+    (out_root / "summary.json").write_text(json.dumps(agg, indent=2) + "\n", encoding="utf-8")
+
+    md = [
+        "# 37-Region End-to-End Segmented Tick-by-Tick Simulation Parity Leaderboard",
+        "",
+        f"- **Updated:** {agg['updatedAt']} (elapsed {elapsed_s}s / {elapsed_s/3600.0:.2f}h)",
+        f"- **Regions:** {agg['passRegions']} PASS, {agg['failRegions']} FAIL ({agg['completedRegions']} finished)",
+        f"- **Segments:** {total_segs} total — **{exact_segs} EXACT**, {ai_segs} AI_DRIFT_ONLY, **{sav_fail_segs} SAV_LOAD_FAIL**, **{sim_fail_segs} SIM_FAIL**, **{cmd_fail_segs} CMD_FAIL**",
+        f"- **Ticks:** {locked_ticks:,} locked / {total_ticks:,} segment ticks",
+        f"- **Storage:** {total_disk_mb} MB used, {agg['freeDiskGib']} GiB free",
+        "",
+        "| Region | Status | Wine MaxT | Outcome | Segs | EXACT | AI_DRIFT | SAV_FAIL | SIM_FAIL | CMD_FAIL | Locked / Ticks | Wine (s) | Native (s) | Disk (MB) |",
+        "| --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for r in ordered:
+        if "error" in r:
+            err = str(r["error"]).replace("\n", " ")[:100]
+            md.append(f"| {r['region']} | ERROR | - | `{err}` | - | - | - | - | - | - | - | - | - | - |")
+            continue
+        md.append(
+            f"| {r['region']} | {r['status']} | {r['wineMaxTick']} | {r['wineOutcome']} | "
+            f"{r['segmentCount']} | {r['exactSegments']} | {r['aiDriftSegments']} | "
+            f"{r['savLoadFailSegments']} | {r['simFailSegments']} | {r['cmdFailSegments']} | "
+            f"{r['totalLockedTicks']}/{r['totalSegmentTicks']} | "
+            f"{r['wineWallSeconds']} | {r['nativeWallSeconds']} | {r['outputDiskMb']} |"
+        )
+
+    failing_rows: list[tuple[str, dict[str, Any]]] = []
+    for r in ordered:
+        for seg in r.get("segments") or []:
+            if seg.get("status") in ("SAV_LOAD_FAIL", "SIM_FAIL", "CMD_FAIL"):
+                failing_rows.append((r["region"], seg))
+
+    if failing_rows:
+        md.extend([
+            "",
+            "## Failing Segments Breakdown",
+            "",
+            "| Region | Seg | .sav | Window | Status | Lock | First Div Tick | First Divergence |",
+            "| --- | ---: | --- | --- | --- | ---: | ---: | --- |",
+        ])
+        for rk, seg in failing_rows[:120]:
+            fdt = seg.get("firstDivergingTick")
+            div_s = (
+                summarize_div(seg.get("firstDivergence"))
+                if seg["status"] != "CMD_FAIL"
+                else str(seg.get("d1Mismatches", [])[:1])[:100]
+            )
+            md.append(
+                f"| {rk} | {seg['segment']} | `{seg['savFile']}` | "
+                f"{seg['tickStart']}..{seg['tickEnd']} | **{seg['status']}** | "
+                f"{seg['lockedTicks']}/{seg['ticks']} | {fdt if fdt is not None else '-'} | `{div_s}` |"
+            )
+
+    (out_root / "leaderboard.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--regions", default="all", help="Comma list (e.g. Celtic:8,Greek:9) or 'all'")
+    ap.add_argument("--realms", nargs="*", default=None, help="Filter realms (e.g. Celtic Greek Medieval)")
+    ap.add_argument("--reanchor-every", type=int, default=500, help="Periodic Wine .sav re-anchor cadence (0 = un-reanchored)")
+    ap.add_argument("--max-ticks", type=int, default=0, help="Cap ticks per region (0 = run bot to victory)")
+    ap.add_argument("--seed", type=int, default=18)
+    ap.add_argument("--quiet-wait", type=int, default=10, help="Max ticks to defer periodic save for in-flight projectiles")
+    ap.add_argument("--workers", type=int, default=2, help="Parallel region workers (1..2 with Wine, up to 4 with --skip-wine)")
+    ap.add_argument("--seg-workers", type=int, default=4, help="Parallel Native segment diff workers per region")
+    ap.add_argument("--timeout-per-region", type=int, default=0, help="Per-region Wine timeout in seconds (0 = auto)")
+    ap.add_argument("--min-free-gb", type=float, default=11.0, help="Abort cleanly if free disk space falls below this GiB floor")
+    ap.add_argument("--skip-wine", action="store_true", help="Offline re-check using cached oracle.bin.zst + saves/ms_*.sav")
+    ap.add_argument("--resume", action="store_true", help="Skip regions that already have a completed region_result.json")
+    ap.add_argument("--prune-passing", action="store_true", help="Delete cached oracle.bin.* and .sav files for 0-FAIL regions")
+    ap.add_argument("--segments", default="", help="Optional comma list of segment indices to check (e.g. 0,4,10)")
+    ap.add_argument("--bot-bin", type=Path, default=None)
+    ap.add_argument("--dump-bin", type=Path, default=None)
+    args = ap.parse_args(argv)
+
+    main_repo = oracle_v4.find_main_repo()
+    install_dir = oracle_v4.resolve_media_dir(None, "game-clean")
+    bot_bin = resolve_binary(
+        args.bot_bin,
+        [
+            REPO / "working/build/sim-sweep-37/native-campaign-37region-completion-test",
+            REPO / "working/build/native-encounter/native-campaign-37region-completion-test",
+            main_repo / "working/build/native-encounter/native-campaign-37region-completion-test",
+        ],
+        "native-campaign-37region-completion-test",
+    )
+    dump_bin = resolve_binary(
+        args.dump_bin,
+        [
+            REPO / "working/build/sim-sweep-37/native-pe32-parity-dump",
+            REPO / "working/build/native-encounter/native-pe32-parity-dump",
+            main_repo / "working/build/native-encounter/native-pe32-parity-dump",
+        ],
+        "native-pe32-parity-dump",
+    )
+
+    out_root = args.out.resolve()
+    out_root.mkdir(parents=True, exist_ok=True)
+    started_wall = time.monotonic()
+
+    selected = parse_regions(args.regions, args.realms)
+    segment_filter: set[int] | None = None
+    if args.segments.strip():
+        segment_filter = {int(tok.strip()) for tok in args.segments.split(",") if tok.strip()}
+
+    results: dict[str, dict[str, Any]] = {}
+    for realm, rid in ALL_37_REGIONS:
+        rk = region_key(realm, rid)
+        rp = out_root / rk / "region_result.json"
+        if rp.is_file():
+            try:
+                data = json.loads(rp.read_text(encoding="utf-8"))
+                if data.get("status") in ("PASS", "FAIL"):
+                    results[rk] = data
+            except Exception:
+                pass
+
+    todo: list[tuple[str, int]] = []
+    for realm, rid in selected:
+        rk = region_key(realm, rid)
+        if args.resume and rk in results:
+            r = results[rk]
+            print(
+                f"[RESUME-SKIP] {rk}: status={r['status']} segs={r['segmentCount']} "
+                f"(exact={r['exactSegments']}, drift={r['aiDriftSegments']}, fail={r['failSegments']})",
+                flush=True,
+            )
+            continue
+        todo.append((realm, rid))
+
+    workers = max(1, min(4 if args.skip_wine else 2, int(args.workers)))
+    print(
+        f"=== 37-Region Segmented Tick-by-Tick Simulation Parity Sweep ===\n"
+        f"Selected: {len(selected)} ({len(todo)} to run), reanchorEvery={args.reanchor_every}, "
+        f"skipWine={args.skip_wine}, prunePassing={args.prune_passing}, workers={workers}, "
+        f"freeDisk={free_disk_gib(out_root):.2f} GiB (floor={args.min_free_gb:.1f} GiB)\n"
+        f"Bot: {bot_bin}\nDump: {dump_bin}\nOutput: {out_root}",
+        flush=True,
+    )
+
+    if todo:
+        avail_gb = free_disk_gib(out_root)
+        if avail_gb < args.min_free_gb:
+            print(
+                f"[ABORT] Free disk {avail_gb:.2f} GiB < floor {args.min_free_gb:.1f} GiB",
+                file=sys.stderr,
+                flush=True,
+            )
+            write_leaderboard(out_root, results, started_wall)
+            return 2
+
+    # Run in batches of `workers` so we check free disk space cleanly between batches
+    for b_idx in range(0, len(todo), workers):
+        avail_gb = free_disk_gib(out_root)
+        if avail_gb < args.min_free_gb:
+            print(
+                f"[ABORT] Free disk {avail_gb:.2f} GiB < floor {args.min_free_gb:.1f} GiB",
+                file=sys.stderr,
+                flush=True,
+            )
+            write_leaderboard(out_root, results, started_wall)
+            return 2
+
+        batch = todo[b_idx : b_idx + workers]
+        with ThreadPoolExecutor(max_workers=len(batch)) as pool:
+            fut_map = {
+                pool.submit(
+                    process_one_region,
+                    realm,
+                    rid,
+                    install_dir=install_dir,
+                    out_dir=out_root,
+                    bot_bin=bot_bin,
+                    dump_bin=dump_bin,
+                    reanchor_every=args.reanchor_every,
+                    max_ticks_opt=args.max_ticks,
+                    seed=args.seed,
+                    quiet_wait=args.quiet_wait,
+                    timeout_per_region=args.timeout_per_region,
+                    skip_wine=args.skip_wine,
+                    prune_passing=args.prune_passing,
+                    segment_filter=segment_filter,
+                    seg_workers=args.seg_workers,
+                ): (realm, rid)
+                for realm, rid in batch
+            }
+            for fut in as_completed(fut_map):
+                realm, rid = fut_map[fut]
+                rk = region_key(realm, rid)
+                try:
+                    row = fut.result()
+                    results[rk] = row
+                    print(
+                        f"[{row['status']:5s}] {rk:12s} | segs={row['segmentCount']:2d} "
+                        f"(exact={row['exactSegments']}, drift={row['aiDriftSegments']}, "
+                        f"savFail={row['savLoadFailSegments']}, simFail={row['simFailSegments']}, "
+                        f"cmdFail={row['cmdFailSegments']}) "
+                        f"lock={row['totalLockedTicks']}/{row['totalSegmentTicks']} "
+                        f"wine={row['wineWallSeconds']}s native={row['nativeWallSeconds']}s "
+                        f"disk={row['outputDiskMb']}MB",
+                        flush=True,
+                    )
+                except Exception as exc:
+                    results[rk] = {
+                        "region": rk,
+                        "realm": realm,
+                        "regionId": rid,
+                        "status": "ERROR",
+                        "error": str(exc),
+                    }
+                    print(f"[ERROR] {rk:12s} | {exc}", file=sys.stderr, flush=True)
+                write_leaderboard(out_root, results, started_wall)
+
+    write_leaderboard(out_root, results, started_wall)
+    print(f"\nLeaderboard: {out_root / 'leaderboard.md'}", flush=True)
+    failed = sum(1 for r in results.values() if r.get("status") != "PASS")
+    return 0 if failed == 0 else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
