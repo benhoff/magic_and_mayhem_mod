@@ -45,8 +45,17 @@ void ScenePaletteBindings::appendBlueTerrain(const assets::ResourceId& id,
  std::vector<reconstruction::ShadedPalette> tables;
  tables.reserve(sources.size());
  auto bytes=std::uint64_t(tables.capacity())*sizeof(reconstruction::ShadedPalette);
- for (const auto& rgb:sources) {
-  tables.push_back(reconstruction::buildRefreshedBlueTerrainPalette(rgb,shading,blue,wide));
+ for (std::size_t si=0;si<sources.size();++si) {
+  const auto& rgb=sources[si];
+  std::size_t dupIdx=si;
+  for (std::size_t prev=0;prev<si;++prev) {
+   if (sources[prev]==rgb) { dupIdx=prev; break; }
+  }
+  if (dupIdx<si) {
+   tables.push_back(tables[dupIdx]);
+  } else {
+   tables.push_back(reconstruction::buildRefreshedBlueTerrainPalette(rgb,shading,blue,wide));
+  }
   bytes+=std::uint64_t(tables.back().tables.capacity())*sizeof(render::SpriteColourTable);
  }
  const auto other=bytes_-binding.blueBytes;

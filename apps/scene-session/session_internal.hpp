@@ -118,6 +118,12 @@ struct SceneSession::ComposeContext {
   std::size_t drawCount = 0;
   std::optional<assets::ResourceId> lastResourceId;
   std::uint64_t lastResourceRevision = 0;
+  std::optional<assets::ResourceId> lastLoadedResId;
+  const assets::VisualResource *lastLoadedResPtr = nullptr;
+  std::optional<assets::ResourceId> lastPalResId;
+  ScenePaletteBindings::Resolved lastPalResolved{};
+  const assets::VisualResource &loadCached(const assets::ResourceId &id);
+  ScenePaletteBindings::Resolved resolvePaletteCached(const assets::ResourceId &id);
   std::shared_ptr<ScenePickSnapshot> pickSnapshot;
   std::optional<reconstruction::Kind8Random> particleRandom;
   std::vector<SceneVerticalBarDraw> verticalBars;

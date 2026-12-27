@@ -261,6 +261,39 @@ void evaluateWizardSummonSpells(WizardTacticalContext &ctx) {
         return info.tileId != 0u &&
                (info.flagsB0 & game::kPe32TerrainFlagGraveyard) != 0u;
       };
+      const auto buildGraveCacheDirect = [&]() -> std::vector<game::Pe32AiGridCell> {
+        std::vector<game::Pe32AiGridCell> out;
+        const auto &terrain = ctx.profile.native.terrain;
+        const std::size_t tCount = terrain.size();
+        bool anyGraveDef = false;
+        for (std::size_t k = 1u; k < tCount; ++k) {
+          if ((terrain[k].flags_b0 & game::kPe32TerrainFlagGraveyard) != 0u) {
+            anyGraveDef = true;
+            break;
+          }
+        }
+        if (!anyGraveDef || dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+          return out;
+        const auto *cells = c.native.cells.data();
+        const std::size_t nCells = c.native.cells.size();
+        const std::size_t plane = std::size_t(dims.x) * std::size_t(dims.y);
+        for (int z = 0; z < dims.z; ++z) {
+          const std::size_t zBase = std::size_t(z) * plane;
+          for (int y = 0; y < dims.y; ++y) {
+            const std::size_t rowBase = zBase + std::size_t(y) * std::size_t(dims.x);
+            if (rowBase + std::size_t(dims.x) > nCells)
+              break;
+            for (int x = 0; x < dims.x; ++x) {
+              const std::uint16_t k = cells[rowBase + std::size_t(x)].kind;
+              if (k != 0u && k < tCount &&
+                  (terrain[k].flags_b0 & game::kPe32TerrainFlagGraveyard) != 0u) {
+                out.push_back({x, y, z});
+              }
+            }
+          }
+        }
+        return out;
+      };
       std::vector<game::Pe32AiGridCell> localGraveCache;
       const std::vector<game::Pe32AiGridCell> *graveCachePtr = nullptr;
       if (c.native.cells.size() > 4096u) {
@@ -308,13 +341,11 @@ void evaluateWizardSummonSpells(WizardTacticalContext &ctx) {
           gs.terrainData = terrainData;
           gs.terrainSize = terrainSize;
           gs.age = ++graveClock;
-          gs.cells = game::pe32AiBuildGraveyardCache({dims.x, dims.y, dims.z},
-                                                    isGraveyardTile);
+          gs.cells = buildGraveCacheDirect();
           graveCachePtr = &gs.cells;
         }
       } else {
-        localGraveCache = game::pe32AiBuildGraveyardCache(
-            {dims.x, dims.y, dims.z}, isGraveyardTile);
+        localGraveCache = buildGraveCacheDirect();
         graveCachePtr = &localGraveCache;
       }
       game::Pe32AiGridCell nearestGrave{};

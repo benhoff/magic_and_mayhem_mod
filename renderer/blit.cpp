@@ -434,11 +434,11 @@ struct GlBlitter::Impl {
     static constexpr GLbitfield kMapPersistentBit=0x0040u;
     static constexpr GLbitfield kMapCoherentBit=0x0080u;
     static constexpr GLenum kGlTextureBufferOffsetAlignment=0x919Fu;
-    static constexpr GLsizeiptr kCopyRingSegmentBytes=256*1024;
+    static constexpr GLsizeiptr kCopyRingSegmentBytes=512*1024;
     static constexpr unsigned kCopyRingSegments=4;
-    static constexpr GLsizeiptr kTboRingSegmentBytes=512*1024;
+    static constexpr GLsizeiptr kTboRingSegmentBytes=1024*1024;
     static constexpr unsigned kTboRingSegments=4;
-    static constexpr GLsizeiptr kPboRingSegmentBytes=1024*1024;
+    static constexpr GLsizeiptr kPboRingSegmentBytes=2*1024*1024;
     static constexpr unsigned kPboRingSegments=4;
     const bool copyVboSubDataEnabled=qEnvironmentVariableIntValue("MNM_COPY_VBO_BASELINE")!=1;
     const bool smallSpriteSnapshotBaseline=qEnvironmentVariableIntValue("MNM_WORLD_SPRITE_SNAPSHOT_BASELINE")==1;

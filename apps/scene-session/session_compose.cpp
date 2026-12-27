@@ -70,6 +70,10 @@ void SceneSession::ComposeContext::initPlan() {
   drawCount = 0;
   lastResourceId.reset();
   lastResourceRevision = 0;
+  lastLoadedResId.reset();
+  lastLoadedResPtr = nullptr;
+  lastPalResId.reset();
+  lastPalResolved = {};
 
   pickSnapshot = std::make_shared<ScenePickSnapshot>();
   pickSnapshot->epoch = state.epoch;
@@ -217,6 +221,10 @@ bool SceneSession::ComposeContext::ensureRefreshedBlue(const assets::ResourceId 
       shading.count = *session.manifest_.effectPaletteCount;
     session.palettes_.appendBlueTerrain(id, shading, blue, id == session.manifest_.terrain);
     session.boundBlueTint_[id] = blue.tint;
+    if (lastPalResId && *lastPalResId == id) {
+      lastPalResId.reset();
+      lastPalResolved = {};
+    }
   }
   return true;
 }
@@ -357,6 +365,24 @@ void SceneSession::ComposeContext::refreshCameraViews() {
   state.refreshViews = false;
 }
 
+const assets::VisualResource &
+SceneSession::ComposeContext::loadCached(const assets::ResourceId &id) {
+  if (lastLoadedResPtr && lastLoadedResId && *lastLoadedResId == id)
+    return *lastLoadedResPtr;
+  lastLoadedResPtr = &session.load(id);
+  lastLoadedResId = id;
+  return *lastLoadedResPtr;
+}
+
+ScenePaletteBindings::Resolved
+SceneSession::ComposeContext::resolvePaletteCached(const assets::ResourceId &id) {
+  if (lastPalResolved.binding && lastPalResId && *lastPalResId == id)
+    return lastPalResolved;
+  lastPalResolved = session.palettes_.resolve(id);
+  lastPalResId = id;
+  return lastPalResolved;
+}
+
 // Shared 0x5002a0 sprite printer builder supporting all recovered kinds 0..34.
 void SceneSession::ComposeContext::appendPrinterPasses(
     std::vector<render::SceneDraw> &out,
@@ -365,15 +391,19 @@ void SceneSession::ComposeContext::appendPrinterPasses(
     int kind, int shade, unsigned paletteIndex,
     render::Rect clip, bool isCreature,
     bool useBlueTerrain) {
-  const auto &resource = session.resources_.resident(resourceId);
+  const auto &resource = loadCached(resourceId);
   const auto *sprite = std::get_if<assets::Sprite>(&resource.image);
   const bool indexed = sprite && sprite->storage == assets::SpriteStorage::indexed8;
+  const ScenePaletteBindings::Resolved resolvedPal =
+      (indexed && !session.manifest_.paletteModes.empty())
+          ? resolvePaletteCached(resourceId)
+          : ScenePaletteBindings::Resolved{};
   const auto applyPal = [&](render::SceneDraw &d, std::size_t fIdx,
                             unsigned palIdx, int sh) {
     if (!indexed || sprite->frames.at(fIdx).empty() || session.manifest_.paletteModes.empty())
       return;
     if (useBlueTerrain && resourceId == session.manifest_.terrain) {
-      session.palettes_.applyBlueTerrain(d, sh);
+      session.palettes_.applyBlueTerrainResolved(d, resolvedPal, sh);
       return;
     }
     if (palIdx == 1u &&
@@ -385,14 +415,14 @@ void SceneSession::ComposeContext::appendPrinterPasses(
       if (sh != -127 || hClipped) {
         // 0x49cb71..0x49cb77 builds effect palette 1 via 0x57d690(mode=1),
         // never via Terrain.spr's 0x57daa0 terrain-tint refresh.
-        session.palettes_.apply(d, session.manifest_.paletteModes.size(), sh);
+        session.palettes_.applyResolved(d, resolvedPal, session.manifest_.paletteModes.size(), sh);
         return;
       }
     }
     const auto ordinal = isCreature
         ? resolvePaletteOrdinal(resourceId, palIdx, sh)
         : defaultPaletteOrdinal();
-    session.palettes_.apply(d, ordinal, sh);
+    session.palettes_.applyResolved(d, resolvedPal, ordinal, sh);
   };
   render::SceneDraw base{resourceId, frame, x, y};
   base.viewport = clip;

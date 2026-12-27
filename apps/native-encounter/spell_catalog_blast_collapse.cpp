@@ -207,6 +207,90 @@ void pushFleeMove(cs::Continuation &c, const Profile &profile,
 namespace mnm::encounter {
 using namespace spell_detail;
 
+namespace {
+
+struct CachedBlastTablesSpell {
+  const void *terrainData = nullptr;
+  std::size_t terrainSize = 0u;
+  std::uint64_t fingerprint = 0u;
+  std::uint64_t age = 0u;
+  std::vector<game::Pe32BlastTerrainAtten> atten;
+  std::vector<game::Pe32BlastTerrainRecord> rec;
+};
+
+template <class TerrainVec>
+std::uint64_t spellBlastTerrainFingerprint(const TerrainVec &terrain) noexcept {
+  std::uint64_t h = 14695981039346656037ull;
+  auto mix = [&](std::uint64_t v) noexcept {
+    h ^= v;
+    h *= 1099511628211ull;
+  };
+  const std::size_t n = terrain.size();
+  mix(n);
+  mix(reinterpret_cast<std::uintptr_t>(terrain.data()));
+  if (n == 0u)
+    return h;
+  auto mixRec = [&](std::size_t idx) noexcept {
+    const auto &t = terrain[idx];
+    for (std::size_t w = 0u; w < 4u; ++w) {
+      std::uint64_t word = 0u;
+      std::memcpy(&word, t.unknown_00.data() + w * 8u, sizeof(word));
+      mix(word);
+    }
+    const auto rec = game::pe32DecodeBlastTerrainRecord(&t);
+    mix(rec.blastResistance);
+    mix(rec.destroyedMorphKind);
+  };
+  if (n <= 64u) {
+    for (std::size_t i = 0u; i < n; ++i)
+      mixRec(i);
+  } else {
+    const std::size_t stride = std::max<std::size_t>(1u, n / 64u);
+    for (std::size_t i = 0u; i < n; i += stride)
+      mixRec(i);
+    mixRec(n - 1u);
+  }
+  return h;
+}
+
+const CachedBlastTablesSpell &cachedSpellBlastTables(const Profile &profile) {
+  constexpr std::size_t kSlots = 4u;
+  thread_local std::array<CachedBlastTablesSpell, kSlots> cache{};
+  thread_local std::uint64_t clock = 0u;
+  const auto &terrain = profile.native.terrain;
+  const void *data = terrain.data();
+  const std::size_t count = terrain.size();
+  const std::uint64_t fp = spellBlastTerrainFingerprint(terrain);
+  std::size_t victim = 0u;
+  std::uint64_t oldest = std::numeric_limits<std::uint64_t>::max();
+  for (std::size_t i = 0u; i < kSlots; ++i) {
+    if (cache[i].terrainData == data && cache[i].terrainSize == count &&
+        cache[i].fingerprint == fp) {
+      cache[i].age = ++clock;
+      return cache[i];
+    }
+    if (cache[i].age < oldest) {
+      oldest = cache[i].age;
+      victim = i;
+    }
+  }
+  auto &slot = cache[victim];
+  slot.terrainData = data;
+  slot.terrainSize = count;
+  slot.fingerprint = fp;
+  slot.age = ++clock;
+  slot.atten.resize(count);
+  slot.rec.resize(count);
+  for (std::size_t i = 0u; i < count; ++i) {
+    slot.atten[i] =
+        game::pe32ComputeBlastTerrainAtten(terrain[i].unknown_00.data());
+    slot.rec[i] = game::pe32DecodeBlastTerrainRecord(&terrain[i]);
+  }
+  return slot;
+}
+
+} // namespace
+
 game::Pe32BlastWaveGrid propagateNativeBlastWave(const cs::Continuation &c,
                                                  const Profile &profile,
                                                  cs::model::Cell center,
@@ -214,36 +298,20 @@ game::Pe32BlastWaveGrid propagateNativeBlastWave(const cs::Continuation &c,
                                                  int falloffPerTile,
                                                  bool ignoreResistance) {
   const auto dims = c.world.dimensions;
-  const std::size_t tCount = profile.native.terrain.size();
-  std::vector<game::Pe32BlastTerrainAtten> attenTable(tCount);
-  std::vector<game::Pe32BlastTerrainRecord> recTable(tCount);
-  for (std::size_t i = 0u; i < tCount; ++i) {
-    attenTable[i] =
-        game::pe32ComputeBlastTerrainAtten(profile.native.terrain[i].unknown_00.data());
-    recTable[i] = game::pe32DecodeBlastTerrainRecord(&profile.native.terrain[i]);
-  }
-  const auto query = [&](std::int32_t wx, std::int32_t wy,
-                         std::int32_t wz) -> game::Pe32BlastCellInfo {
-    game::Pe32BlastCellInfo info;
-    if (wx < 0 || wx >= dims.x || wy < 0 || wy >= dims.y || wz < 0 || wz >= dims.z)
-      return info;
-    const std::size_t idx =
-        (std::size_t(wz) * std::size_t(dims.y) + std::size_t(wy)) * std::size_t(dims.x) +
-        std::size_t(wx);
-    if (idx >= c.native.cells.size())
-      return info;
-    const auto &cell = c.native.cells[idx];
-    info.blockedFlag0x40 = (cell.flags & 0x4000u) != 0u;
-    if (cell.kind < tCount) {
-      info.atten = attenTable[cell.kind];
-      info.blastResistance = recTable[cell.kind].blastResistance;
-      info.destroyedTileId = recTable[cell.kind].destroyedMorphKind;
-    }
-    return info;
-  };
-  return game::pe32PropagateBlastWave(
+  const auto &tables = cachedSpellBlastTables(profile);
+  using CellT = std::decay_t<decltype(c.native.cells[0])>;
+  game::Pe32BlastDirectGridView view;
+  view.cellsData = c.native.cells.data();
+  view.cellCount = c.native.cells.size();
+  view.cellStride = sizeof(CellT);
+  view.kindOffset = offsetof(CellT, kind);
+  view.flagsOffset = offsetof(CellT, flags);
+  view.atten = tables.atten.data();
+  view.rec = tables.rec.data();
+  view.terrainCount = tables.atten.size();
+  return game::pe32PropagateBlastWaveDirect(
       {center.x, center.y, center.z}, initialPower, falloffPerTile, ignoreResistance,
-      dims.x, dims.y, dims.z, query);
+      dims.x, dims.y, dims.z, view);
 }
 
 namespace {

@@ -876,6 +876,13 @@ void SceneRenderer::drawSynchronous(const std::vector<const SceneDraw*>& draws,
         if(!unreadyDrawsScratch_.empty()){
             for(const std::size_t di:unreadyDrawsScratch_){
                 const auto& dd=pendingDraw(di);
+                if(hasValidatedMeta_){
+                    const auto& meta=validatedMetaScratch_[di];
+                    if(meta.indexed&&dd.composite.mode!=CompositeMode::projectedShadow&&
+                       dd.composite.mode!=CompositeMode::tintOutline&&!dd.additive&&!dd.colourRectangle&&
+                       cache_.isIndexedReady(dd.resource,meta.revision,dd.frame))
+                        continue;
+                }
                 const auto req=request(dd);
                 if(!req||cache_.ready(*req))continue;
                 cache_.supply(*req,prepare(*req));

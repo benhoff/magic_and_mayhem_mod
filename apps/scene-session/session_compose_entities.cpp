@@ -254,7 +254,8 @@ void SceneSession::ComposeContext::composeEntitiesAndEffects() {
       auto resourceId = layer.animation.resource;
       std::size_t frame = layer.animation.fixedFrame.value_or(0);
       std::optional<assets::AnimationRecord> displayed;
-      if (state.receivers.count({entity.identity.token(), layer.channel})) {
+      if (!layer.animation.fixedFrame.has_value() && !state.receivers.empty() &&
+          state.receivers.count({entity.identity.token(), layer.channel})) {
         const auto pose =
             (stagedAnimation ? stagedAnimation->value : session.animations_)
                 .snapshot({entity.identity.token(), layer.channel});
@@ -262,9 +263,9 @@ void SceneSession::ComposeContext::composeEntitiesAndEffects() {
           continue;
         resourceId = pose.resource;
         frame = *pose.frame;
-        displayed = detail::record(session.resources_.resident(resourceId), pose);
+        displayed = detail::record(loadCached(resourceId), pose);
       }
-      const auto &resource = session.load(resourceId);
+      const auto &resource = loadCached(resourceId);
       if (frame >= resource.frameCount())
         throw std::out_of_range("Scene entity frame");
       if (!layer.attachment && displayed)
@@ -382,7 +383,8 @@ void SceneSession::ComposeContext::composeEntitiesAndEffects() {
           if (lut != render::ColorLutEffect::normal || blueFx || lightAdjuster != 0) {
             d.colours = resolveStatusPalette(lut, blueFx, lightAdjuster);
           } else if (!session.manifest_.paletteModes.empty()) {
-            session.palettes_.apply(d, defaultPaletteOrdinal(), shade);
+            session.palettes_.applyResolved(d, resolvePaletteCached(resourceId),
+                                            defaultPaletteOrdinal(), shade);
           }
         };
 

@@ -109,6 +109,29 @@ Pe32BlastWaveGrid pe32PropagateBlastWave(Pe32IntVec3 blastCenter,
                                          std::int32_t mapDepthTiles,
                                          const Pe32BlastCellQuery& queryCell);
 
+struct Pe32BlastTerrainRecord;
+
+struct Pe32BlastDirectGridView {
+    const void* cellsData = nullptr;
+    std::size_t cellCount = 0u;
+    std::size_t cellStride = 0u;
+    std::size_t kindOffset = 0u;
+    std::size_t flagsOffset = 0u;
+    const Pe32BlastTerrainAtten* atten = nullptr;
+    const Pe32BlastTerrainRecord* rec = nullptr;
+    std::size_t terrainCount = 0u;
+};
+
+// Direct flat-cell overload of pe32PropagateBlastWave (bit-identical, zero std::function overhead).
+Pe32BlastWaveGrid pe32PropagateBlastWaveDirect(Pe32IntVec3 blastCenter,
+                                               std::int32_t initialPower,
+                                               std::int32_t falloffPerTile,
+                                               bool ignoreResistance,
+                                               std::int32_t mapWidthTiles,
+                                               std::int32_t mapHeightTiles,
+                                               std::int32_t mapDepthTiles,
+                                               const Pe32BlastDirectGridView& view);
+
 // ===========================================================================
 // PE32 Destructible Terrain Blast Morphing & Chain Destruction
 // (0x004A02E0 -> 0x004EB040 / 0x004EB490 / 0x004EB710)

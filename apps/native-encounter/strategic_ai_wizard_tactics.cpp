@@ -243,29 +243,19 @@ game::Pe32BlastWaveGrid propagateNativeBlastWaveCached(
     int initialPower, int falloffPerTile, bool ignoreResistance) {
   const auto dims = c.world.dimensions;
   const auto &tables = cachedBlastTerrainTables(profile);
-  const std::size_t tCount = tables.atten.size();
-  const auto query = [&](std::int32_t wx, std::int32_t wy,
-                         std::int32_t wz) -> game::Pe32BlastCellInfo {
-    game::Pe32BlastCellInfo info;
-    if (wx < 0 || wx >= dims.x || wy < 0 || wy >= dims.y || wz < 0 || wz >= dims.z)
-      return info;
-    const std::size_t idx =
-        (std::size_t(wz) * std::size_t(dims.y) + std::size_t(wy)) * std::size_t(dims.x) +
-        std::size_t(wx);
-    if (idx >= c.native.cells.size())
-      return info;
-    const auto &cell = c.native.cells[idx];
-    info.blockedFlag0x40 = (cell.flags & 0x4000u) != 0u;
-    if (cell.kind < tCount) {
-      info.atten = tables.atten[cell.kind];
-      info.blastResistance = tables.rec[cell.kind].blastResistance;
-      info.destroyedTileId = tables.rec[cell.kind].destroyedMorphKind;
-    }
-    return info;
-  };
-  return game::pe32PropagateBlastWave(
+  using CellT = std::decay_t<decltype(c.native.cells[0])>;
+  game::Pe32BlastDirectGridView view;
+  view.cellsData = c.native.cells.data();
+  view.cellCount = c.native.cells.size();
+  view.cellStride = sizeof(CellT);
+  view.kindOffset = offsetof(CellT, kind);
+  view.flagsOffset = offsetof(CellT, flags);
+  view.atten = tables.atten.data();
+  view.rec = tables.rec.data();
+  view.terrainCount = tables.atten.size();
+  return game::pe32PropagateBlastWaveDirect(
       {center.x, center.y, center.z}, initialPower, falloffPerTile,
-      ignoreResistance, dims.x, dims.y, dims.z, query);
+      ignoreResistance, dims.x, dims.y, dims.z, view);
 }
 
 WizardTacticalContext::WizardTacticalContext(

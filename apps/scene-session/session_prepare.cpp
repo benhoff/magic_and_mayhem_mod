@@ -77,6 +77,8 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
   std::vector<
       std::pair<AnimationReceiverId, reconstruction::AnimationControllerState>>
       restores;
+  const assets::ResourceId *lastVisualId = nullptr;
+  const assets::VisualResource *lastVisualPtr = nullptr;
   for (const auto &entity : source.entities) {
     const auto tok = entity.identity.token();
     const auto slotKey =
@@ -105,7 +107,11 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
       if (layer.channel > 15 || (channelMask & (1u << layer.channel)))
         throw std::invalid_argument("Scene layer channel identity");
       channelMask |= (1u << layer.channel);
-      const auto &visual = load(layer.animation.resource);
+      if (!lastVisualId || !(*lastVisualId == layer.animation.resource)) {
+        lastVisualPtr = &load(layer.animation.resource);
+        lastVisualId = &layer.animation.resource;
+      }
+      const auto &visual = *lastVisualPtr;
       if (layer.animation.fixedFrameOffset &&
           (!layer.animation.fixedFrame || layer.attachment ||
            !std::holds_alternative<assets::Sprite>(visual.image)))
