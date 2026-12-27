@@ -570,10 +570,53 @@ def test_native_celtic1_level1_unmodified_parity(micro_mod):
     assert l1_res["passed"] is True, f"celtic1_full_unmod_d2 failed: {l1_res['failures']} metrics={l1_res['metrics']}"
 
 
+def test_truncated_64_creature_snapshot_guard(micro_mod):
+    """Older MnmOracle.dll traces capped REC_SIM_CREATURE at 64 actors; verify truncation guard + negative control."""
+    def make_cr(slot: int, owner: int = 0, species: int = 1, target: int = -1) -> dict:
+        return {
+            "slot": slot, "owner": owner, "species": species, "hp": 50,
+            "behavior": 2, "action": 2, "cell": [10, 10, 0], "fine": [320, 320, 0],
+            "onPoP": 0, "airborne": False, "isWizard": False, "targetSlot": target,
+            "statusMask": 0, "magicResist": 5, "manaFp8": 0,
+        }
+
+    base_64 = [make_cr(i, owner=1, species=1) for i in range(64)]
+    base_64[16]["targetSlot"] = 68  # points to truncated Wine slot 68
+    native_66 = [dict(c) for c in base_64]
+    native_66[16]["targetSlot"] = 65
+    native_66.append(make_cr(64, owner=1, species=19))
+    native_66.append(make_cr(65, owner=1, species=19))
+
+    # Positive: Wine activeCount=66 with 64 emitted creatures -> extra native slots & truncated targetSlot pass.
+    w_trunc = {"simSnapshots": [{"tick": 1, "activeCount": 66, "creatures": base_64}], "prngDraws": []}
+    n_full = {"simSnapshots": [{"tick": 1, "activeCount": 66, "creatures": native_66}], "prngDraws": []}
+    d_ok = micro_mod.diff_micro_traces(w_trunc, n_full, max_ticks=1, compare_prng=False, compare_fine=True)
+    assert d_ok["exactMatch"] is True, f"truncated-64 guard should pass, got {d_ok['firstDivergence']}"
+
+    # Negative controls: when activeCount == 64 (NOT truncated), BOTH targetSlot and presence MUST fail!
+    w_not_trunc = {"simSnapshots": [{"tick": 1, "activeCount": 64, "creatures": base_64}], "prngDraws": []}
+    n_extra = {"simSnapshots": [{"tick": 1, "activeCount": 64, "creatures": native_66}], "prngDraws": []}
+    d_fail_tgt = micro_mod.diff_micro_traces(w_not_trunc, n_extra, max_ticks=1, compare_prng=False, compare_fine=True)
+    assert d_fail_tgt["exactMatch"] is False and d_fail_tgt["firstDivergence"]["field"] == "targetSlot", (
+        f"non-truncated unresolved targetSlot must fail, got {d_fail_tgt['firstDivergence']}"
+    )
+    base_64_no_tgt = [dict(c, targetSlot=-1) for c in base_64]
+    native_66_no_tgt = [dict(c, targetSlot=-1) for c in native_66]
+    d_fail_pres = micro_mod.diff_micro_traces(
+        {"simSnapshots": [{"tick": 1, "activeCount": 64, "creatures": base_64_no_tgt}], "prngDraws": []},
+        {"simSnapshots": [{"tick": 1, "activeCount": 64, "creatures": native_66_no_tgt}], "prngDraws": []},
+        max_ticks=1, compare_prng=False, compare_fine=True,
+    )
+    assert d_fail_pres["exactMatch"] is False and d_fail_pres["firstDivergence"]["field"] == "presence", (
+        f"non-truncated extra native actor must fail presence, got {d_fail_pres['firstDivergence']}"
+    )
+
+
 def main():
     micro_mod = load_mod("verify_micro", "tools/verify-pe32-micro-diff.py")
     test_prng_and_cmd_binary_decoding()
     test_exact_first_tick_first_field_divergence(micro_mod)
+    test_truncated_64_creature_snapshot_guard(micro_mod)
     test_native_micro_determinism_and_commands(micro_mod)
     test_native_status_poison_corpse_dragon_mechanics(micro_mod)
     test_native_expanded_mechanics_and_multi_region(micro_mod)

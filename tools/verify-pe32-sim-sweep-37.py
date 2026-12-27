@@ -664,6 +664,18 @@ def process_one_region(
             seg_native_tape = build_segment_native_tape(
                 tape_raw_text, wt_counts, t_start, sd["reseedVal"]
             )
+            wine_fow_at_start = (
+                next(
+                    (
+                        int(fh["fowSubTick"])
+                        for fh in (wine_seg.get("fowHashes") or [])
+                        if int(fh.get("tick", -1)) == t_start
+                    ),
+                    None,
+                )
+                if seg_idx > 0
+                else None
+            )
             native_seg = oracle_v4.run_native_micro_diff(
                 clean_dir=install_dir,
                 dump_bin=dump_bin,
@@ -676,6 +688,7 @@ def process_one_region(
                 command_script=seg_native_tape,
                 sav_path=sd["savPath"],
                 sav_base_tick=t_start,
+                fow_subtick=wine_fow_at_start,
             )
             sim_diff = micro_diff.diff_micro_traces(
                 wine_seg,

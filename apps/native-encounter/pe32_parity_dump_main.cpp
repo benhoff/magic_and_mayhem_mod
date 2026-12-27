@@ -831,6 +831,7 @@ int runMicroDiff(const fs::path &install,
                  const fs::path &commandsPath,
                  const fs::path &savPath,
                  const std::optional<unsigned> &savBaseTickOpt,
+                 int fowSubTickOverride,
                  const fs::path &outPath) {
   std::vector<ScriptCmd> cmds;
   if (!commandsPath.empty())
@@ -1206,6 +1207,8 @@ int runMicroDiff(const fs::path &install,
   // Exact PE32 5-buffer 3D toroidal FOW compositor (0x004f27a0) + per-owner tactical
   // creature visibility counts for headless ORACLE_REC_FOW_HASH parity diffing.
   std::optional<mnm::render::Pe32LightFowGrid> fowGrid;
+  bool fowSnapshotValid = true;
+  bool fowStartedFullCycle = true;
   {
     const auto dims = mission.continuation().world.dimensions;
     if (dims.x > 0 && dims.y > 0 && dims.z > 0) {
@@ -1215,11 +1218,45 @@ int runMicroDiff(const fs::path &install,
           std::size_t(dims.x) * std::size_t(dims.y) * std::size_t(fowGrid->halfDepth());
       if (savedShroud.size() == expectedShroud) {
         fowGrid->loadShroudGrid(savedShroud);
-        if (mission.savedWorldCounter() > 0u) {
+        if (fowSubTickOverride >= 0) {
+          // Segmented .sav re-anchor against a continuously-running Wine trace:
+          // align 8-tick amortised sub-tick phase without triggering a forced
+          // refresh on the save tick; live fowSnapshot is only valid once a full
+          // 0..7 cycle commits (or a summon triggers requestForceRefresh()).
+          fowGrid->setFowSubTick(fowSubTickOverride);
+          fowGrid->clearForceRefresh();
+          fowSnapshotValid = false;
+          fowStartedFullCycle = (fowGrid->fowSubTick() == 0);
+        } else if (mission.savedWorldCounter() > 0u) {
           fowGrid->setFowSubTick(int(
               (mission.savedWorldCounter() + baseTick) %
               std::uint32_t(mnm::render::kPe32FowAmortizedTicks)));
         }
+      }
+    }
+  }
+  auto ownerSharesFowVision = [](const cs::Continuation &snapC, int owner, int local) -> bool {
+    if (owner < 0 || owner >= 8 || local < 0 || local >= 8)
+      return false;
+    if (owner == local)
+      return true;
+    if (snapC.world.relation[unsigned(owner)][unsigned(local)] == 0)
+      return false;
+    if (snapC.native.ownerVisibility)
+      return snapC.native.ownerVisibility->sharing[unsigned(owner)][unsigned(local)];
+    return true;
+  };
+  std::vector<bool> prevFowProbesAlive;
+  {
+    const auto &initC = mission.continuation();
+    const int localOwner =
+        (initC.world.localOwner >= 0 && initC.world.localOwner < 8) ? initC.world.localOwner : 0;
+    prevFowProbesAlive.assign(initC.world.creatures.size(), false);
+    for (std::size_t s = 0u; s < initC.world.creatures.size(); ++s) {
+      const auto &cr = initC.world.creatures[s];
+      if (cr.ai.active && cr.ai.health > 0u &&
+          ownerSharesFowVision(initC, cr.ai.owner, localOwner)) {
+        prevFowProbesAlive[s] = true;
       }
     }
   }
@@ -1238,39 +1275,53 @@ int runMicroDiff(const fs::path &install,
     }
     return h;
   };
-  auto stepFowGridFor = [&](const cs::Continuation &snapC) {
+  auto stepFowGridFor = [&](const cs::Continuation &snapC, bool detectSpawns) {
     if (!fowGrid)
       return;
     const int localOwner =
         (snapC.world.localOwner >= 0 && snapC.world.localOwner < 8) ? snapC.world.localOwner : 0;
+    if (detectSpawns) {
+      if (prevFowProbesAlive.size() < snapC.world.creatures.size())
+        prevFowProbesAlive.resize(snapC.world.creatures.size(), false);
+      for (std::size_t s = 0u; s < snapC.world.creatures.size(); ++s) {
+        const auto &cr = snapC.world.creatures[s];
+        const bool nowAlive =
+            (cr.ai.active && cr.ai.health > 0u &&
+             ownerSharesFowVision(snapC, cr.ai.owner, localOwner));
+        if (nowAlive && !prevFowProbesAlive[s]) {
+          // Chaos.exe 0x004f2dd0: newly summoned/deployed local/allied combat units
+          // request an immediate full FOW refresh (resetting fowSubTick -> 0), whereas
+          // Hermes/story NPCs (species 27) stamp immediate reveal without resetting subTick.
+          if (cr.ai.type == 27u) {
+            fowGrid->stampImmediateFowReveal(cr.ai.position.x, cr.ai.position.y,
+                                             cr.ai.position.z, mnm::render::kPe32FowRadiusIndex);
+          } else {
+            fowGrid->requestForceRefresh();
+          }
+        }
+        prevFowProbesAlive[s] = nowAlive;
+      }
+    }
+    if (fowGrid->fowSubTick() == 0 || fowGrid->forceRefreshPending())
+      fowStartedFullCycle = true;
+    // Chaos.exe 0x004f27d0 (UpdateFow) stamps living creatures only (not open-portal
+    // observationPoints).
     std::vector<mnm::render::Pe32FowUnitProbe> probes;
-    probes.reserve(snapC.world.creatures.size() + snapC.native.observationPoints.size());
+    probes.reserve(snapC.world.creatures.size());
     for (const auto &cr : snapC.world.creatures) {
       if (!cr.ai.active || cr.ai.health == 0)
         continue;
       probes.push_back({cr.ai.position.x, cr.ai.position.y, cr.ai.position.z,
                         cr.ai.owner, true, true, mnm::render::kPe32FowRadiusIndex});
     }
-    for (const auto &op : snapC.native.observationPoints) {
-      if (!op.permanent && op.remaining == 0)
-        continue;
-      probes.push_back({op.position.x, op.position.y, op.position.z,
-                        op.owner, true, true, mnm::render::kPe32FowRadiusIndex});
-    }
     mnm::render::Pe32VisionRelations rel;
     rel.localPlayer = localOwner;
     rel.alliedSharedVision = [&](int owner, int local) -> bool {
-      if (owner < 0 || owner >= 8 || local < 0 || local >= 8)
-        return false;
-      if (owner == local)
-        return true;
-      if (snapC.world.relation[unsigned(owner)][unsigned(local)] == 0)
-        return false;
-      if (snapC.native.ownerVisibility)
-        return snapC.native.ownerVisibility->sharing[unsigned(owner)][unsigned(local)];
-      return true;
+      return ownerSharesFowVision(snapC, owner, local);
     };
-    (void)fowGrid->stepTick(probes, rel, {});
+    const auto rep = fowGrid->stepTick(probes, rel, {});
+    if (rep.fowCommitted && fowStartedFullCycle)
+      fowSnapshotValid = true;
     const auto &stamps = mission.illuminationStamps();
     while (consumedFowStamps < stamps.size()) {
       const auto &sc = stamps[consumedFowStamps++];
@@ -1288,9 +1339,11 @@ int runMicroDiff(const fs::path &install,
     int fowSubTick = 0;
     if (fowGrid && fowGridSteppedOrLoaded) {
       shroudHash = fnv1a32FowGrid(fowGrid->shroudGrid(), shroudExplored);
-      const auto &committedFow =
-          fowGrid->fowDirectToDisplay() ? fowGrid->displayGrid() : fowGrid->fowSnapshotGrid();
-      fowHash = fnv1a32FowGrid(committedFow, fowLit);
+      if (fowSnapshotValid) {
+        const auto &committedFow =
+            fowGrid->fowDirectToDisplay() ? fowGrid->displayGrid() : fowGrid->fowSnapshotGrid();
+        fowHash = fnv1a32FowGrid(committedFow, fowLit);
+      }
       fowSubTick = fowGrid->fowSubTick();
     }
     std::array<unsigned, 8> visOwner{};
@@ -1323,7 +1376,7 @@ int runMicroDiff(const fs::path &install,
                   << visOwner[4] << "," << visOwner[5] << "," << visOwner[6] << "," << visOwner[7]
                   << "]}";
     if (stepAfter) {
-      stepFowGridFor(snapC);
+      stepFowGridFor(snapC, /*detectSpawns=*/false);
       fowGridSteppedOrLoaded = true;
     }
   };
@@ -1335,7 +1388,14 @@ int runMicroDiff(const fs::path &install,
     // command so post-save tick baseTick+1 shares the exact R250 PRNG stream with Chaos.exe.
     const auto &loadedC = mission.continuation();
     emitSimSnapshot(loadedC);
-    emitFowHash(loadedC, /*stepAfter=*/true);
+    if (fowGrid && fowGrid->forceRefreshPending()) {
+      // Fresh .sav load (e.g. seg 0 anchor.sav, where Wine also executed Map::Load):
+      // run the initial Map::Load force-refresh immediately at baseTick so shroud/FOW
+      // matches Chaos.exe before tick baseTick+1 steps.
+      stepFowGridFor(loadedC, /*detectSpawns=*/false);
+      fowGridSteppedOrLoaded = true;
+    }
+    emitFowHash(loadedC, /*stepAfter=*/false);
     {
       const auto dims = loadedC.world.dimensions;
       const std::size_t expectedCells =
@@ -2412,7 +2472,9 @@ int runMicroDiff(const fs::path &install,
     }
 
     emitSimSnapshot(afterC);
-    emitFowHash(afterC, /*stepAfter=*/true);
+    stepFowGridFor(afterC, /*detectSpawns=*/true);
+    fowGridSteppedOrLoaded = true;
+    emitFowHash(afterC, /*stepAfter=*/false);
     if (stopOnOutcome && mission.outcome() != enc::MissionOutcome::inProgress) {
       if (++postOutcomeTicks >= 3u)
         break;
@@ -4923,6 +4985,7 @@ int main(int argc, char **argv) try {
   std::optional<std::string> playerWzdOverride;
   fs::path commandsPath;
   fs::path outPath;
+  int fowSubTickOverride = -1;
 
   for (int i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
@@ -4986,6 +5049,8 @@ int main(int argc, char **argv) try {
       savPath = argv[++i];
     } else if (arg == "--sav-base-tick" && i + 1 < argc) {
       savBaseTick = static_cast<unsigned>(std::stoul(argv[++i]));
+    } else if (arg == "--fow-subtick" && i + 1 < argc) {
+      fowSubTickOverride = std::stoi(argv[++i]);
     } else if (arg == "--realm" && i + 1 < argc) {
       realm = argv[++i];
       explicitRealm = realm;
@@ -5061,7 +5126,7 @@ int main(int argc, char **argv) try {
   }
   return runMicroDiff(install, realm, regionId, difficulty, seed, ticks, commandDelayTicks,
                       stopOnOutcome, respectTutorialDialogue, scriptOverride, playerWzdOverride,
-                      commandsPath, savPath, savBaseTick, outPath);
+                      commandsPath, savPath, savBaseTick, fowSubTickOverride, outPath);
 } catch (const std::exception &ex) {
   std::cerr << "native-pe32-parity-dump error: " << ex.what() << "\n";
   return 1;

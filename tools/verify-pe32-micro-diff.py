@@ -3219,7 +3219,11 @@ def diff_micro_traces(
                     if first_state_div is None:
                         first_state_div = div
 
-        w_actors = _actors_by_key(ws.get("creatures") or [])
+        w_raw_creatures = ws.get("creatures") or []
+        w_truncated_64 = (
+            len(w_raw_creatures) == 64 and int(ws.get("activeCount", 0)) > 64
+        )
+        w_actors = _actors_by_key(w_raw_creatures)
         n_actors = _actors_by_key(ns.get("creatures") or [])
         w_slot_to_key = {int(cr.get("slot", -1)): k for k, cr in w_actors.items()}
         n_slot_to_key = {int(cr.get("slot", -1)): k for k, cr in n_actors.items()}
@@ -3228,6 +3232,11 @@ def diff_micro_traces(
             wa = w_actors.get(key)
             na = n_actors.get(key)
             if wa is None or na is None:
+                # Older MnmOracle.dll traces capped ORACLE_REC_SIM_CREATURE at 64
+                # creatures per tick on dense maps (e.g. Medieval_R5 with 70 active
+                # creatures); do not flag Native-only actors beyond that cap.
+                if wa is None and na is not None and w_truncated_64:
+                    continue
                 div = {
                     "tick": tick,
                     "category": "actor",
@@ -3248,6 +3257,8 @@ def diff_micro_traces(
                     # raw creature pool slot index (Native reserves slots 1..3 for dormant wizards/planner).
                     w_tgt = int(wv) if wv is not None else -1
                     n_tgt = int(nv) if nv is not None else -1
+                    if w_truncated_64 and w_tgt >= 0 and w_tgt not in w_slot_to_key and n_tgt in n_slot_to_key:
+                        continue
                     wv = list(w_slot_to_key[w_tgt]) if w_tgt in w_slot_to_key else w_tgt
                     nv = list(n_slot_to_key[n_tgt]) if n_tgt in n_slot_to_key else n_tgt
                 if field == "magicResist" and wv is not None and nv is not None:

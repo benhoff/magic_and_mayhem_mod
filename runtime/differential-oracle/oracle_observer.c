@@ -2155,7 +2155,7 @@ static void sample_sim_state_snapshot(uint32_t tick) {
       ++g_sim_records_written;
     }
 
-    if (creatures_emitted < 64u) {
+    if (creatures_emitted < 256u) {
       struct OracleRecord crec;
       crec.kind = ORACLE_REC_SIM_CREATURE;
       crec.tick = tick;

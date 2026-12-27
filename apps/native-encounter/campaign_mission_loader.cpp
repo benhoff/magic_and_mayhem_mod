@@ -1130,6 +1130,30 @@ void restoreSavedActorsRuntimeState(
   // of moving creatures (A moving into B's vacated cell) never conflict.
   {
     cs::NativeCreatureGeometry geom(c, nativeProfile);
+    auto footprintOwnedBy = [&](const auto &a, cs::model::Cell base,
+                                std::uint16_t occId) -> bool {
+      const int span = std::max(1, int(a.width));
+      const int h = std::max(1, int(a.height));
+      if (base.x < 0 || base.x >= dims.x || base.y < 0 || base.y >= dims.y ||
+          base.z < 0 || base.z + h > dims.z)
+        return false;
+      for (int dz = 0; dz < h; ++dz) {
+        for (int dy = 0; dy < span; ++dy) {
+          const int wy = (base.y + dy) % dims.y;
+          for (int dx = 0; dx < span; ++dx) {
+            const int wx = (base.x + dx) % dims.x;
+            const std::size_t idx =
+                (static_cast<std::size_t>(base.z + dz) * static_cast<std::size_t>(dims.y) +
+                 static_cast<std::size_t>(wy)) *
+                    static_cast<std::size_t>(dims.x) +
+                static_cast<std::size_t>(wx);
+            if (idx >= c.native.cells.size() || c.native.cells[idx].occupant != occId)
+              return false;
+          }
+        }
+      }
+      return true;
+    };
     std::vector<std::pair<unsigned, cs::model::Cell>> movingTransfers;
     for (const auto &sc : savedWorld.creatures) {
       const auto slotIt = pe32IdToSlot.find(sc.creatureId);
@@ -1146,21 +1170,19 @@ void restoreSavedActorsRuntimeState(
       const auto to = seg.route[seg.cursor].position;
       if (to == actor.ai.position)
         continue;
-      // Only transfer occupancy when Pass 1/2 reserved the source cell rather than
-      // already reserving the moving destination cell. Note: NativeCreatureGeometry
-      // stores 1-based occupant IDs (actor.ai.slot + 1).
-      const std::size_t srcIdx =
-          (static_cast<std::size_t>(actor.ai.position.z) * static_cast<std::size_t>(dims.y) +
-           static_cast<std::size_t>(actor.ai.position.y)) *
-              static_cast<std::size_t>(dims.x) +
-          static_cast<std::size_t>(actor.ai.position.x);
-      if (srcIdx >= c.native.cells.size() || c.native.cells[srcIdx].occupant != slot + 1u)
+      const auto occId = static_cast<std::uint16_t>(slot + 1u);
+      // If Pass 1/2 already reserved the moving destination cell (`to`), skip even
+      // when a 2x2 footprint overlaps `actor.ai.position` (e.g. moving (-1, -1)).
+      if (footprintOwnedBy(actor, to, occId))
+        continue;
+      if (!footprintOwnedBy(actor, actor.ai.position, occId))
         continue;
       geom.reserve(actor, actor.ai.position, false);
       movingTransfers.emplace_back(slot, to);
     }
     for (const auto &[slot, to] : movingTransfers) {
       auto &actor = c.world.creatures[slot];
+      const auto occId = static_cast<std::uint16_t>(slot + 1u);
       const int span = std::max(1, int(actor.width));
       const int h = std::max(1, int(actor.height));
       auto cellFree = [&](cs::model::Cell target) -> bool {
@@ -1177,7 +1199,9 @@ void restoreSavedActorsRuntimeState(
                    static_cast<std::size_t>(wy)) *
                       static_cast<std::size_t>(dims.x) +
                   static_cast<std::size_t>(wx);
-              if (idx >= c.native.cells.size() || c.native.cells[idx].occupant != 0xffffu)
+              if (idx >= c.native.cells.size() ||
+                  (c.native.cells[idx].occupant != 0xffffu &&
+                   c.native.cells[idx].occupant != occId))
                 return false;
             }
           }
@@ -1188,23 +1212,6 @@ void restoreSavedActorsRuntimeState(
         geom.reserve(actor, to, true);
       } else if (cellFree(actor.ai.position)) {
         geom.reserve(actor, actor.ai.position, true);
-      } else {
-        bool placed = false;
-        for (int r = 1; !placed && r <= 4; ++r) {
-          for (int dy = -r; !placed && dy <= r; ++dy) {
-            for (int dx = -r; !placed && dx <= r; ++dx) {
-              if (std::abs(dx) != r && std::abs(dy) != r)
-                continue;
-              const cs::model::Cell cand{actor.ai.position.x + dx, actor.ai.position.y + dy,
-                                         actor.ai.position.z};
-              if (cellFree(cand)) {
-                actor.ai.position = cand;
-                geom.reserve(actor, cand, true);
-                placed = true;
-              }
-            }
-          }
-        }
       }
     }
   }
@@ -2575,7 +2582,8 @@ void CampaignMissionSession::restoreSavedCreatures(
       continue;
     const bool isDeadCorpse =
         (sc.health <= 0 &&
-         (sc.corpseState[0] != 0u || sc.corpseState[1] != 0u || sc.behavior == 5u));
+         (sc.corpseState[0] != 0u || sc.corpseState[1] != 0u ||
+          sc.behavior != 0u || sc.action != 0u));
     if (sc.health <= 0 && !isDeadCorpse) {
       ++report.skippedDeadCreatures;
       continue;

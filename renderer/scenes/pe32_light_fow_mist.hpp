@@ -151,6 +151,7 @@ public:
         fowSubTick_ = rem < 0 ? rem + kPe32FowAmortizedTicks : rem;
     }
     void requestForceRefresh() { forceRefresh_ = true; } // 0x004f2dd0
+    void clearForceRefresh() { forceRefresh_ = false; }
 
     int width() const { return width_; }
     int height() const { return height_; }
