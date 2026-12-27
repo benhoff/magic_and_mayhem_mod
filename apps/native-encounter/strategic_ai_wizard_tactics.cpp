@@ -981,15 +981,17 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
   }
 
   if (ctx.best && ctx.runnerUp) {
-    // Exact PE32 AIRandomness (0x00423a21..0x00423a5c): on Initiate (60%) / Apprentice (15%),
-    // non-emergency casts may select the runner-up tactical branch; Adept/Wizard stay 100% optimal.
+    // Exact PE32 AIRandomness (0x00423a18..0x00423a5c): only rolls when
+    // ArmyManager::HasActiveHostileArmy(owner) (0x00466980) finds an active
+    // hostile human army; allied AI wizards stay 100% optimal even on
+    // Initiate (60%) / Apprentice (15%).
     const bool isEmergencySelfSave =
         ctx.best->target == v.actor &&
         (ctx.best->spell == 41u || ctx.best->spell == 55u || ctx.best->spell == 85u) &&
         wizard.ai.health * 2u < wizard.ai.maximumHealth;
     const std::uint32_t rollWord =
         deterministicAiRollSeed(c.seed, ctx.s.tick, v.actor ^ 0x55aau);
-    if (!isEmergencySelfSave &&
+    if (!isEmergencySelfSave && hasActiveHostileHumanArmy(c, ctx.owner) &&
         game::pe32ShouldUseRandomAiDecision(
             rollWord, static_cast<std::uint32_t>(profile.difficulty),
             profile.pe32DifficultyTable)) {

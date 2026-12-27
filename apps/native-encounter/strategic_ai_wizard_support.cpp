@@ -54,7 +54,8 @@ void evaluateWizardSurvivalSpells(WizardTacticalContext &ctx, unsigned cureMag) 
     std::optional<m::Cell> tpDest;
     std::int32_t tpTravel = 0;
     std::int32_t tpBonuses = 0;
-    if (wizard.ai.behavior == 2u && !(wizard.destination == wizard.ai.position)) {
+    if (isPe32MoveOrderBehavior(wizard.ai.behavior) &&
+        !(wizard.destination == wizard.ai.position)) {
       m::Cell dest = wizard.destination;
       if (adjustTeleportDestination(c, ctx.profile, v.actor, dest) &&
           ctx.inRangeCell(55, dest)) {
@@ -501,11 +502,12 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
     }
 
     // Exact Chaos.exe 0x0045d4d0 (TaskKind53 Self Haste 82, owner_campaign_movement_spells.cpp):
-    // - Moving unhasted caster (aid == v.actor, behavior == 2, dest != pos, status778 == 0).
+    // - Moving unhasted caster (0x00520790 GetCurrentOrder == 2: behavior in {2, 11, 13},
+    //   dest != pos, status778 == 0).
     // - excess = octMetric3(2*dx, 2*dy, dz) - max(SPELL[93..95].Range); reject if <= 0.
     // - Up to 2 independent bonuses: activeTaskKind in {1, 12} and (+0x668 || engaged).
     // - Area fold runs only when local enemies within obsRange are non-empty.
-    if (aid == v.actor && wizard.ai.behavior == 2u &&
+    if (aid == v.actor && isPe32MoveOrderBehavior(wizard.ai.behavior) &&
         !(wizard.destination == wizard.ai.position) && ctx.readyNow(82) &&
         am.status778 == 0u && !hasPendingTargetedSpell(s, 82, aid)) {
       const std::int32_t travel =
@@ -627,6 +629,9 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
       // Exact Chaos.exe 0x0045db60 G02: require available mode-3 root group (parent == null).
       if (c.native.ownerSources->storage.sources.mode == 3u) {
         const auto &graph = c.native.ownerSources->storage.sources.graph;
+        const bool wizardMoving =
+            isPe32MoveOrderBehavior(wizard.ai.behavior) &&
+            !(wizard.destination == wizard.ai.position) && !wizard.block7c;
         for (const auto &sp : c.native.ownerSources->planners) {
           if (!sp.planner || int(sp.planner->owner) != ctx.owner)
             continue;
@@ -635,8 +640,20 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
           std::vector<unsigned> members = sp.planner->members;
           if (members.empty() && sp.planner->actor < c.world.creatures.size())
             members.push_back(sp.planner->actor);
-          if (!members.empty())
+          if (!members.empty()) {
+            // In Chaos.exe, the wizard belongs to its own ownerSources root group;
+            // since native ownerSources tracks non-wizard squads separately, also
+            // evaluate {wizard} U members when the wizard itself is moving.
+            if (wizardMoving &&
+                std::find(members.begin(), members.end(), v.actor) == members.end()) {
+              std::vector<unsigned> withWizard;
+              withWizard.reserve(members.size() + 1u);
+              withWizard.push_back(v.actor);
+              withWizard.insert(withWizard.end(), members.begin(), members.end());
+              candidateGroups.push_back(std::move(withWizard));
+            }
             candidateGroups.push_back(std::move(members));
+          }
         }
       }
     } else {
@@ -688,7 +705,8 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
           ++alreadyHurried;
           continue;
         }
-        if (a.ai.behavior != 2u || a.destination == wizard.ai.position ||
+        if (!isPe32MoveOrderBehavior(a.ai.behavior) ||
+            a.destination == wizard.ai.position ||
             hasPendingTargetedSpell(s, 82u, aid) ||
             unsigned(m::creatureDistance(wizard.ai.position, a.ai.position, dims)) >
                 hRange * 2u) {
@@ -701,7 +719,10 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
         if (aid == v.actor)
           includesCaster = true;
         totalTravelMetric += travel;
-        const std::int32_t rankTravel = travel + (aid == v.actor ? 0 : 1000);
+        // Exact owner_campaign_group_haste.cpp:95-100: targets are queued in group
+        // order (wizard first when present in the group, matching Greek_R1 Odysseus
+        // casting Haste on self at t=48 then Bat at t=59).
+        const std::int32_t rankTravel = travel + (aid == v.actor ? 10000 : 1000);
         if (rankTravel > bestMemberTravel) {
           bestMemberTravel = rankTravel;
           bestGroupTarget = aid;

@@ -251,6 +251,51 @@ bool WizardFrame::execute(cs::NativeWizardController &v) {
       }
     }
   } else if (!s.spellMeta.empty() && p.issued) {
+    // Exact Kind-54 Group Haste multi-target queue (owner_campaign_group_haste.cpp:122-144):
+    // after the 10-tick inter-cast cooldown, continue casting Haste (82) on the next
+    // moving unhurried owned ally in range within the same task lifetime.
+    if (p.spell == 82u && s.tick >= p.started + 11u &&
+        wait(v.actor, 82u, 1) == 0 && !v.pendingCast) {
+      const unsigned hRng = unsigned(std::max(1, s.spells.at(82u).range));
+      for (unsigned oid = 0; oid < c.world.creatures.size(); ++oid) {
+        if (oid == p.target)
+          continue;
+        const auto &other = c.world.creatures[oid];
+        const bool otherMoving =
+            (other.ai.behavior == 2u || other.ai.behavior == 11u ||
+             other.ai.behavior == 13u) &&
+            !(other.destination == other.ai.position);
+        if (!living(other) || other.ai.owner != wizard.ai.owner ||
+            !otherMoving || other.block7c)
+          continue;
+        if (oid >= c.maintenance.size() || c.maintenance[oid].status778 != 0u)
+          continue;
+        bool alreadyPending = false;
+        for (const auto &ef : s.effects) {
+          if (ef.active && ef.spell == 82u && ef.extended &&
+              ef.extended->target == oid) {
+            alreadyPending = true;
+            break;
+          }
+        }
+        if (alreadyPending)
+          continue;
+        if (unsigned(m::creatureDistance(wizard.ai.position, other.ai.position,
+                                         c.world.dimensions)) > hRng * 2u)
+          continue;
+        if (s.admission.resource.at(v.actor) < costs.at(82u) * 256u)
+          useMana(v.actor);
+        if (prepare(v.actor, 82u, oid) == 0) {
+          castSpell(v.actor, 82u, oid, other.ai.position);
+          p.target = oid;
+          p.aim = other.ai.position;
+          p.started = s.tick;
+          if (c.native.ownerSources)
+            cs::updateNativeWorldPlannerSources(c);
+        }
+        break;
+      }
+    }
     // Hold issued brain1 task until v.active->expires is retired by cleanupMixedWizards().
     return true;
   }

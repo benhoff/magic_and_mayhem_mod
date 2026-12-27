@@ -39,13 +39,21 @@ void issueSquadMove(cs::Continuation &c, const Profile &profile,
   cs::NativeCreatureGeometry geometry(c, profile.native);
   for (unsigned slot : members) {
     auto &a = c.world.creatures.at(slot);
-    if (actorBusyOrLocked(a) ||
+    // Exact Chaos.exe owner_campaign_tasks.cpp:74 (mayMove): wizards may be
+    // redirected mid-step (a.ai.motion != 0) via orderMove's pending=2 queue,
+    // while non-wizard creatures wait until not busy/moving.
+    const bool locked =
+        !living(a) || (!m::isWizardKind(a.ai.kind) && a.ai.motion) || a.mode ||
+        a.form || a.ai.behavior == 8 || a.block7c || a.blockDE3 || a.block71c ||
+        a.block723;
+    if (locked ||
         (slot < c.execution.size() && c.execution[slot].strategyGuard != 0u))
       continue;
     if (cellChebyshev(a.ai.position, dest) <= 1 &&
         std::abs(a.ai.position.z - dest.z) <= 1)
       continue;
-    if (a.ai.behavior == 2 && cellChebyshev(a.destination, dest) <= 2)
+    if ((a.ai.behavior == 2 || a.ai.pending == 2) &&
+        cellChebyshev(a.destination, dest) <= 2)
       continue;
     if (auto stand = findStandNear(geometry, a, dest, c.world.dimensions, 4))
       commands.move(a, *stand);

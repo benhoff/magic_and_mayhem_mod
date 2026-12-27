@@ -174,27 +174,32 @@ int WizardFrame::computeFullTacticalPlanLifetime(
     return std::max(0, p.summonWait) + 32;
   }
   if (p.spell == 82u) {
-    // Exact Kind-54 Group Haste (owner_campaign_group_haste.cpp:139):
-    // use 10-tick inter-cast cooldown when another moving unhurried ally is in range,
-    // else single-target Kind-53 enchant lifetime (~20 ticks).
-    bool moreMovingUnhurried = false;
+    // Exact Kind-54 Group Haste (owner_campaign_group_haste.cpp:118):
+    // lifetime = wait + targets.size() * 10 + 5 + delay (~10) when multiple
+    // moving unhurried allies are in range; else single-target enchant (~20).
+    unsigned movingUnhurriedCount = 1u;
     const auto &wizRef = c.world.creatures.at(v.actor);
     const unsigned hRng = unsigned(std::max(1, s.spells.at(82u).range));
     for (unsigned oid = 0; oid < c.world.creatures.size(); ++oid) {
       if (oid == p.target)
         continue;
       const auto &other = c.world.creatures[oid];
+      const bool otherMoving =
+          (other.ai.behavior == 2u || other.ai.behavior == 11u ||
+           other.ai.behavior == 13u) &&
+          !(other.destination == other.ai.position);
       if (!living(other) || other.ai.owner != wizRef.ai.owner ||
-          other.ai.behavior != 2u || other.block7c)
+          !otherMoving || other.block7c)
         continue;
       if (oid < c.maintenance.size() && c.maintenance[oid].status778 == 0u &&
           unsigned(m::creatureDistance(wizRef.ai.position, other.ai.position,
                                        c.world.dimensions)) <= hRng * 2u) {
-        moreMovingUnhurried = true;
-        break;
+        ++movingUnhurriedCount;
       }
     }
-    return std::max(0, p.summonWait) + (moreMovingUnhurried ? 10 : 20);
+    if (movingUnhurriedCount >= 2u)
+      return std::max(0, p.summonWait) + int(movingUnhurriedCount) * 10 + 15;
+    return std::max(0, p.summonWait) + 20;
   }
   if (p.spell == 74u || p.spell == 78u || p.spell == 83u || p.spell == 84u) {
     // owner_campaign_enchant.cpp installCampaignEnchantLifetime (~20 ticks).

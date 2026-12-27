@@ -308,6 +308,7 @@ void advanceStrategicWorldAndWizards(cs::Continuation &c, const Profile &profile
         const std::uint32_t rollWord =
             deterministicAiRollSeed(c.seed, ws.tick, sourceId);
         if (!cands[0].emergency && cands.size() > 1u &&
+            hasActiveHostileHumanArmy(c, int(owner)) &&
             game::pe32ShouldUseRandomAiDecision(
                 rollWord, static_cast<std::uint32_t>(profile.difficulty),
                 profile.pe32DifficultyTable)) {

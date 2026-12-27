@@ -573,6 +573,12 @@ void evaluateCollectItems(StrategicCandidateContext &ctx) {
     return;
   const bool injured = ctx.lead.ai.health * 5u < ctx.lead.ai.maximumHealth * 4u;
   auto considerItem = [&](unsigned targetIdx, m::Cell pos, bool isFood) {
+    // Exact Chaos.exe Kind 9 CollectItem (owner_campaign_tasks.cpp:30,
+    // owner_campaign_candidates.cpp:71): non-food items (mana sprites /
+    // artifacts, effect.kind == 19) are strictly wizard-only; ordinary
+    // combat creatures may only collect Food (Kind 13).
+    if (!isFood && ctx.ws.economy.originalRules && !ctx.wizardOnly)
+      return;
     if (ctx.itemClaimedByOther(targetIdx))
       return;
     const int weight = isFood ? ctx.pFood : ctx.pCollect;
@@ -762,8 +768,17 @@ std::vector<cs::NativeStrategicCandidate> evaluateStrategicCandidatesForMembers(
   evaluateEvadeDetection(ctx, wizardLockedInMelee);
   // Kind 12: Retreat when injured/threatened.
   evaluateRetreat(ctx, wizardLockedInMelee);
-  if (ctx.wizardOnly && !allowPassive)
+  if (ctx.wizardOnly && !allowPassive) {
+    // Exact Chaos.exe Kind 9 CollectItem (owner_campaign_tasks.cpp:30,
+    // owner_campaign_candidates.cpp:71): Mana Sprite / map artifact pickup
+    // (effect.kind == 19) is strictly wizard-only and runs on the wizard's
+    // Brain 0 cadence whenever not stationed on a PoP or engaged in melee,
+    // even when the wizard has an owned squad and is not mana-starved.
+    if (ctx.ws.economy.originalRules && ctx.ws.tick > 2u &&
+        !ctx.lead.ai.engaged && ctx.lead.ai.behavior != 9)
+      evaluateCollectItems(ctx);
     return ctx.out;
+  }
 
   // Kind 14: Guard Wizard when commander is threatened.
   if (!ctx.wizardOnly)

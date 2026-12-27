@@ -14201,6 +14201,278 @@ void testFuzzFrontier681To700Parity(const std::filesystem::path &install) {
   }
 }
 
+void testVisualParityTop3AiFixes(const std::filesystem::path &install) {
+  // 1. Chaos.exe 0x00423a18 -> 0x00466980 (ArmyManager::HasActiveHostileArmy):
+  //    AIRandomness only rolls when there is an active hostile HUMAN army.
+  //    Allied AI wizards (e.g. Medieval_R3 Ariadne) stay 100% deterministic
+  //    even on Initiate difficulty, whereas hostile AI wizards vs a human army
+  //    still roll AIRandomness.
+  {
+    auto prof = makeTestProfile(install, {7u, 21u}, {{21u, 1}}, {7u, 42u});
+    prof.difficulty = game::CampaignDifficulty::initiate;
+    prof.pe32DifficultyTable.aiRandomness[0] = 60;
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 69001);
+    live.mutate([&](cs::Continuation &c) {
+      auto &ctrl = c.native.wizards->controllers[1];
+      ctrl.learned.fill(false);
+      ctrl.learned[7u] = true;  // Unicorn (summon category)
+      ctrl.learned[42u] = true; // Blood Lust (support category on owned Troll)
+      ctrl.maximumMana = 200u;
+      c.native.wizards->admission.resource[1] = 200u * 256u;
+      for (auto &cr : c.world.creatures) {
+        if (cr.ai.owner == 1 && cr.ai.slot != 1u && cr.ai.active && cr.ai.health > 0) {
+          cr.ai.position = {c.world.creatures[1].ai.position.x + 1,
+                            c.world.creatures[1].ai.position.y,
+                            c.world.creatures[1].ai.position.z};
+          cr.finePosition = {cr.ai.position.x * 32, cr.ai.position.y * 32, cr.ai.position.z * 16};
+          c.maintenance[cr.ai.slot].timer94 = 0u;
+        }
+      }
+      // Ally AI owner 1 with human owner 0 -> no active hostile human army.
+      c.world.relation[0][1] = 1;
+      c.world.relation[1][0] = 1;
+    });
+    std::optional<unsigned> alliedFirstSpell;
+    for (std::uint32_t seed = 1u; seed <= 40u; ++seed) {
+      live.mutate([&](cs::Continuation &c) { c.seed = seed; });
+      const auto plan = encounter::selectFullWizardTacticalPlan(
+          live.continuation(), prof, live.continuation().native.wizards->controllers[1],
+          [](unsigned, unsigned, unsigned) { return 0; },
+          [](unsigned, unsigned) { return true; });
+      require(plan.has_value(),
+              "Allied AI wizard with Unicorn+Excalibur must select a valid plan");
+      if (!alliedFirstSpell)
+        alliedFirstSpell = plan->spell;
+      else
+        require(plan->spell == *alliedFirstSpell,
+                "Allied AI wizard with no hostile human army must never flip via AIRandomness (0x00466980)");
+    }
+
+    // Break alliance so human owner 0 is hostile -> AIRandomness can flip across seeds.
+    live.mutate([&](cs::Continuation &c) {
+      c.world.relation[0][1] = 0;
+      c.world.relation[1][0] = 0;
+    });
+    std::set<unsigned> hostileSpells;
+    for (std::uint32_t seed = 1u; seed <= 80u; ++seed) {
+      live.mutate([&](cs::Continuation &c) { c.seed = seed; });
+      const auto plan = encounter::selectFullWizardTacticalPlan(
+          live.continuation(), prof, live.continuation().native.wizards->controllers[1],
+          [](unsigned, unsigned, unsigned) { return 0; },
+          [](unsigned, unsigned) { return true; });
+      if (plan.has_value())
+        hostileSpells.insert(plan->spell);
+    }
+    require(hostileSpells.size() >= 2u,
+            "Hostile AI wizard facing active human army on Initiate must still roll AIRandomness");
+  }
+
+  // 2. Chaos.exe 0x00520790 (Creature::GetCurrentOrder behavior 11 -> MoveOrder) +
+  //    Kind-54 Group Haste (0x0045db60) {wizard} U squad caster-first + multi-target
+  //    10-tick inter-cast continuation without Brain-1 re-thinking.
+  {
+    auto prof = makeTestProfile(install, {15u}, {{15u, 1}}, {82u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 69002);
+    unsigned batSlot = UINT32_MAX;
+    const auto dims = live.continuation().world.dimensions;
+    auto farDestFor = [&](m::Cell wp) -> m::Cell {
+      const int tx = (wp.x + 28 < dims.x - 2) ? (wp.x + 28)
+                                              : std::max(2, wp.x - 28);
+      return {tx, wp.y, wp.z};
+    };
+    live.mutate([&](cs::Continuation &c) {
+      c.native.wizards->strategic.enabled = false;
+      auto &ctrl = c.native.wizards->controllers[1];
+      ctrl.learned.fill(false);
+      ctrl.learned[82u] = true; // Haste (cost 15)
+      ctrl.maximumMana = 200u;
+      ctrl.nextThink = 0u;
+      c.native.wizards->admission.resource[1] = 200u * 256u;
+      auto &wiz = c.world.creatures[1];
+      const auto wp = wiz.ai.position;
+      const m::Cell farDest = farDestFor(wp);
+      wiz.ai.behavior = 11u; // PoP MoveOrder (0x0052091b)
+      wiz.destination = farDest;
+      c.maintenance[1].status778 = 0u;
+      for (auto &cr : c.world.creatures) {
+        if (cr.ai.owner == 1 && cr.ai.slot != 1u && cr.ai.active && cr.ai.health > 0) {
+          batSlot = cr.ai.slot;
+          placeActorAt(c, prof, batSlot,
+                       {std::clamp(wp.x + 1, 2, dims.x - 3), wp.y, wp.z});
+          c.world.creatures[batSlot].ai.behavior = 2u;
+          c.world.creatures[batSlot].destination = farDest;
+          c.maintenance[batSlot].status778 = 0u;
+          break;
+        }
+      }
+      for (auto &cr : c.world.creatures) {
+        if (cr.ai.owner != 1)
+          cr.ai.visible[1] = 0u;
+      }
+    });
+    require(batSlot != UINT32_MAX, "expected owned Bat ally for owner 1");
+
+    const auto hastePlan = encounter::selectFullWizardTacticalPlan(
+        live.continuation(), prof, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(hastePlan.has_value() && hastePlan->spell == 82u && hastePlan->target == 1u,
+            "Kind-54 Group Haste must admit behavior==11 wizard and rank caster first (0x00520790 / 0x0045db60)");
+
+    const unsigned manaBefore = live.continuation().native.wizards->admission.resource[1];
+    // Step 55 ticks so Group Haste casts on wizard at t=1, continues to moving
+    // Bat after +11t cooldown (t=12), and both 35-tick Haste warmups deliver.
+    for (int t = 0; t < 55; ++t) {
+      live.mutate([&](cs::Continuation &c) {
+        auto &wiz = c.world.creatures[1];
+        auto &bat = c.world.creatures[batSlot];
+        const m::Cell farDest = farDestFor(wiz.ai.position);
+        if (wiz.ai.behavior == 1u) {
+          wiz.ai.behavior = 11u;
+          wiz.destination = farDest;
+        }
+        if (bat.ai.behavior == 1u) {
+          bat.ai.behavior = 2u;
+          bat.destination = farDest;
+        }
+      });
+      live.step();
+    }
+    const auto &after = live.continuation();
+    if (!(after.maintenance[1].status778 > 0u &&
+          after.maintenance[batSlot].status778 > 0u)) {
+      throw std::runtime_error(
+          "Kind-54 Group Haste must cast Haste on both moving wizard and moving ally (wH=" +
+          std::to_string(after.maintenance[1].status778) + " bH=" +
+          std::to_string(after.maintenance[batSlot].status778) + " mana=" +
+          std::to_string(after.native.wizards->admission.resource[1] / 256u) + "/" +
+          std::to_string(manaBefore / 256u) + " wBeh=" +
+          std::to_string(after.world.creatures[1].ai.behavior) + " bBeh=" +
+          std::to_string(after.world.creatures[batSlot].ai.behavior) + ")");
+    }
+    require(after.native.wizards->admission.resource[1] + 30u * 256u <= manaBefore + 256u,
+            "Kind-54 Group Haste must spend mana for both caster and ally casts");
+  }
+
+  // 3. Chaos.exe Kind 9 CollectItem (owner_campaign_tasks.cpp:30,
+  //    owner_campaign_candidates.cpp:71) + mayMove (owner_campaign_tasks.cpp:74):
+  //    Mana Sprite (objectType == 19) pickup is wizard-only under originalRules,
+  //    evaluated for AI wizards even with an owned squad & ample mana, and can
+  //    redirect a mid-step walking wizard (motion != 0) via pending=2.
+  {
+    auto prof = makeTestProfile(install, {15u}, {{15u, 1}}, {15u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 69003);
+    unsigned batSlot = UINT32_MAX;
+    m::Cell spriteCell{};
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      const auto dims = c.world.dimensions;
+      auto &ws = *c.native.wizards;
+      ws.tick = 10u;
+      ws.strategic.enabled = true;
+      ws.strategic.items.clear();
+      ws.strategic.orders.clear();
+      ws.admission.resource[1] = ws.controllers[1].maximumMana * 256u;
+      auto &wiz = c.world.creatures[1];
+      const auto wp = wiz.ai.position;
+      cs::NativeCreatureGeometry geom(c, prof.native);
+      bool foundSpriteCell = false;
+      for (int dist = 3; dist <= 8 && !foundSpriteCell; ++dist) {
+        for (int dy = -dist; dy <= dist && !foundSpriteCell; ++dy) {
+          for (int dx = -dist; dx <= dist && !foundSpriteCell; ++dx) {
+            if (std::max(std::abs(dx), std::abs(dy)) != dist)
+              continue;
+            const int x = wp.x + dx;
+            const int y = wp.y + dy;
+            if (x < 2 || x >= dims.x - 2 || y < 2 || y >= dims.y - 2)
+              continue;
+            for (int dz : {0, 1, -1, 2, -2}) {
+              const int z = wp.z + dz;
+              if (z < 1 || z >= dims.z - 2)
+                continue;
+              const m::Cell cand{x, y, z};
+              if (geom.legal(wiz, cand) && geom.ground(wiz, cand)) {
+                spriteCell = cand;
+                foundSpriteCell = true;
+                break;
+              }
+            }
+          }
+        }
+      }
+      require(foundSpriteCell, "expected walkable ground cell for Kind 9 Mana Sprite");
+      for (auto &cr : c.world.creatures) {
+        if (cr.ai.owner == 1 && cr.ai.slot != 1u && cr.ai.active && cr.ai.health > 0) {
+          batSlot = cr.ai.slot;
+          break;
+        }
+      }
+      // Hide enemies so Kind 10/12 don't overshadow Kind 9.
+      for (auto &cr : c.world.creatures) {
+        if (cr.ai.owner != 1)
+          cr.ai.visible[1] = 0u;
+      }
+      cs::NativeWorldObject sprite{};
+      sprite.active = true;
+      sprite.objectType = 19u;
+      sprite.category = cs::NativeWorldObjectKind::manaArtifact;
+      sprite.position = spriteCell;
+      sprite.health = 1u;
+      sprite.maximumHealth = 1u;
+      sprite.magnitude = 15u;
+      encounter::addWorldObject(c, sprite);
+
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(commands);
+      const auto svc = encounter::buildNativeStrategicSourceServices(c, prof, commands, fx);
+      const auto batCands = svc.evaluateCandidates(1u, {batSlot}, false);
+      const bool batGotKind9 = std::any_of(
+          batCands.begin(), batCands.end(),
+          [](const auto &cand) { return cand.kind == 9u; });
+      require(!batGotKind9,
+              "Non-wizard creatures must NOT evaluate Kind 9 Mana Sprite (objectType 19) under originalRules");
+
+      const auto wizCand =
+          encounter::evaluateBestWizardStrategicDefense(c, prof, 1u, false);
+      require(wizCand.has_value() && wizCand->kind == 9u &&
+                  wizCand->destination == spriteCell,
+              "AI wizard must evaluate Kind 9 Mana Sprite even with owned squad & ample mana");
+
+      // Mid-step walking wizard (behavior=11, motion=1) must be redirectable (mayMove).
+      const auto savedBeh = wiz.ai.behavior;
+      const auto savedDst = wiz.destination;
+      wiz.ai.behavior = 11u;
+      wiz.ai.motion = 1u;
+      wiz.ai.pending = 0u;
+      wiz.destination = {std::clamp(wp.x - 5, 2, dims.x - 3), wp.y, wp.z};
+      const bool installed = encounter::installWizardStrategicDefense(
+          c, prof, commands, 1u, *wizCand);
+      const unsigned gotPending = wiz.ai.pending;
+      const m::Cell gotDst = wiz.destination;
+      // Restore invariants before LiveSession::mutateWithCommands validates state.
+      wiz.ai.motion = 0u;
+      wiz.ai.pending = 0u;
+      wiz.ai.behavior = savedBeh;
+      wiz.destination = savedDst;
+      ws.tick = c.native.tick;
+      ws.strategic.orders.clear();
+      if (!(installed && gotPending == 2u &&
+            std::abs(gotDst.x - spriteCell.x) <= 2 &&
+            std::abs(gotDst.y - spriteCell.y) <= 2)) {
+        throw std::runtime_error(
+            "Mid-step walking AI wizard must queue pending=2 toward Kind 9 Mana Sprite (installed=" +
+            std::to_string(installed ? 1 : 0) + " pending=" + std::to_string(gotPending) +
+            " dst=" + std::to_string(gotDst.x) + "," + std::to_string(gotDst.y) +
+            " sprite=" + std::to_string(spriteCell.x) + "," + std::to_string(spriteCell.y) +
+            " kind=" + std::to_string(wiz.ai.kind) + " sg=" +
+            std::to_string(c.execution[1].strategyGuard) + ")");
+      }
+    });
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -14280,7 +14552,8 @@ int main(int argc, char **argv) try {
   run("GreekEarlyAiDriftParityFixes", testGreekEarlyAiDriftParityFixes);
   run("Cmd1ChaosReloadParity", testCmd1ChaosReloadParity);
   run("FuzzFrontier681To700Parity", testFuzzFrontier681To700Parity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 66 parity suites passed\n";
+  run("VisualParityTop3AiFixes", testVisualParityTop3AiFixes);
+  std::cout << "pure-native-spell-artifact-parity-test: all 67 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

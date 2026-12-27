@@ -206,6 +206,38 @@ inline std::int32_t pe32WrappedTravelMetric(m::Cell from, m::Cell to,
   return pe32OctMetric3(dx * 2, dy * 2, to.z - from.z);
 }
 
+// Exact Chaos.exe 0x00520790 (Creature::GetCurrentOrder, jump table 0x520a94):
+// behaviors 2 (Move), 11 (autonomous return/move-to-home), and 13 (move-to-target-cell)
+// all report order command == 2 (MoveOrder) to Self Haste (0x0045d4d0), Group Haste
+// (0x0045db60), and Teleport (0x004511a0).
+inline bool isPe32MoveOrderBehavior(unsigned behavior) noexcept {
+  return behavior == 2u || behavior == 11u || behavior == 13u;
+}
+
+// Exact Chaos.exe 0x00423a18 -> 0x00466980 (ArmyManager::HasActiveHostileArmy):
+// scans Army[0..7] for an active human army ([+0x00] != 0 && [+0x04] isHuman != 0)
+// hostile to `owner`. Allied AI wizards (e.g. Medieval_R3 Ariadne, Greek_R1 Lucan)
+// have no hostile human army and therefore never roll AIRandomness (0x00423a2b).
+inline bool hasActiveHostileHumanArmy(const cs::Continuation &c, int owner) noexcept {
+  if (owner < 0 || owner >= 8)
+    return false;
+  std::array<game::Pe32ArmyHostilityEntry, game::kPe32ArmySlotCount> armies{};
+  for (std::size_t a = 0; a < game::kPe32ArmySlotCount; ++a) {
+    bool hasLiving = false;
+    for (const auto &cr : c.world.creatures) {
+      if (living(cr) && cr.ai.owner == int(a)) {
+        hasLiving = true;
+        break;
+      }
+    }
+    armies[a].active = hasLiving;
+    armies[a].initialized4 = hasLiving && c.world.human.at(a);
+    for (std::size_t b = 0; b < game::kPe32ArmySlotCount; ++b)
+      armies[a].alliedWith[b] = isAllied(c, int(a), int(b));
+  }
+  return game::pe32ArmyManagerHasActiveHostileArmy(owner, armies);
+}
+
 // Exact Chaos.exe max(SPELL[93].Range, SPELL[94].Range, SPELL[95].Range)
 // (plus SPELL[78].Range when extraSpell == 78u for Scythian Bow 0x004505d6).
 inline unsigned pe32ObservedAttackRange(const cs::NativeWizardState &s,
