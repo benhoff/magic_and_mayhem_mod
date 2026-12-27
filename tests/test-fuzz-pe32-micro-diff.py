@@ -20,8 +20,11 @@ def load_fuzzer():
     return mod
 
 
-def check_command_syntax(lines: tuple[str, ...]) -> None:
-    assert lines and lines[0].startswith("reseed 1 "), f"expected reseed first, got {lines[:1]}"
+def check_command_syntax(lines: tuple[str, ...], *, allow_any_reseed_tick: bool = False) -> None:
+    if allow_any_reseed_tick:
+        assert lines and lines[0].startswith("reseed "), f"expected reseed first, got {lines[:1]}"
+    else:
+        assert lines and lines[0].startswith("reseed 1 "), f"expected reseed first, got {lines[:1]}"
     for line in lines:
         toks = line.split()
         op = toks[0]
@@ -42,7 +45,7 @@ def check_command_syntax(lines: tuple[str, ...]) -> None:
         elif op == "give_item":
             assert len(toks) == 4
         elif op == "save":
-            assert len(toks) in (4, 5)
+            assert len(toks) in (4, 5, 6)
         elif op == "cast":
             assert len(toks) == 11
             spell = int(toks[2])
@@ -56,14 +59,51 @@ def check_command_syntax(lines: tuple[str, ...]) -> None:
 def main() -> int:
     mod = load_fuzzer()
 
-    # 1. Deterministic generation & syntax check across 30 seeds.
-    for seed in range(1, 31):
+    # 1. Deterministic generation, syntax, and blind-spot coverage across 160 seeds.
+    seen_ai_duel_random: set[str] = set()
+    seen_use_item_pairs: set[tuple[int, int]] = set()
+    seen_sav_cutovers = 0
+    for seed in range(1, 161):
         c1 = mod.generate_random_case(seed, ticks=70, num_commands=8)
         c2 = mod.generate_random_case(seed, ticks=70, num_commands=8)
         assert c1 == c2, f"generator not deterministic for seed {seed}"
         assert c1.arena in mod.ARENAS
-        assert len(c1.commands) == 9
+        action_cmds = [
+            ln for ln in c1.commands
+            if not (ln.startswith("reseed ") or ln.startswith("save ") or ln.startswith("give_item "))
+        ]
+        assert len(action_cmds) == 8, f"expected 8 action commands for seed {seed}, got {len(action_cmds)}"
         check_command_syntax(c1.commands)
+        if mod.ARENAS[c1.arena].ai_duel:
+            seen_ai_duel_random.add(c1.arena)
+        for ln in c1.commands:
+            if ln.startswith("use_item "):
+                _, _t, actor_s, inv_s = ln.split()
+                seen_use_item_pairs.add((int(actor_s), int(inv_s)))
+        if c1.sav_save_tick is not None:
+            seen_sav_cutovers += 1
+            st = c1.sav_save_tick
+            assert 18 <= st <= 35, f"unexpected sav_save_tick={st} for seed {seed}"
+            assert f"save {st} 0 0 1" in c1.commands
+            assert any(ln.startswith(f"reseed {st} ") for ln in c1.commands)
+            save_idx = c1.commands.index(f"save {st} 0 0 1")
+            for ln in c1.commands[:save_idx]:
+                if not (ln.startswith("reseed ") or ln.startswith("give_item ")):
+                    assert mod.parse_cmd_tick(ln) <= st - 4, f"pre-save cmd too close to save: {ln}"
+            for ln in c1.commands[save_idx + 2 :]:
+                assert mod.parse_cmd_tick(ln) >= st + 2, f"post-save cmd too close to save: {ln}"
+    assert len(seen_ai_duel_random) >= 2, f"expected ai_duel arenas in random generator, got {seen_ai_duel_random}"
+    assert any(actor != 0 for actor, _ in seen_use_item_pairs), (
+        f"expected non-zero use_item actor slot, got {seen_use_item_pairs}"
+    )
+    assert any(inv != 0 for _, inv in seen_use_item_pairs), (
+        f"expected non-zero use_item inventory slot, got {seen_use_item_pairs}"
+    )
+    assert seen_sav_cutovers >= 10, f"expected random mid-fuzz .sav cutovers, got {seen_sav_cutovers}"
+    # Verify include_ai_duel=False opt-out still excludes ai_duel arenas.
+    for seed in range(1, 60):
+        c_no_ai = mod.generate_random_case(seed, ticks=70, num_commands=6, include_ai_duel=False)
+        assert not mod.ARENAS[c_no_ai.arena].ai_duel
 
     # 2. Motif cases cover all arenas (including multi-realm Medieval, Greek, bridge, artifact & AI duel arenas).
     assert mod.SUMMON_SPELLS == tuple(range(1, 24)), f"expected all 23 playable summons, got {mod.SUMMON_SPELLS}"
@@ -476,6 +516,166 @@ def main() -> int:
         w_duel_br, n_duel_br, micro_mod=verify_mod, arena=duel_arena, case=duel_case,
         compare_brain_prng=True,
     )["passed"], "expected matching brain PRNG stream to pass"
+
+    # 6. Verify evaluate_ai_duel_parity supports min_tick for ai_duel + mid-fuzz .sav cutovers.
+    duel_sav_snaps = [
+        {"tick": t, "maxPoP": 1, "creatures": [
+            {"slot": 0, "owner": 0, "species": 0, "isWizard": True, "hp": 200, "manaFp8": 2560, "cell": [1, 1, 1], "fine": [32, 32, 16], "onPoP": 0, "airborne": False, "behavior": 0, "action": 1, "targetSlot": -1, "statusMask": 0, "magicResist": 0},
+            {"slot": 1, "owner": 1, "species": 24, "isWizard": True, "hp": 100, "manaFp8": 11520 if t == 25 else 8704, "cell": [13, 63, 4], "fine": [416, 2016, 65], "onPoP": 0, "airborne": False, "behavior": 0, "action": 1, "targetSlot": -1, "statusMask": 0, "magicResist": 0},
+        ]}
+        for t in (25, 26, 27)
+    ]
+    w_duel_sav = {"simSnapshots": duel_sav_snaps, "prngDraws": [], "commandsInjected": []}
+    duel_sav_case = mod.FuzzCase(
+        name="synthetic_duel_sav",
+        arena="celtic1_enemy_wizard_duel",
+        seed=1,
+        ticks=27,
+        commands=("reseed 1 1", "save 25 0 0 1", "reseed 25 99"),
+        sav_save_tick=25,
+        difficulty=1,
+    )
+    res_duel_sav = mod.evaluate_ai_duel_parity(
+        w_duel_sav, w_duel_sav, micro_mod=verify_mod, arena=duel_arena, case=duel_sav_case, min_tick=25
+    )
+    assert res_duel_sav["passed"] and res_duel_sav["openingStartTick"] == 25 and res_duel_sav["openingExact"]
+
+    # 7. Verify minimize_fuzz_case preserves save/reseed commands & sav_save_tick on mid-fuzz .sav cases.
+    syn_sav = mod.FuzzCase(
+        name="synthetic_sav_bug",
+        arena="skirmish_mixed",
+        seed=42,
+        ticks=80,
+        sav_save_tick=24,
+        commands=(
+            "reseed 1 42",
+            "move 6 1 12 71 4",
+            "save 24 0 0 1",
+            "reseed 24 999",
+            "cast 28 71 0 3 10 71 4 11 64 4",
+            "stop 32 2",
+        ),
+    )
+
+    def mock_sav_eval(cand):
+        hit = (
+            cand.sav_save_tick == 24
+            and "save 24 0 0 1" in cand.commands
+            and "cast 28 71 0 3 10 71 4 11 64 4" in cand.commands
+            and cand.ticks >= 30
+        )
+        return {
+            "exactMatch": not hit,
+            "ticksCompared": max(0, cand.ticks - 24),
+            "firstDivergence": (
+                {"tick": 30, "category": "actor", "field": "hp", "wine": 80, "native": 70}
+                if hit
+                else None
+            ),
+        }
+
+    min_sav_case, min_sav_diff, _ = mod.minimize_fuzz_case(syn_sav, 30, mock_sav_eval, max_steps=16)
+    assert not min_sav_diff["exactMatch"]
+    assert min_sav_case.sav_save_tick == 24
+    assert min_sav_case.commands == (
+        "reseed 1 42",
+        "save 24 0 0 1",
+        "reseed 24 999",
+        "cast 28 71 0 3 10 71 4 11 64 4",
+    ), f"unexpected minimized sav commands: {min_sav_case.commands}"
+
+    # 8. Verify 37-region real-mission anchor discovery, perturbed generator, helpers & parity grading.
+    assert len(mod.parse_regions_filter("all")) == 37
+    assert mod.parse_regions_filter("Celtic:8,Greek_R4,medieval:16") == [
+        ("Celtic", 8), ("Greek", 4), ("Medieval", 16)
+    ]
+    assert mod._pick_saved_milestone_sav(["/tmp/anchor.sav", "/tmp/ms_0.sav"]).name == "ms_0.sav"
+    aligned = mod._align_native_tape_for_speechbox(
+        "reseed 25 18\nmove 30 0 10 10 4\nsave 40 0 0 1\n",
+        [{"tick": 30}, {"tick": 30}, {"tick": 40}, {"tick": 40}],
+        base_tick=25,
+    )
+    assert "move 29 0 10 10 4" in aligned and "save 40 0 0 1" in aligned
+
+    anchors_37 = mod.discover_real_mission_anchors(prefer_mid_mission=True)
+    assert len(anchors_37) == 37, f"expected 37/37 real-mission anchors, got {len(anchors_37)}"
+    assert {a.realm for a in anchors_37} == {"Celtic", "Greek", "Medieval"}
+    # Confirm mid-mission ms_1.sav is preferred on multi-milestone regions like Celtic_R8.
+    c8_anchor = next(a for a in anchors_37 if a.region_key == "Celtic_R8")
+    assert c8_anchor.slot_id >= 1 and c8_anchor.base_tick >= 200, f"expected mid-mission Celtic_R8 anchor, got {c8_anchor}"
+
+    syn_state = mod.RealMissionState(
+        base_tick=220,
+        player_owner=0,
+        wizard_slot=0,
+        wizard_cell=(80, 9, 3),
+        wizard_mana=45,
+        ally_slots=(0, 12, 13),
+        hostile_slots=(2, 3, 18, 19),
+        slot_cells={
+            0: (80, 9, 3),
+            12: (79, 10, 3),
+            13: (81, 10, 3),
+            2: (81, 9, 4),
+            3: (24, 45, 3),
+            18: (76, 12, 3),
+            19: (75, 13, 3),
+        },
+        hostile_wizard_slots=(2, 3),
+        object_cells=((78, 11, 3), (82, 8, 3)),
+        inventory_count=1,
+        map_dims=(100, 100, 28),
+    )
+    rm_sav_count = 0
+    rm_use_item_pairs: set[tuple[int, int]] = set()
+    for seed in range(1, 51):
+        r1 = mod.generate_perturbed_real_mission_case(
+            seed, anchor=c8_anchor, state=syn_state, ticks=75, num_commands=8
+        )
+        r2 = mod.generate_perturbed_real_mission_case(
+            seed, anchor=c8_anchor, state=syn_state, ticks=75, num_commands=8
+        )
+        assert r1 == r2, f"real-mission generator not deterministic for seed {seed}"
+        assert r1.real_mission and r1.base_tick == 220 and r1.ticks == 295
+        assert r1.realm == "Celtic" and r1.region_id == 8 and r1.load_sav_path == str(c8_anchor.sav_path)
+        assert r1.commands[0].startswith("reseed 220 ")
+        check_command_syntax(r1.commands, allow_any_reseed_tick=True)
+        if r1.sav_save_tick is not None:
+            rm_sav_count += 1
+            assert 238 <= r1.sav_save_tick <= 271
+            assert f"save {r1.sav_save_tick} 0 0 1" in r1.commands
+        for ln in r1.commands:
+            if ln.startswith("use_item "):
+                _, _t, a_s, i_s = ln.split()
+                rm_use_item_pairs.add((int(a_s), int(i_s)))
+    assert rm_sav_count >= 3, f"expected mid-fuzz .sav cutovers in real-mission cases, got {rm_sav_count}"
+    assert rm_use_item_pairs, "expected use_item commands in real-mission perturbed cases"
+
+    # Verify evaluate_real_mission_parity passes exact & flags SAV_LOAD_FAIL and EXTRA_CHANNEL_FAIL.
+    rm_ok = mod.evaluate_real_mission_parity(
+        w_duel,
+        n_duel_ok,
+        micro_mod=verify_mod,
+        core_diff={"exactMatch": True, "ticksCompared": 3, "winePrngDrawsTotal": 0, "nativePrngDrawsTotal": 0},
+        base_tick=1,
+        end_tick=3,
+        compare_effect_positions=True,
+        compare_anim_sequences=True,
+        compare_sounds_2d=True,
+    )
+    assert rm_ok["passed"] and rm_ok["status"] == "PASS"
+    rm_ex_bad = mod.evaluate_real_mission_parity(
+        w_duel,
+        n_duel_bad,
+        micro_mod=verify_mod,
+        core_diff={"exactMatch": True, "ticksCompared": 3, "winePrngDrawsTotal": 0, "nativePrngDrawsTotal": 0},
+        base_tick=1,
+        end_tick=3,
+        compare_effect_positions=True,
+        compare_anim_sequences=True,
+        compare_sounds_2d=True,
+    )
+    assert not rm_ex_bad["passed"] and rm_ex_bad["status"] == "EXTRA_CHANNEL_FAIL"
 
     print("test-fuzz-pe32-micro-diff: all checks passed")
     return 0

@@ -26,8 +26,10 @@ import json
 import os
 from pathlib import Path
 import random
+import re
 import subprocess
 import sys
+import tempfile
 from typing import Callable
 
 REPO = Path(__file__).resolve().parents[1]
@@ -5272,6 +5274,12 @@ ALLY_SPELLS: tuple[int, ...] = (41, 42, 43, 53, 60, 74, 79, 80, 82, 85, 86, 90)
 SELF_SPELLS: tuple[int, ...] = (78, 83, 84)
 GROUND_SPELLS: tuple[int, ...] = (34, 35, 52, 55, 58, 65, 68, 69, 70, 75, 76, 77, 81, 88, 91, 92)
 
+# Verified active/passive artifact object IDs safe for give_item + use_item fuzzing.
+ACTIVE_ARTIFACT_POOL: tuple[int, ...] = (
+    0, 2, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 26, 27,
+    28, 37, 42, 51, 52, 58, 60, 71, 72, 82, 84, 97, 105,
+)
+
 
 @dataclass(frozen=True)
 class FuzzCase:
@@ -5282,14 +5290,60 @@ class FuzzCase:
     commands: tuple[str, ...]
     sav_save_tick: int | None = None
     difficulty: int = 1
+    realm: str | None = None
+    region_id: int | None = None
+    load_sav_path: str | None = None
+    base_tick: int = 1
+    real_mission: bool = False
 
     def command_script(self) -> str:
         sav_note = f" savTick={self.sav_save_tick}" if self.sav_save_tick is not None else ""
+        rm_note = ""
+        if self.real_mission:
+            rm_note = (
+                f" realm={self.realm} region={self.region_id} "
+                f"baseTick={self.base_tick} loadSav={Path(self.load_sav_path).name if self.load_sav_path else ''}"
+            )
         header = (
             f"# Fuzz case {self.name} (arena={self.arena} difficulty={self.difficulty} "
-            f"seed={self.seed} ticks={self.ticks}{sav_note})\n"
+            f"seed={self.seed} ticks={self.ticks}{sav_note}{rm_note})\n"
         )
         return header + "\n".join(self.commands) + "\n"
+
+
+@dataclass(frozen=True)
+class RealMissionAnchor:
+    realm: str
+    region_id: int
+    sav_path: Path
+    base_tick: int
+    difficulty: int
+    slot_id: int
+    source: str
+    map_dims: tuple[int, int, int] = (80, 80, 24)
+
+    @property
+    def region_key(self) -> str:
+        return f"{self.realm}_R{self.region_id}"
+
+
+@dataclass(frozen=True)
+class RealMissionState:
+    base_tick: int
+    player_owner: int
+    wizard_slot: int
+    wizard_cell: tuple[int, int, int]
+    wizard_mana: int
+    ally_slots: tuple[int, ...]
+    hostile_slots: tuple[int, ...]
+    slot_cells: dict[int, tuple[int, int, int]]
+    hostile_wizard_slots: tuple[int, ...]
+    object_cells: tuple[tuple[int, int, int], ...]
+    inventory_count: int
+    map_dims: tuple[int, int, int]
+
+
+_REAL_MISSION_STATE_CACHE: dict[tuple[str, int], RealMissionState] = {}
 
 
 def _fmt_cast(
@@ -5313,10 +5367,21 @@ def generate_random_case(
     arena_name: str | None = None,
     ticks: int = 70,
     num_commands: int = 7,
+    include_ai_duel: bool = True,
+    sav_cutover_prob: float = 0.25,
+    artifact_seed_prob: float = 0.35,
 ) -> FuzzCase:
-    """Deterministically generate a multi-command interactive fuzz stream."""
+    """Deterministically generate a multi-command interactive fuzz stream.
+
+    Covers all arenas (including ai_duel arenas by default), multi-actor /
+    multi-slot give_item + use_item inventory exercise, and randomized
+    mid-fuzz .sav save-and-continue cutovers.
+    """
     rng = random.Random(seed * 0x9E3779B1 ^ 0x517CC1B7)
-    arena_names = sorted(k for k, a in ARENAS.items() if not a.ai_duel)
+    if include_ai_duel:
+        arena_names = sorted(ARENAS.keys())
+    else:
+        arena_names = sorted(k for k, a in ARENAS.items() if not a.ai_duel)
     chosen_arena = arena_name or rng.choice(arena_names)
     arena = ARENAS[chosen_arena]
 
@@ -5324,78 +5389,140 @@ def generate_random_case(
     if prng_seed == 0:
         prng_seed = 18
 
-    # Sample strictly increasing or clustered command ticks in [4, ticks - 8].
-    hi_tick = max(8, ticks - 8)
-    raw_ticks = sorted(rng.randint(4, hi_tick) for _ in range(num_commands))
-    cmds: list[str] = [f"reseed 1 {prng_seed}"]
-
-    # Track approximate Cornelius cell after explicit moves/teleports so cast src stays close.
     wiz_cell = arena.wizard_cell
     non_wiz_allies = [s for s in arena.ally_slots if s != 0]
 
-    for idx_cmd, t in enumerate(raw_ticks):
+    # Decide whether to inject a mid-fuzz .sav save-and-continue cutover.
+    sav_save_tick: int | None = None
+    post_seed: int | None = None
+    if sav_cutover_prob > 0.0 and ticks >= 48 and rng.random() < sav_cutover_prob:
+        lo_save = 18
+        hi_save = max(lo_save, min(ticks - 24, ticks // 2))
+        sav_save_tick = rng.randint(lo_save, hi_save)
+        post_seed = ((seed * 214013 + 2531011) >> 4) & 0x7FFF
+        if post_seed == 0:
+            post_seed = 29
+
+    # Optionally seed randomized artifacts across wizard and/or allied slots so
+    # use_item exercises non-zero actor slots and non-zero inventory indices.
+    cmds: list[str] = [f"reseed 1 {prng_seed}"]
+    seeded_inv_counts: dict[int, int] = {}
+    should_seed_items = (
+        artifact_seed_prob > 0.0
+        and bool(arena.ally_slots)
+        and (bool(arena.artifact_tiles) or rng.random() < artifact_seed_prob)
+    )
+    if should_seed_items:
+        recipients: list[int] = [0] if 0 in arena.ally_slots else [arena.ally_slots[0]]
+        if non_wiz_allies and rng.random() < 0.55:
+            extra_actor = rng.choice(non_wiz_allies)
+            if extra_actor not in recipients:
+                recipients.append(extra_actor)
+        for recipient in recipients:
+            n_items = rng.randint(2, 4) if recipient == 0 else rng.randint(1, 3)
+            for _ in range(n_items):
+                oid = rng.choice(ACTIVE_ARTIFACT_POOL)
+                cmds.append(f"give_item 2 {recipient} {oid}")
+            seeded_inv_counts[recipient] = n_items
+
+    # Partition action ticks around sav_save_tick (draining NetClient's 2-tick delay
+    # cleanly before save_tick) or sample across [4, ticks - 8].
+    if sav_save_tick is not None:
+        pre_count = max(1, num_commands // 2)
+        post_count = max(1, num_commands - pre_count)
+        pre_hi = max(6, sav_save_tick - 4)
+        post_lo = sav_save_tick + 2
+        post_hi = max(post_lo + 2, ticks - 8)
+        pre_ticks = sorted(rng.randint(4, pre_hi) for _ in range(pre_count))
+        post_ticks = sorted(rng.randint(post_lo, post_hi) for _ in range(post_count))
+    else:
+        hi_tick = max(8, ticks - 8)
+        pre_ticks = sorted(rng.randint(4, hi_tick) for _ in range(num_commands))
+        post_ticks = []
+
+    def _emit_action(idx_cmd: int, t: int) -> str:
+        nonlocal wiz_cell
         roll = rng.random()
+        has_item_context = bool(seeded_inv_counts) or bool(arena.artifact_tiles)
         if arena.artifact_tiles and non_wiz_allies and idx_cmd == 0 and roll < 0.55:
             # Send courier onto an artifact tile early so pickup/teleport can resolve.
             actor = non_wiz_allies[0]
             dest = rng.choice(arena.artifact_tiles)
-            cmds.append(f"move {t} {actor} {dest[0]} {dest[1]} {dest[2]}")
-        elif arena.artifact_tiles and roll < 0.14:
-            # Exercise opcode-8 use_item on wizard (slot 0) inventory slot 0.
-            cmds.append(f"use_item {t} 0 0")
-        elif roll < 0.24:
+            return f"move {t} {actor} {dest[0]} {dest[1]} {dest[2]}"
+        if has_item_context and roll < (0.24 if seeded_inv_counts else 0.16):
+            # Exercise opcode-8 use_item across varying actor slots and inventory indices.
+            if seeded_inv_counts and rng.random() < 0.85:
+                actor = rng.choice(sorted(seeded_inv_counts.keys()))
+                inv_cap = seeded_inv_counts[actor]
+                if rng.random() < 0.85:
+                    inv_slot = rng.randrange(inv_cap)
+                else:
+                    inv_slot = rng.randint(0, max(3, inv_cap))
+            else:
+                actor = rng.choice(arena.ally_slots)
+                inv_slot = rng.randint(0, max(2, len(arena.artifact_tiles)))
+            return f"use_item {t} {actor} {inv_slot}"
+        if roll < 0.34:
             # Move an ally or Cornelius.
             actor = rng.choice(arena.ally_slots)
             dest = rng.choice(arena.walkable_tiles)
-            cmds.append(f"move {t} {actor} {dest[0]} {dest[1]} {dest[2]}")
             if actor == 0:
                 wiz_cell = dest
-        elif roll < 0.35:
+            return f"move {t} {actor} {dest[0]} {dest[1]} {dest[2]}"
+        if roll < 0.44:
             # Stop an ally or Cornelius (interrupts motion or cast).
             actor = rng.choice(arena.ally_slots)
-            cmds.append(f"stop {t} {actor}")
-        elif roll < 0.52 and non_wiz_allies and arena.hostile_slots:
+            return f"stop {t} {actor}"
+        if roll < 0.58 and non_wiz_allies and arena.hostile_slots:
             # Attack / retarget command.
             attacker = rng.choice(non_wiz_allies)
             target = rng.choice(arena.hostile_slots)
-            cmds.append(f"attack {t} {attacker} {target}")
-        else:
-            # Cast from Cornelius (slot 0) across all spell families.
-            cat = rng.choices(
-                ["enemy", "ally", "ground", "summon", "self"],
-                weights=[0.34, 0.24, 0.22, 0.12, 0.08],
-                k=1,
-            )[0]
-            if cat == "enemy" and arena.hostile_slots:
-                sp = rng.choice(ENEMY_SPELLS)
-                tgt = rng.choice(arena.hostile_slots)
-                dst = arena.slot_anchor[tgt]
-                cmds.append(_fmt_cast(t, sp, 0, tgt, wiz_cell, dst))
-            elif cat == "ally" and non_wiz_allies:
-                sp = rng.choice(ALLY_SPELLS)
-                tgt = rng.choice(non_wiz_allies)
-                dst = arena.slot_anchor[tgt]
-                cmds.append(_fmt_cast(t, sp, 0, tgt, wiz_cell, dst))
-            elif cat == "self":
-                sp = rng.choice(SELF_SPELLS)
-                cmds.append(_fmt_cast(t, sp, 0, 0, wiz_cell, wiz_cell))
-            elif cat == "summon":
-                sp = rng.choice(SUMMON_SPELLS)
-                dst = rng.choice(arena.summon_tiles)
-                cmds.append(_fmt_cast(t, sp, 0, -1, wiz_cell, dst))
-            else:
-                sp = rng.choice(GROUND_SPELLS)
-                dst = rng.choice(arena.ground_tiles)
-                cmds.append(_fmt_cast(t, sp, 0, -1, wiz_cell, dst))
-                if sp == 55:
-                    wiz_cell = dst
+            return f"attack {t} {attacker} {target}"
+        # Cast from Cornelius (slot 0) across all spell families.
+        cat = rng.choices(
+            ["enemy", "ally", "ground", "summon", "self"],
+            weights=[0.34, 0.24, 0.22, 0.12, 0.08],
+            k=1,
+        )[0]
+        if cat == "enemy" and arena.hostile_slots:
+            sp = rng.choice(ENEMY_SPELLS)
+            tgt = rng.choice(arena.hostile_slots)
+            dst = arena.slot_anchor[tgt]
+            return _fmt_cast(t, sp, 0, tgt, wiz_cell, dst)
+        if cat == "ally" and non_wiz_allies:
+            sp = rng.choice(ALLY_SPELLS)
+            tgt = rng.choice(non_wiz_allies)
+            dst = arena.slot_anchor[tgt]
+            return _fmt_cast(t, sp, 0, tgt, wiz_cell, dst)
+        if cat == "self":
+            sp = rng.choice(SELF_SPELLS)
+            return _fmt_cast(t, sp, 0, 0, wiz_cell, wiz_cell)
+        if cat == "summon":
+            sp = rng.choice(SUMMON_SPELLS)
+            dst = rng.choice(arena.summon_tiles)
+            return _fmt_cast(t, sp, 0, -1, wiz_cell, dst)
+        sp = rng.choice(GROUND_SPELLS)
+        dst = rng.choice(arena.ground_tiles)
+        if sp == 55:
+            wiz_cell = dst
+        return _fmt_cast(t, sp, 0, -1, wiz_cell, dst)
 
+    for idx_cmd, t in enumerate(pre_ticks):
+        cmds.append(_emit_action(idx_cmd, t))
+    if sav_save_tick is not None and post_seed is not None:
+        cmds.append(f"save {sav_save_tick} 0 0 1")
+        cmds.append(f"reseed {sav_save_tick} {post_seed}")
+        for idx_off, t in enumerate(post_ticks):
+            cmds.append(_emit_action(len(pre_ticks) + idx_off, t))
+
+    name_suffix = f"_sav{sav_save_tick}" if sav_save_tick is not None else ""
     return FuzzCase(
-        name=f"fuzz_s{seed}_{chosen_arena}",
+        name=f"fuzz_s{seed}_{chosen_arena}{name_suffix}",
         arena=chosen_arena,
         seed=arena.fixed_map_seed if arena.fixed_map_seed is not None else prng_seed,
         ticks=ticks,
         commands=tuple(cmds),
+        sav_save_tick=sav_save_tick,
     )
 
 
@@ -7761,10 +7888,7 @@ def generate_random_artifact_case(
     )
     arena = ARENAS[chosen_arena]
     prng_seed = 7200 + (seed * 131) % 60000
-    artifact_pool = (
-        0, 2, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 26, 27,
-        28, 37, 42, 51, 52, 58, 60, 71, 72, 82, 84, 97, 105,
-    )
+    artifact_pool = ACTIVE_ARTIFACT_POOL
     cmds: list[str] = [f"reseed 1 {prng_seed}"]
     num_items = rng.randint(3, 5)
     given = [rng.choice(artifact_pool) for _ in range(num_items)]
@@ -8150,6 +8274,550 @@ def parse_cmd_tick(cmd_line: str) -> int:
     return int(toks[1]) if len(toks) >= 2 else 0
 
 
+_TRIPLE_CHECK_MOD = None
+
+
+def _load_triple_check_module():
+    global _TRIPLE_CHECK_MOD
+    if _TRIPLE_CHECK_MOD is None:
+        _TRIPLE_CHECK_MOD = v4.load_tool_module(
+            "verify_pe32_triple_check_37", "tools/verify-pe32-triple-check-37.py"
+        )
+    return _TRIPLE_CHECK_MOD
+
+
+def parse_regions_filter(regions_arg: str | None) -> list[tuple[str, int]]:
+    """Parse --regions ('all', 'Celtic:8,Greek:4,Medieval:16', or 'Celtic_R8')."""
+    if not regions_arg or regions_arg.strip().lower() == "all":
+        return list(v4.ALL_CAMPAIGN_REGIONS)
+    realm_canonical = {"celtic": "Celtic", "greek": "Greek", "medieval": "Medieval"}
+    out: list[tuple[str, int]] = []
+    seen: set[tuple[str, int]] = set()
+    for raw in regions_arg.split(","):
+        tok = raw.strip()
+        if not tok:
+            continue
+        if ":" in tok:
+            r_raw, rid_raw = tok.split(":", 1)
+        elif "_r" in tok.lower():
+            idx = tok.lower().rfind("_r")
+            r_raw, rid_raw = tok[:idx], tok[idx + 2 :]
+        else:
+            raise ValueError(f"Invalid region selector {tok!r}; expected Realm:N or Realm_RN")
+        r_name = realm_canonical.get(r_raw.strip().lower())
+        if not r_name:
+            raise ValueError(f"Unknown realm {r_raw!r} in {tok!r}")
+        rid = int(rid_raw.strip())
+        key = (r_name, rid)
+        if key not in v4.ALL_CAMPAIGN_REGIONS:
+            raise ValueError(f"Region {r_name}:{rid} is not in the 37 campaign regions")
+        if key not in seen:
+            seen.add(key)
+            out.append(key)
+    return out
+
+
+def discover_real_mission_anchors(
+    *,
+    extra_roots: list[Path] | None = None,
+    regions: list[tuple[str, int]] | None = None,
+    prefer_mid_mission: bool = True,
+    all_per_region: bool = False,
+) -> list[RealMissionAnchor]:
+    """Discover real mid-mission .sav anchors across the 37 campaign regions.
+
+    Searches optional extra_roots first, then canonical milestone-sav (tier-1
+    multi-milestone saves including mid-mission ms_1.sav) and
+    triple-check-37/sav-corpus (covering all remaining regions).
+    """
+    main_repo = v4.find_main_repo()
+    search_roots: list[tuple[str, Path]] = []
+    for idx, root in enumerate(extra_roots or []):
+        rp = Path(root).resolve()
+        if rp.is_dir():
+            search_roots.append((f"extra_{idx}", rp))
+    for label, rel in (
+        ("milestone-sav", "working/milestone-sav"),
+        ("sav-corpus", "working/triple-check-37/sav-corpus"),
+    ):
+        cand = main_repo / rel
+        if cand.is_dir():
+            search_roots.append((label, cand))
+
+    target_regions = regions if regions is not None else list(v4.ALL_CAMPAIGN_REGIONS)
+    anchors: list[RealMissionAnchor] = []
+    ms_re = re.compile(r"^ms_(\d+)\.sav$", re.IGNORECASE)
+
+    for realm, rid in target_regions:
+        rk = f"{realm}_R{rid}"
+        reg_cands: list[RealMissionAnchor] = []
+        seen_paths: set[Path] = set()
+        for src_label, root in search_roots:
+            rdir = root / rk
+            sdir = rdir / "saves"
+            if not sdir.is_dir():
+                continue
+            manifest: dict = {}
+            mpath = rdir / "manifest.json"
+            if mpath.is_file():
+                try:
+                    manifest = json.loads(mpath.read_text(encoding="utf-8"))
+                except Exception:
+                    manifest = {}
+            default_diff = int(
+                manifest.get("difficulty", 0 if (realm == "Celtic" and rid == 9) else 1)
+            )
+            dims_raw = manifest.get("mapDims")
+            if isinstance(dims_raw, list) and len(dims_raw) >= 3:
+                map_dims = (int(dims_raw[0]), int(dims_raw[1]), int(dims_raw[2]))
+            else:
+                map_dims = (80, 80, 24)
+            tick_by_slot: dict[int, int] = {}
+            for ms in manifest.get("milestones") or []:
+                try:
+                    sid = int(ms.get("slotId", 0))
+                    tick_by_slot[sid] = int(ms.get("actualSaveTick", ms.get("requestedSaveTick", 25)))
+                except (TypeError, ValueError):
+                    pass
+            for sav_p in sorted(sdir.glob("*.sav")):
+                m = ms_re.match(sav_p.name)
+                if not m:
+                    continue
+                resolved = sav_p.resolve()
+                if resolved in seen_paths:
+                    continue
+                seen_paths.add(resolved)
+                slot_id = int(m.group(1))
+                est_tick = tick_by_slot.get(slot_id, 25 if slot_id == 0 else slot_id * 200)
+                reg_cands.append(
+                    RealMissionAnchor(
+                        realm=realm,
+                        region_id=rid,
+                        sav_path=resolved,
+                        base_tick=est_tick,
+                        difficulty=default_diff,
+                        slot_id=slot_id,
+                        source=src_label,
+                        map_dims=map_dims,
+                    )
+                )
+        if not reg_cands:
+            continue
+        if prefer_mid_mission:
+            # Prefer deeper mid-mission saves (higher base_tick / slot_id) first.
+            reg_cands.sort(key=lambda a: (-a.base_tick, -a.slot_id, str(a.sav_path)))
+        else:
+            reg_cands.sort(key=lambda a: (a.base_tick, a.slot_id, str(a.sav_path)))
+        if all_per_region:
+            anchors.extend(reg_cands)
+        else:
+            anchors.append(reg_cands[0])
+    return anchors
+
+
+def probe_sav_anchor_state(
+    anchor: RealMissionAnchor,
+    *,
+    clean_dir: Path | None = None,
+    dump_bin: Path | None = None,
+) -> RealMissionState:
+    """Inspect a real campaign .sav anchor via Native to extract its live roster and map state."""
+    cache_key = (str(anchor.sav_path), anchor.difficulty)
+    cached = _REAL_MISSION_STATE_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+
+    trace = v4.run_native_micro_diff(
+        clean_dir=clean_dir,
+        dump_bin=dump_bin,
+        realm=anchor.realm,
+        region_id=anchor.region_id,
+        difficulty=anchor.difficulty,
+        seed=18,
+        ticks=1,
+        command_delay_ticks=0,
+        sav_path=anchor.sav_path,
+        sav_base_tick=None,
+    )
+    base_tick = int(trace.get("savBaseTick") or anchor.base_tick)
+    snaps = trace.get("simSnapshots") or []
+    snap0 = snaps[0] if snaps else {}
+    creatures = snap0.get("creatures") or []
+
+    wiz = next((c for c in creatures if int(c.get("slot", -1)) == 0), None)
+    if wiz is None:
+        wiz = next((c for c in creatures if c.get("isWizard") and int(c.get("hp", 0)) > 0), None)
+    if wiz is None:
+        wiz = creatures[0] if creatures else {"slot": 0, "owner": 0, "cell": [10, 10, 4], "manaFp8": 0}
+
+    wiz_slot = int(wiz.get("slot", 0))
+    player_owner = int(wiz.get("owner", 0))
+    wc_raw = wiz.get("cell") or [10, 10, 4]
+    wiz_cell = (int(wc_raw[0]), int(wc_raw[1]), int(wc_raw[2]))
+    wiz_mana = int(wiz.get("manaFp8", 0)) // 256
+
+    slot_cells: dict[int, tuple[int, int, int]] = {}
+    ally_slots: list[int] = []
+    hostile_entries: list[tuple[int, int, bool]] = []  # (dist, slot, is_wizard)
+
+    for cr in creatures:
+        if int(cr.get("hp", 0)) <= 0:
+            continue
+        sl = int(cr.get("slot", -1))
+        if sl < 0:
+            continue
+        owner = int(cr.get("owner", -1))
+        sp = int(cr.get("pe32Species", cr.get("species", 0)))
+        c_raw = cr.get("cell") or [wiz_cell[0], wiz_cell[1], wiz_cell[2]]
+        cell = (int(c_raw[0]), int(c_raw[1]), int(c_raw[2]))
+        slot_cells[sl] = cell
+        if owner == player_owner:
+            ally_slots.append(sl)
+        elif sp != 27:
+            dist = max(abs(cell[0] - wiz_cell[0]), abs(cell[1] - wiz_cell[1]))
+            hostile_entries.append((dist, sl, bool(cr.get("isWizard", False))))
+
+    if wiz_slot not in ally_slots:
+        ally_slots.insert(0, wiz_slot)
+        slot_cells.setdefault(wiz_slot, wiz_cell)
+    ally_slots = sorted(set(ally_slots))
+    hostile_entries.sort(key=lambda item: (item[0], item[1]))
+    hostile_slots = tuple(sl for _, sl, _ in hostile_entries)
+    hostile_wizard_slots = tuple(sl for _, sl, is_w in hostile_entries if is_w)
+
+    obj_cells_set: list[tuple[int, int, int]] = []
+    seen_obj_cells: set[tuple[int, int, int]] = set()
+    for wo in trace.get("worldObjectDeltas") or []:
+        c_raw = wo.get("cell")
+        if isinstance(c_raw, list) and len(c_raw) >= 3:
+            oc = (int(c_raw[0]), int(c_raw[1]), int(c_raw[2]))
+            if oc not in seen_obj_cells:
+                seen_obj_cells.add(oc)
+                obj_cells_set.append(oc)
+
+    inv_slots = {
+        int(it.get("slotOrIndex", 0))
+        for it in (trace.get("playerItems") or [])
+        if it.get("source") == "inventory" and int(it.get("charges", 0)) > 0
+    }
+
+    state = RealMissionState(
+        base_tick=base_tick,
+        player_owner=player_owner,
+        wizard_slot=wiz_slot,
+        wizard_cell=wiz_cell,
+        wizard_mana=wiz_mana,
+        ally_slots=tuple(ally_slots),
+        hostile_slots=hostile_slots,
+        slot_cells=slot_cells,
+        hostile_wizard_slots=hostile_wizard_slots,
+        object_cells=tuple(obj_cells_set),
+        inventory_count=len(inv_slots),
+        map_dims=anchor.map_dims,
+    )
+    _REAL_MISSION_STATE_CACHE[cache_key] = state
+    return state
+
+
+def generate_perturbed_real_mission_case(
+    seed: int,
+    *,
+    anchor: RealMissionAnchor,
+    state: RealMissionState,
+    ticks: int = 75,
+    num_commands: int = 8,
+    sav_cutover_prob: float = 0.25,
+    artifact_seed_prob: float = 0.35,
+) -> FuzzCase:
+    """Deterministically generate randomized player commands on top of a real mid-mission .sav anchor.
+
+    Targets the live campaign roster (allies, hostiles, rival wizards), live map
+    geometry (perturbed nearby cells and live world objects), EVTs, inventory,
+    and optional mid-fuzz .sav cutovers.
+    """
+    region_mix = (
+        sum(ord(ch) * (i + 1) for i, ch in enumerate(anchor.realm)) * 131
+        + anchor.region_id * 977
+        + anchor.slot_id * 37
+    )
+    rng = random.Random((seed * 0x9E3779B1) ^ (region_mix * 0x517CC1B7))
+    prng_seed = ((seed * 1103515245 + region_mix * 17 + 12345) & 0x7FFF) or 18
+
+    base_tick = state.base_tick
+    end_tick = base_tick + max(20, ticks)
+    map_w, map_h, _ = state.map_dims
+    wiz_slot = state.wizard_slot
+    non_wiz_allies = [s for s in state.ally_slots if s != wiz_slot]
+    near_hostiles = list(state.hostile_slots[:8])
+
+    def _clamp_cell(cx: int, cy: int, cz: int) -> tuple[int, int, int]:
+        return (
+            max(1, min(max(2, map_w - 2), cx)),
+            max(1, min(max(2, map_h - 2), cy)),
+            max(0, cz),
+        )
+
+    def _perturb_cell(origin: tuple[int, int, int], radius: int = 4) -> tuple[int, int, int]:
+        dx = rng.randint(-radius, radius)
+        dy = rng.randint(-radius, radius)
+        if dx == 0 and dy == 0:
+            dx = rng.choice((-2, -1, 1, 2))
+        return _clamp_cell(origin[0] + dx, origin[1] + dy, origin[2])
+
+    # Optional mid-fuzz .sav cutover on top of the loaded real-mission .sav anchor.
+    sav_save_tick: int | None = None
+    post_seed: int | None = None
+    if sav_cutover_prob > 0.0 and ticks >= 48 and rng.random() < sav_cutover_prob:
+        lo_off = 18
+        hi_off = max(lo_off, min(ticks - 24, ticks // 2))
+        sav_save_tick = base_tick + rng.randint(lo_off, hi_off)
+        post_seed = (((seed * 214013 + region_mix + 2531011) >> 4) & 0x7FFF) or 29
+
+    cmds: list[str] = [f"reseed {base_tick} {prng_seed}"]
+    seeded_inv_counts: dict[int, int] = {}
+    if state.inventory_count > 0:
+        seeded_inv_counts[wiz_slot] = state.inventory_count
+
+    if artifact_seed_prob > 0.0 and rng.random() < artifact_seed_prob:
+        recipients: list[int] = [wiz_slot]
+        if non_wiz_allies and rng.random() < 0.50:
+            extra_actor = rng.choice(non_wiz_allies)
+            if extra_actor not in recipients:
+                recipients.append(extra_actor)
+        for recipient in recipients:
+            n_items = rng.randint(2, 3) if recipient == wiz_slot else rng.randint(1, 2)
+            for _ in range(n_items):
+                oid = rng.choice(ACTIVE_ARTIFACT_POOL)
+                cmds.append(f"give_item {base_tick + 1} {recipient} {oid}")
+            seeded_inv_counts[recipient] = seeded_inv_counts.get(recipient, 0) + n_items
+
+    if sav_save_tick is not None:
+        pre_count = max(1, num_commands // 2)
+        post_count = max(1, num_commands - pre_count)
+        pre_lo = base_tick + 3
+        pre_hi = max(pre_lo + 1, sav_save_tick - 4)
+        post_lo = sav_save_tick + 2
+        post_hi = max(post_lo + 2, end_tick - 8)
+        pre_ticks = sorted(rng.randint(pre_lo, pre_hi) for _ in range(pre_count))
+        post_ticks = sorted(rng.randint(post_lo, post_hi) for _ in range(post_count))
+    else:
+        lo_t = base_tick + 3
+        hi_t = max(lo_t + 4, end_tick - 8)
+        pre_ticks = sorted(rng.randint(lo_t, hi_t) for _ in range(num_commands))
+        post_ticks = []
+
+    live_cells = dict(state.slot_cells)
+
+    def _emit_real_action(t: int) -> str:
+        roll = rng.random()
+        if seeded_inv_counts and roll < 0.18:
+            actor = rng.choice(sorted(seeded_inv_counts.keys()))
+            inv_cap = max(1, seeded_inv_counts[actor])
+            inv_slot = rng.randrange(inv_cap) if rng.random() < 0.85 else rng.randint(0, max(3, inv_cap))
+            return f"use_item {t} {actor} {inv_slot}"
+        if roll < 0.36:
+            actor = rng.choice(state.ally_slots)
+            origin = live_cells.get(actor, state.wizard_cell)
+            if state.object_cells and rng.random() < 0.25:
+                dest = rng.choice(state.object_cells)
+            else:
+                dest = _perturb_cell(origin, radius=4)
+            live_cells[actor] = dest
+            return f"move {t} {actor} {dest[0]} {dest[1]} {dest[2]}"
+        if roll < 0.45:
+            actor = rng.choice(state.ally_slots)
+            return f"stop {t} {actor}"
+        if roll < 0.60 and non_wiz_allies and near_hostiles:
+            attacker = rng.choice(non_wiz_allies)
+            target = rng.choice(near_hostiles)
+            return f"attack {t} {attacker} {target}"
+        # Cast using live -1/-1/-1 source coords (and live target slot or -2 nearest hostile).
+        cat = rng.choices(
+            ["enemy", "summon", "ground", "ally", "self"],
+            weights=[0.34, 0.22, 0.20, 0.14, 0.10],
+            k=1,
+        )[0]
+        if cat == "enemy" and near_hostiles:
+            sp = rng.choice(ENEMY_SPELLS)
+            if rng.random() < 0.40:
+                return f"cast {t} {sp} {wiz_slot} -2 -1 -1 -1 -1 -1 -1"
+            tgt = rng.choice(near_hostiles)
+            return f"cast {t} {sp} {wiz_slot} {tgt} -1 -1 -1 -1 -1 -1"
+        if cat == "ally" and non_wiz_allies:
+            sp = rng.choice(ALLY_SPELLS)
+            tgt = rng.choice(non_wiz_allies)
+            return f"cast {t} {sp} {wiz_slot} {tgt} -1 -1 -1 -1 -1 -1"
+        if cat == "self":
+            sp = rng.choice(SELF_SPELLS)
+            return f"cast {t} {sp} {wiz_slot} {wiz_slot} -1 -1 -1 -1 -1 -1"
+        if cat == "summon":
+            sp = rng.choice(SUMMON_SPELLS)
+            dx = rng.choice((-2, -1, 0, 1, 2))
+            dy = rng.choice((-2, -1, 1, 2)) if dx == 0 else rng.choice((-2, -1, 0, 1, 2))
+            return f"cast {t} {sp} {wiz_slot} -1 -1 -1 -1 -1 {dx} {dy}"
+        sp = rng.choice(GROUND_SPELLS)
+        if near_hostiles and rng.random() < 0.45:
+            tgt_cell = state.slot_cells[rng.choice(near_hostiles)]
+            return f"cast {t} {sp} {wiz_slot} -1 -1 -1 -1 {tgt_cell[0]} {tgt_cell[1]} {tgt_cell[2]}"
+        dx = rng.randint(-4, 4)
+        dy = rng.randint(-4, 4)
+        if dx == 0 and dy == 0:
+            dx = 2
+        return f"cast {t} {sp} {wiz_slot} -1 -1 -1 -1 -1 {dx} {dy}"
+
+    for t in pre_ticks:
+        cmds.append(_emit_real_action(t))
+    if sav_save_tick is not None and post_seed is not None:
+        cmds.append(f"save {sav_save_tick} 0 0 1")
+        cmds.append(f"reseed {sav_save_tick} {post_seed}")
+        for t in post_ticks:
+            cmds.append(_emit_real_action(t))
+
+    sav_tag = f"_sav{sav_save_tick}" if sav_save_tick is not None else ""
+    return FuzzCase(
+        name=f"rm_s{seed}_{anchor.region_key}_ms{anchor.slot_id}{sav_tag}",
+        arena=f"real_mission:{anchor.region_key}",
+        seed=prng_seed,
+        ticks=end_tick,
+        commands=tuple(cmds),
+        sav_save_tick=sav_save_tick,
+        difficulty=anchor.difficulty,
+        realm=anchor.realm,
+        region_id=anchor.region_id,
+        load_sav_path=str(anchor.sav_path),
+        base_tick=base_tick,
+        real_mission=True,
+    )
+
+
+def _align_native_tape_for_speechbox(
+    cmd_text: str,
+    world_ticks: list[dict],
+    base_tick: int,
+) -> str:
+    """Apply exact SpeechBox -1 tick alignment for real-mission Wine traces with duplicate world ticks."""
+    wt_counts: dict[int, int] = {}
+    for wt in world_ticks:
+        t = int(wt.get("tick", -1))
+        if t >= 0:
+            wt_counts[t] = wt_counts.get(t, 0) + 1
+    out_lines: list[str] = []
+    for raw_line in cmd_text.splitlines():
+        s = raw_line.strip()
+        if not s or s.startswith("#"):
+            out_lines.append(raw_line)
+            continue
+        parts = s.split()
+        if len(parts) >= 2 and parts[0] not in ("reseed", "iface", "iface_evt", "give_item", "save"):
+            try:
+                ct = int(parts[1])
+                if ct > base_tick and wt_counts.get(ct, 0) >= 2:
+                    parts[1] = str(ct - 1)
+                    out_lines.append(" ".join(parts))
+                    continue
+            except ValueError:
+                pass
+        out_lines.append(raw_line)
+    return "\n".join(out_lines) + "\n"
+
+
+def evaluate_real_mission_parity(
+    w_trace: dict,
+    n_trace: dict,
+    *,
+    micro_mod,
+    core_diff: dict,
+    base_tick: int,
+    end_tick: int,
+    compare_effect_positions: bool = False,
+    compare_anim_sequences: bool = False,
+    compare_sounds_2d: bool = False,
+) -> dict:
+    """Classify a perturbed real-mission run: EXACT vs AI_DRIFT_ONLY vs real FAIL.
+
+    Reuses triple-check's rival-AI classifier (requiring 100% exact .sav load at
+    base_tick and flagging any player/neutral/EVT/world-delta/inventory mismatch)
+    and checks optional extra channels on the bit-locked prefix [base_tick+1..locked_end].
+    """
+    tc = _load_triple_check_module()
+    window_len = max(1, end_tick - base_tick)
+    d2 = tc.classify_sim_prng_diff(w_trace, core_diff, base_tick, window_len)
+    first_div_t = d2.get("firstDivergingTick")
+    sav_load_exact = (first_div_t != base_tick) and (core_diff.get("ticksCompared", 0) > 0)
+
+    extra_passed = True
+    extra_first_div = None
+    extra_checked = 0
+    any_extra = compare_effect_positions or compare_anim_sequences or compare_sounds_2d
+    locked_end = (int(first_div_t) - 1) if first_div_t is not None else end_tick
+    if any_extra and sav_load_exact and locked_end >= (base_tick + 1):
+        ex_diff = micro_mod.diff_micro_traces(
+            w_trace,
+            n_trace,
+            min_tick=base_tick,
+            delta_min_tick=base_tick + 1,
+            max_ticks=locked_end,
+            compare_prng=False,
+            compare_fine=True,
+            compare_status_timers=False,
+            compare_world_summary=False,
+            compare_spell_sounds=False,
+            compare_sounds_3d=False,
+            compare_sounds_2d=compare_sounds_2d,
+            compare_effects=False,
+            compare_effect_positions=compare_effect_positions,
+            compare_anim_sequences=compare_anim_sequences,
+            compare_world_deltas=False,
+            compare_inventory=False,
+            compare_evt=False,
+        )
+        for cand in (
+            ex_diff.get("firstEffectPosDivergence"),
+            ex_diff.get("firstAnimDivergence"),
+            ex_diff.get("firstSound2dDivergence"),
+        ):
+            if cand is not None and (
+                extra_first_div is None or int(cand["tick"]) < int(extra_first_div["tick"])
+            ):
+                extra_first_div = cand
+        extra_passed = extra_first_div is None
+        extra_checked = max(0, locked_end - base_tick)
+
+    status = d2["status"]
+    if not sav_load_exact:
+        status = "SAV_LOAD_FAIL"
+    elif not extra_passed and status in ("PASS", "AI_DRIFT_ONLY"):
+        status = "EXTRA_CHANNEL_FAIL"
+
+    eff_first_div = extra_first_div if status == "EXTRA_CHANNEL_FAIL" else d2.get("firstDivergence")
+    passed = status in ("PASS", "AI_DRIFT_ONLY")
+    return {
+        "passed": passed,
+        "status": status,
+        "savLoadExact": sav_load_exact,
+        "baseTick": base_tick,
+        "endTick": end_tick,
+        "lockedTicks": int(d2.get("lockedTicks", 0)),
+        "windowTicks": window_len,
+        "firstDivergingTick": int(eff_first_div["tick"]) if eff_first_div else None,
+        "firstDivergence": eff_first_div,
+        "extraChannelsPassed": extra_passed,
+        "extraChannelsCheckedTicks": extra_checked,
+        "extraFirstDivergence": extra_first_div,
+    }
+
+
+def _case_is_failing(diff: dict) -> bool:
+    if diff.get("ticksCompared", 0) <= 0:
+        return False
+    mode = diff.get("mode")
+    if mode == "real_mission":
+        return not bool(diff.get("realMissionParity", {}).get("passed"))
+    if mode == "ai_duel":
+        return not bool(diff.get("aiDuelParity", {}).get("passed"))
+    return not bool(diff.get("exactMatch", True))
+
+
 def minimize_fuzz_case(
     case: FuzzCase,
     first_div_tick: int,
@@ -8159,81 +8827,97 @@ def minimize_fuzz_case(
 ) -> tuple[FuzzCase, dict, int]:
     """Delta-minimize a diverging FuzzCase to minimal ticks & command subset.
 
+    Supports standard arenas, mid-fuzz .sav cutovers, and real-mission .sav cases.
     evaluator(candidate) must return a diff dict with 'exactMatch' and 'firstDivergence'.
     Returns (minimized_case, minimized_diff, evaluations_used).
     """
     evals = 0
-    # Step 1: clamp tick horizon to first_div_tick + 2 and drop commands scheduled after first_div_tick.
-    clamped_ticks = max(6, min(case.ticks, first_div_tick + 2))
-    reseed_cmds = [c for c in case.commands if c.startswith("reseed ")]
+    min_horizon = max(
+        6,
+        case.base_tick + 4 if case.real_mission else 6,
+        (case.sav_save_tick + 2) if case.sav_save_tick is not None else 6,
+    )
+    clamped_ticks = max(min_horizon, min(case.ticks, first_div_tick + 2))
+    pinned_cmds = [c for c in case.commands if c.startswith("reseed ") or c.startswith("save ")]
     action_cmds = [
         c for c in case.commands
-        if not c.startswith("reseed ") and parse_cmd_tick(c) <= first_div_tick
+        if not (c.startswith("reseed ") or c.startswith("save "))
+        and parse_cmd_tick(c) <= first_div_tick
     ]
 
-    best_case = FuzzCase(
-        name=f"{case.name}_min",
-        arena=case.arena,
-        seed=case.seed,
-        ticks=clamped_ticks,
-        commands=tuple(reseed_cmds + action_cmds),
-        difficulty=case.difficulty,
-    )
-    best_diff = evaluator(best_case)
-    evals += 1
-    if best_diff.get("exactMatch", True):
-        # Horizon clamp lost the repro; fall back to original tick count and action list.
-        action_cmds = [c for c in case.commands if not c.startswith("reseed ")]
-        best_case = FuzzCase(
+    def _assemble_cmds(actions: list[str]) -> tuple[str, ...]:
+        combined = pinned_cmds + actions
+        if case.sav_save_tick is not None:
+            # Preserve chronological order around mid-fuzz save/reseed cutover.
+            def _sort_key(line: str) -> tuple[int, int]:
+                t = parse_cmd_tick(line)
+                if line.startswith("save "):
+                    prio = 1
+                elif line.startswith("reseed "):
+                    prio = 0 if t <= case.base_tick else 2
+                else:
+                    prio = 3
+                return (t, prio)
+            combined = sorted(combined, key=_sort_key)
+        return tuple(combined)
+
+    def _clone(ticks_val: int, actions: list[str]) -> FuzzCase:
+        return FuzzCase(
             name=f"{case.name}_min",
             arena=case.arena,
             seed=case.seed,
-            ticks=case.ticks,
-            commands=tuple(reseed_cmds + action_cmds),
+            ticks=ticks_val,
+            commands=_assemble_cmds(actions),
+            sav_save_tick=case.sav_save_tick,
             difficulty=case.difficulty,
+            realm=case.realm,
+            region_id=case.region_id,
+            load_sav_path=case.load_sav_path,
+            base_tick=case.base_tick,
+            real_mission=case.real_mission,
         )
+
+    best_case = _clone(clamped_ticks, action_cmds)
+    best_diff = evaluator(best_case)
+    evals += 1
+    if not _case_is_failing(best_diff):
+        # Horizon clamp lost the repro; fall back to original tick count and action list.
+        action_cmds = [
+            c for c in case.commands
+            if not (c.startswith("reseed ") or c.startswith("save "))
+        ]
+        best_case = _clone(case.ticks, action_cmds)
         best_diff = evaluator(best_case)
         evals += 1
-        if best_diff.get("exactMatch", True):
+        if not _case_is_failing(best_diff):
             return case, best_diff, evals
 
     # Step 2: greedy 1-minimal command removal (try removing from the end first).
     idx = len(action_cmds) - 1
     while idx >= 0 and evals < max_steps:
         trial_actions = action_cmds[:idx] + action_cmds[idx + 1 :]
-        trial_case = FuzzCase(
-            name=f"{case.name}_min",
-            arena=case.arena,
-            seed=case.seed,
-            ticks=best_case.ticks,
-            commands=tuple(reseed_cmds + trial_actions),
-            difficulty=case.difficulty,
-        )
+        trial_case = _clone(best_case.ticks, trial_actions)
         trial_diff = evaluator(trial_case)
         evals += 1
-        if not trial_diff.get("exactMatch", True) and trial_diff.get("ticksCompared", 0) > 0:
+        if _case_is_failing(trial_diff):
             action_cmds = trial_actions
             fd = trial_diff.get("firstDivergence") or {}
             new_ticks = best_case.ticks
             if "tick" in fd:
-                new_ticks = max(6, min(best_case.ticks, int(fd["tick"]) + 2))
-            best_case = FuzzCase(
-                name=f"{case.name}_min",
-                arena=case.arena,
-                seed=case.seed,
-                ticks=new_ticks,
-                commands=tuple(reseed_cmds + action_cmds),
-                difficulty=case.difficulty,
-            )
+                new_ticks = max(min_horizon, min(best_case.ticks, int(fd["tick"]) + 2))
+            best_case = _clone(new_ticks, action_cmds)
             best_diff = trial_diff
         idx -= 1
 
     return best_case, best_diff, evals
 
 
-def summarize_ai_duel_wizards(trace: dict) -> dict[str, dict]:
+def summarize_ai_duel_wizards(trace: dict, *, min_tick: int | None = None) -> dict[str, dict]:
     """Extract per-AI-wizard (non-player slot != 0) telemetry keyed by start cell."""
     snaps = sorted(trace.get("simSnapshots") or [], key=lambda s: int(s.get("tick", 0)))
+    if min_tick is not None:
+        snaps = [s for s in snaps if int(s.get("tick", 0)) >= min_tick]
+    base_t = int(snaps[0].get("tick", 1)) if snaps else (min_tick if min_tick is not None else 1)
     ai_wiz: dict[str, dict] = {}
     owner_to_key: dict[int, str] = {}
     seen_slots_by_owner: dict[int, set[int]] = {}
@@ -8301,7 +8985,7 @@ def summarize_ai_duel_wizards(trace: dict) -> dict[str, dict]:
                     entry["acted"] = True
                 if int(cr.get("behavior", 0)) != entry["_firstBeh"]:
                     entry["acted"] = True
-            elif is_new and t > 1 and owner in owner_to_key:
+            elif is_new and t > base_t and owner in owner_to_key:
                 ai_wiz[owner_to_key[owner]]["summons"].append((t, species))
     return ai_wiz
 
@@ -8313,6 +8997,7 @@ def evaluate_ai_duel_parity(
     micro_mod,
     arena: ArenaSpec,
     case: FuzzCase,
+    min_tick: int | None = None,
     compare_fine: bool = True,
     compare_status_timers: bool = True,
     compare_world_summary: bool = True,
@@ -8324,8 +9009,14 @@ def evaluate_ai_duel_parity(
 ) -> dict:
     """Evaluate strict opening exact-match + full-horizon AI duel parity invariants."""
     failures: list[str] = []
-    opening_ticks = min(case.ticks, max(0, int(arena.exact_opening_ticks)))
-    if case.difficulty in (0, 1):
+    start_t = min_tick if min_tick is not None else 1
+    avail_ticks = max(0, case.ticks - start_t + 1)
+    opening_ticks = min(avail_ticks, max(0, int(arena.exact_opening_ticks)))
+    if min_tick is not None:
+        # After a mid-fuzz .sav cutover on an AI duel arena, verify exact .sav
+        # restoration on min_tick itself (AI may immediately resume thinking on min_tick+1).
+        opening_ticks = min(avail_ticks, 1)
+    elif case.difficulty in (0, 1):
         # Exact Chaos.exe 0x006e200c AIRandomness = [60, 15, 0, 0]: Initiate (60%)
         # and Apprentice (15%) draw Chaos.exe's unseeded AI PRNG (0x006a29d8)
         # starting on tick 4; verify exact scaled init & pre-think ticks 1..3 +
@@ -8334,10 +9025,13 @@ def evaluate_ai_duel_parity(
     opening_exact = True
     opening_first_div = None
     if opening_ticks > 0:
+        open_max_tick = start_t + opening_ticks - 1
         opening_diff = micro_mod.diff_micro_traces(
             w_trace,
             n_trace,
-            max_ticks=opening_ticks,
+            min_tick=min_tick,
+            delta_min_tick=(min_tick + 1) if min_tick is not None else None,
+            max_ticks=open_max_tick,
             compare_prng=True,
             compare_fine=compare_fine,
             compare_status_timers=compare_status_timers,
@@ -8351,10 +9045,10 @@ def evaluate_ai_duel_parity(
         opening_exact = bool(opening_diff.get("exactMatch")) and opening_diff.get("ticksCompared", 0) >= opening_ticks
         opening_first_div = opening_diff.get("firstDivergence")
         if not opening_exact:
-            failures.append(f"opening_1..{opening_ticks}_div={opening_first_div}")
+            failures.append(f"opening_{start_t}..{open_max_tick}_div={opening_first_div}")
 
-    w_wiz = summarize_ai_duel_wizards(w_trace)
-    n_wiz = summarize_ai_duel_wizards(n_trace)
+    w_wiz = summarize_ai_duel_wizards(w_trace, min_tick=min_tick)
+    n_wiz = summarize_ai_duel_wizards(n_trace, min_tick=min_tick)
     if set(w_wiz.keys()) != set(n_wiz.keys()):
         failures.append(f"ai_wizards_mismatch(W={sorted(w_wiz)}, N={sorted(n_wiz)})")
     else:
@@ -8384,6 +9078,7 @@ def evaluate_ai_duel_parity(
 
     return {
         "passed": len(failures) == 0,
+        "openingStartTick": start_t,
         "openingTicks": opening_ticks,
         "openingExact": opening_exact,
         "openingFirstDivergence": opening_first_div,
@@ -8391,6 +9086,15 @@ def evaluate_ai_duel_parity(
         "nativeWizards": n_wiz,
         "failures": failures,
     }
+
+
+def _pick_saved_milestone_sav(saved_files: list[str]) -> Path | None:
+    """Pick the mid-fuzz ms_*.sav saved by Chaos.exe (excluding loaded anchor.sav)."""
+    ms_files = [Path(p) for p in saved_files if Path(p).name.lower().startswith("ms_")]
+    if ms_files:
+        return ms_files[0]
+    non_anchor = [Path(p) for p in saved_files if Path(p).name.lower() != "anchor.sav"]
+    return non_anchor[0] if non_anchor else None
 
 
 def run_paired_case(
@@ -8417,16 +9121,83 @@ def run_paired_case(
     timeout_s: int = 120,
     out_dir: Path | None = None,
 ) -> dict:
-    arena = ARENAS[case.arena]
     cmd_text = case.command_script()
+    is_real_mission = bool(case.real_mission and case.load_sav_path)
+    arena = None if is_real_mission else ARENAS[case.arena]
+    realm = case.realm if is_real_mission else arena.realm
+    region_id = int(case.region_id) if is_real_mission else arena.region_id
 
     sav_file: Path | None = None
     actual_save_tick: int | None = None
     tmp_sav_dir_obj = None
     try:
-        if case.sav_save_tick is not None:
-            import tempfile
+        if is_real_mission:
+            assert case.load_sav_path is not None
+            anchor_sav = Path(case.load_sav_path).resolve()
+            save_out_dir: Path | None = None
+            if case.sav_save_tick is not None:
+                if out_dir is not None:
+                    save_out_dir = out_dir / "saves" / case.name
+                    save_out_dir.mkdir(parents=True, exist_ok=True)
+                else:
+                    tmp_sav_dir_obj = tempfile.TemporaryDirectory(prefix="pe32-rm-sav-fuzz-")
+                    save_out_dir = Path(tmp_sav_dir_obj.name)
 
+            w_trace = v4.run_wine_pe32_headless(
+                name=f"fuzz_{case.name}",
+                realm=realm,
+                region_id=region_id,
+                difficulty=case.difficulty,
+                nocd_dir=nocd_dir,
+                custom_script=None,
+                player_wzd=None,
+                init_dump=False,
+                prng_seed=None,
+                log_prng=True,
+                command_script=cmd_text,
+                auto_dismiss_dialogue=True,
+                load_sav_path=anchor_sav,
+                stop_tick=case.ticks + 2,
+                timeout_s=timeout_s,
+                save_out_dir=save_out_dir,
+            )
+
+            eff_sav_path = anchor_sav
+            eff_base_tick = case.base_tick
+            if case.sav_save_tick is not None:
+                picked = _pick_saved_milestone_sav(w_trace.get("savedFiles") or [])
+                if picked is None:
+                    raise RuntimeError(
+                        f"[{case.name}] Chaos.exe did not produce a mid-fuzz ms_*.sav at tick {case.sav_save_tick}"
+                    )
+                eff_sav_path = picked
+                eff_base_tick = case.sav_save_tick
+                for ci in w_trace.get("commandsInjected") or []:
+                    if ci.get("kind") == "save" and ci.get("accepted"):
+                        eff_base_tick = int(ci["tick"])
+                        break
+            sav_file = eff_sav_path
+            actual_save_tick = eff_base_tick
+
+            native_cmd_text = _align_native_tape_for_speechbox(
+                cmd_text, w_trace.get("worldTicks") or [], eff_base_tick
+            )
+            n_trace = v4.run_native_micro_diff(
+                clean_dir=clean_dir,
+                dump_bin=dump_bin,
+                realm=realm,
+                region_id=region_id,
+                difficulty=case.difficulty,
+                seed=case.seed,
+                ticks=case.ticks,
+                command_delay_ticks=command_delay_ticks,
+                script_override=None,
+                player_wzd=None,
+                command_script=native_cmd_text,
+                sav_path=eff_sav_path,
+                sav_base_tick=eff_base_tick,
+            )
+        elif case.sav_save_tick is not None:
             if out_dir is not None:
                 save_out_dir = out_dir / "saves" / case.name
                 save_out_dir.mkdir(parents=True, exist_ok=True)
@@ -8436,8 +9207,8 @@ def run_paired_case(
 
             w_trace = v4.run_wine_pe32_headless(
                 name=f"fuzz_{case.name}",
-                realm=arena.realm,
-                region_id=arena.region_id,
+                realm=realm,
+                region_id=region_id,
                 difficulty=case.difficulty,
                 nocd_dir=nocd_dir,
                 custom_script=arena.script,
@@ -8451,12 +9222,12 @@ def run_paired_case(
                 timeout_s=timeout_s,
                 save_out_dir=save_out_dir,
             )
-            saved_files = w_trace.get("savedFiles") or []
-            if not saved_files:
+            picked = _pick_saved_milestone_sav(w_trace.get("savedFiles") or [])
+            if picked is None:
                 raise RuntimeError(
                     f"[{case.name}] Chaos.exe did not produce a .sav file at tick {case.sav_save_tick}"
                 )
-            sav_file = Path(saved_files[0])
+            sav_file = picked
             actual_save_tick = case.sav_save_tick
             for ci in w_trace.get("commandsInjected") or []:
                 if ci.get("kind") == "save" and ci.get("accepted"):
@@ -8466,8 +9237,8 @@ def run_paired_case(
             n_trace = v4.run_native_micro_diff(
                 clean_dir=clean_dir,
                 dump_bin=dump_bin,
-                realm=arena.realm,
-                region_id=arena.region_id,
+                realm=realm,
+                region_id=region_id,
                 difficulty=case.difficulty,
                 seed=case.seed,
                 ticks=case.ticks,
@@ -8482,8 +9253,8 @@ def run_paired_case(
             n_trace = v4.run_native_micro_diff(
                 clean_dir=clean_dir,
                 dump_bin=dump_bin,
-                realm=arena.realm,
-                region_id=arena.region_id,
+                realm=realm,
+                region_id=region_id,
                 difficulty=case.difficulty,
                 seed=case.seed,
                 ticks=case.ticks,
@@ -8494,8 +9265,8 @@ def run_paired_case(
             )
             w_trace = v4.run_wine_pe32_headless(
                 name=f"fuzz_{case.name}",
-                realm=arena.realm,
-                region_id=arena.region_id,
+                realm=realm,
+                region_id=region_id,
                 difficulty=case.difficulty,
                 nocd_dir=nocd_dir,
                 custom_script=arena.script,
@@ -8517,24 +9288,26 @@ def run_paired_case(
         (out_dir / f"{case.name}_native.json").write_text(json.dumps(n_trace, indent=2) + "\n")
         (out_dir / f"{case.name}_commands.txt").write_text(cmd_text)
 
+    eff_delta_min_tick = (actual_save_tick + 1) if (is_real_mission and actual_save_tick is not None) else None
     diff = micro_mod.diff_micro_traces(
         w_trace,
         n_trace,
         min_tick=actual_save_tick,
+        delta_min_tick=eff_delta_min_tick,
         max_ticks=case.ticks,
         compare_prng=True,
         compare_fine=compare_fine,
         compare_status_timers=compare_status_timers,
         compare_world_summary=compare_world_summary,
-        compare_spell_sounds=compare_spell_sounds,
-        compare_sounds_3d=compare_sounds_3d,
-        compare_sounds_2d=compare_sounds_2d,
-        compare_effects=compare_effects,
-        compare_effect_positions=compare_effect_positions,
-        compare_anim_sequences=compare_anim_sequences,
+        compare_spell_sounds=compare_spell_sounds if not is_real_mission else False,
+        compare_sounds_3d=compare_sounds_3d if not is_real_mission else False,
+        compare_sounds_2d=compare_sounds_2d if not is_real_mission else False,
+        compare_effects=compare_effects or is_real_mission,
+        compare_effect_positions=compare_effect_positions if not is_real_mission else False,
+        compare_anim_sequences=compare_anim_sequences if not is_real_mission else False,
         compare_world_deltas=compare_world_deltas,
-        compare_inventory=compare_inventory,
-        compare_evt=compare_evt,
+        compare_inventory=compare_inventory or is_real_mission,
+        compare_evt=compare_evt or is_real_mission,
         compare_brain_prng=compare_brain_prng,
     )
     diff["case"] = case.name
@@ -8549,7 +9322,23 @@ def run_paired_case(
             diff["savPath"] = str(sav_file)
         if "savImport" in n_trace:
             diff["savImport"] = n_trace["savImport"]
-    if arena.ai_duel:
+    if is_real_mission:
+        diff["mode"] = "real_mission"
+        diff["realm"] = realm
+        diff["regionId"] = region_id
+        diff["loadSavPath"] = case.load_sav_path
+        diff["realMissionParity"] = evaluate_real_mission_parity(
+            w_trace,
+            n_trace,
+            micro_mod=micro_mod,
+            core_diff=diff,
+            base_tick=actual_save_tick if actual_save_tick is not None else case.base_tick,
+            end_tick=case.ticks,
+            compare_effect_positions=compare_effect_positions,
+            compare_anim_sequences=compare_anim_sequences,
+            compare_sounds_2d=compare_sounds_2d,
+        )
+    elif arena is not None and arena.ai_duel:
         diff["mode"] = "ai_duel"
         diff["aiDuelParity"] = evaluate_ai_duel_parity(
             w_trace,
@@ -8557,6 +9346,7 @@ def run_paired_case(
             micro_mod=micro_mod,
             arena=arena,
             case=case,
+            min_tick=actual_save_tick,
             compare_fine=compare_fine,
             compare_status_timers=compare_status_timers,
             compare_world_summary=compare_world_summary,
@@ -8581,6 +9371,7 @@ def main() -> int:
                 "random",
                 "motifs",
                 "both",
+                "real-mission",
                 "ai-duels",
                 "spell-gaps",
                 "sav-continue",
@@ -8604,9 +9395,40 @@ def main() -> int:
             help="Override difficulty (0=Novice, 1=Apprentice, 2=Adept, 3=Wizard) for random/selected cases",
         )
         sp.add_argument("--filter", default="", help="Substring filter for motif names")
-        sp.add_argument("--count", type=int, default=8, help="Number of random seeds (for random/both)")
+        sp.add_argument("--count", type=int, default=8, help="Number of random seeds (for random/both/real-mission)")
         sp.add_argument("--start-seed", type=int, default=1)
         sp.add_argument("--arena", choices=sorted(ARENAS.keys()), default=None)
+        sp.add_argument(
+            "--regions",
+            default="all",
+            help="Campaign regions for --suite real-mission ('all' or comma list e.g. Celtic:8,Greek:4,Medieval:16)",
+        )
+        sp.add_argument(
+            "--sav-roots",
+            type=Path,
+            action="append",
+            default=None,
+            help="Optional additional root directory containing <Realm>_R<id>/saves/ms_*.sav anchors",
+        )
+        sp.add_argument(
+            "--no-ai-duel",
+            dest="include_ai_duel",
+            action="store_false",
+            default=True,
+            help="Exclude ai_duel arenas from generate_random_case() sampling",
+        )
+        sp.add_argument(
+            "--sav-cutover-prob",
+            type=float,
+            default=0.25,
+            help="Probability of injecting a mid-fuzz .sav cutover in random / real-mission cases (default: 0.25)",
+        )
+        sp.add_argument(
+            "--artifact-seed-prob",
+            type=float,
+            default=0.35,
+            help="Probability of seeding randomized artifacts for multi-slot use_item in random / real-mission cases (default: 0.35)",
+        )
         sp.add_argument("--ticks", type=int, default=65)
         sp.add_argument("--commands", type=int, default=7)
         sp.add_argument("--out", type=Path, required=True)
@@ -8644,7 +9466,7 @@ def main() -> int:
         if mode == "run":
             sp.add_argument("--minimize", action="store_true")
             sp.add_argument("--max-minimize-steps", type=int, default=16)
-            sp.add_argument("--timeout-s", type=int, default=45)
+            sp.add_argument("--timeout-s", type=int, default=90)
 
     args = ap.parse_args()
     if args.compare_all_channels:
@@ -8663,6 +9485,35 @@ def main() -> int:
         for mc in generate_motif_cases():
             if not filter_terms or any(t in mc.name for t in filter_terms):
                 cases.append(mc)
+    if args.suite == "real-mission":
+        selected_regions = parse_regions_filter(args.regions)
+        anchors = discover_real_mission_anchors(
+            extra_roots=args.sav_roots,
+            regions=selected_regions,
+            prefer_mid_mission=True,
+            all_per_region=False,
+        )
+        if not anchors:
+            raise RuntimeError(
+                f"No real-mission .sav anchors found for --regions {args.regions!r}"
+            )
+        filter_terms = [t.strip() for t in args.filter.split(",") if t.strip()]
+        for i in range(args.count):
+            anchor = anchors[i % len(anchors)]
+            state = probe_sav_anchor_state(
+                anchor, clean_dir=args.clean_dir, dump_bin=args.dump_bin
+            )
+            rmc = generate_perturbed_real_mission_case(
+                args.start_seed + i,
+                anchor=anchor,
+                state=state,
+                ticks=args.ticks,
+                num_commands=args.commands,
+                sav_cutover_prob=args.sav_cutover_prob,
+                artifact_seed_prob=args.artifact_seed_prob,
+            )
+            if not filter_terms or any(t in rmc.name for t in filter_terms):
+                cases.append(rmc)
     if args.suite == "ai-duels":
         filter_terms = [t.strip() for t in args.filter.split(",") if t.strip()]
         for mc in generate_motif_cases():
@@ -8679,6 +9530,8 @@ def main() -> int:
                         arena_name=duel_arena,
                         ticks=args.ticks,
                         num_commands=args.commands,
+                        sav_cutover_prob=args.sav_cutover_prob,
+                        artifact_seed_prob=args.artifact_seed_prob,
                     )
                 )
     if args.suite == "spell-gaps":
@@ -8702,6 +9555,8 @@ def main() -> int:
                         arena_name=arena_name,
                         ticks=args.ticks,
                         num_commands=args.commands,
+                        sav_cutover_prob=args.sav_cutover_prob,
+                        artifact_seed_prob=args.artifact_seed_prob,
                     )
                 )
     if args.suite == "sav-continue":
@@ -8742,6 +9597,8 @@ def main() -> int:
                     arena_name=args.arena or aname,
                     ticks=args.ticks,
                     num_commands=args.commands,
+                    sav_cutover_prob=args.sav_cutover_prob,
+                    artifact_seed_prob=args.artifact_seed_prob,
                 )
                 cases.append(
                     FuzzCase(
@@ -8750,6 +9607,7 @@ def main() -> int:
                         seed=rc.seed,
                         ticks=rc.ticks,
                         commands=rc.commands,
+                        sav_save_tick=rc.sav_save_tick,
                         difficulty=args.difficulty if args.difficulty is not None else adiff,
                     )
                 )
@@ -8834,6 +9692,8 @@ def main() -> int:
                     arena_name=aname,
                     ticks=max(args.ticks, 90),
                     num_commands=max(args.commands, 8),
+                    sav_cutover_prob=args.sav_cutover_prob,
+                    artifact_seed_prob=args.artifact_seed_prob,
                 )
                 if not filter_terms or any(t in rc.name for t in filter_terms):
                     cases.append(rc)
@@ -8895,6 +9755,9 @@ def main() -> int:
                 arena_name=args.arena,
                 ticks=args.ticks,
                 num_commands=args.commands,
+                include_ai_duel=args.include_ai_duel,
+                sav_cutover_prob=args.sav_cutover_prob,
+                artifact_seed_prob=args.artifact_seed_prob,
             )
             if args.difficulty is not None:
                 rc = FuzzCase(
@@ -8903,6 +9766,7 @@ def main() -> int:
                     seed=rc.seed,
                     ticks=rc.ticks,
                     commands=rc.commands,
+                    sav_save_tick=rc.sav_save_tick,
                     difficulty=args.difficulty,
                 )
             cases.append(rc)
@@ -8917,6 +9781,11 @@ def main() -> int:
                 commands=c.commands,
                 sav_save_tick=c.sav_save_tick,
                 difficulty=args.difficulty,
+                realm=c.realm,
+                region_id=c.region_id,
+                load_sav_path=c.load_sav_path,
+                base_tick=c.base_tick,
+                real_mission=c.real_mission,
             )
             for c in cases
         ]
@@ -8924,43 +9793,63 @@ def main() -> int:
     args.out.mkdir(parents=True, exist_ok=True)
 
     compare_evt = bool(
-        args.compare_evt or args.suite in ("evt-traps-diplomacy", "boss-progression-xp")
+        args.compare_evt or args.suite in ("evt-traps-diplomacy", "boss-progression-xp", "real-mission")
     )
 
     if args.cmd == "native-only":
         failures = 0
         for case in cases:
-            arena = ARENAS[case.arena]
             cmd_text = case.command_script()
+            if case.real_mission and case.load_sav_path:
+                realm = case.realm
+                region_id = int(case.region_id)
+                script_override = None
+                player_wzd = None
+                sav_path = Path(case.load_sav_path)
+                sav_base_tick = case.base_tick
+            else:
+                arena = ARENAS[case.arena]
+                realm = arena.realm
+                region_id = arena.region_id
+                script_override = arena.script
+                player_wzd = arena.player_wzd
+                sav_path = None
+                sav_base_tick = None
             t1 = v4.run_native_micro_diff(
                 clean_dir=args.clean_dir,
                 dump_bin=args.dump_bin,
-                realm=arena.realm,
-                region_id=arena.region_id,
+                realm=realm,
+                region_id=region_id,
                 difficulty=case.difficulty,
                 seed=case.seed,
                 ticks=case.ticks,
                 command_delay_ticks=args.command_delay_ticks,
-                script_override=arena.script,
-                player_wzd=arena.player_wzd,
+                script_override=script_override,
+                player_wzd=player_wzd,
                 command_script=cmd_text,
+                sav_path=sav_path,
+                sav_base_tick=sav_base_tick,
             )
             t2 = v4.run_native_micro_diff(
                 clean_dir=args.clean_dir,
                 dump_bin=args.dump_bin,
-                realm=arena.realm,
-                region_id=arena.region_id,
+                realm=realm,
+                region_id=region_id,
                 difficulty=case.difficulty,
                 seed=case.seed,
                 ticks=case.ticks,
                 command_delay_ticks=args.command_delay_ticks,
-                script_override=arena.script,
-                player_wzd=arena.player_wzd,
+                script_override=script_override,
+                player_wzd=player_wzd,
                 command_script=cmd_text,
+                sav_path=sav_path,
+                sav_base_tick=sav_base_tick,
             )
             sd = micro_mod.diff_micro_traces(
                 t1,
                 t2,
+                min_tick=sav_base_tick,
+                delta_min_tick=(sav_base_tick + 1) if sav_base_tick is not None else None,
                 max_ticks=case.ticks,
                 compare_fine=True,
                 compare_status_timers=args.compare_status_timers,
@@ -8976,7 +9865,7 @@ def main() -> int:
                 compare_inventory=(
                     args.compare_inventory
                     if args.compare_inventory is not None
-                    else (args.suite in ("artifact-use", "statue-pickup"))
+                    else (args.suite in ("artifact-use", "statue-pickup", "real-mission"))
                 ),
                 compare_evt=compare_evt,
             )
@@ -8997,7 +9886,7 @@ def main() -> int:
     eff_compare_inventory = (
         args.compare_inventory
         if args.compare_inventory is not None
-        else (args.suite in ("artifact-use", "statue-pickup"))
+        else (args.suite in ("artifact-use", "statue-pickup", "real-mission"))
     )
 
     for case in cases:
@@ -9027,17 +9916,38 @@ def main() -> int:
         rows.append(diff)
         fd = diff.get("firstDivergence")
         is_ai_duel = diff.get("mode") == "ai_duel"
+        is_real_mission = diff.get("mode") == "real_mission"
         if diff.get("ticksCompared", 0) == 0:
             status = "NO_TICKS_COMPARED"
+        elif is_real_mission:
+            rm_res = diff["realMissionParity"]
+            rm_fd = rm_res.get("firstDivergence")
+            if rm_res["passed"]:
+                if rm_res["status"] == "PASS":
+                    status = f"REAL_MISSION_EXACT({rm_res['lockedTicks']}/{rm_res['windowTicks']})"
+                else:
+                    status = (
+                        f"REAL_MISSION_AI_DRIFT_PASS(lock={rm_res['lockedTicks']}/{rm_res['windowTicks']})"
+                    )
+            else:
+                sig = f"real_mission.{rm_res['status']}"
+                if rm_fd:
+                    sig = f"{rm_fd.get('category', 'real_mission')}.{rm_fd.get('field', rm_res['status'])}"
+                signatures.setdefault(sig, []).append(case.name)
+                status = (
+                    f"REAL_MISSION_FAIL({rm_res['status']} tick={rm_res['firstDivergingTick']} {sig})"
+                )
         elif is_ai_duel:
             ap_res = diff["aiDuelParity"]
             w_drops = sum(len(w["manaDrops"]) for w in ap_res["wineWizards"].values())
             n_drops = sum(len(w["manaDrops"]) for w in ap_res["nativeWizards"].values())
             w_sums = sum(len(w["summons"]) for w in ap_res["wineWizards"].values())
             n_sums = sum(len(w["summons"]) for w in ap_res["nativeWizards"].values())
+            open_start = ap_res.get("openingStartTick", 1)
+            open_end = open_start + max(0, ap_res["openingTicks"] - 1)
             if ap_res["passed"]:
                 status = (
-                    f"AI_DUEL_PASS(open=1..{ap_res['openingTicks']} EXACT "
+                    f"AI_DUEL_PASS(open={open_start}..{open_end} EXACT "
                     f"casts={w_drops}/{n_drops} sums={w_sums}/{n_sums})"
                 )
             else:
@@ -9059,7 +9969,18 @@ def main() -> int:
             flush=True,
         )
 
-        if args.minimize and not is_ai_duel and fd and diff.get("ticksCompared", 0) > 0:
+        min_fd_target = (
+            diff.get("realMissionParity", {}).get("firstDivergence")
+            if is_real_mission
+            else fd
+        )
+        should_minimize = (
+            args.minimize
+            and not is_ai_duel
+            and _case_is_failing(diff)
+            and min_fd_target is not None
+        )
+        if should_minimize:
             def _eval(cand: FuzzCase) -> dict:
                 return run_paired_case(
                     cand,
@@ -9087,7 +10008,7 @@ def main() -> int:
 
             min_case, min_diff, evals = minimize_fuzz_case(
                 case,
-                int(fd["tick"]),
+                int(min_fd_target["tick"]),
                 _eval,
                 max_steps=args.max_minimize_steps,
             )
@@ -9109,6 +10030,8 @@ def main() -> int:
             )
 
     def _row_passed(r: dict) -> bool:
+        if r.get("mode") == "real_mission":
+            return bool(r.get("realMissionParity", {}).get("passed")) and r.get("ticksCompared", 0) > 0
         if r.get("mode") == "ai_duel":
             return bool(r.get("aiDuelParity", {}).get("passed")) and r.get("ticksCompared", 0) > 0
         return bool(r.get("exactMatch")) and r.get("ticksCompared", 0) > 0
@@ -9117,6 +10040,7 @@ def main() -> int:
         "caseCount": len(rows),
         "exactMatches": sum(1 for r in rows if r.get("exactMatch")),
         "aiDuelPasses": sum(1 for r in rows if r.get("mode") == "ai_duel" and _row_passed(r)),
+        "realMissionPasses": sum(1 for r in rows if r.get("mode") == "real_mission" and _row_passed(r)),
         "passed": sum(1 for r in rows if _row_passed(r)),
         "divergences": sum(1 for r in rows if not _row_passed(r)),
         "uniqueSignatures": signatures,
@@ -9127,7 +10051,8 @@ def main() -> int:
     report_path.write_text(json.dumps(report, indent=2) + "\n")
     print(
         f"[PE32_FUZZ] Summary: {report['passed']}/{report['caseCount']} PASSED "
-        f"({report['exactMatches']} EXACT_MATCH, {report['aiDuelPasses']} AI_DUEL_PASS), "
+        f"({report['exactMatches']} EXACT_MATCH, {report['aiDuelPasses']} AI_DUEL_PASS, "
+        f"{report['realMissionPasses']} REAL_MISSION_PASS), "
         f"{len(signatures)} unique divergence signatures -> {report_path}",
         flush=True,
     )
