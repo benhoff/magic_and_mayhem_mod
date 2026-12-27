@@ -1746,7 +1746,9 @@ void restoreSavedActiveEffects(
         break;
       std::string dummyArmy;
       int nativeOwner = 0;
-      if (se.owner >= 0 && se.owner < 8)
+      if (se.armyOwner212 >= 0 && se.armyOwner212 < 8)
+        nativeOwner = resolveNativeOwner(se.armyOwner212, dummyArmy);
+      else if (se.owner >= 0 && se.owner < 8)
         nativeOwner = resolveNativeOwner(se.owner, dummyArmy);
       unsigned srcSlot = 0u;
       if (se.sourceCreatureId >= 0) {
@@ -1833,6 +1835,9 @@ void restoreSavedActiveEffects(
       extKind = cs::NativeExtendedEffectKind::targetedBuff;
     } else if (et == 72u && spellId == 82u) {
       extKind = cs::NativeExtendedEffectKind::targetedBuff;
+    } else if (et == 52u) {
+      spellId = 78u;
+      extKind = cs::NativeExtendedEffectKind::targetedBuff;
     } else if (et == 30u && spellId > 0u && spellId < wiz.spells.size()) {
       extKind = cs::NativeExtendedEffectKind::castDelivery;
     } else if (et == 31u && (spellId == 88u || spellId == 34u)) {
@@ -1898,17 +1903,25 @@ void restoreSavedActiveEffects(
       break;
     std::string dummyArmy;
     unsigned srcSlot = 0u;
+    bool hasSourceActor = false;
     if (se.sourceCreatureId >= 0) {
       if (const auto it = pe32IdToSlot.find(static_cast<std::uint32_t>(se.sourceCreatureId));
           it != pe32IdToSlot.end()) {
         srcSlot = it->second;
+        hasSourceActor = true;
       }
     }
     int nativeOwner =
-        (srcSlot < c.world.creatures.size()) ? c.world.creatures[srcSlot].ai.owner : 0;
-    // Exact Chaos.exe 0x00492450 (ET 56 TangleVine) reuses Effect+0x50 (se.owner)
-    // to store remaining wing-chain hops, NOT an owner index.
-    if (et != 56u && se.owner >= 0 && se.owner < 8)
+        (hasSourceActor && srcSlot < c.world.creatures.size())
+            ? c.world.creatures[srcSlot].ai.owner
+            : 0;
+    // Exact Chaos.exe: Effect+0x212 (se.armyOwner212) is the authoritative PE32
+    // army owner used by Guardian Totem (0x00490fbe), Pestilence (0x004909d0),
+    // Fear/Lorelei (0x00490ab2), Scythian Bow (0x00491c18), and Judgement (0x00493a38).
+    // Effect+0x50 (se.owner) is reused by ET 56 TangleVine for wing-chain hops.
+    if (se.armyOwner212 >= 0 && se.armyOwner212 < 8)
+      nativeOwner = resolveNativeOwner(se.armyOwner212, dummyArmy);
+    else if (et != 56u && se.owner >= 0 && se.owner < 8)
       nativeOwner = resolveNativeOwner(se.owner, dummyArmy);
 
     cs::NativeWizardEffect ef{};
@@ -1987,6 +2000,41 @@ void restoreSavedActiveEffects(
       ex.resolved = false;
       ex.pulseCounter = (f < 33u) ? (33u - f) : 0u;
       ex.remainingTicks = ex.pulseCounter + 2u;
+    } else if (et == 52u && spellId == 78u) {
+      // Exact Chaos.exe 0x00498c69..0x00498c96 (ET 52 Scythian Bow hovering turret):
+      // sourceCreatureId (+0x44) is the equipped wizard, targetCreatureId (+0x48) is
+      // the previously locked enemy (-1 if none), and remainingTicks (+0x1d2) is the
+      // 30-tick scan countdown (fires 0x00491b30 when --remainingTicks <= 0 or > 30).
+      ex.resolved = true;
+      ex.target = srcSlot;
+      if (se.targetCreatureId >= 0) {
+        if (const auto tit = pe32IdToSlot.find(static_cast<std::uint32_t>(se.targetCreatureId));
+            tit != pe32IdToSlot.end()) {
+          ef.placement.parameters[0] = tit->second + 1u;
+        }
+      }
+      if (srcSlot < c.world.creatures.size()) {
+        auto &wizActor = c.world.creatures[srcSlot];
+        const unsigned bowRange = static_cast<unsigned>(
+            std::max(1, sm && sm->damage > 0 ? sm->damage : 9));
+        wizActor.rangedDistance = bowRange;
+        wizActor.animationKind = 2u;
+      }
+      if (srcSlot < c.maintenance.size()) {
+        // Exact Chaos.exe 0x0052007e..0x005200d6 (Creature::EquipWizardMode mode 2):
+        // Scythian Bow sets creature+0x7cd=2 and +0x7d1=ET52 without setting +0x8c5,
+        // so sc.status8c5 is 0 in .sav; arm status8c5 so advanceScythianBow() runs.
+        if (c.maintenance[srcSlot].status8c5 == 0u)
+          c.maintenance[srcSlot].status8c5 = 65535u;
+        ex.remainingTicks = c.maintenance[srcSlot].status8c5;
+      }
+      if (srcSlot < c.execution.size()) {
+        const unsigned scanDelay =
+            (se.remainingTicks >= 1 && se.remainingTicks <= 30)
+                ? static_cast<unsigned>(se.remainingTicks)
+                : 1u;
+        c.execution[srcSlot].rangedDeadline = savedWorld.counter + scanDelay;
+      }
     } else if (et == 21u) {
       // Exact Chaos.exe 0x004970e0 case 0x15 (ET 21 LIGHTNING):
       // +0x1d2 (remainingTicks) counts down to 0, reloads to 1 (DAT_006bde91), and
@@ -2120,10 +2168,13 @@ void restoreSavedActiveEffects(
         ex.pulseInterval = 1u;
         ex.pulseCounter = 0u;
       } else {
+        // Exact Chaos.exe 0x00490ed9 (Guardian 70) & 0x004912d9 (Totem of Life 69):
+        // pre-decrements Effect+0x1d2 (se.remainingTicks) before checking > 0, so
+        // remainingTicks == N waits N ticks before next pulse (pulseCounter = N - 1).
         ex.pulseInterval = (sm && sm->data1 > 0) ? static_cast<unsigned>(sm->data1) : 10u;
         ex.pulseCounter =
-            (se.aux1d6 > 0 && se.aux1d6 <= static_cast<std::int32_t>(ex.pulseInterval))
-                ? static_cast<unsigned>(se.aux1d6 - 1)
+            (se.remainingTicks > 1 && se.remainingTicks <= 10000)
+                ? static_cast<unsigned>(se.remainingTicks - 1)
                 : 0u;
       }
     } else if (et == 56u && spellId == 35u) {
@@ -2949,7 +3000,13 @@ void CampaignMissionSession::restoreSavedWorldObjects(
       obj.magnitude = (so.dataA >= 0 && so.dataA <= 122)
                           ? (1000u + static_cast<unsigned>(so.dataA))
                           : 0u;
-      if (so.dataB != -1) {
+      if (so.dataA < 0) {
+        // Exact Chaos.exe 0x004681fb..0x00468209 / 0x00468463:
+        // chest with dataA (+0x6a) == -1 is already opened / empty.
+        obj.health = 0u;
+        obj.maximumHealth = 1u;
+        obj.owner = 2; // Opened sentinel skipped by combat_world_systems.cpp
+      } else if (so.dataB != -1) {
         obj.health = static_cast<unsigned>(std::max(1, so.dataB));
         obj.maximumHealth = 1u;
         obj.owner = -1;
@@ -3849,8 +3906,36 @@ CampaignMissionSession::applyOriginalSavedWorld(
       c.scheduler.phase20 = static_cast<std::int32_t>(savedWorld.counter % 20u);
       c.scheduler.phase90 = static_cast<std::int32_t>(savedWorld.counter % 90u);
     }
-    // 4. Restore active WorldObjects (ObjectManager::Save 0x00544ee0).
+    // 4. Restore active WorldObjects (ObjectManager::Save 0x00544ee0) and periodic
+    //    Mana Sprite respawn state (Map+0x6c, Map+0x7f8, World+0xfdea).
     restoreSavedWorldObjects(c, savedWorld, report);
+    if (!savedWorld.manaSpriteRespawnCells.empty()) {
+      c.native.manaSpriteRespawnCells.clear();
+      c.native.manaSpriteRespawnCells.reserve(savedWorld.manaSpriteRespawnCells.size());
+      for (const auto &rc : savedWorld.manaSpriteRespawnCells) {
+        c.native.manaSpriteRespawnCells.push_back(
+            clampSavedTileToArena(config_, c.world.dimensions, rc[0], rc[1], rc[2]));
+      }
+    }
+    if (savedWorld.hasManaSpriteState)
+      c.native.activeManaSpriteCount = savedWorld.activeManaSpriteCount;
+    if (c.native.wizards && savedWorld.hasManaSpriteConfig) {
+      const unsigned effectiveRate =
+          profile_.manaSpriteRegenRate > 0u
+              ? profile_.manaSpriteRegenRate
+              : (savedWorld.savedManaSpriteRegenRate > 0u
+                     ? savedWorld.savedManaSpriteRegenRate
+                     : 4000u);
+      if (effectiveRate > 0u) {
+        if (savedWorld.nextManaSpriteRegenTick <= savedWorld.counter) {
+          c.native.wizards->manaSpriteRegenTicks = effectiveRate;
+        } else {
+          const unsigned rem = savedWorld.nextManaSpriteRegenTick - savedWorld.counter;
+          c.native.wizards->manaSpriteRegenTicks =
+              (effectiveRate >= rem) ? (effectiveRate - rem) : 0u;
+        }
+      }
+    }
     // Ensure player controller 0 has learned spells hydrated from savedCampaign
     // even when a caller invoked applyOriginalSavedWorld directly without first
     // calling populateLoadOptionsFromSavedBattle(). Preserve any spells already

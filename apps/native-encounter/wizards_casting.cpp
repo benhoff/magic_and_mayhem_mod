@@ -846,6 +846,34 @@ bool WizardFrame::hasPendingBloodLust(unsigned target) const {
 }
 
 void WizardFrame::bloodLust(cs::NativeWizardEffect &e) {
+  auto followTargetTop = [&]() {
+    if (e.cure.target >= c.world.creatures.size())
+      return;
+    const auto &tgt = c.world.creatures.at(e.cure.target);
+    const auto dims = c.world.dimensions;
+    const int aimXY = tgt.aimXY > 0 ? tgt.aimXY : (tgt.width == 1u ? 16 : 32);
+    const int wSub = std::max(1, dims.x * 32);
+    const int hSub = std::max(1, dims.y * 32);
+    int fx = tgt.finePosition.x + aimXY;
+    if (fx < 0)
+      fx += wSub;
+    if (fx >= wSub)
+      fx -= wSub;
+    int fy = tgt.finePosition.y + aimXY;
+    if (fy < 0)
+      fy += hSub;
+    if (fy >= hSub)
+      fy -= hSub;
+    const int maxFz = std::max(0, (dims.z - 1) * 16);
+    const int fz = std::clamp(tgt.finePosition.z + int(tgt.height) * 16, 0, maxFz);
+    e.cure.position = {fx, fy, fz};
+    e.placement.units = {static_cast<unsigned>(std::max(0, fx)),
+                         static_cast<unsigned>(std::max(0, fy)),
+                         static_cast<unsigned>(std::max(0, fz))};
+    e.placement.position = {static_cast<unsigned>(std::max(0, fx >> 5)),
+                            static_cast<unsigned>(std::max(0, fy >> 5)),
+                            static_cast<unsigned>(std::max(0, fz >> 4))};
+  };
   if (e.cure.type == 11) {
     auto &target = c.world.creatures.at(e.cure.target);
     if (!living(target) || target.block7c) {
@@ -854,11 +882,19 @@ void WizardFrame::bloodLust(cs::NativeWizardEffect &e) {
     }
     e.cure.type = 77;
     e.cure.cachedActor = e.cure.target;
-    e.cure.position = {target.finePosition.x + target.aimXY,
-                       target.finePosition.y + target.aimXY,
-                       target.finePosition.z + target.aimZ};
+    followTargetTop();
     startAnimation(e, s.bloodLustAsset, s.bloodLustSequence);
     return;
+  }
+  if (s.economy.originalRules && e.cure.type == 77u) {
+    // Exact Chaos.exe 0x00499990 -> 0x004896b0(target, 0): track target creature
+    // center XY and top Z (fineZ + height*16, clamped to (mapD-1)*16) every tick.
+    followTargetTop();
+    if (e.cure.target >= c.world.creatures.size() ||
+        !living(c.world.creatures.at(e.cure.target))) {
+      e.active = false;
+      return;
+    }
   }
   if (animate(e) == 1) {
     if (e.cure.target < c.world.creatures.size()) {
@@ -886,6 +922,36 @@ void WizardFrame::cure(cs::NativeWizardEffect &e) {
     e.cure.type = 77u;
     startAnimation(e, s.cureAsset, s.cureSequence);
     return;
+  }
+  if (s.economy.originalRules && e.cure.type == 77u &&
+      e.cure.target < c.world.creatures.size()) {
+    // Exact Chaos.exe 0x00499a1a -> 0x004896b0(target, 0): track target creature
+    // center XY (fine + aimXY) and top Z (fineZ + height*16, clamped to (mapD-1)*16)
+    // on every ET 77 tick before checking liveness or stepping the swirl animation.
+    const auto &tgt = c.world.creatures.at(e.cure.target);
+    const auto dims = c.world.dimensions;
+    const int aimXY = tgt.aimXY > 0 ? tgt.aimXY : (tgt.width == 1u ? 16 : 32);
+    const int wSub = std::max(1, dims.x * 32);
+    const int hSub = std::max(1, dims.y * 32);
+    int fx = tgt.finePosition.x + aimXY;
+    if (fx < 0)
+      fx += wSub;
+    if (fx >= wSub)
+      fx -= wSub;
+    int fy = tgt.finePosition.y + aimXY;
+    if (fy < 0)
+      fy += hSub;
+    if (fy >= hSub)
+      fy -= hSub;
+    const int maxFz = std::max(0, (dims.z - 1) * 16);
+    const int fz = std::clamp(tgt.finePosition.z + int(tgt.height) * 16, 0, maxFz);
+    e.cure.position = {fx, fy, fz};
+    e.placement.units = {static_cast<unsigned>(std::max(0, fx)),
+                         static_cast<unsigned>(std::max(0, fy)),
+                         static_cast<unsigned>(std::max(0, fz))};
+    e.placement.position = {static_cast<unsigned>(std::max(0, fx >> 5)),
+                            static_cast<unsigned>(std::max(0, fy >> 5)),
+                            static_cast<unsigned>(std::max(0, fz >> 4))};
   }
   if (s.economy.originalRules && e.cure.type == 77u &&
       (e.cure.target >= c.world.creatures.size() ||

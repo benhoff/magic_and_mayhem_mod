@@ -694,14 +694,17 @@ void populateSpeciesRankThresholdsAndAiGuard(DecodedRealmBattleInputs &d,
     p.pe32SpeciesRankThresholds[spId].kingXp = parseAtoi("KingExperienceLevel");
   }
 
-  // Propagate effective MaxManaSprites (0x6a2890) and ManaSpriteRegenRate (0x6a2894)
+  // Propagate effective MaxManaSprites (0x6a2890) and ManaSpriteRegenRate (0x657cdc)
   // onto Profile: Quick Battle slider overrides Multiplayer.cfg MaxManaSprites.
+  // Exact Chaos.exe 0x0052db54..0x0052db63: zero ManaSpriteRegenRate defaults to 4000 ticks (0xfa0).
   if (d.quickBattleManaSprites.has_value())
     p.maxManaSprites = *d.quickBattleManaSprites;
   else if (d.stitchedMaxManaSprites.has_value())
     p.maxManaSprites = *d.stitchedMaxManaSprites;
   if (d.stitchedManaSpriteRegenRate.has_value())
     p.manaSpriteRegenRate = *d.stitchedManaSpriteRegenRate;
+  if (p.maxManaSprites > 0u && p.manaSpriteRegenRate == 0u)
+    p.manaSpriteRegenRate = 4000u;
 
   const unsigned wizardCount = unsigned(d.wizardDefs.size());
   const bool hasAnyAiWizard =

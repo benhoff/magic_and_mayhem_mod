@@ -712,7 +712,8 @@ void Combat::advanceWorldObjects() {
   // Exact Chaos.exe 0x0046b8b9..0x0046b8ea -> 0x004f7540 (Map::TryRegenManaSprite):
   // Periodically regenerate a Mana Sprite (objectId=19) at a random respawn cell
   // using world PRNG (0x6e1ac8 = c.native.random) once ticks > manaSpriteRegenRate.
-  if (p->multiplayer && c.native.wizards && p->manaSpriteRegenRate > 0u &&
+  // Runs in both Campaign and Multiplayer whenever MaxManaSprites > 0 and respawn cells exist.
+  if (c.native.wizards && p->manaSpriteRegenRate > 0u &&
       p->maxManaSprites > 0u && !c.native.manaSpriteRespawnCells.empty()) {
     ++c.native.wizards->manaSpriteRegenTicks;
     if (c.native.wizards->manaSpriteRegenTicks > p->manaSpriteRegenRate) {
@@ -765,6 +766,8 @@ void Combat::advanceWorldObjects() {
       }
       if (shouldResetTimer)
         c.native.wizards->manaSpriteRegenTicks = 0u;
+      else
+        c.native.wizards->manaSpriteRegenTicks = p->manaSpriteRegenRate + 1u;
     }
   }
 }

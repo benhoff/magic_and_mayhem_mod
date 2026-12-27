@@ -64,7 +64,24 @@ public:
                     result.mapCells[i].flags=static_cast<std::uint16_t>(c.b[off+10] | (std::uint16_t(c.b[off+11])<<8));
                 }
             }
-            skip(4);stateList("map-list-40-a",40);stateList("map-list-40-b",40);
+            skip(4);stateList("map-list-40-a",40);
+            block("map-list-40-b",[&]{
+                skip(16);
+                const auto n=count();
+                const auto baseOff=c.p;
+                skip(std::uint64_t(n)*40u);
+                if(n>0u && n<=4096u) {
+                    charge(std::uint64_t(n)*sizeof(std::array<std::int32_t,3>));
+                    result.manaSpriteRespawnCells.reserve(n);
+                    for(std::uint32_t i=0u;i<n;++i) {
+                        const std::size_t off=baseOff+std::size_t(i)*40u;
+                        result.manaSpriteRespawnCells.push_back({
+                            persistence_detail::signedWord(c.b,off+0u),
+                            persistence_detail::signedWord(c.b,off+4u),
+                            persistence_detail::signedWord(c.b,off+8u)});
+                    }
+                }
+            });
             fixed("map-arrays",(75+120+120+28+123)*4);
             block("map-byte-state",[&]{
                 const auto n=count();
@@ -78,7 +95,10 @@ public:
                 }
             });
             const auto n=count();for(std::uint32_t i=0;i<n;++i) block("map-animation",[&]{skip(4);animation();});
+            const auto mapTailOff=c.p;
             skip(20);
+            result.hasManaSpriteState=true;
+            result.activeManaSpriteCount=persistence_detail::word(c.b,mapTailOff+8u);
             block("map-list-72",[&]{
                 skip(16);
                 const auto areaCount=count();
@@ -166,6 +186,7 @@ public:
                 persistence_detail::signedWord(c.b,tail9aOff+0x6e),
                 persistence_detail::signedWord(c.b,tail9aOff+0x72),
                 persistence_detail::signedWord(c.b,tail9aOff+0x76)};
+            eff.armyOwner212=persistence_detail::signedWord(c.b,tail9aOff+0x7e);
             result.effects.push_back(eff);
         });
     }
@@ -383,9 +404,15 @@ void Reader::parse() {
             }
             skip(0x19c);
         });
+        const auto wcOff=c.p;
         fixed("world-controls",4+8+4+4);
+        result.nextManaSpriteRegenTick=persistence_detail::word(c.b,wcOff);
         block("three-resource-slots",[&]{const auto n=count(3);for(std::uint32_t i=0;i<n;++i) block("resource-slot",[&]{const auto length=count();skip(std::uint64_t(length)+1+9);});});
+        const auto tail8Off=c.p;
         skip(8);
+        result.hasManaSpriteConfig=true;
+        result.savedMaxManaSprites=persistence_detail::word(c.b,tail8Off);
+        result.savedManaSpriteRegenRate=persistence_detail::word(c.b,tail8Off+4u);
     });
     if(c.p!=c.b.size()) fail(PersistenceErrorCode::malformedData,c.p,"Unexpected world trailing bytes");
     result.raw=c.b;

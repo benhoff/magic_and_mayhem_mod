@@ -251,6 +251,7 @@ struct SavedWorldEffect {
     std::array<std::int32_t,3> launchOrigin1de{}; // +0x1de..+0x1e6 (tail9a+0x4a..+0x52)
     std::array<std::int32_t,3> lastBlast1f6{};    // +0x1f6..+0x1fe (tail9a+0x62..+0x6a)
     std::array<std::int32_t,3> prevCell202{};     // +0x202..+0x20a (tail9a+0x6e..+0x76)
+    std::int32_t armyOwner212=-1;                 // +0x212 (tail9a+0x7e): PE32 army owner index (0..7 or -1)
 };
 // Semantic PE32 active world object extracted from ObjectManager::Save (0x00544ee0 / 0x00544350).
 struct SavedWorldObject {
@@ -352,6 +353,13 @@ struct SavedWorld {
     std::uint32_t schedulerPhase90=0;
     std::uint32_t mapWidth=0,mapHeight=0,mapDepth=0;
     std::vector<SavedWorldMapCell> mapCells;
+    std::vector<std::array<std::int32_t,3>> manaSpriteRespawnCells; // Map+0x6c (map-list-40-b, 40 B each)
+    bool hasManaSpriteState=false;
+    std::uint32_t activeManaSpriteCount=0u; // Map+0x7f8 live Mana Sprite counter
+    std::uint32_t nextManaSpriteRegenTick=0u; // World+0xfdea next Map::TryRegenManaSprite deadline
+    bool hasManaSpriteConfig=false;
+    std::uint32_t savedMaxManaSprites=0u; // 0x006a2890 MaxManaSprites
+    std::uint32_t savedManaSpriteRegenRate=0u; // 0x00657cdc ManaSpriteRegenRate
     std::vector<std::int8_t> mapShroudGrid; // Map+0x7dc persistent 3D explored FOW shroud (size ((depth+1)/2)*w*h)
     std::vector<SavedWorldEventArea> mapEventAreas; // Map+0x66b2 (0x0049f3f0, map-list-72, 72 B each)
     std::vector<SavedWorldNavigationRegion> navigationRegions; // RegionManager::Save (0x006eaf08, 660 B each)
