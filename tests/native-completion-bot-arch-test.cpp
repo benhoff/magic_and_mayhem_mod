@@ -3,6 +3,7 @@
 #include "completion_bot/bot_escort_controller.hpp"
 #include "completion_bot/bot_movement_controller.hpp"
 #include "completion_bot/bot_planner.hpp"
+#include "completion_bot/bot_playguide_controller.hpp"
 #include "completion_bot/bot_policies.hpp"
 #include "completion_bot/bot_squad_controller.hpp"
 
@@ -38,18 +39,25 @@ int main(int argc, char **argv) {
     require(arm0.armName == "baseline", "arm0 name must be baseline");
     require(!arm0.enableSquadRallyBurst && !arm0.enableEscortTether &&
                 !arm0.enableFriendlyFireGuard && !arm0.enableGoalDagPlanner &&
-                !arm0.enableStuckCellBlacklist,
-            "arm0 must keep all new controller flags disabled");
+                !arm0.enableStuckCellBlacklist && !arm0.enableBossHoardBurst &&
+                !arm0.enablePlayguideControlSpells && !arm0.enablePreAggroStaging &&
+                !arm0.enableTacticalArtifacts,
+            "arm0 must keep all new controller and playguide flags disabled");
     bool hasDagArm = false;
     bool hasSquadArm = false;
+    bool hasPlayguideArm = false;
     for (std::size_t i = 1u; i < arms.size(); ++i) {
       if (arms[i].enableGoalDagPlanner)
         hasDagArm = true;
       if (arms[i].enableSquadRallyBurst)
         hasSquadArm = true;
+      if (arms[i].enableTacticalArtifacts || arms[i].enableBossHoardBurst ||
+          arms[i].enablePlayguideControlSpells || arms[i].enablePreAggroStaging)
+        hasPlayguideArm = true;
     }
-    require(hasDagArm && hasSquadArm,
-            "expected opt-in DAG and Squad arms for era " + std::string(botEraName(era)));
+    require(hasDagArm && hasSquadArm && hasPlayguideArm,
+            "expected opt-in DAG, Squad, and Playguide arms for era " +
+                std::string(botEraName(era)));
   }
   std::cout << "[PASS] Policy arm purity & era coverage\n";
 
@@ -110,6 +118,42 @@ int main(int argc, char **argv) {
         assessSquadAndBoss(session, st, tacticalPol, wizPos, 200u, 700u, escort.protectedKeySlots);
     (void)squad;
     std::cout << "[PASS] Escort & Squad tactical controller assessments\n";
+
+    // 6. Verify all 4 Playguide Tactics controllers (Hoard-Burst, Control Spells, Pre-Aggro Staging, Artifacts)
+    BotPolicy pgPol = ctx.basePolicy;
+    pgPol.enableBossHoardBurst = true;
+    pgPol.enablePlayguideControlSpells = true;
+    pgPol.enablePreAggroStaging = true;
+    pgPol.enableTacticalArtifacts = true;
+    const auto hoardPlan = assessBossHoardBurst(session, st, pgPol, squad, wizPos, 100u, 700u, 20);
+    (void)hoardPlan;
+    const auto ctrlCast = evaluatePlayguideControlCast(
+        session, st, pgPol, wizPos, 400u, 700u, 2u, 32u, {}, {}, escort.protectedKeySlots, false,
+        ctx.loaded.profile.mps ? ctx.loaded.profile.mps->powerPoints : std::vector<cs::model::Cell>{});
+    (void)ctrlCast;
+    const auto artChoice = chooseTacticalArtifactActivation(
+        session, st, pgPol, wizPos, 400u, 700u, 2u, 32u, {}, {}, false);
+    require(!artChoice.has_value(), "no tactical artifact should activate when hostiles are empty");
+
+    // Verify Pre-Aggro Staging detects Colchis (Greek R8) dormant wizards & guarded diplomacy artifact
+    RegionSpec colchisSpec{"Greek", 8, 17};
+    const auto colchisCtx = BotMissionContext::load(installRoot, colchisSpec, std::nullopt, opts);
+    auto colchisSess = colchisCtx.createInitialSession();
+    for (int i = 0; i < 4; ++i)
+      (void)colchisSess.step();
+    BotRuntimeState colchisSt;
+    colchisSt.tick = 10u;
+    const auto stagePlan = assessPreAggroStaging(
+        colchisSess, colchisCtx.loaded.script, colchisCtx.opts.difficulty, colchisSt, pgPol, 150u,
+        550u, 0u, false);
+    require(stagePlan.shouldDeferTrigger && !stagePlan.guardedArtifactIds.empty(),
+            "Pre-Aggro Staging should defer hostility-flipping artifacts on Colchis when under-staged");
+    const auto stageReady = assessPreAggroStaging(
+        colchisSess, colchisCtx.loaded.script, colchisCtx.opts.difficulty, colchisSt, pgPol, 500u,
+        550u, 3u, false);
+    require(!stageReady.shouldDeferTrigger,
+            "Pre-Aggro Staging should release trigger once mana >= 65% and >= 2 summons ready");
+    std::cout << "[PASS] Playguide tactics (Hoard-Burst, Control Spells, Pre-Aggro Staging, Artifacts)\n";
   }
 
   std::cout << "ALL COMPLETION BOT ARCHITECTURE TESTS PASSED\n";

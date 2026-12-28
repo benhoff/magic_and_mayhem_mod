@@ -157,6 +157,12 @@ struct BotPolicy {
   bool enableFriendlyFireGuard = false;   // Geometry + AoE splash exclusion around allied armies/escorts
   bool enableGoalDagPlanner = false;      // Explicit mission DAG subgoal ordering + reachability-driven unlock/flight
   bool enableStuckCellBlacklist = false;  // Per-actor stuck history + failed-cell/ledge cooldown blacklist
+
+  // Playguide tactical capabilities (opt-in on search arms; Arm 0 baseline keeps all false)
+  bool enableBossHoardBurst = false;         // Hoard mana >= 70% then unload zero-delay burst + sprites on curing bosses
+  bool enablePlayguideControlSpells = false; // Use Disenchant(43)/Tangle(35)/Unsummon(60)/Wraith(13)/Totems(69,91)
+  bool enablePreAggroStaging = false;        // Stage mana & squad before triggering hostility-flipping artifacts/bosses
+  bool enableTacticalArtifacts = false;      // Activate usable combat/summon/CC mission artifacts in inventory
 };
 
 enum class FailureCategory : std::uint8_t {
@@ -337,6 +343,15 @@ struct BotRuntimeState {
   unsigned squadFocusTargetSlot = UINT32_MAX;
   unsigned squadPrevFocusHp = UINT32_MAX;
   std::uint32_t squadFocusRegenCount = 0u;
+
+  // Playguide tactics state (deterministic checkpointed fields)
+  bool bossHoardActive = false;
+  std::uint32_t lastDisenchantTick = 0u;
+  std::uint32_t lastTangleTick = 0u;
+  std::uint32_t lastUnsummonTick = 0u;
+  std::uint32_t lastTotemTick = 0u;
+  std::uint32_t lastTacticalArtifactTick = 0u;
+  std::uint32_t preAggroStagingStartTick = 0u;
 };
 
 struct BotCheckpoint {

@@ -177,6 +177,48 @@ std::vector<BotPolicy> makeSearchArms(const BotPolicy &base) {
       p.maxRechargeTicks = 1800u;
       arms.push_back(std::move(p));
     }
+    // Arm 9: Playguide Tactics — Boss Hoard-and-Burst + Control Spells + Artifacts (Greek_R11, Med_R8/R10/R16)
+    {
+      BotPolicy p = base;
+      p.armName = "fresh-playguide-burst-control";
+      p.enableBossHoardBurst = true;
+      p.enablePlayguideControlSpells = true;
+      p.enableTacticalArtifacts = true;
+      p.enableSquadRallyBurst = true;
+      p.enableFriendlyFireGuard = true;
+      p.enableStuckCellBlacklist = true;
+      p.enableTerrainUnlockGraph = true;
+      p.enableStaticTerrainBfsFallback = true;
+      p.enableRoofAwareFlight = true;
+      p.escortCureManaReserve = 60u;
+      p.prioritizeEscortHealing = true;
+      p.skipImmuneBossCasts = true;
+      p.flyToRechargePoP = true;
+      p.maxRechargeTicks = 2400u;
+      arms.push_back(std::move(p));
+    }
+    // Arm 10: Playguide Tactics — Pre-Aggro Staging + Control Spells + Artifacts (Greek_R8, Med_R12/R13)
+    {
+      BotPolicy p = base;
+      p.armName = "fresh-playguide-staging-artifacts";
+      p.enablePreAggroStaging = true;
+      p.enablePlayguideControlSpells = true;
+      p.enableTacticalArtifacts = true;
+      p.enableBossHoardBurst = true;
+      p.enableEscortTether = true;
+      p.enableFriendlyFireGuard = true;
+      p.enableGoalDagPlanner = true;
+      p.enableStuckCellBlacklist = true;
+      p.enableTerrainUnlockGraph = true;
+      p.enableStaticTerrainBfsFallback = true;
+      p.enableRoofAwareFlight = true;
+      p.escortCureManaReserve = 55u;
+      p.prioritizeEscortHealing = true;
+      p.skipImmuneBossCasts = true;
+      p.flyToRechargePoP = true;
+      p.maxRechargeTicks = 2400u;
+      arms.push_back(std::move(p));
+    }
     return arms;
   }
 
@@ -241,6 +283,8 @@ std::vector<BotPolicy> makeSearchArms(const BotPolicy &base) {
       p.enableSquadRallyBurst = true;
       p.enableEscortTether = true;
       p.enableStuckCellBlacklist = true;
+      p.enablePreAggroStaging = true;
+      p.enableTacticalArtifacts = true;
       p.rechargeLowOverride = 14u;
       p.rechargeHighPct = 76u;
       arms.push_back(std::move(p));
@@ -326,6 +370,22 @@ std::vector<BotPolicy> makeSearchArms(const BotPolicy &base) {
       p.kiteStandOffDist = 6;
       p.rechargeLowOverride = 28u;
       p.rechargeHighPct = 72u;
+      arms.push_back(std::move(p));
+    }
+    {
+      auto p = makeGreekCore("sav-greek-playguide-tangle-burst");
+      p.enableBossHoardBurst = true;
+      p.enablePlayguideControlSpells = true;
+      p.enablePreAggroStaging = true;
+      p.enableTacticalArtifacts = true;
+      p.enableSquadRallyBurst = true;
+      p.enableFriendlyFireGuard = true;
+      p.enableStuckCellBlacklist = true;
+      p.skipImmuneBossCasts = true;
+      p.kiteBehindSummons = true;
+      p.kiteStandOffDist = 6;
+      p.rechargeLowOverride = 30u;
+      p.rechargeHighPct = 76u;
       arms.push_back(std::move(p));
     }
     return arms;
@@ -414,6 +474,24 @@ std::vector<BotPolicy> makeSearchArms(const BotPolicy &base) {
     p.kiteStandOffDist = 6;
     p.savSurvivalManaReserve = 60u;
     p.maxRechargeTicks = 2000u;
+    arms.push_back(std::move(p));
+  }
+  {
+    auto p = makeMedCore("sav-med-playguide-wraith-burst");
+    p.enableBossHoardBurst = true;
+    p.enablePlayguideControlSpells = true;
+    p.enablePreAggroStaging = true;
+    p.enableTacticalArtifacts = true;
+    p.enableSquadRallyBurst = true;
+    p.enableEscortTether = true;
+    p.enableFriendlyFireGuard = true;
+    p.enableStuckCellBlacklist = true;
+    p.skipImmuneBossCasts = true;
+    p.flyToRechargePoP = true;
+    p.kiteBehindSummons = true;
+    p.kiteStandOffDist = 6;
+    p.savSurvivalManaReserve = 65u;
+    p.maxRechargeTicks = 2400u;
     arms.push_back(std::move(p));
   }
   return arms;

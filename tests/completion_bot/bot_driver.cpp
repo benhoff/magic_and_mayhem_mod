@@ -3,6 +3,7 @@
 #include "bot_escort_controller.hpp"
 #include "bot_movement_controller.hpp"
 #include "bot_planner.hpp"
+#include "bot_playguide_controller.hpp"
 #include "bot_squad_controller.hpp"
 
 #include "../../apps/native-encounter/encounter_projectiles.hpp"
@@ -129,8 +130,8 @@ BotMissionContext BotMissionContext::load(const fs::path &installRoot,
         opts.playerMaxHealth = 1000u;
         opts.playerControlLimit = 32u;
       }
-      opts.extraSpells = {1u,  3u,  6u,  34u, 41u, 46u, 55u,
-                          71u, 72u, 74u, 84u, 87u, 88u, 89u};
+      opts.extraSpells = {1u,  3u,  6u,  13u, 34u, 35u, 41u, 43u, 46u, 55u,
+                          60u, 69u, 71u, 72u, 74u, 84u, 87u, 88u, 89u, 91u};
     }
   }
 
@@ -1218,6 +1219,11 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
       return bestSp;
     };
     auto pickCombatSummonSpell = [&](bool avoidExplosive) -> unsigned {
+      if (policy_.enablePlayguideControlSpells && spellLearned(13u) &&
+          (avoidExplosive || (fromSav && !spellLearned(21u) && !spellLearned(6u))) &&
+          curManaFn() >= spellCost(13u) + 30u) {
+        return 13u; // Wraith (fast undead flanker/scout — non-explosive!)
+      }
       if (fromSav) {
         if (spellLearned(21u))
           return 21u; // Dragon (420 HP flying fire powerhouse in Medieval ms_0.sav!)
@@ -2311,6 +2317,57 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
           criticalEvents, state_.dynamicTerrainUnlockEvents);
     }
 
+    //    (d) Playguide Tactical Mission Artifacts (exact PE32 objects.cfg dispatch) — strictly opt-in!
+    if (policy_.enableTacticalArtifacts) {
+      const auto &sc = session.continuation();
+      unsigned ctrlLim = 32u;
+      if (sc.native.wizards && !sc.native.wizards->controllers.empty())
+        ctrlLim = sc.native.wizards->controllers[0].spellbook.controlLimit;
+      if (auto artChoice = chooseTacticalArtifactActivation(
+              session, state_, policy_, wizPos, curManaFn(), maxManaFn(),
+              static_cast<unsigned>(playerSummons.size()), ctrlLim, curHostiles, combatSummons,
+              state_.squadBurstActive)) {
+        const auto contBefore = session.continuation();
+        if (session.activateInventoryArtifact(0u, artChoice->inventoryIndex)) {
+          tape.recordUseItem(currentStepTick + 1u, contBefore, 0u, artChoice->inventoryIndex);
+          state_.lastTacticalArtifactTick = tick;
+        }
+      }
+    }
+
+    //    (e) Playguide Control & Counter Spells (Disenchant 43, Tangle Vine 35,
+    //        Unsummon 60, Totem of Life 69, Totem of Fear 91) — strictly opt-in!
+    if (policy_.enablePlayguideControlSpells && !needUrgentSelfCure) {
+      const auto &sc = session.continuation();
+      unsigned ctrlLim = 32u;
+      if (sc.native.wizards && !sc.native.wizards->controllers.empty())
+        ctrlLim = sc.native.wizards->controllers[0].spellbook.controlLimit;
+      std::set<unsigned> protectedSlots;
+      for (const auto &act : session.actors()) {
+        if (act.slot != 0u && !act.exited && act.keyCharacter &&
+            state_.deadRequiredForPortal.count(toLower(act.name)) == 0u) {
+          protectedSlots.insert(act.slot);
+        }
+      }
+      const std::vector<cs::model::Cell> emptyPoPs;
+      const auto &ppList = loaded.profile.mps ? loaded.profile.mps->powerPoints : emptyPoPs;
+      if (auto ctrlAct = evaluatePlayguideControlCast(
+              session, state_, policy_, wizPos, curManaFn(), maxManaFn(),
+              static_cast<unsigned>(playerSummons.size()), ctrlLim, curHostiles, playerSummons,
+              protectedSlots, rechargingMana, ppList)) {
+        if (tryCast(ctrlAct->spellId, ctrlAct->targetHandle, ctrlAct->targetCell)) {
+          if (ctrlAct->spellId == 43u)
+            state_.lastDisenchantTick = tick;
+          else if (ctrlAct->spellId == 35u)
+            state_.lastTangleTick = tick;
+          else if (ctrlAct->spellId == 60u)
+            state_.lastUnsummonTick = tick;
+          else if (ctrlAct->spellId == 69u || ctrlAct->spellId == 91u)
+            state_.lastTotemTick = tick;
+        }
+      }
+    }
+
     // Re-snapshot read-only continuation AFTER all Phase 4 mutations (ZERO dangling refs!)
     const unsigned curMana = curManaFn();
     const unsigned maxMana = maxManaFn();
@@ -2638,7 +2695,9 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
       }
     }
 
-    // Composable Escort-Tether & Squad Rally-and-Burst Controllers
+    // Composable Escort-Tether, Squad Rally-and-Burst, Boss Hoard-and-Burst & Pre-Aggro Staging
+    BossHoardBurstPlan hoardBurstPlan;
+    PreAggroStagingPlan preAggroPlan;
     {
       const auto &tc = session.continuation();
       const auto escortStatus =
@@ -2646,6 +2705,12 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
       const auto squadStatus =
           assessSquadAndBoss(session, state_, policy_, wizPos, curManaFn(), maxManaFn(),
                              escortStatus.protectedKeySlots);
+      hoardBurstPlan =
+          assessBossHoardBurst(session, state_, policy_, squadStatus, wizPos, curManaFn(),
+                               maxManaFn(), nearestHostileDist);
+      preAggroPlan = assessPreAggroStaging(
+          session, loaded.script, opts.difficulty, state_, policy_, curManaFn(), maxManaFn(),
+          squadStatus.combatSummons.size(), squadStatus.focusTargetSlot != UINT32_MAX);
 
       if (policy_.enableEscortTether && goalKind == GoalKind::none) {
         if (escortStatus.escortThreatSlot != UINT32_MAX && escortStatus.escortThreatDist <= 8 &&
@@ -2660,15 +2725,25 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
         }
       }
 
-      if (policy_.enableSquadRallyBurst && squadStatus.focusTargetSlot != UINT32_MAX) {
-        if (squadStatus.shouldHoldAtRally && squadStatus.rallyCell &&
-            tick >= state_.squadLastRallyTick + 24u) {
+      if (policy_.enablePreAggroStaging && preAggroPlan.preferBossBeforeRescue &&
+          goalKind == GoalKind::none && squadStatus.focusTargetSlot != UINT32_MAX &&
+          squadStatus.focusTargetSlot < tc.world.creatures.size() &&
+          !hoardBurstPlan.hoardMana && session.portals().empty()) {
+        goalKind = GoalKind::killActor;
+        goalActorSlot = squadStatus.focusTargetSlot;
+        goalCell = tc.world.creatures[squadStatus.focusTargetSlot].ai.position;
+      }
+
+      if ((policy_.enableSquadRallyBurst || policy_.enableBossHoardBurst) &&
+          squadStatus.focusTargetSlot != UINT32_MAX) {
+        if ((squadStatus.shouldHoldAtRally || hoardBurstPlan.hoardMana) &&
+            squadStatus.rallyCell && tick >= state_.squadLastRallyTick + 24u) {
           for (unsigned sSlot : squadStatus.combatSummons) {
             if (chebDistXY(tc.world.creatures[sSlot].ai.position, *squadStatus.rallyCell, dims) > 5)
               (void)tryMove(sSlot, *squadStatus.rallyCell);
           }
           state_.squadLastRallyTick = tick;
-        } else if (squadStatus.burstWindowActive) {
+        } else if (squadStatus.burstWindowActive || hoardBurstPlan.burstWindowActive) {
           for (unsigned sSlot : squadStatus.combatSummons)
             (void)tryTarget(sSlot, squadStatus.focusTargetSlot);
         }
@@ -3294,7 +3369,9 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
                      session.gainedItems().count(*cond.itemGained) == 0u) {
             wantArt = *cond.itemGained;
           }
-          if (!criticalKillsOnly && wantArt) {
+          if (!criticalKillsOnly && wantArt &&
+              !(policy_.enablePreAggroStaging && preAggroPlan.shouldDeferTrigger &&
+                preAggroPlan.guardedArtifactIds.count(*wantArt) > 0u)) {
             // (a) Ground world object matching wantArt — for competing diplomacy OR-branches
             // (e.g. Greek R4 Centaur skull Art 14 vs Redcap jewel Art 20), pick the NEAREST
             // ground artifact rather than arbitrarily taking the lowest event ID!
@@ -3956,9 +4033,13 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
     } else if (goalKind != GoalKind::killActor) {
       savSiegeStallTicks = 0u;
     }
+    const bool playguideStageRecharge =
+        (policy_.enableBossHoardBurst && hoardBurstPlan.hoardMana) ||
+        (policy_.enablePreAggroStaging && preAggroPlan.shouldDeferTrigger &&
+         curMana * 100u < maxMana * 65u);
     if (!rechargingMana &&
         (curMana < effectiveRechargeLow || zeroManaEmergency || ornithopterLowOverBoss ||
-         savCommanderSiege)) {
+         savCommanderSiege || playguideStageRecharge)) {
       rechargingMana = true;
       rechargeStartTick = tick;
       rechargePoPIdx = UINT32_MAX;
@@ -3970,7 +4051,8 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
       bestRechargePoPDist = INT32_MAX;
       rechargeSpriteIdx = UINT32_MAX;
       rechargeSpriteWalkTicks = 0u;
-    } else if (rechargingMana && !savCommanderSiege && curMana >= effectiveRechargeHigh &&
+    } else if (rechargingMana && !savCommanderSiege && !playguideStageRecharge &&
+               curMana >= effectiveRechargeHigh &&
                !(maxMana > 600u && mapPopCount == 8u && !keyCharacterSlots.empty() &&
                  !fightingHugeBoss && curMana < 560u &&
                  [&]() {
@@ -5265,14 +5347,20 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
       const bool skipEarlyRechargeFloorCast =
           (!fromSav && policy_.rechargeLowOverride > 0u && policy_.flyToRechargePoP &&
            curMana < policy_.rechargeLowOverride && tgt.ai.health > 140u);
+      const bool holdForBossHoard =
+          (policy_.enableBossHoardBurst && hoardBurstPlan.hoardMana &&
+           goalActorSlot == hoardBurstPlan.focusBossSlot);
+      const bool activeBossBurst =
+          (policy_.enableBossHoardBurst && hoardBurstPlan.burstWindowActive &&
+           goalActorSlot == hoardBurstPlan.focusBossSlot);
       const bool allowAttackCast =
           !needUrgentSelfCure && !needUrgentAllyCure && !bossHighGroundApproach &&
           !escortingSaveMana && !targetIronSkinnedMinion && !skipPolicyImmuneBoss &&
           !skipOverlordManaReserveCast && !skipEarlyRechargeFloorCast && !summonsCanFinishBoss &&
-          !overlordFlightReserve && !r10WaitForAirMatch &&
+          !overlordFlightReserve && !r10WaitForAirMatch && !holdForBossHoard &&
           tgt.ai.maximumHealth < 5000u && d <= 8 &&
           (weakTrashMinion ? (curMana >= 220u && tick >= lastCombatCastTick + 24u)
-                           : (tick >= lastCombatCastTick + 4u));
+                           : (tick >= lastCombatCastTick + (activeBossBurst ? 1u : 4u)));
       // In Medieval ms_0.sav (205 HP!), fly on Ornithopter (84) during Phase 2 pushes so
       // Cornelius drops Meteor Shower safely from above while his Dragons roast the target!
       if (fromSav && !needUrgentSelfCure && wiz.ai.maximumHealth <= 400u && spellLearned(84u) &&
@@ -5434,13 +5522,13 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
               (mapPopCount <= 2u || (keyCharacterSlots.size() >= 2u && mapPopCount == 5u))) ||
              (maxMana > 600u && !keyCharacterSlots.empty() && mapPopCount == 8u));
         const bool greekR11SfWait =
-            (greekR11SfWindow && !isTutorial && !allyNearTarget && !targetFireImmune &&
-             !fastMovingFarWizard && dz <= 2 && spellLearned(89u) &&
+            (!activeBossBurst && greekR11SfWindow && !isTutorial && !allyNearTarget &&
+             !targetFireImmune && !fastMovingFarWizard && dz <= 2 && spellLearned(89u) &&
              curMana >= spellCost(89u) + cureReserve &&
              recentSuperFireballs.size() >= 2u);
         const bool paceMedievalEarlyWizSf =
-            (maxMana > 600u && keyCharacterSlots.empty() && mapPopCount == 5u &&
-             hostileWizardAtStart && lastSuperFireballTick != 0u &&
+            (!activeBossBurst && maxMana > 600u && keyCharacterSlots.empty() &&
+             mapPopCount == 5u && hostileWizardAtStart && lastSuperFireballTick != 0u &&
              tick < lastSuperFireballTick + 14u);
         const bool skipPointBlankSfSelfSplash =
             ((isCeltic || isGreekR8 || isMedR16) && d <= 1 && wiz.protection8c9 == 0u &&

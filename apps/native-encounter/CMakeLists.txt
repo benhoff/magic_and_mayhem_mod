@@ -122,6 +122,7 @@ add_executable(native-completion-bot-arch-test
   ../../tests/completion_bot/bot_movement_controller.cpp
   ../../tests/completion_bot/bot_casting_controller.cpp
   ../../tests/completion_bot/bot_escort_controller.cpp
+  ../../tests/completion_bot/bot_playguide_controller.cpp
   ../../tests/completion_bot/bot_squad_controller.cpp
   ../../tests/completion_bot/bot_policies.cpp
   ../../tests/completion_bot/bot_driver.cpp
@@ -137,6 +138,7 @@ add_executable(native-campaign-37region-completion-test
   ../../tests/completion_bot/bot_movement_controller.cpp
   ../../tests/completion_bot/bot_casting_controller.cpp
   ../../tests/completion_bot/bot_escort_controller.cpp
+  ../../tests/completion_bot/bot_playguide_controller.cpp
   ../../tests/completion_bot/bot_squad_controller.cpp
   ../../tests/completion_bot/bot_policies.cpp
   ../../tests/completion_bot/bot_driver.cpp
