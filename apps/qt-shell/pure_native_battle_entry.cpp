@@ -39,6 +39,7 @@ QWidget *createEmbeddedPureNativeBattle(PureNativeEmbeddedBattleSpec spec, QWidg
   opts.localOwner = spec.localOwner;
   opts.lockstepClient = spec.lockstepClient;
   opts.awaitingReconnectSnapshot = spec.awaitingReconnectSnapshot;
+  opts.spectatorMode = spec.spectatorMode;
   opts.exitButtonText = std::move(spec.exitButtonText);
   opts.seed = spec.seed;
   opts.enableAudio = spec.enableAudio;
@@ -225,6 +226,36 @@ EmbeddedPureNativeTutorialSnapshot inspectEmbeddedPureNativeBattleTutorialForTes
 void stepEmbeddedPureNativeBattleForTests(QWidget *battleWidget, int ticks) {
   if (auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget))
     w->stepSimulationTicksForTests(ticks);
+}
+
+bool stepEmbeddedPureNativeBattleLockstepTickForTests(QWidget *battleWidget) {
+  auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget);
+  return w && w->stepLockstepTickForTests();
+}
+
+bool isEmbeddedPureNativeBattleSpectatorMode(const QWidget *battleWidget) {
+  const auto *w = qobject_cast<const PureNativeBattleWindow *>(battleWidget);
+  return w && w->isSpectatorMode();
+}
+
+std::uint32_t embeddedPureNativeBattleTick(const QWidget *battleWidget) {
+  const auto *w = qobject_cast<const PureNativeBattleWindow *>(battleWidget);
+  return (w && w->session()) ? w->session()->tick() : 0u;
+}
+
+QString embeddedPureNativeBattleNetworkHudText(const QWidget *battleWidget) {
+  const auto *w = qobject_cast<const PureNativeBattleWindow *>(battleWidget);
+  return w ? w->networkHudText() : QString{};
+}
+
+QString embeddedPureNativeBattleChatLogText(const QWidget *battleWidget) {
+  const auto *w = qobject_cast<const PureNativeBattleWindow *>(battleWidget);
+  return w ? w->multiplayerChatLogText() : QString{};
+}
+
+void cycleEmbeddedPureNativeBattlePerspectiveForTests(QWidget *battleWidget) {
+  if (auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget))
+    w->cycleReplayPerspective();
 }
 
 bool acknowledgeEmbeddedPureNativeBattleDialogueForTests(QWidget *battleWidget) {

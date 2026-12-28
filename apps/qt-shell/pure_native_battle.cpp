@@ -611,7 +611,7 @@ void PureNativeBattleWindow::setupReplayBar(QVBoxLayout *layout) {
   replayPerspectiveCombo_->setMinimumContentsLength(10);
   replayPerspectiveCombo_->addItem(QStringLiteral("Observer (All)"), -1);
   connect(replayPerspectiveCombo_, qOverload<int>(&QComboBox::activated), this, [this](int idx) {
-    if (updatingReplayObserverUi_ || idx < 0 || !isReplayMode())
+    if (updatingReplayObserverUi_ || idx < 0 || !isObserverControlsActive())
       return;
     const int owner = replayPerspectiveCombo_->itemData(idx).toInt();
     if (owner < 0) {
@@ -629,7 +629,7 @@ void PureNativeBattleWindow::setupReplayBar(QVBoxLayout *layout) {
   replayFowToggle_->setToolTip(
       QStringLiteral("Reveal full map & all units through Fog of War (F)"));
   connect(replayFowToggle_, &QPushButton::toggled, this, [this](bool checked) {
-    if (!updatingReplayObserverUi_ && isReplayMode())
+    if (!updatingReplayObserverUi_ && isObserverControlsActive())
       setReplayRevealAllFow(checked);
   });
   replayLayout->addWidget(replayFowToggle_);
@@ -641,7 +641,7 @@ void PureNativeBattleWindow::setupReplayBar(QVBoxLayout *layout) {
   replayFollowToggle_->setToolTip(
       QStringLiteral("Follow the observed wizard with the camera (C)"));
   connect(replayFollowToggle_, &QPushButton::toggled, this, [this](bool checked) {
-    if (!updatingReplayObserverUi_ && isReplayMode())
+    if (!updatingReplayObserverUi_ && isObserverControlsActive())
       setReplayFollowCamera(checked);
   });
   replayLayout->addWidget(replayFollowToggle_);

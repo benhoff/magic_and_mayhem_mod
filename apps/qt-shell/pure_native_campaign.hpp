@@ -45,6 +45,9 @@ class QtLanDiscoveryBroadcaster;
 class QtLanDiscoveryBrowser;
 class QtLockstepHostServer;
 class QtLockstepPeerClient;
+class QtNatPortMapper;
+class QtRelayGuestBridge;
+class QtRelayHostBridge;
 } // namespace mnm::net
 
 class QCheckBox;
@@ -156,6 +159,15 @@ public:
   SinglePlayerBattleWidget *quickBattleSetupWidget() const { return quickBattleSetup_; }
   MapSelectionWidget *quickBattleMapSelectionWidget() const { return quickBattleMapSelection_; }
   QuickBattleResultWidget *quickBattleResultWidget() const { return quickBattleResult_; }
+  MultiplayerSetupWidget *multiplayerCreateSetupWidget() const { return mpCreateSetup_; }
+  MultiplayerSetupWidget *multiplayerJoinSetupWidget() const { return mpJoinSetup_; }
+  MultiplayerLobbyWidget *multiplayerHostLobbyWidget() const { return mpHostLobby_; }
+  MultiplayerLobbyWidget *multiplayerJoinLobbyWidget() const { return mpJoinLobby_; }
+  MultiplayerGameSelectionWidget *multiplayerGameBrowserWidget() const { return mpGameBrowser_; }
+  std::uint16_t multiplayerHostPort() const;
+  const QString &multiplayerRelayRoomCode() const { return mpRelayRoomCode_; }
+  bool isMultiplayerSpectator() const { return mpSpectatorMode_; }
+  void setMultiplayerLanDiscoveryPortForTests(std::uint16_t port) { mpLanDiscoveryPort_ = port; }
 
   // Semantic transition entry points (also drive deterministic integration tests).
   void showMainMenu();
@@ -262,9 +274,12 @@ private:
   void teardownMultiplayerSession();
   void broadcastMultiplayerLobbyState(const QString &kind);
   void sendMultiplayerRejoinStateToPeer(std::uint8_t peerSlot);
+  void sendMultiplayerSpectateStateToSpectator(std::uint8_t spectatorId);
   void broadcastMultiplayerLoadout(int slot);
   void applyMultiplayerLobbyControl(const QString &jsonText);
-  void launchMultiplayerBattleFromLobby(bool awaitingReconnectSnapshot = false);
+  void startMultiplayerJoinConnection(const QString &guestName, bool spectate);
+  void launchMultiplayerBattleFromLobby(bool awaitingReconnectSnapshot = false,
+                                        bool spectatorMode = false);
   void teardownActiveBattle();
   void refreshReplayBrowserList();
   void applyReplayBrowserFilter();
@@ -299,8 +314,10 @@ private:
   bool quickBattleActive_ = false;
   bool multiplayerActive_ = false;
   bool mpIsHost_ = false;
+  bool mpSpectatorMode_ = false;
   bool mpSelectingMap_ = false;
   bool mpGuestReady_ = false;
+  std::uint16_t mpLanDiscoveryPort_ = 27961u;
   int mpLocalSlot_ = 0;
   std::array<bool, 8> mpHumanSlots_{false, false, false, false, false, false, false, false};
   std::set<std::uint8_t> mpReadyPeers_;
@@ -339,16 +356,24 @@ private:
   MultiplayerSetupWidget *mpCreateSetup_ = nullptr;
   QComboBox *mpCreateBindCombo_ = nullptr;
   QSpinBox *mpCreatePortSpin_ = nullptr;
+  QCheckBox *mpCreateUpnpCheck_ = nullptr;
+  QLineEdit *mpCreateRelayEdit_ = nullptr;
   QWidget *mpJoinContainer_ = nullptr;
   MultiplayerSetupWidget *mpJoinSetup_ = nullptr;
   QLineEdit *mpJoinHostEdit_ = nullptr;
   QSpinBox *mpJoinPortSpin_ = nullptr;
+  QLineEdit *mpJoinRoomCodeEdit_ = nullptr;
+  QPushButton *mpJoinSpectateButton_ = nullptr;
   MultiplayerLobbyWidget *mpHostLobby_ = nullptr;
   MultiplayerLobbyWidget *mpJoinLobby_ = nullptr;
   MultiplayerGameSelectionWidget *mpGameBrowser_ = nullptr;
   QVector<mnm::net::LanDiscoveredGame> mpDiscoveredGames_;
   std::unique_ptr<mnm::net::QtLanDiscoveryBroadcaster> mpLanBroadcaster_;
   std::unique_ptr<mnm::net::QtLanDiscoveryBrowser> mpLanBrowser_;
+  std::unique_ptr<mnm::net::QtNatPortMapper> mpNatMapper_;
+  std::unique_ptr<mnm::net::QtRelayHostBridge> mpRelayHostBridge_;
+  std::unique_ptr<mnm::net::QtRelayGuestBridge> mpRelayGuestBridge_;
+  QString mpRelayRoomCode_;
   QWidget *mpLobbyBar_ = nullptr;
   QLabel *mpLobbyAiLabel_ = nullptr;
   QSpinBox *mpLobbyAiSpin_ = nullptr;

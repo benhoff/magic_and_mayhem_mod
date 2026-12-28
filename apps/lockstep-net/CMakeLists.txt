@@ -20,12 +20,16 @@ add_library(mnm-lockstep-core STATIC
 target_include_directories(mnm-lockstep-core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/../../game")
 target_compile_options(mnm-lockstep-core PRIVATE -Wall -Wextra -Werror -pedantic)
 
-# Cross-platform Qt6::Network UDP/TCP/Hybrid adapter, LAN discovery & dedicated lobby server.
+# Cross-platform Qt6::Network UDP/TCP/Hybrid adapter, LAN discovery, UPnP/NAT-PMP, relay & dedicated lobby server.
 add_library(mnm-qt-lockstep-transport STATIC
     lockstep_transport.cpp
     lockstep_transport.hpp
     lan_discovery.cpp
     lan_discovery.hpp
+    nat_port_mapper.cpp
+    nat_port_mapper.hpp
+    relay_server.cpp
+    relay_server.hpp
     dedicated_server.cpp
     dedicated_server.hpp)
 target_include_directories(mnm-qt-lockstep-transport PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -38,10 +42,15 @@ add_executable(mnm-lockstep-peer lockstep_peer_main.cpp)
 target_link_libraries(mnm-lockstep-peer PRIVATE mnm-qt-lockstep-transport)
 target_compile_options(mnm-lockstep-peer PRIVATE -Wall -Wextra -Werror -pedantic)
 
-# Persistent standalone dedicated lobby + lockstep server (Hybrid TCP+UDP + LAN beacon).
+# Persistent standalone dedicated lobby + lockstep server (Hybrid TCP+UDP + LAN beacon + UPnP + Relay).
 add_executable(mnm-dedicated-server dedicated_server_main.cpp)
 target_link_libraries(mnm-dedicated-server PRIVATE mnm-qt-lockstep-transport)
 target_compile_options(mnm-dedicated-server PRIVATE -Wall -Wextra -Werror -pedantic)
+
+# Lightweight NAT-traversal room-code TCP relay server.
+add_executable(mnm-relay-server relay_server_main.cpp)
+target_link_libraries(mnm-relay-server PRIVATE mnm-qt-lockstep-transport)
+target_compile_options(mnm-relay-server PRIVATE -Wall -Wextra -Werror -pedantic)
 
 include(CTest)
 if(BUILD_TESTING)

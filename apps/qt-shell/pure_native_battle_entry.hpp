@@ -82,6 +82,7 @@ struct PureNativeEmbeddedBattleSpec {
   int localOwner = 0;
   mnm::net::QtLockstepPeerClient *lockstepClient = nullptr;
   bool awaitingReconnectSnapshot = false;
+  bool spectatorMode = false;
   QString exitButtonText;
   bool enableAudio = true;
   bool silentAudio = false;
@@ -210,6 +211,12 @@ EmbeddedPureNativeBattleSummary inspectEmbeddedPureNativeBattleForTests(const QW
 EmbeddedPureNativeTutorialSnapshot inspectEmbeddedPureNativeBattleTutorialForTests(
     const QWidget *battleWidget);
 void stepEmbeddedPureNativeBattleForTests(QWidget *battleWidget, int ticks);
+bool stepEmbeddedPureNativeBattleLockstepTickForTests(QWidget *battleWidget);
+bool isEmbeddedPureNativeBattleSpectatorMode(const QWidget *battleWidget);
+std::uint32_t embeddedPureNativeBattleTick(const QWidget *battleWidget);
+QString embeddedPureNativeBattleNetworkHudText(const QWidget *battleWidget);
+QString embeddedPureNativeBattleChatLogText(const QWidget *battleWidget);
+void cycleEmbeddedPureNativeBattlePerspectiveForTests(QWidget *battleWidget);
 bool acknowledgeEmbeddedPureNativeBattleDialogueForTests(QWidget *battleWidget);
 void triggerEmbeddedPureNativeBattleSpellForTests(QWidget *battleWidget, unsigned spellId);
 void toggleEmbeddedPureNativeBattleRoofRemovalForTests(QWidget *battleWidget);

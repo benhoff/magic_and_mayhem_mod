@@ -68,6 +68,10 @@ void PureNativeBattleWindow::choose(unsigned spell) {
     feedback_ = QStringLiteral("Replay Viewer is read-only");
     return;
   }
+  if (lockstepSpectatorMode_) {
+    feedback_ = QStringLiteral("Spectator mode is read-only");
+    return;
+  }
   const auto status = *session_->battle();
   const auto wizard = status.wizard;
   if (spell >= hud::kHudInventorySlotBase) {
@@ -88,6 +92,11 @@ void PureNativeBattleWindow::choose(unsigned spell) {
       }
     }
     if (lockstepClient_) {
+      if (lockstepSpectatorMode_) {
+        feedback_ = QStringLiteral("Spectator mode is read-only");
+        refreshHudOnly();
+        return;
+      }
       if (lockstepAwaitingSnapshot_ || lockstepCatchUpTargetFrame_.has_value()) {
         feedback_ = QStringLiteral("Catching up to multiplayer match...");
         refreshHudOnly();
@@ -595,7 +604,7 @@ void PureNativeBattleWindow::queueLockstepGroupOrder(
     const std::vector<SceneIdentity> &units, hud::CommanderDirective directive,
     std::optional<SceneIdentity> targetActor, std::optional<game::Point> groundCell,
     std::optional<std::uint32_t> doorId, std::optional<unsigned> worldObjectId, bool queued) {
-  if (!lockstepClient_ || !session_ || lockstepAwaitingSnapshot_ ||
+  if (!lockstepClient_ || !session_ || lockstepSpectatorMode_ || lockstepAwaitingSnapshot_ ||
       lockstepCatchUpTargetFrame_.has_value())
     return;
   std::vector<SceneIdentity> friendly;
@@ -692,7 +701,7 @@ void PureNativeBattleWindow::queueLockstepGroupOrder(
 }
 
 void PureNativeBattleWindow::queueLockstepStopOrder(const std::vector<SceneIdentity> &units) {
-  if (!lockstepClient_ || !session_ || lockstepAwaitingSnapshot_ ||
+  if (!lockstepClient_ || !session_ || lockstepSpectatorMode_ || lockstepAwaitingSnapshot_ ||
       lockstepCatchUpTargetFrame_.has_value())
     return;
   std::size_t count = 0u;
@@ -716,6 +725,10 @@ void PureNativeBattleWindow::queueLockstepStopOrder(const std::vector<SceneIdent
 void PureNativeBattleWindow::handleOrderClick(const QPoint &widgetPos, bool queued) {
   if (isReplayMode()) {
     feedback_ = QStringLiteral("Replay Viewer is read-only");
+    return;
+  }
+  if (lockstepSpectatorMode_) {
+    feedback_ = QStringLiteral("Spectator mode is read-only");
     return;
   }
   const auto status = *session_->battle();
@@ -1021,6 +1034,11 @@ bool PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
     feedback_ = QStringLiteral("Replay Viewer is read-only");
     return false;
   }
+  if (lockstepSpectatorMode_) {
+    aiming_.reset();
+    feedback_ = QStringLiteral("Spectator mode is read-only");
+    return false;
+  }
   const auto status = *session_->battle();
   if (status.result != BattleResult::playing) {
     aiming_.reset();
@@ -1269,6 +1287,11 @@ void PureNativeBattleWindow::handleDirectiveClick(hud::CommanderDirective direct
     feedback_ = QStringLiteral("Replay Viewer is read-only");
     return;
   }
+  if (lockstepSpectatorMode_) {
+    directive_ = hud::CommanderDirective::none;
+    feedback_ = QStringLiteral("Spectator mode is read-only");
+    return;
+  }
   const auto status = *session_->battle();
   if (status.result != BattleResult::playing)
     return;
@@ -1379,6 +1402,10 @@ void PureNativeBattleWindow::handleDirectiveClick(hud::CommanderDirective direct
 void PureNativeBattleWindow::handleMinimapOrder(hud::CellCoord cell, bool queued) {
   if (isReplayMode()) {
     feedback_ = QStringLiteral("Replay Viewer is read-only");
+    return;
+  }
+  if (lockstepSpectatorMode_) {
+    feedback_ = QStringLiteral("Spectator mode is read-only");
     return;
   }
   const auto status = *session_->battle();

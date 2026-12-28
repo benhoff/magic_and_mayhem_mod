@@ -28,8 +28,12 @@ QString LanDiscoveredGame::displayLabel() const {
     const QString sp1Tag = sp1Balance ? QStringLiteral(" [SP1]") : QString{};
     const QString statusTag =
         inProgress
-            ? (rejoinableSlots > 0 ? QStringLiteral(" [In Progress • Rejoin]")
-                                   : QStringLiteral(" [In Progress]"))
+            ? (rejoinableSlots > 0 && spectatable
+                   ? QStringLiteral(" [In Progress • Rejoin / Spectate]")
+                   : (rejoinableSlots > 0
+                          ? QStringLiteral(" [In Progress • Rejoin]")
+                          : (spectatable ? QStringLiteral(" [In Progress • Spectate]")
+                                         : QStringLiteral(" [In Progress]"))))
             : QString{};
     const QString mapPart =
         mapName.isEmpty() ? QStringLiteral("Arena") : mapName;
@@ -117,6 +121,9 @@ QByteArray QtLanDiscoveryBroadcaster::encodeBeaconDatagram() const {
     if (info_.inProgress) {
         obj.insert(QStringLiteral("ip"), true);
         obj.insert(QStringLiteral("rj"), info_.rejoinableSlots);
+        if (info_.spectatable) {
+            obj.insert(QStringLiteral("sp"), true);
+        }
     }
     QByteArray out(kDiscoveryPrefix, static_cast<qsizetype>(kDiscoveryPrefixLen));
     out.append(QJsonDocument(obj).toJson(QJsonDocument::Compact));
@@ -286,6 +293,7 @@ void QtLanDiscoveryBrowser::onReadyRead() {
         g.sp1Balance = obj.value(QStringLiteral("sp1")).toBool(false);
         g.dedicated = obj.value(QStringLiteral("ded")).toBool(false);
         g.inProgress = obj.value(QStringLiteral("ip")).toBool(false);
+        g.spectatable = obj.value(QStringLiteral("sp")).toBool(false);
         g.rejoinableSlots = std::clamp(obj.value(QStringLiteral("rj")).toInt(0), 0, 8);
         g.lastSeenMs = clock_.elapsed();
 
@@ -300,7 +308,8 @@ void QtLanDiscoveryBrowser::onReadyRead() {
                  prev.gameName != g.gameName || prev.mapName != g.mapName ||
                  prev.currentPlayers != g.currentPlayers || prev.maxPlayers != g.maxPlayers ||
                  prev.sp1Balance != g.sp1Balance || prev.dedicated != g.dedicated ||
-                 prev.inProgress != g.inProgress || prev.rejoinableSlots != g.rejoinableSlots);
+                 prev.inProgress != g.inProgress || prev.spectatable != g.spectatable ||
+                 prev.rejoinableSlots != g.rejoinableSlots);
             it->second = std::move(g);
             if (metaChanged) {
                 changed = true;

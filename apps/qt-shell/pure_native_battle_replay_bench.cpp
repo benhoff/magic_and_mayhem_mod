@@ -437,7 +437,7 @@ void PureNativeBattleWindow::applyReplayObserverSettings(bool centerCamera) {
 }
 
 void PureNativeBattleWindow::followObservedWizardIfEnabled(bool immediateRedraw) {
-  if (!session_ || !isReplayMode() || !replayFollowCamera_)
+  if (!session_ || !isObserverControlsActive() || !replayFollowCamera_)
     return;
   const auto status = session_->battle();
   if (!status)
@@ -453,7 +453,7 @@ void PureNativeBattleWindow::followObservedWizardIfEnabled(bool immediateRedraw)
 
 void PureNativeBattleWindow::setReplayPerspective(std::optional<int> owner, bool revealAllFow,
                                                   bool centerCamera) {
-  if (!session_ || !isReplayMode())
+  if (!session_ || !isObserverControlsActive())
     return;
   replayObserverOwner_ = owner;
   replayRevealAllFow_ = revealAllFow;
@@ -478,7 +478,7 @@ void PureNativeBattleWindow::setReplayPerspective(std::optional<int> owner, bool
 }
 
 void PureNativeBattleWindow::setReplayRevealAllFow(bool revealAll) {
-  if (!session_ || !isReplayMode())
+  if (!session_ || !isObserverControlsActive())
     return;
   replayRevealAllFow_ = revealAll;
   session_->setInWorldFogOfWar(!replayRevealAllFow_);
@@ -489,7 +489,7 @@ void PureNativeBattleWindow::setReplayRevealAllFow(bool revealAll) {
 }
 
 void PureNativeBattleWindow::setReplayFollowCamera(bool follow) {
-  if (!session_ || !isReplayMode())
+  if (!session_ || !isObserverControlsActive())
     return;
   replayFollowCamera_ = follow;
   if (replayFollowCamera_)
@@ -501,7 +501,7 @@ void PureNativeBattleWindow::setReplayFollowCamera(bool follow) {
 }
 
 void PureNativeBattleWindow::cycleReplayPerspective() {
-  if (!session_ || !isReplayMode() || !replayPerspectiveCombo_ ||
+  if (!session_ || !isObserverControlsActive() || !replayPerspectiveCombo_ ||
       replayPerspectiveCombo_->count() <= 1) {
     return;
   }
@@ -516,6 +516,7 @@ void PureNativeBattleWindow::cycleReplayPerspective() {
 
 void PureNativeBattleWindow::refreshReplayBar() {
   const bool inReplay = replay_.isPlayback();
+  const bool inSpectator = !inReplay && lockstepSpectatorMode_;
   if (router_) {
     if (inReplay)
       router_->setReservedPanChords({Qt::Key_Comma, Qt::Key_Period});
@@ -523,9 +524,45 @@ void PureNativeBattleWindow::refreshReplayBar() {
       router_->setReservedPanChords({});
   }
   if (replayBar_)
-    replayBar_->setVisible(inReplay);
-  if (saveReplayButton_)
-    saveReplayButton_->setVisible(!inReplay && !options_.smokeTest && !options_.benchmarkReport);
+    replayBar_->setVisible(inReplay || inSpectator);
+  if (saveReplayButton_) {
+    saveReplayButton_->setVisible(!inReplay && !inSpectator && !options_.smokeTest &&
+                                  !options_.benchmarkReport);
+  }
+  auto setPlaybackControlsVisible = [&](bool visible) {
+    if (replayPlayPause_) replayPlayPause_->setVisible(visible);
+    if (replayStepBackButton_) replayStepBackButton_->setVisible(visible);
+    if (replayStepButton_) replayStepButton_->setVisible(visible);
+    if (replayStepForwardButton_) replayStepForwardButton_->setVisible(visible);
+    if (replayRestartButton_) replayRestartButton_->setVisible(visible);
+    if (replayScrubber_) replayScrubber_->setVisible(visible);
+    if (replaySpeedCombo_) replaySpeedCombo_->setVisible(visible);
+    if (replayLoadButton_) replayLoadButton_->setVisible(visible);
+  };
+  setPlaybackControlsVisible(inReplay);
+  if (inSpectator) {
+    if (replayTickLabel_) {
+      replayTickLabel_->setVisible(true);
+      replayTickLabel_->setText(QStringLiteral("Live Tick %1").arg(lockstepFrame_));
+    }
+    updatingReplayObserverUi_ = true;
+    if (replayPerspectiveCombo_) {
+      const int desired = replayObserverOwner_.value_or(-1);
+      const int idx = replayPerspectiveCombo_->findData(desired);
+      if (idx >= 0 && replayPerspectiveCombo_->currentIndex() != idx)
+        replayPerspectiveCombo_->setCurrentIndex(idx);
+    }
+    if (replayFowToggle_)
+      replayFowToggle_->setChecked(replayRevealAllFow_);
+    if (replayFollowToggle_)
+      replayFollowToggle_->setChecked(replayFollowCamera_);
+    updatingReplayObserverUi_ = false;
+    if (replayVerifyLabel_) {
+      replayVerifyLabel_->setText(QStringLiteral("LIVE SPECTATOR"));
+      replayVerifyLabel_->setStyleSheet(QStringLiteral("color:#79c0ff; font-weight:700;"));
+    }
+    return;
+  }
   if (!inReplay || !replay_.player())
     return;
   const std::uint32_t cur = session_ ? session_->tick() : replay_.currentTick();

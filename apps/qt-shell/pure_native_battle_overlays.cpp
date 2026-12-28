@@ -738,6 +738,29 @@ void PureNativeBattleWindow::refreshNetworkOverlay() {
         "}"));
     networkOverlay_->setText(
         QStringLiteral("DESYNC DETECTED  •  Ping: %1  •  Delay: %2t").arg(pingStr).arg(delayFrames));
+  } else if (lockstepSpectatorMode_) {
+    networkOverlay_->setStyleSheet(QStringLiteral(
+        "QLabel#battleNetworkOverlay {"
+        "  background: rgba(20, 36, 54, 232);"
+        "  color: #c8ecff;"
+        "  border: 1px solid #59b4e6;"
+        "  border-radius: 4px;"
+        "  padding: 3px 9px;"
+        "  font-size: 11px;"
+        "  font-weight: 700;"
+        "}"));
+    if (lockstepAwaitingSnapshot_) {
+      networkOverlay_->setText(
+          QStringLiteral("SPECTATING  •  Downloading battlefield snapshot..."));
+    } else if (lockstepCatchUpTargetFrame_.has_value() &&
+               lockstepFrame_ < *lockstepCatchUpTargetFrame_) {
+      networkOverlay_->setText(QStringLiteral("SPECTATING  •  Catching up (%1 / %2)")
+                                   .arg(lockstepFrame_)
+                                   .arg(*lockstepCatchUpTargetFrame_));
+    } else {
+      networkOverlay_->setText(
+          QStringLiteral("SPECTATING  •  LIVE (Tick %1)").arg(lockstepFrame_));
+    }
   } else if (lockstepAwaitingSnapshot_) {
     networkOverlay_->setStyleSheet(QStringLiteral(
         "QLabel#battleNetworkOverlay {"
@@ -2004,6 +2027,16 @@ void PureNativeBattleWindow::stepSimulationTicksForTests(int ticks) {
   for (int i = 0; i < ticks; ++i)
     stepSession();
   display();
+}
+
+bool PureNativeBattleWindow::stepLockstepTickForTests() {
+  if (!session_)
+    return false;
+  bool stopLoop = false;
+  const bool advanced = advanceOneSimulationTick(stopLoop);
+  if (advanced)
+    display(false);
+  return advanced;
 }
 
 void PureNativeBattleWindow::triggerSpellForTests(unsigned spell) {

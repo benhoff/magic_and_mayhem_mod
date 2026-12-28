@@ -47,7 +47,9 @@ TcpPopStatus tryPopTcpFramedLockstepPacket(QByteArray& rxBuffer,
                                            std::string* error = nullptr);
 
 inline constexpr std::size_t kMaxTcpRxBufferBytes = 16384u;
-inline constexpr std::size_t kMaxTcpConnections = 16u;
+inline constexpr std::size_t kMaxTcpConnections = 24u;
+inline constexpr std::size_t kMaxSpectators = 8u;
+inline constexpr std::uint8_t kSpectatorSnapshotFlag = 0x80u;
 inline constexpr std::size_t kMaxReconnectSnapshotBytes = 4u * 1024u * 1024u;
 inline constexpr std::size_t kReconnectSnapshotChunkBytes = 900u;
 inline constexpr std::uint32_t kDefaultHeartbeatIntervalMs = 2000u;
@@ -125,6 +127,8 @@ public:
 
     bool broadcastSessionControl(std::string_view text);
     bool sendSessionControlToPeer(std::uint8_t peerSlot, std::string_view text);
+    bool sendSessionControlToSpectator(std::uint8_t spectatorId, std::string_view text);
+    std::size_t spectatorCount() const { return spectatorSockets_.size(); }
 
     std::optional<std::uint32_t> peerRttMs(std::uint8_t peerSlot) const;
     std::uint32_t maxPeerRttMs() const;
@@ -141,6 +145,9 @@ Q_SIGNALS:
     void peerTimedOut(quint8 peerSlot);
     void peerReconnecting(quint8 peerSlot, const QString& peerName);
     void peerRejoined(quint8 peerSlot, const QString& peerName, quint32 rejoinFrame);
+    void spectatorJoining(quint8 spectatorId, const QString& spectatorName);
+    void spectatorConnected(quint8 spectatorId, const QString& spectatorName);
+    void spectatorDisconnected(quint8 spectatorId);
     void peerRttUpdated(quint8 peerSlot, quint32 rttMs);
     void peerUdpFastPathChanged(quint8 peerSlot, bool active);
     void aboutToStartSession();
@@ -178,6 +185,9 @@ private:
     std::uint64_t nextWanPrng();
     double nextWanUnit();
     std::uint32_t sampleWanDelayMs(bool allowReorder);
+    bool sendTcpPacketToSocket(QTcpSocket* rawSock,
+                               std::uint8_t wanQueueKey,
+                               const mnm::game::Pe32LockstepPacket& packet);
     bool sendTcpPacketToPeer(std::uint8_t peerSlot, const mnm::game::Pe32LockstepPacket& packet);
     bool sendUdpPacketToEndpoint(const UdpEndpoint& ep,
                                  const mnm::game::Pe32LockstepPacket& packet);
@@ -215,12 +225,24 @@ private:
         std::uint32_t snapshotFrame = 0;
     };
 
+    struct PendingSpectatorSync {
+        std::uint8_t specId = 0;
+        std::uint8_t donorSlot = 0;
+        std::string spectatorName;
+        std::uint32_t snapshotFrame = 0;
+    };
+
     std::unique_ptr<QUdpSocket> udpSocket_;
     std::unique_ptr<QTcpServer> tcpServer_;
     std::map<std::uint8_t, UdpEndpoint> udpPeers_;
     std::map<std::uint8_t, QTcpSocket*> tcpPeers_;
     std::map<std::uint8_t, QTcpSocket*> reconnectingTcpPeers_;
     std::optional<PendingRejoin> activeRejoin_;
+    std::map<std::uint8_t, QTcpSocket*> spectatorSockets_;
+    std::map<QTcpSocket*, std::uint8_t> tcpSpectatorIds_;
+    std::map<std::uint8_t, std::string> spectatorNames_;
+    std::set<std::uint8_t> liveSpectatorIds_;
+    std::optional<PendingSpectatorSync> activeSpectatorSync_;
     std::map<QTcpSocket*, std::uint8_t> tcpSocketSlots_;
     std::map<QTcpSocket*, QByteArray> tcpRxBuffers_;
 };
@@ -250,6 +272,7 @@ public:
 
     // Lobby / session control helpers (encode & transmit over Qt6::Network).
     bool sendSessionSetup(std::string_view peerName);
+    bool sendSpectateSetup(std::string_view spectatorName);
     bool sendSessionControl(std::string_view text);
     bool sendLobbyReady();
     bool sendChatMessage(std::string_view message);
@@ -268,6 +291,8 @@ public:
     void resetForNewMatch();
     void primeInitialLookahead() { client_.primeInitialLookahead(); }
     bool isMidGameReconnecting() const { return reconnectingMidGame_; }
+    bool isSpectator() const { return spectatorMode_; }
+    std::uint8_t spectatorId() const { return spectatorId_; }
     std::optional<std::uint32_t> rejoinCommitFrame() const {
         return client_.rejoinCommitFrame();
     }
@@ -282,9 +307,10 @@ public:
                                const QByteArray& rawSnapshotBytes,
                                bool paused = false);
     bool confirmReconnectSnapshotApplied(std::uint32_t snapshotFrame, bool paused = false);
+    bool confirmSpectatorSnapshotApplied(std::uint32_t snapshotFrame, bool paused = false);
     std::optional<PendingReconnectSnapshot> takePendingReconnectSnapshot();
     bool queueLocalEvent(mnm::game::Pe32LockstepEvent event) {
-        if (reconnectingMidGame_) {
+        if (reconnectingMidGame_ || spectatorMode_) {
             return false;
         }
         return client_.queueLocalEvent(std::move(event));
@@ -316,6 +342,8 @@ Q_SIGNALS:
     void disconnected();
     void slotAssigned(quint8 peerSlot);
     void midGameReconnectAccepted(quint8 peerSlot);
+    void spectateAccepted(quint8 spectatorId);
+    void spectateLive(quint32 latestFrame);
     void snapshotRequestedForReconnect(quint8 targetSlot);
     void reconnectSnapshotReceived(quint32 snapshotFrame,
                                    const QByteArray& rawSnapshotBytes,
@@ -395,6 +423,8 @@ private:
         std::size_t receivedChunks = 0;
     };
     bool reconnectingMidGame_ = false;
+    bool spectatorMode_ = false;
+    std::uint8_t spectatorId_ = 0;
     IncomingSnapshotBuffer incomingSnapshot_;
     std::optional<PendingReconnectSnapshot> pendingReconnectSnapshot_;
 };

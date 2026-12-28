@@ -58,6 +58,8 @@ QtDedicatedLobbyServer::QtDedicatedLobbyServer(DedicatedServerConfig config, QOb
       config_(std::move(config)),
       server_(config_.netMode, this),
       lanBeacon_(this),
+      natMapper_(this),
+      relayBridge_(this),
       seed_(config_.initialSeed) {
     config_.maxPlayers = std::clamp<std::uint8_t>(config_.maxPlayers, 2u, 8u);
     config_.aiFillers = std::clamp(config_.aiFillers, 0, 7);
@@ -77,10 +79,38 @@ QtDedicatedLobbyServer::QtDedicatedLobbyServer(DedicatedServerConfig config, QOb
             &QtDedicatedLobbyServer::onPeerReconnecting);
     connect(&server_, &QtLockstepHostServer::peerRejoined, this,
             &QtDedicatedLobbyServer::onPeerRejoined);
+    connect(&server_, &QtLockstepHostServer::spectatorJoining, this,
+            &QtDedicatedLobbyServer::onSpectatorJoining);
+    connect(&server_, &QtLockstepHostServer::spectatorConnected, this,
+            &QtDedicatedLobbyServer::onSpectatorConnected);
+    connect(&server_, &QtLockstepHostServer::spectatorDisconnected, this,
+            &QtDedicatedLobbyServer::onSpectatorDisconnected);
     connect(&server_, &QtLockstepHostServer::aboutToStartSession, this,
             &QtDedicatedLobbyServer::onAboutToStartSession);
     connect(&server_, &QtLockstepHostServer::sessionStarted, this,
             &QtDedicatedLobbyServer::onSessionStarted);
+
+    connect(&natMapper_, &QtNatPortMapper::mappingSucceeded, this,
+            [this](const NatPortMapResult& res) {
+                Q_EMIT logMessage(
+                    QStringLiteral("NAT port mapped (%1) — public %2:%3")
+                        .arg(res.detail,
+                             res.externalIp.isEmpty() ? QStringLiteral("<unknown>") : res.externalIp)
+                        .arg(res.externalPort));
+            });
+    connect(&natMapper_, &QtNatPortMapper::mappingFailed, this,
+            [this](const QString& reason) {
+                Q_EMIT logMessage(QStringLiteral("UPnP/NAT-PMP unavailable: %1").arg(reason));
+            });
+    connect(&relayBridge_, &QtRelayHostBridge::roomCreated, this,
+            [this](const QString& code) {
+                Q_EMIT logMessage(
+                    QStringLiteral("NAT Relay connected — Room Code: %1").arg(code));
+            });
+    connect(&relayBridge_, &QtRelayHostBridge::errorOccurred, this,
+            [this](const QString& reason) {
+                Q_EMIT logMessage(QStringLiteral("NAT Relay error: %1").arg(reason));
+            });
 }
 
 QtDedicatedLobbyServer::~QtDedicatedLobbyServer() {
@@ -114,6 +144,18 @@ bool QtDedicatedLobbyServer::start(std::string* error) {
             refreshLanBeacon();
         }
     }
+    if (config_.enableUpnp && config_.bindAddress != QHostAddress::LocalHost) {
+        natMapper_.mapTcpAndUdp(server_.listenPort(),
+                                QStringLiteral("Magic & Mayhem Dedicated"));
+    }
+    if (!config_.relayHost.trimmed().isEmpty()) {
+        QHostAddress relayAddr(config_.relayHost.trimmed());
+        if (relayAddr.isNull()) {
+            relayAddr = QHostAddress::LocalHost;
+        }
+        (void)relayBridge_.start(relayAddr, config_.relayPort, server_.listenPort(),
+                                 config_.preferredRoomCode);
+    }
     Q_EMIT logMessage(
         QStringLiteral("Dedicated server '%1' listening on %2:%3 (UDP fast-path=%4, max=%5)")
             .arg(config_.gameName, server_.listenAddress().toString())
@@ -124,6 +166,8 @@ bool QtDedicatedLobbyServer::start(std::string* error) {
 }
 
 void QtDedicatedLobbyServer::stop() {
+    relayBridge_.stop();
+    natMapper_.unmapAll();
     lanBeacon_.stop();
     server_.stop();
     inMatch_ = false;
@@ -172,8 +216,10 @@ void QtDedicatedLobbyServer::refreshLanBeacon() {
         return;
     }
     const int rejoinable = static_cast<int>(server_.host().droppedMatchPeerCount());
+    const bool spectatable = inMatch_ && config_.allowSpectators &&
+                             server_.host().activePeerCount() > 0u;
     if (inMatch_) {
-        if (rejoinable <= 0 || server_.host().activePeerCount() == 0u) {
+        if ((!spectatable && rejoinable <= 0) || server_.host().activePeerCount() == 0u) {
             lanBeacon_.stop();
             return;
         }
@@ -195,10 +241,13 @@ void QtDedicatedLobbyServer::refreshLanBeacon() {
     info.dedicated = true;
     info.inProgress = inMatch_;
     info.rejoinableSlots = inMatch_ ? rejoinable : 0;
+    info.spectatable = spectatable;
     lanBeacon_.setBeaconInfo(std::move(info));
 }
 
-QByteArray QtDedicatedLobbyServer::buildLobbyStateJson(const QString& kind, bool rejoin) const {
+QByteArray QtDedicatedLobbyServer::buildLobbyStateJson(const QString& kind,
+                                                       bool rejoin,
+                                                       bool spectate) const {
     int humanMask = 0;
     for (int i = 0; i < kDedicatedLobbyMaxSlots; ++i) {
         if (slots_[static_cast<std::size_t>(i)].active &&
@@ -210,6 +259,9 @@ QByteArray QtDedicatedLobbyServer::buildLobbyStateJson(const QString& kind, bool
     obj.insert(QStringLiteral("k"), kind);
     if (rejoin) {
         obj.insert(QStringLiteral("rejoin"), true);
+    }
+    if (spectate) {
+        obj.insert(QStringLiteral("spectate"), true);
     }
     obj.insert(QStringLiteral("pv"), kDedicatedLobbyProtocolVersion);
     obj.insert(QStringLiteral("sp1"), config_.sp1Balance);
@@ -278,6 +330,20 @@ void QtDedicatedLobbyServer::sendLoadoutToPeer(std::uint8_t peerSlot, int slotId
     const QByteArray bytes = QJsonDocument(obj).toJson(QJsonDocument::Compact);
     (void)server_.sendSessionControlToPeer(
         peerSlot, std::string_view(bytes.constData(), static_cast<std::size_t>(bytes.size())));
+}
+
+void QtDedicatedLobbyServer::sendLoadoutToSpectator(std::uint8_t spectatorId, int slotIdx) {
+    if (slotIdx < 0 || slotIdx >= kDedicatedLobbyMaxSlots) {
+        return;
+    }
+    QJsonObject obj;
+    obj.insert(QStringLiteral("k"), QStringLiteral("loadout"));
+    obj.insert(QStringLiteral("sl"), slotIdx);
+    obj.insert(QStringLiteral("lo"),
+               encodeLoadoutCompact(slots_[static_cast<std::size_t>(slotIdx)].loadout));
+    const QByteArray bytes = QJsonDocument(obj).toJson(QJsonDocument::Compact);
+    (void)server_.sendSessionControlToSpectator(
+        spectatorId, std::string_view(bytes.constData(), static_cast<std::size_t>(bytes.size())));
 }
 
 void QtDedicatedLobbyServer::broadcastLoadout(int slotIdx) {
@@ -496,6 +562,38 @@ void QtDedicatedLobbyServer::onPeerRejoined(quint8 peerSlot,
             .arg(peerName)
             .arg(peerSlot)
             .arg(rejoinFrame));
+}
+
+void QtDedicatedLobbyServer::onSpectatorJoining(quint8 spectatorId, const QString& name) {
+    for (int i = 0; i < kDedicatedLobbyMaxSlots; ++i) {
+        if (slots_[static_cast<std::size_t>(i)].loadout.has_value()) {
+            sendLoadoutToSpectator(spectatorId, i);
+        }
+    }
+    const QByteArray compact =
+        buildLobbyStateJson(QStringLiteral("start"), /*rejoin=*/false, /*spectate=*/true);
+    (void)server_.sendSessionControlToSpectator(
+        spectatorId, std::string_view(compact.constData(), static_cast<std::size_t>(compact.size())));
+    Q_EMIT logMessage(
+        QStringLiteral("Spectator '%1' (#%2) joining — streaming snapshot...")
+            .arg(name)
+            .arg(spectatorId));
+}
+
+void QtDedicatedLobbyServer::onSpectatorConnected(quint8 spectatorId,
+                                                  const QString& name) {
+    Q_EMIT logMessage(
+        QStringLiteral("Spectator '%1' (#%2) is live (%3 spectator(s))")
+            .arg(name)
+            .arg(spectatorId)
+            .arg(server_.spectatorCount()));
+}
+
+void QtDedicatedLobbyServer::onSpectatorDisconnected(quint8 spectatorId) {
+    Q_EMIT logMessage(
+        QStringLiteral("Spectator #%1 disconnected (%2 remaining)")
+            .arg(spectatorId)
+            .arg(server_.spectatorCount()));
 }
 
 void QtDedicatedLobbyServer::onAboutToStartSession() {

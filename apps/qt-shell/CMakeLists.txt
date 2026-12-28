@@ -49,6 +49,10 @@ add_library(mnm-qt-lockstep-transport STATIC
     ../lockstep-net/lockstep_transport.hpp
     ../lockstep-net/lan_discovery.cpp
     ../lockstep-net/lan_discovery.hpp
+    ../lockstep-net/nat_port_mapper.cpp
+    ../lockstep-net/nat_port_mapper.hpp
+    ../lockstep-net/relay_server.cpp
+    ../lockstep-net/relay_server.hpp
     ../lockstep-net/dedicated_server.cpp
     ../lockstep-net/dedicated_server.hpp
     ../../game/simulation/pe32_lockstep.cpp)
@@ -197,6 +201,10 @@ if(BUILD_TESTING)
         ../lockstep-net/lockstep_transport.hpp
         ../lockstep-net/lan_discovery.cpp
         ../lockstep-net/lan_discovery.hpp
+        ../lockstep-net/nat_port_mapper.cpp
+        ../lockstep-net/nat_port_mapper.hpp
+        ../lockstep-net/relay_server.cpp
+        ../lockstep-net/relay_server.hpp
         ../lockstep-net/dedicated_server.cpp
         ../lockstep-net/dedicated_server.hpp
         ../../game/simulation/pe32_lockstep.cpp)
@@ -277,6 +285,15 @@ if(BUILD_TESTING)
     target_link_libraries(pure-native-campaign-test PRIVATE mnm-pure-native-campaign mnm-pure-native-battle mnm-campaign mnm-renderer Qt6::Widgets Qt6::OpenGLWidgets Qt6::OpenGL Qt6::Multimedia)
     add_dependencies(pure-native-campaign-test mnm-render-service)
     target_compile_options(pure-native-campaign-test PRIVATE -Wall -Wextra -Werror -pedantic)
+    add_executable(pure-native-mp-gui-e2e-test ../../tests/pure-native-mp-gui-e2e-test.cpp gl_viewport.cpp)
+    target_include_directories(pure-native-mp-gui-e2e-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(pure-native-mp-gui-e2e-test PRIVATE mnm-pure-native-campaign mnm-pure-native-battle mnm-qt-lockstep-transport mnm-campaign mnm-renderer Qt6::Widgets Qt6::OpenGLWidgets Qt6::OpenGL Qt6::Multimedia Qt6::Network)
+    add_dependencies(pure-native-mp-gui-e2e-test mnm-render-service)
+    target_compile_options(pure-native-mp-gui-e2e-test PRIVATE -Wall -Wextra -Werror -pedantic)
+    if(MNM_SCENE_AUDIO_FUZZ_XVFB AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../working/game-clean")
+        add_test(NAME pure-native-mp-gui-e2e COMMAND "${MNM_SCENE_AUDIO_FUZZ_XVFB}" -a $<TARGET_FILE:pure-native-mp-gui-e2e-test> "${CMAKE_CURRENT_SOURCE_DIR}/../../working/game-clean")
+        set_tests_properties(pure-native-mp-gui-e2e PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=xcb;QT_QPA_PLATFORMTHEME=generic;DBUS_SESSION_BUS_ADDRESS=;LIBGL_ALWAYS_SOFTWARE=1" TIMEOUT 180)
+    endif()
     if(TARGET Qt6::Test)
         add_executable(pure-native-ui-audit ../../tests/pure-native-ui-audit.cpp gl_viewport.cpp)
         target_include_directories(pure-native-ui-audit PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")

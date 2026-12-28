@@ -2,7 +2,10 @@
 #include "pure_native_campaign_internal.hpp"
 #include "../lockstep-net/lan_discovery.hpp"
 #include "../lockstep-net/lockstep_transport.hpp"
+#include "../lockstep-net/nat_port_mapper.hpp"
+#include "../lockstep-net/relay_server.hpp"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QHostAddress>
@@ -357,14 +360,31 @@ bool PureNativeCampaignWindow::openQuickBattleMenu(QString *error) {
 void PureNativeCampaignWindow::teardownMultiplayerSession() {
   mpSelectingMap_ = false;
   multiplayerActive_ = false;
+  mpSpectatorMode_ = false;
   mpGuestReady_ = false;
   spellboxMultiplayerMode_ = false;
+  mpRelayRoomCode_.clear();
   if (mpSpellboxCountdownTimer_)
     mpSpellboxCountdownTimer_->stop();
   if (mpSyncDebounceTimer_)
     mpSyncDebounceTimer_->stop();
   if (mpGuestPrefDebounceTimer_)
     mpGuestPrefDebounceTimer_->stop();
+  if (mpRelayGuestBridge_) {
+    mpRelayGuestBridge_->disconnect(this);
+    mpRelayGuestBridge_->stop();
+    mpRelayGuestBridge_.reset();
+  }
+  if (mpRelayHostBridge_) {
+    mpRelayHostBridge_->disconnect(this);
+    mpRelayHostBridge_->stop();
+    mpRelayHostBridge_.reset();
+  }
+  if (mpNatMapper_) {
+    mpNatMapper_->disconnect(this);
+    mpNatMapper_->unmapAll();
+    mpNatMapper_.reset();
+  }
   if (mpLanBroadcaster_) {
     mpLanBroadcaster_->stop();
     mpLanBroadcaster_.reset();
@@ -408,22 +428,25 @@ void PureNativeCampaignWindow::teardownMultiplayerSession() {
   }
 }
 
+std::uint16_t PureNativeCampaignWindow::multiplayerHostPort() const {
+  return mpHostServer_ ? mpHostServer_->listenPort() : 0u;
+}
+
 void PureNativeCampaignWindow::refreshMultiplayerLanBeacon() {
   if (!mpIsHost_ || !mpHostServer_ || !mpHostServer_->isListening() || !mpHostLobby_)
     return;
   const bool inBattle = (screen_ == Screen::Battle) || mpHostServer_->host().sessionStarted();
   const int rejoinable = static_cast<int>(mpHostServer_->host().droppedMatchPeerCount());
-  if (inBattle) {
-    if (rejoinable <= 0 || mpHostServer_->host().activePeerCount() == 0u) {
-      if (mpLanBroadcaster_)
-        mpLanBroadcaster_->stop();
-      return;
-    }
+  const bool spectatable = inBattle && mpHostServer_->host().activePeerCount() > 0u;
+  if (inBattle && !spectatable && rejoinable <= 0) {
+    if (mpLanBroadcaster_)
+      mpLanBroadcaster_->stop();
+    return;
   }
   if (!mpLanBroadcaster_)
     mpLanBroadcaster_ = std::make_unique<mnm::net::QtLanDiscoveryBroadcaster>(this);
   if (!mpLanBroadcaster_->isActive())
-    (void)mpLanBroadcaster_->start(mnm::net::kDefaultLanDiscoveryPort);
+    (void)mpLanBroadcaster_->start(mpLanDiscoveryPort_);
   const auto lobby = inBattle ? mpStartLobby_ : mpHostLobby_->lobby();
   int humans = 0;
   for (bool h : mpHumanSlots_) {
@@ -442,6 +465,7 @@ void PureNativeCampaignWindow::refreshMultiplayerLanBeacon() {
   info.dedicated = false;
   info.inProgress = inBattle;
   info.rejoinableSlots = inBattle ? rejoinable : 0;
+  info.spectatable = spectatable;
   mpLanBroadcaster_->setBeaconInfo(std::move(info));
 }
 
@@ -476,13 +500,21 @@ bool PureNativeCampaignWindow::openMultiplayerLanBrowser(QString *error) {
                   if (mpJoinPortSpin_)
                     mpJoinPortSpin_->setValue(int(g.port));
                   statusBar()->showMessage(
-                      (g.inProgress && g.rejoinableSlots > 0)
-                          ? QStringLiteral("Selected in-progress game '%1' at %2:%3 — enter your original wizard name and click OK to rejoin!")
+                      (g.inProgress && g.rejoinableSlots > 0 && g.spectatable)
+                          ? QStringLiteral("Selected in-progress game '%1' at %2:%3 — click OK to rejoin or Spectate to watch live.")
                                 .arg(g.gameName, g.hostAddress.toString())
                                 .arg(g.port)
-                          : QStringLiteral("Selected LAN game '%1' at %2:%3 — click OK to join.")
-                                .arg(g.gameName, g.hostAddress.toString())
-                                .arg(g.port));
+                          : (g.inProgress && g.spectatable)
+                                ? QStringLiteral("Selected live game '%1' at %2:%3 — click Spectate to watch live!")
+                                      .arg(g.gameName, g.hostAddress.toString())
+                                      .arg(g.port)
+                                : (g.inProgress && g.rejoinableSlots > 0)
+                                      ? QStringLiteral("Selected in-progress game '%1' at %2:%3 — enter your original wizard name and click OK to rejoin!")
+                                            .arg(g.gameName, g.hostAddress.toString())
+                                            .arg(g.port)
+                                      : QStringLiteral("Selected LAN game '%1' at %2:%3 — click OK to join.")
+                                            .arg(g.gameName, g.hostAddress.toString())
+                                            .arg(g.port));
                   break;
                 }
               }
@@ -520,14 +552,14 @@ bool PureNativeCampaignWindow::openMultiplayerLanBrowser(QString *error) {
                             .arg(games.size()));
             });
   }
-  (void)mpLanBrowser_->start(mnm::net::kDefaultLanDiscoveryPort);
+  (void)mpLanBrowser_->start(mpLanDiscoveryPort_);
 
   setActiveScreen(Screen::MultiplayerSetup, mpGameBrowser_,
                   QStringLiteral("Magic & Mayhem • Browse LAN Games"));
   mpGameBrowser_->focusSelection();
   statusBar()->showMessage(
       QStringLiteral("Scanning local network for hosted & dedicated lobbies (UDP %1)...")
-          .arg(mnm::net::kDefaultLanDiscoveryPort));
+          .arg(mpLanDiscoveryPort_));
   return true;
 }
 
@@ -547,15 +579,15 @@ bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
     bar->setObjectName(QStringLiteral("mpCreateNetBar"));
     bar->setStyleSheet(QStringLiteral(
         "QWidget#mpCreateNetBar { background: #18130d; border-bottom: 1px solid #6b5638; }"
-        "QLabel { color: #f1e3c4; font-size: 12px; }"
-        "QSpinBox, QComboBox { background: #261d14; color: #fff5d6; border: 1px solid #8f7449; padding: 2px 6px; }"));
+        "QLabel, QCheckBox { color: #f1e3c4; font-size: 12px; }"
+        "QSpinBox, QComboBox, QLineEdit { background: #261d14; color: #fff5d6; border: 1px solid #8f7449; padding: 2px 6px; }"));
     auto *barLayout = new QHBoxLayout(bar);
     barLayout->setContentsMargins(10, 5, 10, 5);
     barLayout->setSpacing(8);
-    barLayout->addWidget(new QLabel(QStringLiteral("TCP Port:"), bar));
+    barLayout->addWidget(new QLabel(QStringLiteral("Port:"), bar));
     mpCreatePortSpin_ = new QSpinBox(bar);
     mpCreatePortSpin_->setObjectName(QStringLiteral("mpCreatePortSpin"));
-    mpCreatePortSpin_->setRange(1024, 65535);
+    mpCreatePortSpin_->setRange(0, 65535);
     mpCreatePortSpin_->setValue(int(kDefaultMpTcpPort));
     barLayout->addWidget(mpCreatePortSpin_);
     barLayout->addWidget(new QLabel(QStringLiteral("Bind:"), bar));
@@ -565,9 +597,28 @@ bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
     mpCreateBindCombo_->addItem(QStringLiteral("127.0.0.1 (Localhost)"),
                                 QStringLiteral("127.0.0.1"));
     barLayout->addWidget(mpCreateBindCombo_);
+    mpCreateUpnpCheck_ = new QCheckBox(QStringLiteral("Auto UPnP"), bar);
+    mpCreateUpnpCheck_->setObjectName(QStringLiteral("mpCreateUpnpCheck"));
+    mpCreateUpnpCheck_->setChecked(true);
+    mpCreateUpnpCheck_->setToolTip(
+        QStringLiteral("Automatically map TCP+UDP ports via UPnP IGD or NAT-PMP when hosting on 0.0.0.0."));
+    barLayout->addWidget(mpCreateUpnpCheck_);
+    connect(mpCreateBindCombo_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int) {
+      if (!mpCreateBindCombo_ || !mpCreateUpnpCheck_)
+        return;
+      const bool isLocal = (mpCreateBindCombo_->currentData().toString() == QStringLiteral("127.0.0.1"));
+      mpCreateUpnpCheck_->setChecked(!isLocal);
+    });
+    barLayout->addWidget(new QLabel(QStringLiteral("Relay:"), bar));
+    mpCreateRelayEdit_ = new QLineEdit(bar);
+    mpCreateRelayEdit_->setObjectName(QStringLiteral("mpCreateRelayEdit"));
+    mpCreateRelayEdit_->setPlaceholderText(QStringLiteral("host:port (optional)"));
+    mpCreateRelayEdit_->setMaximumWidth(145);
+    mpCreateRelayEdit_->setToolTip(
+        QStringLiteral("Optional mnm-relay-server address to generate a room code for players behind strict NAT."));
+    barLayout->addWidget(mpCreateRelayEdit_);
     barLayout->addWidget(
-        new QLabel(QStringLiteral("LAN IP: %1 (2-8P Auto UDP/TCP)").arg(detectLanIpv4Address()),
-                   bar));
+        new QLabel(QStringLiteral("LAN: %1").arg(detectLanIpv4Address()), bar));
     barLayout->addStretch(1);
     root->addWidget(bar);
 
@@ -619,6 +670,7 @@ bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
                 teardownMultiplayerSession();
                 return;
               }
+              const std::uint16_t boundPort = mpHostServer_->listenPort();
 
               if (!mpHostLobby_) {
                 mpHostLobby_ = new MultiplayerLobbyWidget(MultiplayerLobbyWidget::Mode::Host, stack_);
@@ -765,7 +817,7 @@ bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
               mpHostLobby_->clearChat();
 
               MultiplayerLobbyWidget::Lobby initLobby;
-              initLobby.sessionId = QStringLiteral("tcp-%1").arg(port);
+              initLobby.sessionId = QStringLiteral("tcp-%1").arg(boundPort);
               initLobby.gameName = gameName;
               initLobby.localSlot = 0;
               initLobby.mapId = quickBattleConfig_.mapId;
@@ -940,6 +992,28 @@ bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
                         }
                       });
 
+              connect(mpHostServer_.get(), &mnm::net::QtLockstepHostServer::spectatorJoining, this,
+                      [this](quint8 spectatorId, const QString &specName) {
+                        sendMultiplayerSpectateStateToSpectator(spectatorId);
+                        statusBar()->showMessage(
+                            QStringLiteral("Spectator '%1' (#%2) joining — streaming battle snapshot...")
+                                .arg(specName)
+                                .arg(spectatorId));
+                      });
+              connect(mpHostServer_.get(), &mnm::net::QtLockstepHostServer::spectatorConnected,
+                      this, [this](quint8 spectatorId, const QString &specName) {
+                        statusBar()->showMessage(
+                            QStringLiteral("Spectator '%1' (#%2) is watching live (%3 watching).")
+                                .arg(specName)
+                                .arg(spectatorId)
+                                .arg(mpHostServer_ ? mpHostServer_->spectatorCount() : 0));
+                      });
+              connect(mpHostServer_.get(), &mnm::net::QtLockstepHostServer::spectatorDisconnected,
+                      this, [this](quint8 spectatorId) {
+                        statusBar()->showMessage(
+                            QStringLiteral("Spectator #%1 disconnected.").arg(spectatorId));
+                      });
+
               mnm::game::Pe32NetworkConfig netCfg;
               netCfg.messageDelayFramesNet = 3;
               netCfg.messageDelayFramesLan = 3;
@@ -970,7 +1044,67 @@ bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
                       [this] { launchMultiplayerBattleFromLobby(); });
 
               std::string connErr;
-              (void)mpPeerClient_->connectToHost(QHostAddress::LocalHost, port, &connErr);
+              (void)mpPeerClient_->connectToHost(QHostAddress::LocalHost, boundPort, &connErr);
+
+              if (mpCreateUpnpCheck_ && mpCreateUpnpCheck_->isChecked() &&
+                  bindAddr != QHostAddress::LocalHost) {
+                mpNatMapper_ = std::make_unique<mnm::net::QtNatPortMapper>(this);
+                connect(mpNatMapper_.get(), &mnm::net::QtNatPortMapper::mappingSucceeded, this,
+                        [this](const mnm::net::NatPortMapResult &res) {
+                          const QString msg =
+                              QStringLiteral("NAT mapped (%1) — Public %2:%3")
+                                  .arg(res.detail,
+                                       res.externalIp.isEmpty() ? QStringLiteral("?")
+                                                                : res.externalIp)
+                                  .arg(res.externalPort);
+                          statusBar()->showMessage(msg);
+                          if (mpHostLobby_)
+                            mpHostLobby_->appendMessage({QStringLiteral("NAT"), msg});
+                        });
+                connect(mpNatMapper_.get(), &mnm::net::QtNatPortMapper::mappingFailed, this,
+                        [this](const QString &reason) {
+                          statusBar()->showMessage(
+                              QStringLiteral("Hosting on port %1 (UPnP/NAT-PMP skipped: %2)")
+                                  .arg(mpHostServer_ ? mpHostServer_->listenPort() : 0)
+                                  .arg(reason));
+                        });
+                mpNatMapper_->mapTcpAndUdp(boundPort);
+              }
+
+              const QString relaySpec =
+                  mpCreateRelayEdit_ ? mpCreateRelayEdit_->text().trimmed() : QString{};
+              if (!relaySpec.isEmpty()) {
+                QString rHost = relaySpec;
+                std::uint16_t rPort = mnm::net::kDefaultRelayPort;
+                const int colon = relaySpec.lastIndexOf(QLatin1Char(':'));
+                if (colon > 0) {
+                  rHost = relaySpec.left(colon).trimmed();
+                  const std::uint16_t p =
+                      static_cast<std::uint16_t>(relaySpec.mid(colon + 1).toUInt());
+                  if (p != 0u)
+                    rPort = p;
+                }
+                QHostAddress rAddr(rHost);
+                if (rAddr.isNull())
+                  rAddr = QHostAddress::LocalHost;
+                mpRelayHostBridge_ = std::make_unique<mnm::net::QtRelayHostBridge>(this);
+                connect(mpRelayHostBridge_.get(), &mnm::net::QtRelayHostBridge::roomCreated, this,
+                        [this](const QString &code) {
+                          mpRelayRoomCode_ = code;
+                          const QString msg =
+                              QStringLiteral("NAT Relay Room Code: %1 (share with Guests)")
+                                  .arg(code);
+                          statusBar()->showMessage(msg);
+                          if (mpHostLobby_)
+                            mpHostLobby_->appendMessage({QStringLiteral("Relay"), msg});
+                        });
+                connect(mpRelayHostBridge_.get(), &mnm::net::QtRelayHostBridge::errorOccurred, this,
+                        [this](const QString &reason) {
+                          statusBar()->showMessage(
+                              QStringLiteral("NAT Relay error: %1").arg(reason));
+                        });
+                (void)mpRelayHostBridge_->start(rAddr, rPort, boundPort);
+              }
 
               setActiveScreen(Screen::MultiplayerLobby, mpHostLobby_,
                               QStringLiteral("Magic & Mayhem • Multiplayer Lobby (Host)"));
@@ -981,7 +1115,7 @@ bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
               statusBar()->showMessage(
                   QStringLiteral("Hosting '%1' on %2:%3 (bind %4) — waiting for Guests or add AI.")
                       .arg(gameName, shownAddr)
-                      .arg(port)
+                      .arg(boundPort)
                       .arg(bindChoice));
             });
   }
@@ -1022,17 +1156,25 @@ bool PureNativeCampaignWindow::openMultiplayerJoin(QString *error) {
     auto *barLayout = new QHBoxLayout(bar);
     barLayout->setContentsMargins(10, 5, 10, 5);
     barLayout->setSpacing(8);
-    barLayout->addWidget(new QLabel(QStringLiteral("Host IP:"), bar));
+    barLayout->addWidget(new QLabel(QStringLiteral("Host/Relay:"), bar));
     mpJoinHostEdit_ = new QLineEdit(QStringLiteral("127.0.0.1"), bar);
     mpJoinHostEdit_->setObjectName(QStringLiteral("mpJoinHostEdit"));
-    mpJoinHostEdit_->setMaximumWidth(160);
+    mpJoinHostEdit_->setMaximumWidth(135);
     barLayout->addWidget(mpJoinHostEdit_);
     barLayout->addWidget(new QLabel(QStringLiteral("Port:"), bar));
     mpJoinPortSpin_ = new QSpinBox(bar);
     mpJoinPortSpin_->setObjectName(QStringLiteral("mpJoinPortSpin"));
-    mpJoinPortSpin_->setRange(1024, 65535);
+    mpJoinPortSpin_->setRange(1, 65535);
     mpJoinPortSpin_->setValue(int(kDefaultMpTcpPort));
     barLayout->addWidget(mpJoinPortSpin_);
+    barLayout->addWidget(new QLabel(QStringLiteral("Room Code:"), bar));
+    mpJoinRoomCodeEdit_ = new QLineEdit(bar);
+    mpJoinRoomCodeEdit_->setObjectName(QStringLiteral("mpJoinRoomCodeEdit"));
+    mpJoinRoomCodeEdit_->setPlaceholderText(QStringLiteral("optional"));
+    mpJoinRoomCodeEdit_->setMaximumWidth(95);
+    mpJoinRoomCodeEdit_->setToolTip(
+        QStringLiteral("Enter a Host's NAT Relay room code (e.g. ABCD-1234) to connect without port forwarding."));
+    barLayout->addWidget(mpJoinRoomCodeEdit_);
     auto *browseLanBtn = new QPushButton(QStringLiteral("Browse LAN..."), bar);
     browseLanBtn->setObjectName(QStringLiteral("mpJoinBrowseLanButton"));
     browseLanBtn->setStyleSheet(QStringLiteral(
@@ -1045,6 +1187,22 @@ bool PureNativeCampaignWindow::openMultiplayerJoin(QString *error) {
       QString err;
       if (!openMultiplayerLanBrowser(&err))
         statusBar()->showMessage(QStringLiteral("LAN browser failed: %1").arg(err));
+    });
+    mpJoinSpectateButton_ = new QPushButton(QStringLiteral("Spectate"), bar);
+    mpJoinSpectateButton_->setObjectName(QStringLiteral("mpJoinSpectateButton"));
+    mpJoinSpectateButton_->setToolTip(
+        QStringLiteral("Drop into an active match as a read-only Live Spectator."));
+    mpJoinSpectateButton_->setStyleSheet(QStringLiteral(
+        "QPushButton { background: #1d2c28; color: #d6f5ec; border: 1px solid #4e8c7c; "
+        "border-radius: 3px; padding: 2px 10px; font-size: 11px; font-weight: 600; }"
+        "QPushButton:hover { background: #273e38; border-color: #77c2ad; }"));
+    barLayout->addWidget(mpJoinSpectateButton_);
+    connect(mpJoinSpectateButton_, &QPushButton::clicked, this, [this] {
+      playUiSfx(UiSfx::RegionSelect);
+      const QString rawName =
+          mpJoinSetup_ ? mpJoinSetup_->form().userName.trimmed() : QString{};
+      startMultiplayerJoinConnection(rawName.isEmpty() ? QStringLiteral("Spectator") : rawName,
+                                     /*spectate=*/true);
     });
     barLayout->addStretch(1);
     root->addWidget(bar);
@@ -1064,231 +1222,9 @@ bool PureNativeCampaignWindow::openMultiplayerJoin(QString *error) {
     connect(mpJoinSetup_, &MultiplayerSetupWidget::requestSubmitted, this,
             [this](const MultiplayerSetupWidget::Request &req) {
               playUiSfx(UiSfx::RegionSelect);
-              teardownMultiplayerSession();
-              mpIsHost_ = false;
-              mpLocalSlot_ = 1;
-              const QString hostStr = mpJoinHostEdit_ ? mpJoinHostEdit_->text().trimmed()
-                                                      : QStringLiteral("127.0.0.1");
-              const auto port = std::uint16_t(mpJoinPortSpin_ ? mpJoinPortSpin_->value()
-                                                              : kDefaultMpTcpPort);
-              QHostAddress addr(hostStr);
-              if (addr.isNull())
-                addr = QHostAddress::LocalHost;
               const QString guestName =
                   req.userName.trimmed().isEmpty() ? QStringLiteral("Guest") : req.userName.trimmed();
-
-              if (!mpJoinLobby_) {
-                mpJoinLobby_ = new MultiplayerLobbyWidget(MultiplayerLobbyWidget::Mode::Join, stack_);
-                stack_->addWidget(mpJoinLobby_);
-                connect(mpJoinLobby_, &MultiplayerLobbyWidget::cancelled, this, [this] {
-                  playUiSfx(UiSfx::Click);
-                  teardownMultiplayerSession();
-                  QString err;
-                  if (!openQuickBattleMenu(&err))
-                    showMainMenu();
-                });
-                connect(mpJoinLobby_, &MultiplayerLobbyWidget::chatRequested, this,
-                        [this](const QString &text) {
-                          if (mpPeerClient_ && mpPeerClient_->isConnected())
-                            mpPeerClient_->sendChatMessage(text.toStdString());
-                        });
-                connect(mpJoinLobby_, &MultiplayerLobbyWidget::playerChangeRequested, this,
-                        [this](int slot) {
-                          if (!mpJoinLobby_ || !mpPeerClient_ || !mpPeerClient_->isConnected() ||
-                              slot != mpLocalSlot_) {
-                            return;
-                          }
-                          const auto lobby = mpJoinLobby_->lobby();
-                          const auto &me = lobby.players[std::size_t(slot)];
-                          QJsonObject pref;
-                          pref.insert(QStringLiteral("k"), QStringLiteral("pref"));
-                          pref.insert(QStringLiteral("p"), (me.portraitIndex + 1) % 12);
-                          pref.insert(QStringLiteral("c"), std::max(0, me.colourIndex));
-                          pref.insert(QStringLiteral("h"), me.handicap);
-                          const QByteArray bytes =
-                              QJsonDocument(pref).toJson(QJsonDocument::Compact);
-                          (void)mpPeerClient_->sendSessionControl(
-                              std::string_view(bytes.constData(), std::size_t(bytes.size())));
-                        });
-                connect(mpJoinLobby_, &MultiplayerLobbyWidget::colourChangeRequested, this,
-                        [this](int slot) {
-                          if (!mpJoinLobby_ || !mpPeerClient_ || !mpPeerClient_->isConnected() ||
-                              slot != mpLocalSlot_) {
-                            return;
-                          }
-                          const auto lobby = mpJoinLobby_->lobby();
-                          const auto &me = lobby.players[std::size_t(slot)];
-                          QJsonObject pref;
-                          pref.insert(QStringLiteral("k"), QStringLiteral("pref"));
-                          pref.insert(QStringLiteral("p"), std::max(0, me.portraitIndex));
-                          pref.insert(QStringLiteral("c"), (me.colourIndex + 1) % 8);
-                          pref.insert(QStringLiteral("h"), me.handicap);
-                          const QByteArray bytes =
-                              QJsonDocument(pref).toJson(QJsonDocument::Compact);
-                          (void)mpPeerClient_->sendSessionControl(
-                              std::string_view(bytes.constData(), std::size_t(bytes.size())));
-                        });
-                connect(mpJoinLobby_, &MultiplayerLobbyWidget::handicapChanged, this,
-                        [this](int slot, int) {
-                          if (mpIsHost_ || !mpJoinLobby_ || !mpPeerClient_ ||
-                              !mpPeerClient_->isConnected() || slot != mpLocalSlot_) {
-                            return;
-                          }
-                          if (!mpGuestPrefDebounceTimer_) {
-                            mpGuestPrefDebounceTimer_ = new QTimer(this);
-                            mpGuestPrefDebounceTimer_->setSingleShot(true);
-                            connect(mpGuestPrefDebounceTimer_, &QTimer::timeout, this, [this] {
-                              if (mpIsHost_ || !mpJoinLobby_ || !mpPeerClient_ ||
-                                  !mpPeerClient_->isConnected())
-                                return;
-                              const int s = std::clamp(mpLocalSlot_, 0,
-                                                       MultiplayerLobbyWidget::kMaxPlayers - 1);
-                              const auto lobby = mpJoinLobby_->lobby();
-                              const auto &me = lobby.players[std::size_t(s)];
-                              QJsonObject pref;
-                              pref.insert(QStringLiteral("k"), QStringLiteral("pref"));
-                              pref.insert(QStringLiteral("p"), std::max(0, me.portraitIndex));
-                              pref.insert(QStringLiteral("c"), std::max(0, me.colourIndex));
-                              pref.insert(QStringLiteral("h"), me.handicap);
-                              const QByteArray bytes =
-                                  QJsonDocument(pref).toJson(QJsonDocument::Compact);
-                              (void)mpPeerClient_->sendSessionControl(
-                                  std::string_view(bytes.constData(), std::size_t(bytes.size())));
-                            });
-                          }
-                          mpGuestPrefDebounceTimer_->start(120);
-                        });
-                connect(mpJoinLobby_, &MultiplayerLobbyWidget::readyRequested, this,
-                        [this](bool ready) {
-                          if (!ready || !mpPeerClient_ || !mpPeerClient_->isConnected())
-                            return;
-                          if (!mpHandshakeMismatchReason_.isEmpty()) {
-                            statusBar()->showMessage(
-                                QStringLiteral("Cannot ready: %1").arg(mpHandshakeMismatchReason_));
-                            return;
-                          }
-                          if (mpPeerClient_->peerSlot() == 0u) {
-                            statusBar()->showMessage(
-                                QStringLiteral("Waiting for Host slot assignment..."));
-                            return;
-                          }
-                          (void)mpPeerClient_->sendLobbyReady();
-                          statusBar()->showMessage(
-                              QStringLiteral("Ready sent to Host — waiting for battle start..."));
-                        });
-              }
-
-              QString loadErr;
-              if (!mpJoinLobby_->loadAssets(assetsRootQt_, &loadErr)) {
-                statusBar()->showMessage(QStringLiteral("Guest lobby assets failed: %1").arg(loadErr));
-                teardownMultiplayerSession();
-                return;
-              }
-              mpJoinLobby_->clearChat();
-
-              MultiplayerLobbyWidget::Lobby initLobby;
-              initLobby.sessionId = QStringLiteral("tcp-%1").arg(port);
-              initLobby.gameName = QStringLiteral("Connecting...");
-              initLobby.localSlot = 1;
-              initLobby.mapId = quickBattleConfig_.mapId;
-              initLobby.mapName = quickBattleConfig_.mapName;
-              initLobby.players[1] =
-                  makeLobbyPlayer(guestName, defaultPortraitForSlot(1), defaultColourForSlot(1), 0);
-              mpJoinLobby_->setLobby(initLobby);
-              mpStartLobby_ = initLobby;
-
-              mnm::game::Pe32NetworkConfig netCfg;
-              netCfg.messageDelayFramesNet = 3;
-              netCfg.messageDelayFramesLan = 3;
-              // Request dynamic slot (2..8, or 1..8 on dedicated) from Host on SessionSetup.
-              mpPeerClient_ = std::make_unique<mnm::net::QtLockstepPeerClient>(
-                  0u, mnm::net::LockstepNetMode::Hybrid, mnm::game::Pe32LockstepTransport::TcpIp,
-                  netCfg, nullptr);
-              connect(mpPeerClient_.get(), &mnm::net::QtLockstepPeerClient::connected, this,
-                      [this, guestName, hostStr, port] {
-                        if (mpPeerClient_)
-                          (void)mpPeerClient_->sendSessionSetup(guestName.toStdString());
-                        statusBar()->showMessage(
-                            QStringLiteral("Connected to TCP host %1:%2 as '%3' — requesting slot...")
-                                .arg(hostStr)
-                                .arg(port)
-                                .arg(guestName));
-                      });
-              connect(mpPeerClient_.get(), &mnm::net::QtLockstepPeerClient::slotAssigned, this,
-                      [this](quint8 assignedSlot) {
-                        mpLocalSlot_ = std::clamp(int(assignedSlot) - 1, 0,
-                                                  MultiplayerLobbyWidget::kMaxPlayers - 1);
-                        if (mpJoinLobby_) {
-                          auto lobby = mpJoinLobby_->lobby();
-                          lobby.localSlot = mpLocalSlot_;
-                          mpJoinLobby_->setLobby(lobby);
-                        }
-                        if (mpPeerClient_) {
-                          QJsonObject hello;
-                          hello.insert(QStringLiteral("k"), QStringLiteral("hello"));
-                          hello.insert(QStringLiteral("pv"), kMpLobbyProtocolVersion);
-                          hello.insert(QStringLiteral("sp1"), nativeOptions_.sp1Balance);
-                          const QByteArray bytes =
-                              QJsonDocument(hello).toJson(QJsonDocument::Compact);
-                          (void)mpPeerClient_->sendSessionControl(
-                              std::string_view(bytes.constData(), std::size_t(bytes.size())));
-                        }
-                        statusBar()->showMessage(
-                            QStringLiteral("Assigned slot %1 in Multiplayer Lobby.")
-                                .arg(mpLocalSlot_ + 1));
-                      });
-              connect(mpPeerClient_.get(), &mnm::net::QtLockstepPeerClient::rttUpdated, this,
-                      [this](quint32 rttMs) {
-                        if (screen_ == Screen::MultiplayerLobby && mpHandshakeMismatchReason_.isEmpty() &&
-                            mpPeerClient_) {
-                          const QString tx =
-                              mpPeerClient_->activeDataMode() == mnm::net::LockstepNetMode::Udp
-                                  ? QStringLiteral("UDP")
-                                  : QStringLiteral("TCP");
-                          statusBar()->showMessage(
-                              QStringLiteral("Slot %1 • %2 • Ping: %3 ms • Lockstep delay: %4 ticks (%5 ms)")
-                                  .arg(mpLocalSlot_ + 1)
-                                  .arg(tx)
-                                  .arg(rttMs)
-                                  .arg(mpDelayFrames_)
-                                  .arg(mpDelayFrames_ * mnm::game::kPe32LockstepTickMs));
-                        }
-                      });
-              connect(mpPeerClient_.get(), &mnm::net::QtLockstepPeerClient::sessionControlReceived,
-                      this, [this](const QString &jsonText) {
-                        applyMultiplayerLobbyControl(jsonText);
-                      });
-              connect(mpPeerClient_.get(), &mnm::net::QtLockstepPeerClient::chatReceived, this,
-                      [this](const QString &line) {
-                        if (!mpJoinLobby_)
-                          return;
-                        const int sep = line.indexOf(QStringLiteral(": "));
-                        MultiplayerLobbyWidget::Message msg;
-                        if (sep > 0) {
-                          msg.sender = line.left(sep);
-                          msg.text = line.mid(sep + 2);
-                        } else {
-                          msg.sender = QStringLiteral("Lobby");
-                          msg.text = line;
-                        }
-                        mpJoinLobby_->appendMessage(msg);
-                      });
-              connect(mpPeerClient_.get(), &mnm::net::QtLockstepPeerClient::sessionStarted, this,
-                      [this] { launchMultiplayerBattleFromLobby(); });
-              connect(mpPeerClient_.get(), &mnm::net::QtLockstepPeerClient::errorOccurred, this,
-                      [this](const QString &reason) {
-                        statusBar()->showMessage(
-                            QStringLiteral("Multiplayer connection error: %1").arg(reason));
-                      });
-
-              std::string connErr;
-              (void)mpPeerClient_->connectToHost(addr, port, &connErr);
-
-              setActiveScreen(Screen::MultiplayerLobby, mpJoinLobby_,
-                              QStringLiteral("Magic & Mayhem • Multiplayer Lobby (Guest)"));
-              mpJoinLobby_->focusFirstControl();
-              statusBar()->showMessage(
-                  QStringLiteral("Connecting to %1:%2 as '%3'...").arg(hostStr).arg(port).arg(guestName));
+              startMultiplayerJoinConnection(guestName, /*spectate=*/false);
             });
   }
 
@@ -1302,8 +1238,297 @@ bool PureNativeCampaignWindow::openMultiplayerJoin(QString *error) {
                   QStringLiteral("Magic & Mayhem • Join Multiplayer Game"));
   mpJoinSetup_->focusFirstField();
   statusBar()->showMessage(
-      QStringLiteral("Enter Host IP, TCP port, and your wizard name, then click OK to join."));
+      QStringLiteral("Enter Host IP & Port (or Relay + Room Code) and click OK to join or Spectate to watch."));
   return true;
+}
+
+void PureNativeCampaignWindow::startMultiplayerJoinConnection(const QString &guestName,
+                                                              bool spectate) {
+  teardownMultiplayerSession();
+  mpIsHost_ = false;
+  mpSpectatorMode_ = spectate;
+  mpLocalSlot_ = spectate ? 0 : 1;
+
+  QString hostStr =
+      mpJoinHostEdit_ ? mpJoinHostEdit_->text().trimmed() : QStringLiteral("127.0.0.1");
+  std::uint16_t port =
+      std::uint16_t(mpJoinPortSpin_ ? mpJoinPortSpin_->value() : kDefaultMpTcpPort);
+  const int colon = hostStr.lastIndexOf(QLatin1Char(':'));
+  if (colon > 0) {
+    const std::uint16_t parsedPort =
+        static_cast<std::uint16_t>(hostStr.mid(colon + 1).toUInt());
+    if (parsedPort != 0u)
+      port = parsedPort;
+    hostStr = hostStr.left(colon).trimmed();
+  }
+  QHostAddress addr(hostStr);
+  if (addr.isNull())
+    addr = QHostAddress::LocalHost;
+
+  const QString roomCode =
+      mpJoinRoomCodeEdit_ ? mnm::net::normalizeRoomCode(mpJoinRoomCodeEdit_->text()) : QString{};
+
+  if (!mpJoinLobby_) {
+    mpJoinLobby_ = new MultiplayerLobbyWidget(MultiplayerLobbyWidget::Mode::Join, stack_);
+    stack_->addWidget(mpJoinLobby_);
+    connect(mpJoinLobby_, &MultiplayerLobbyWidget::cancelled, this, [this] {
+      playUiSfx(UiSfx::Click);
+      teardownMultiplayerSession();
+      QString err;
+      if (!openQuickBattleMenu(&err))
+        showMainMenu();
+    });
+    connect(mpJoinLobby_, &MultiplayerLobbyWidget::chatRequested, this,
+            [this](const QString &text) {
+              if (mpPeerClient_ && mpPeerClient_->isConnected())
+                mpPeerClient_->sendChatMessage(text.toStdString());
+            });
+    connect(mpJoinLobby_, &MultiplayerLobbyWidget::playerChangeRequested, this,
+            [this](int slot) {
+              if (mpSpectatorMode_ || !mpJoinLobby_ || !mpPeerClient_ ||
+                  !mpPeerClient_->isConnected() || slot != mpLocalSlot_) {
+                return;
+              }
+              const auto lobby = mpJoinLobby_->lobby();
+              const auto &me = lobby.players[std::size_t(slot)];
+              QJsonObject pref;
+              pref.insert(QStringLiteral("k"), QStringLiteral("pref"));
+              pref.insert(QStringLiteral("p"), (me.portraitIndex + 1) % 12);
+              pref.insert(QStringLiteral("c"), std::max(0, me.colourIndex));
+              pref.insert(QStringLiteral("h"), me.handicap);
+              const QByteArray bytes = QJsonDocument(pref).toJson(QJsonDocument::Compact);
+              (void)mpPeerClient_->sendSessionControl(
+                  std::string_view(bytes.constData(), std::size_t(bytes.size())));
+            });
+    connect(mpJoinLobby_, &MultiplayerLobbyWidget::colourChangeRequested, this,
+            [this](int slot) {
+              if (mpSpectatorMode_ || !mpJoinLobby_ || !mpPeerClient_ ||
+                  !mpPeerClient_->isConnected() || slot != mpLocalSlot_) {
+                return;
+              }
+              const auto lobby = mpJoinLobby_->lobby();
+              const auto &me = lobby.players[std::size_t(slot)];
+              QJsonObject pref;
+              pref.insert(QStringLiteral("k"), QStringLiteral("pref"));
+              pref.insert(QStringLiteral("p"), std::max(0, me.portraitIndex));
+              pref.insert(QStringLiteral("c"), (me.colourIndex + 1) % 8);
+              pref.insert(QStringLiteral("h"), me.handicap);
+              const QByteArray bytes = QJsonDocument(pref).toJson(QJsonDocument::Compact);
+              (void)mpPeerClient_->sendSessionControl(
+                  std::string_view(bytes.constData(), std::size_t(bytes.size())));
+            });
+    connect(mpJoinLobby_, &MultiplayerLobbyWidget::handicapChanged, this,
+            [this](int slot, int) {
+              if (mpIsHost_ || mpSpectatorMode_ || !mpJoinLobby_ || !mpPeerClient_ ||
+                  !mpPeerClient_->isConnected() || slot != mpLocalSlot_) {
+                return;
+              }
+              if (!mpGuestPrefDebounceTimer_) {
+                mpGuestPrefDebounceTimer_ = new QTimer(this);
+                mpGuestPrefDebounceTimer_->setSingleShot(true);
+                connect(mpGuestPrefDebounceTimer_, &QTimer::timeout, this, [this] {
+                  if (mpIsHost_ || mpSpectatorMode_ || !mpJoinLobby_ || !mpPeerClient_ ||
+                      !mpPeerClient_->isConnected())
+                    return;
+                  const int s =
+                      std::clamp(mpLocalSlot_, 0, MultiplayerLobbyWidget::kMaxPlayers - 1);
+                  const auto lobby = mpJoinLobby_->lobby();
+                  const auto &me = lobby.players[std::size_t(s)];
+                  QJsonObject pref;
+                  pref.insert(QStringLiteral("k"), QStringLiteral("pref"));
+                  pref.insert(QStringLiteral("p"), std::max(0, me.portraitIndex));
+                  pref.insert(QStringLiteral("c"), std::max(0, me.colourIndex));
+                  pref.insert(QStringLiteral("h"), me.handicap);
+                  const QByteArray bytes = QJsonDocument(pref).toJson(QJsonDocument::Compact);
+                  (void)mpPeerClient_->sendSessionControl(
+                      std::string_view(bytes.constData(), std::size_t(bytes.size())));
+                });
+              }
+              mpGuestPrefDebounceTimer_->start(120);
+            });
+    connect(mpJoinLobby_, &MultiplayerLobbyWidget::readyRequested, this, [this](bool ready) {
+      if (mpSpectatorMode_ || !ready || !mpPeerClient_ || !mpPeerClient_->isConnected())
+        return;
+      if (!mpHandshakeMismatchReason_.isEmpty()) {
+        statusBar()->showMessage(
+            QStringLiteral("Cannot ready: %1").arg(mpHandshakeMismatchReason_));
+        return;
+      }
+      if (mpPeerClient_->peerSlot() == 0u) {
+        statusBar()->showMessage(QStringLiteral("Waiting for Host slot assignment..."));
+        return;
+      }
+      (void)mpPeerClient_->sendLobbyReady();
+      statusBar()->showMessage(
+          QStringLiteral("Ready sent to Host — waiting for battle start..."));
+    });
+  }
+
+  QString loadErr;
+  if (!mpJoinLobby_->loadAssets(assetsRootQt_, &loadErr)) {
+    statusBar()->showMessage(QStringLiteral("Guest lobby assets failed: %1").arg(loadErr));
+    teardownMultiplayerSession();
+    return;
+  }
+  mpJoinLobby_->clearChat();
+
+  MultiplayerLobbyWidget::Lobby initLobby;
+  initLobby.sessionId = QStringLiteral("tcp-%1").arg(port);
+  initLobby.gameName = spectate ? QStringLiteral("Connecting as Spectator...")
+                                : QStringLiteral("Connecting...");
+  initLobby.localSlot = mpLocalSlot_;
+  initLobby.mapId = quickBattleConfig_.mapId;
+  initLobby.mapName = quickBattleConfig_.mapName;
+  if (!spectate) {
+    initLobby.players[1] =
+        makeLobbyPlayer(guestName, defaultPortraitForSlot(1), defaultColourForSlot(1), 0);
+  }
+  mpJoinLobby_->setLobby(initLobby);
+  mpStartLobby_ = initLobby;
+
+  auto startPeerClient = [this, guestName, spectate](const QHostAddress &targetAddr,
+                                                     std::uint16_t targetPort,
+                                                     mnm::net::LockstepNetMode mode) {
+    mnm::game::Pe32NetworkConfig netCfg;
+    netCfg.messageDelayFramesNet = 3;
+    netCfg.messageDelayFramesLan = 3;
+    mpPeerClient_ = std::make_unique<mnm::net::QtLockstepPeerClient>(
+        0u, mode, mnm::game::Pe32LockstepTransport::TcpIp, netCfg, nullptr);
+    connect(mpPeerClient_.get(), &mnm::net::QtLockstepPeerClient::connected, this,
+            [this, guestName, spectate, targetAddr, targetPort] {
+              if (!mpPeerClient_)
+                return;
+              if (spectate) {
+                (void)mpPeerClient_->sendSpectateSetup(guestName.toStdString());
+                statusBar()->showMessage(
+                    QStringLiteral("Connected to %1:%2 — requesting live spectator snapshot...")
+                        .arg(targetAddr.toString())
+                        .arg(targetPort));
+              } else {
+                (void)mpPeerClient_->sendSessionSetup(guestName.toStdString());
+                statusBar()->showMessage(
+                    QStringLiteral("Connected to host %1:%2 as '%3' — requesting slot...")
+                        .arg(targetAddr.toString())
+                        .arg(targetPort)
+                        .arg(guestName));
+              }
+            });
+    connect(mpPeerClient_.get(), &mnm::net::QtLockstepPeerClient::slotAssigned, this,
+            [this](quint8 assignedSlot) {
+              mpLocalSlot_ = std::clamp(int(assignedSlot) - 1, 0,
+                                        MultiplayerLobbyWidget::kMaxPlayers - 1);
+              if (mpJoinLobby_) {
+                auto lobby = mpJoinLobby_->lobby();
+                lobby.localSlot = mpLocalSlot_;
+                mpJoinLobby_->setLobby(lobby);
+              }
+              if (mpPeerClient_) {
+                QJsonObject hello;
+                hello.insert(QStringLiteral("k"), QStringLiteral("hello"));
+                hello.insert(QStringLiteral("pv"), kMpLobbyProtocolVersion);
+                hello.insert(QStringLiteral("sp1"), nativeOptions_.sp1Balance);
+                const QByteArray bytes = QJsonDocument(hello).toJson(QJsonDocument::Compact);
+                (void)mpPeerClient_->sendSessionControl(
+                    std::string_view(bytes.constData(), std::size_t(bytes.size())));
+              }
+              statusBar()->showMessage(
+                  QStringLiteral("Assigned slot %1 in Multiplayer Lobby.").arg(mpLocalSlot_ + 1));
+            });
+    connect(mpPeerClient_.get(), &mnm::net::QtLockstepPeerClient::spectateAccepted, this,
+            [this](quint8 specId) {
+              statusBar()->showMessage(
+                  QStringLiteral("Spectator #%1 accepted — downloading live battle snapshot...")
+                      .arg(specId));
+            });
+    connect(mpPeerClient_.get(), &mnm::net::QtLockstepPeerClient::spectateLive, this,
+            [this](quint32 liveFrame) {
+              statusBar()->showMessage(
+                  QStringLiteral("Live Spectator synchronized at frame %1.").arg(liveFrame));
+            });
+    connect(mpPeerClient_.get(), &mnm::net::QtLockstepPeerClient::rttUpdated, this,
+            [this](quint32 rttMs) {
+              if (screen_ == Screen::MultiplayerLobby && mpHandshakeMismatchReason_.isEmpty() &&
+                  mpPeerClient_ && !mpSpectatorMode_) {
+                const QString tx =
+                    mpPeerClient_->activeDataMode() == mnm::net::LockstepNetMode::Udp
+                        ? QStringLiteral("UDP")
+                        : QStringLiteral("TCP");
+                statusBar()->showMessage(
+                    QStringLiteral("Slot %1 • %2 • Ping: %3 ms • Lockstep delay: %4 ticks (%5 ms)")
+                        .arg(mpLocalSlot_ + 1)
+                        .arg(tx)
+                        .arg(rttMs)
+                        .arg(mpDelayFrames_)
+                        .arg(mpDelayFrames_ * mnm::game::kPe32LockstepTickMs));
+              }
+            });
+    connect(mpPeerClient_.get(), &mnm::net::QtLockstepPeerClient::sessionControlReceived, this,
+            [this](const QString &jsonText) { applyMultiplayerLobbyControl(jsonText); });
+    connect(mpPeerClient_.get(), &mnm::net::QtLockstepPeerClient::chatReceived, this,
+            [this](const QString &line) {
+              if (!mpJoinLobby_)
+                return;
+              const int sep = line.indexOf(QStringLiteral(": "));
+              MultiplayerLobbyWidget::Message msg;
+              if (sep > 0) {
+                msg.sender = line.left(sep);
+                msg.text = line.mid(sep + 2);
+              } else {
+                msg.sender = QStringLiteral("Lobby");
+                msg.text = line;
+              }
+              mpJoinLobby_->appendMessage(msg);
+            });
+    connect(mpPeerClient_.get(), &mnm::net::QtLockstepPeerClient::sessionStarted, this,
+            [this] { launchMultiplayerBattleFromLobby(); });
+    connect(mpPeerClient_.get(), &mnm::net::QtLockstepPeerClient::errorOccurred, this,
+            [this](const QString &reason) {
+              statusBar()->showMessage(
+                  QStringLiteral("Multiplayer connection error: %1").arg(reason));
+            });
+
+    std::string connErr;
+    (void)mpPeerClient_->connectToHost(targetAddr, targetPort, &connErr);
+  };
+
+  setActiveScreen(Screen::MultiplayerLobby, mpJoinLobby_,
+                  spectate ? QStringLiteral("Magic & Mayhem • Joining as Live Spectator")
+                           : QStringLiteral("Magic & Mayhem • Multiplayer Lobby (Guest)"));
+  mpJoinLobby_->focusFirstControl();
+
+  if (!roomCode.isEmpty()) {
+    const std::uint16_t relayPort =
+        (colon <= 0 && port == kDefaultMpTcpPort) ? mnm::net::kDefaultRelayPort : port;
+    mpRelayGuestBridge_ = std::make_unique<mnm::net::QtRelayGuestBridge>(this);
+    connect(mpRelayGuestBridge_.get(), &mnm::net::QtRelayGuestBridge::readyToConnectLocally, this,
+            [startPeerClient](quint16 localBridgePort) {
+              startPeerClient(QHostAddress::LocalHost, localBridgePort,
+                              mnm::net::LockstepNetMode::Tcp);
+            });
+    connect(mpRelayGuestBridge_.get(), &mnm::net::QtRelayGuestBridge::errorOccurred, this,
+            [this](const QString &reason) {
+              statusBar()->showMessage(QStringLiteral("NAT Relay error: %1").arg(reason));
+              if (mpJoinLobby_)
+                mpJoinLobby_->appendMessage({QStringLiteral("Relay"), reason});
+            });
+    (void)mpRelayGuestBridge_->start(addr, relayPort, roomCode);
+    statusBar()->showMessage(
+        QStringLiteral("Joining NAT Relay %1:%2 with room code %3...")
+            .arg(hostStr)
+            .arg(relayPort)
+            .arg(roomCode));
+  } else {
+    startPeerClient(addr, port, mnm::net::LockstepNetMode::Hybrid);
+    statusBar()->showMessage(
+        spectate ? QStringLiteral("Connecting to %1:%2 as Live Spectator '%3'...")
+                       .arg(hostStr)
+                       .arg(port)
+                       .arg(guestName)
+                 : QStringLiteral("Connecting to %1:%2 as '%3'...")
+                       .arg(hostStr)
+                       .arg(port)
+                       .arg(guestName));
+  }
 }
 
 bool PureNativeCampaignWindow::openMultiplayerSpellbox(QString *error) {
@@ -1394,6 +1619,15 @@ void PureNativeCampaignWindow::broadcastMultiplayerLoadout(int slot) {
 }
 
 void PureNativeCampaignWindow::returnToMultiplayerLobby() {
+  if (mpSpectatorMode_) {
+    teardownActiveBattle();
+    teardownMultiplayerSession();
+    quickBattleActive_ = false;
+    QString err;
+    if (!openQuickBattleMenu(&err))
+      showMainMenu();
+    return;
+  }
   teardownActiveBattle();
   quickBattleActive_ = false;
   mpGuestReady_ = false;
@@ -1552,6 +1786,71 @@ void PureNativeCampaignWindow::sendMultiplayerRejoinStateToPeer(std::uint8_t pee
       peerSlot, std::string_view(compact.constData(), std::size_t(compact.size())));
 }
 
+void PureNativeCampaignWindow::sendMultiplayerSpectateStateToSpectator(
+    std::uint8_t spectatorId) {
+  if (!mpHostServer_)
+    return;
+  for (int s = 0; s < MultiplayerLobbyWidget::kMaxPlayers; ++s) {
+    if (!mpWizardLoadouts_[std::size_t(s)].has_value())
+      continue;
+    QJsonObject lo;
+    lo.insert(QStringLiteral("k"), QStringLiteral("loadout"));
+    lo.insert(QStringLiteral("sl"), s);
+    lo.insert(QStringLiteral("lo"), encodeLoadoutCompact(mpWizardLoadouts_[std::size_t(s)]));
+    const QByteArray lb = QJsonDocument(lo).toJson(QJsonDocument::Compact);
+    (void)mpHostServer_->sendSessionControlToSpectator(
+        spectatorId, std::string_view(lb.constData(), std::size_t(lb.size())));
+  }
+  const auto &lobby = mpStartLobby_;
+  const QString mapChecksum = computeMultiplayerMapChecksum(
+      lobby.mapId, quickBattleMaps_, options_.assetsRoot, nativeOptions_.sp1Balance);
+  int humanMask = 0;
+  for (int i = 0; i < MultiplayerLobbyWidget::kMaxPlayers; ++i) {
+    if (mpHumanSlots_[std::size_t(i)])
+      humanMask |= (1 << i);
+  }
+  QJsonObject obj;
+  obj.insert(QStringLiteral("k"), QStringLiteral("start"));
+  obj.insert(QStringLiteral("spectate"), true);
+  obj.insert(QStringLiteral("pv"), kMpLobbyProtocolVersion);
+  obj.insert(QStringLiteral("sp1"), nativeOptions_.sp1Balance);
+  obj.insert(QStringLiteral("mc"), mapChecksum);
+  obj.insert(QStringLiteral("df"), int(mpDelayFrames_));
+  obj.insert(QStringLiteral("ai"), mpAiFillerCount_);
+  obj.insert(QStringLiteral("tm"), int(mpTeamMode_));
+  obj.insert(QStringLiteral("hs"), humanMask);
+  obj.insert(QStringLiteral("g"), lobby.gameName.left(32));
+  obj.insert(QStringLiteral("mi"), lobby.mapId);
+  obj.insert(QStringLiteral("mn"), lobby.mapName.left(32));
+  obj.insert(QStringLiteral("s"), int(mpBattleSeed_));
+  QJsonArray vals;
+  for (int v : lobby.values)
+    vals.append(v);
+  obj.insert(QStringLiteral("v"), vals);
+  QJsonArray players;
+  for (int i = 0; i < MultiplayerLobbyWidget::kMaxPlayers; ++i) {
+    const auto &p = lobby.players[i];
+    QJsonObject po;
+    if (p.active) {
+      po.insert(QStringLiteral("a"), true);
+      po.insert(QStringLiteral("n"), p.name.left(20));
+      po.insert(QStringLiteral("p"), p.portraitIndex);
+      po.insert(QStringLiteral("c"), p.colourIndex);
+      po.insert(QStringLiteral("h"), p.handicap);
+      if (mpTeamMode_ == mnm::shell::QuickBattleTeamMode::TwoTeams) {
+        po.insert(QStringLiteral("t"), mpSlotTeams_[std::size_t(i)] % 2);
+      }
+    } else {
+      po.insert(QStringLiteral("a"), false);
+    }
+    players.append(po);
+  }
+  obj.insert(QStringLiteral("pl"), players);
+  const QByteArray compact = QJsonDocument(obj).toJson(QJsonDocument::Compact);
+  (void)mpHostServer_->sendSessionControlToSpectator(
+      spectatorId, std::string_view(compact.constData(), std::size_t(compact.size())));
+}
+
 void PureNativeCampaignWindow::applyMultiplayerLobbyControl(const QString &jsonText) {
   if (mpIsHost_ || !mpJoinLobby_)
     return;
@@ -1663,13 +1962,18 @@ void PureNativeCampaignWindow::applyMultiplayerLobbyControl(const QString &jsonT
       statusBar()->showMessage(QStringLiteral("Lobby mismatch: %1").arg(mismatch));
     }
   }
-  if (kind == QStringLiteral("start") && obj.value(QStringLiteral("rejoin")).toBool(false) &&
+  if (kind == QStringLiteral("start") && obj.value(QStringLiteral("spectate")).toBool(false) &&
       mpHandshakeMismatchReason_.isEmpty()) {
-    launchMultiplayerBattleFromLobby(/*awaitingReconnectSnapshot=*/true);
+    mpSpectatorMode_ = true;
+    launchMultiplayerBattleFromLobby(/*awaitingReconnectSnapshot=*/true, /*spectatorMode=*/true);
+  } else if (kind == QStringLiteral("start") && obj.value(QStringLiteral("rejoin")).toBool(false) &&
+             mpHandshakeMismatchReason_.isEmpty()) {
+    launchMultiplayerBattleFromLobby(/*awaitingReconnectSnapshot=*/true, /*spectatorMode=*/false);
   }
 }
 
-void PureNativeCampaignWindow::launchMultiplayerBattleFromLobby(bool awaitingReconnectSnapshot) {
+void PureNativeCampaignWindow::launchMultiplayerBattleFromLobby(bool awaitingReconnectSnapshot,
+                                                                bool spectatorMode) {
   if (!mpPeerClient_ || screen_ == Screen::Battle)
     return;
   if (!mpHandshakeMismatchReason_.isEmpty()) {
@@ -1680,8 +1984,6 @@ void PureNativeCampaignWindow::launchMultiplayerBattleFromLobby(bool awaitingRec
   spellboxMultiplayerMode_ = false;
   if (mpSpellboxCountdownTimer_)
     mpSpellboxCountdownTimer_->stop();
-  if (mpLanBroadcaster_)
-    mpLanBroadcaster_->stop();
   (void)mpPeerClient_->setDelayFrames(mpDelayFrames_);
   const auto &lobby = mpIsHost_ ? (mpHostLobby_ ? mpHostLobby_->lobby() : mpStartLobby_)
                                 : mpStartLobby_;
@@ -1757,10 +2059,12 @@ void PureNativeCampaignWindow::launchMultiplayerBattleFromLobby(bool awaitingRec
     spec.wizards.push_back(std::move(ws));
   }
 
-  spec.localOwner = std::clamp(mpLocalSlot_, 0, int(wizardCount) - 1);
+  spec.localOwner = spectatorMode ? 0 : std::clamp(mpLocalSlot_, 0, int(wizardCount) - 1);
   spec.lockstepClient = mpPeerClient_.get();
   spec.awaitingReconnectSnapshot = awaitingReconnectSnapshot;
-  spec.exitButtonText = QStringLiteral("Leave Match");
+  spec.spectatorMode = spectatorMode;
+  spec.exitButtonText =
+      spectatorMode ? QStringLiteral("Stop Spectating") : QStringLiteral("Leave Match");
   spec.enableAudio = options_.enableAudio;
   spec.silentAudio = options_.silentAudio;
   spec.scaling = options_.scaling;
@@ -1810,8 +2114,12 @@ void PureNativeCampaignWindow::launchMultiplayerBattleFromLobby(bool awaitingRec
 
   stack_->addWidget(battle_);
   playUiSfx(UiSfx::InterfaceEnter);
-  setActiveScreen(
-      Screen::Battle, battle_,
-      QStringLiteral("Magic & Mayhem • Multiplayer %1 — %2")
-          .arg(mpIsHost_ ? QStringLiteral("(Host)") : QStringLiteral("(Guest)"), cfg.mapName));
+  const QString roleLabel =
+      spectatorMode ? QStringLiteral("(Live Spectator)")
+                    : (mpIsHost_ ? QStringLiteral("(Host)") : QStringLiteral("(Guest)"));
+  setActiveScreen(Screen::Battle, battle_,
+                  QStringLiteral("Magic & Mayhem • Multiplayer %1 — %2")
+                      .arg(roleLabel, cfg.mapName));
+  if (mpIsHost_)
+    refreshMultiplayerLanBeacon();
 }

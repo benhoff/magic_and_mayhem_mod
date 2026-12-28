@@ -609,10 +609,11 @@ void validateNativeWizardConfiguration(const Continuation &c, const Continuation
   need(c.world.creatures.size()==initial.world.creatures.size(), "creatures size");
   for(unsigned i=0;i<c.world.creatures.size();++i){
     const auto &x=c.world.creatures[i], &y=initial.world.creatures[i];
-    const bool reservedPoolSlot = dynamicPool && c.native.worldSummonGenerations &&
-        i < c.native.worldSummonGenerations->size() &&
+    const bool hasSummonGen = c.native.worldSummonGenerations &&
+        i < c.native.worldSummonGenerations->size();
+    const bool reservedPoolSlot = dynamicPool &&
         isOrdinaryCombatType(y.ai.type) && !y.ai.active && !y.ai.health;
-    if (reservedPoolSlot && (*c.native.worldSummonGenerations)[i]) {
+    if (reservedPoolSlot && (!hasSummonGen || (*c.native.worldSummonGenerations)[i])) {
       need(x.ai.kind == 1 && isOrdinaryCombatType(x.ai.type) &&
            x.ai.owner >= 0 && x.ai.owner < 8 &&
            x.ai.maximumHealth > 0 && x.ai.maximumHealth <= 100000 &&

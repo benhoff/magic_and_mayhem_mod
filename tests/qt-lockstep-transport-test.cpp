@@ -1,6 +1,8 @@
 #include "dedicated_server.hpp"
 #include "lan_discovery.hpp"
 #include "lockstep_transport.hpp"
+#include "nat_port_mapper.hpp"
+#include "relay_server.hpp"
 #include "persistence/snapshot.hpp"
 #include "simulation/world.hpp"
 
@@ -9,6 +11,7 @@
 #include <QEventLoop>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QTcpServer>
 #include <QTcpSocket>
 #include <QTimer>
 #include <QUdpSocket>
@@ -1758,24 +1761,551 @@ void testMidGameReconnectSnapshotCatchUp() {
         require(waitUntil([&]() { return rp1.client().sessionStarted(); }),
                 "rejoin beacon match started");
 
-        // Beta drops mid-match -> LAN browser must discover [In Progress • Rejoin]!
+        // Beta drops mid-match -> LAN browser must discover [In Progress • Rejoin / Spectate]!
         rp2.disconnectFromHost();
         require(waitUntil([&]() {
                     for (const auto& g : rBrowser.games()) {
                         if (g.port == rServer.listenPort() && g.inProgress &&
-                            g.rejoinableSlots == 1 &&
-                            g.displayLabel().contains("[In Progress • Rejoin]")) {
+                            g.rejoinableSlots == 1 && g.spectatable &&
+                            g.displayLabel().contains("[In Progress • Rejoin / Spectate]")) {
                             return true;
                         }
                     }
                     return false;
                 }, 4000),
-                "LAN browser discovered [In Progress • Rejoin] beacon after mid-match drop");
-        std::cout << "  [Rejoin LAN Beacon] PASS: Ready/Team sync + [In Progress • Rejoin] beacon verified\n";
+                "LAN browser discovered [In Progress • Rejoin / Spectate] beacon after mid-match drop");
+        std::cout << "  [Rejoin LAN Beacon] PASS: Ready/Team sync + [In Progress • Rejoin / Spectate] beacon verified\n";
     }
     std::cout << "  [Reconnect] PASS: Bob dropped at f=10, caught up via chunked snapshot, "
                  "reclaimed at f=" << *bobRejoinCommitFrame
               << ", byte-identical state at f=" << kEndFrame << "\n";
+}
+
+void testLiveSpectatorDropInAndReadOnly() {
+    DedicatedServerConfig dcfg;
+    dcfg.bindAddress = QHostAddress::LocalHost;
+    dcfg.port = 0;
+    dcfg.maxPlayers = 4u;
+    dcfg.gameName = QStringLiteral("Spectator Arena");
+    dcfg.lanDiscoveryPort = 27969u;
+    dcfg.netMode = LockstepNetMode::Hybrid;
+
+    QtDedicatedLobbyServer server(dcfg);
+    std::string err;
+    require(server.start(&err), "spectator dedicated start: " + err);
+
+    QtLanDiscoveryBrowser browser;
+    browser.setExpiryMs(800u);
+    require(browser.start(dcfg.lanDiscoveryPort), "spectator LAN browser start");
+
+    Pe32NetworkConfig cfg;
+    cfg.messageDelayFramesNet = 3;
+    cfg.messageResendDelayMs = 100;
+
+    QtLockstepPeerClient p1(0u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+    QtLockstepPeerClient p2(0u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+    TestPeerSim sim1, sim2;
+    std::uint32_t f1 = 0u, f2 = 0u;
+    require(p1.connectToHost(QHostAddress::LocalHost, server.listenPort(), &err) &&
+                p2.connectToHost(QHostAddress::LocalHost, server.listenPort(), &err),
+            "spectator test players connect");
+    require(waitUntil([&]() { return p1.isConnected() && p2.isConnected(); }),
+            "spectator test players connected");
+    require(p1.sendSessionSetup("Alice") && p2.sendSessionSetup("Bob"), "spectator setup");
+    require(waitUntil([&]() { return p1.peerSlot() == 1u && p2.peerSlot() == 2u; }),
+            "spectator slots assigned");
+    p1.primeInitialLookahead();
+    p2.primeInitialLookahead();
+    require(p1.sendLobbyReady() && p2.sendLobbyReady(), "spectator ready");
+    require(waitUntil([&]() { return p1.client().sessionStarted() && p2.client().sessionStarted(); }),
+            "spectator match started");
+
+    // Verify LAN beacon advertises [In Progress • Spectate] while match is active with 0 drops.
+    require(waitUntil([&]() {
+                for (const auto& g : browser.games()) {
+                    if (g.port == server.listenPort() && g.inProgress && g.spectatable &&
+                        g.rejoinableSlots == 0 &&
+                        g.displayLabel().contains("[In Progress • Spectate]")) {
+                        return true;
+                    }
+                }
+                return false;
+            }, 4000),
+            "LAN browser discovered [In Progress • Spectate] beacon");
+
+    auto packSim = [](const TestPeerSim& sim) -> QByteArray {
+        const Bytes wb = encodeSnapshot(sim.world.state());
+        QByteArray out;
+        const std::uint32_t wLen = static_cast<std::uint32_t>(wb.size());
+        out.append(reinterpret_cast<const char*>(&wLen), 4);
+        out.append(reinterpret_cast<const char*>(&sim.rngA), 4);
+        out.append(reinterpret_cast<const char*>(&sim.rngB), 4);
+        out.append(reinterpret_cast<const char*>(wb.data()), static_cast<qsizetype>(wb.size()));
+        for (int k = 0; k < 24000; ++k) {
+            out.append(static_cast<char>((k * 41 + 7) & 0xff));
+        }
+        return out;
+    };
+    auto unpackSim = [](const QByteArray& raw, TestPeerSim& sim) {
+        require(raw.size() >= 12, "spectator snapshot too small");
+        std::uint32_t wLen = 0, rngA = 0, rngB = 0;
+        std::memcpy(&wLen, raw.constData() + 0, 4);
+        std::memcpy(&rngA, raw.constData() + 4, 4);
+        std::memcpy(&rngB, raw.constData() + 8, 4);
+        Bytes wb(reinterpret_cast<const std::uint8_t*>(raw.constData() + 12),
+                 reinterpret_cast<const std::uint8_t*>(raw.constData() + 12 + wLen));
+        sim.world.restore(decodeSnapshot(wb));
+        sim.rngA = rngA;
+        sim.rngB = rngB;
+    };
+
+    bool donorSent = false;
+    QObject::connect(&p1, &QtLockstepPeerClient::snapshotRequestedForReconnect,
+                     [&](quint8 targetCode) {
+                         donorSent = true;
+                         require((targetCode & kSpectatorSnapshotFlag) != 0u,
+                                 "donor targetCode has spectator flag");
+                         require(p1.sendReconnectSnapshot(targetCode, f1, packSim(sim1), false),
+                                 "donor send spectator snapshot");
+                     });
+
+    // Advance 12 frames with Alice & Bob.
+    for (std::uint32_t f = 0; f < 12u; ++f) {
+        if (f == 4u) {
+            Pe32LockstepEvent mv;
+            mv.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::BattleOrderMove);
+            mv.arg1 = 6;
+            mv.arg2 = 5;
+            p1.queueLocalEvent(mv);
+        }
+        require(p1.sendFramePacket(f, sim1.samplePrng()) && p2.sendFramePacket(f, sim2.samplePrng()),
+                "pre-spec send");
+        require(waitUntil([&]() { return p1.canAdvanceFrame(f) && p2.canAdvanceFrame(f); }),
+                "pre-spec buffered");
+        require(p1.executeFrame(f, [&](const Pe32LockstepEvent& e) { sim1.applyEvent(e); }).status ==
+                    Pe32FrameExecuteStatus::Executed,
+                "pre-spec exec p1");
+        require(p2.executeFrame(f, [&](const Pe32LockstepEvent& e) { sim2.applyEvent(e); }).status ==
+                    Pe32FrameExecuteStatus::Executed,
+                "pre-spec exec p2");
+        (void)sim1.world.step();
+        (void)sim2.world.step();
+        sim1.advanceRng();
+        sim2.advanceRng();
+        ++f1;
+        ++f2;
+    }
+
+    // Spectator drops in mid-match!
+    QtLockstepPeerClient spec(0u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+    TestPeerSim specSim;
+    std::uint32_t fSpec = 0u;
+    bool specGotControl = false;
+    bool specAccepted = false;
+    bool specGotSnap = false;
+    std::optional<std::uint32_t> specLiveFrame;
+    QStringList specChats;
+    QObject::connect(&spec, &QtLockstepPeerClient::sessionControlReceived,
+                     [&](const QString& txt) {
+                         if (txt.contains("\"spectate\":true")) {
+                             specGotControl = true;
+                         }
+                     });
+    QObject::connect(&spec, &QtLockstepPeerClient::spectateAccepted, [&](quint8 id) {
+        require(id >= 1u, "spectator id >= 1");
+        specAccepted = true;
+    });
+    QObject::connect(&spec, &QtLockstepPeerClient::reconnectSnapshotReceived,
+                     [&](quint32 snapFrame, const QByteArray& raw, bool paused) {
+                         unpackSim(raw, specSim);
+                         fSpec = snapFrame;
+                         specGotSnap = true;
+                         require(spec.confirmSpectatorSnapshotApplied(snapFrame, paused),
+                                 "confirmSpectatorSnapshotApplied");
+                     });
+    QObject::connect(&spec, &QtLockstepPeerClient::spectateLive,
+                     [&](quint32 liveFrame) { specLiveFrame = liveFrame; });
+    QObject::connect(&spec, &QtLockstepPeerClient::chatReceived,
+                     [&](const QString& line) { specChats.push_back(line); });
+
+    require(spec.connectToHost(QHostAddress::LocalHost, server.listenPort(), &err),
+            "spectator connect");
+    require(waitUntil([&]() { return spec.isConnected(); }), "spectator connected");
+    require(spec.sendSpectateSetup("Observer1"), "sendSpectateSetup");
+    require(waitUntil([&]() {
+                return specAccepted && specGotControl && donorSent && specGotSnap &&
+                       specLiveFrame.has_value();
+            }, 5000),
+            "spectator snapshot catch-up and SPEC_GO completed");
+    require(spec.isSpectator() && server.spectatorCount() == 1, "spectator live on server");
+
+    // Verify read-only enforcement: local queueLocalEvent returns false for spectators!
+    Pe32LockstepEvent illegalOrder;
+    illegalOrder.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::BattleOrderMove);
+    illegalOrder.arg1 = 9;
+    illegalOrder.arg2 = 9;
+    require(!spec.queueLocalEvent(illegalOrder),
+            "spectator queueLocalEvent must be rejected (read-only)");
+
+    // Verify live chat reaches spectator.
+    require(p1.sendChatMessage("gl hf everyone"), "p1 chat");
+    require(waitUntil([&]() { return !specChats.isEmpty(); }, 2000),
+            "spectator received live chat message");
+
+    // Advance players AND spectator together to frame 32.
+    const std::uint32_t kEnd = 32u;
+    QElapsedTimer guard;
+    guard.start();
+    while (f1 < kEnd || f2 < kEnd || fSpec < kEnd) {
+        require(guard.elapsed() < 8000, "live spectator lockstep timed out");
+        if (f1 < kEnd && p1.canAdvanceFrame(f1)) {
+            if (f1 == 20u) {
+                Pe32LockstepEvent mv;
+                mv.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::BattleOrderMove);
+                mv.arg1 = 3;
+                mv.arg2 = 8;
+                p1.queueLocalEvent(mv);
+            }
+            require(p1.sendFramePacket(f1, sim1.samplePrng()), "p1 post-spec send");
+            require(p1.executeFrame(f1, [&](const Pe32LockstepEvent& e) { sim1.applyEvent(e); })
+                        .status == Pe32FrameExecuteStatus::Executed,
+                    "p1 post-spec exec");
+            (void)sim1.world.step();
+            sim1.advanceRng();
+            ++f1;
+        }
+        if (f2 < kEnd && p2.canAdvanceFrame(f2)) {
+            require(p2.sendFramePacket(f2, sim2.samplePrng()), "p2 post-spec send");
+            require(p2.executeFrame(f2, [&](const Pe32LockstepEvent& e) { sim2.applyEvent(e); })
+                        .status == Pe32FrameExecuteStatus::Executed,
+                    "p2 post-spec exec");
+            (void)sim2.world.step();
+            sim2.advanceRng();
+            ++f2;
+        }
+        if (fSpec < kEnd && spec.canAdvanceFrame(fSpec)) {
+            require(spec.sendFramePacket(fSpec, specSim.samplePrng()), "spec verify PRNG");
+            require(spec.executeFrame(fSpec,
+                                      [&](const Pe32LockstepEvent& e) { specSim.applyEvent(e); })
+                        .status == Pe32FrameExecuteStatus::Executed,
+                    "spec live exec");
+            (void)specSim.world.step();
+            specSim.advanceRng();
+            ++fSpec;
+        }
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+    }
+
+    const Bytes snap1 = encodeSnapshot(sim1.world.state());
+    const Bytes snap2 = encodeSnapshot(sim2.world.state());
+    const Bytes snapSpec = encodeSnapshot(specSim.world.state());
+    require(snap1 == snap2 && snap2 == snapSpec,
+            "live spectator world state is byte-identical to both players");
+    std::cout << "  [Live Spectator] PASS: drop-in at f=" << *specLiveFrame
+              << ", read-only enforced, live chat + byte-identical state at f=" << kEnd << "\n";
+}
+
+void testNatPortMapperMockUpnpAndNatPmp() {
+    // Part A: Mock UPnP IGD (SSDP UDP responder + HTTP/SOAP control server)
+    {
+        QTcpServer mockHttp;
+        require(mockHttp.listen(QHostAddress::LocalHost, 0), "mock UPnP HTTP listen");
+        const std::uint16_t httpPort = mockHttp.serverPort();
+
+        bool sawAddTcp = false;
+        bool sawAddUdp = false;
+        bool sawGetExtIp = false;
+        bool sawDeleteTcp = false;
+        bool sawDeleteUdp = false;
+
+        QObject::connect(&mockHttp, &QTcpServer::newConnection, [&]() {
+            while (QTcpSocket* s = mockHttp.nextPendingConnection()) {
+                QObject::connect(s, &QTcpSocket::readyRead, s, [&, s]() {
+                    const QByteArray req = s->readAll();
+                    QByteArray body;
+                    if (req.startsWith("GET /desc.xml")) {
+                        body =
+                            "<?xml version=\"1.0\"?>"
+                            "<root xmlns=\"urn:schemas-upnp-org:device-1-0\">"
+                            "<device><serviceList><service>"
+                            "<serviceType>urn:schemas-upnp-org:service:WANIPConnection:1</serviceType>"
+                            "<controlURL>/ctl/IPConn</controlURL>"
+                            "</service></serviceList></device></root>";
+                    } else if (req.contains("AddPortMapping")) {
+                        if (req.contains("<NewProtocol>TCP</NewProtocol>")) {
+                            sawAddTcp = true;
+                        }
+                        if (req.contains("<NewProtocol>UDP</NewProtocol>")) {
+                            sawAddUdp = true;
+                        }
+                        body = "<s:Envelope><s:Body><u:AddPortMappingResponse/></s:Body></s:Envelope>";
+                    } else if (req.contains("GetExternalIPAddress")) {
+                        sawGetExtIp = true;
+                        body =
+                            "<s:Envelope><s:Body><u:GetExternalIPAddressResponse>"
+                            "<NewExternalIPAddress>203.0.113.42</NewExternalIPAddress>"
+                            "</u:GetExternalIPAddressResponse></s:Body></s:Envelope>";
+                    } else if (req.contains("DeletePortMapping")) {
+                        if (req.contains("<NewProtocol>TCP</NewProtocol>")) {
+                            sawDeleteTcp = true;
+                        }
+                        if (req.contains("<NewProtocol>UDP</NewProtocol>")) {
+                            sawDeleteUdp = true;
+                        }
+                        body = "<s:Envelope><s:Body><u:DeletePortMappingResponse/></s:Body></s:Envelope>";
+                    }
+                    QByteArray resp = "HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\nContent-Length: " +
+                                      QByteArray::number(body.size()) +
+                                      "\r\nConnection: close\r\n\r\n" + body;
+                    s->write(resp);
+                    s->flush();
+                    s->disconnectFromHost();
+                });
+                QObject::connect(s, &QTcpSocket::disconnected, s, &QObject::deleteLater);
+            }
+        });
+
+        QUdpSocket mockSsdp;
+        require(mockSsdp.bind(QHostAddress::LocalHost, 0), "mock SSDP bind");
+        const std::uint16_t ssdpPort = mockSsdp.localPort();
+        QObject::connect(&mockSsdp, &QUdpSocket::readyRead, [&]() {
+            while (mockSsdp.hasPendingDatagrams()) {
+                QHostAddress sender;
+                quint16 senderPort = 0;
+                QByteArray dg(static_cast<qsizetype>(mockSsdp.pendingDatagramSize()), '\0');
+                mockSsdp.readDatagram(dg.data(), dg.size(), &sender, &senderPort);
+                if (dg.contains("M-SEARCH")) {
+                    const QByteArray reply =
+                        "HTTP/1.1 200 OK\r\n"
+                        "ST: urn:schemas-upnp-org:device:InternetGatewayDevice:1\r\n"
+                        "LOCATION: http://127.0.0.1:" +
+                        QByteArray::number(httpPort) + "/desc.xml\r\n\r\n";
+                    mockSsdp.writeDatagram(reply, sender, senderPort);
+                }
+            }
+        });
+
+        QtNatPortMapper mapper;
+        mapper.setSsdpTargetForTests(QHostAddress::LocalHost, ssdpPort);
+        mapper.setLocalIpOverrideForTests(QStringLiteral("192.168.1.50"));
+        mapper.setTimeoutsForTests(500u, 500u);
+
+        NatPortMapResult got;
+        bool succeeded = false;
+        QObject::connect(&mapper, &QtNatPortMapper::mappingSucceeded,
+                         [&](const NatPortMapResult& r) {
+                             got = r;
+                             succeeded = true;
+                         });
+        mapper.mapTcpAndUdp(27960u);
+        require(waitUntil([&]() { return succeeded; }, 3000), "mock UPnP mapping succeeded");
+        require(got.mapped && got.protocol == NatMapProtocol::UpnpIgd &&
+                    got.externalIp == QStringLiteral("203.0.113.42") && got.externalPort == 27960u,
+                "mock UPnP result matches");
+        require(sawAddTcp && sawAddUdp && sawGetExtIp, "mock UPnP received TCP+UDP+ExtIP SOAP");
+
+        mapper.unmapAll();
+        require(waitUntil([&]() { return sawDeleteTcp && sawDeleteUdp; }, 2000),
+                "mock UPnP received DeletePortMapping for TCP+UDP");
+    }
+
+    // Part B: Mock RFC 6886 NAT-PMP gateway (SSDP times out -> falls back to NAT-PMP)
+    {
+        QUdpSocket mockNatPmp;
+        require(mockNatPmp.bind(QHostAddress::LocalHost, 0), "mock NAT-PMP bind");
+        const std::uint16_t natPmpPort = mockNatPmp.localPort();
+
+        bool sawPubAddr = false;
+        bool sawMapUdp = false;
+        bool sawMapTcp = false;
+        bool sawUnmap = false;
+        QObject::connect(&mockNatPmp, &QUdpSocket::readyRead, [&]() {
+            while (mockNatPmp.hasPendingDatagrams()) {
+                QHostAddress sender;
+                quint16 senderPort = 0;
+                QByteArray dg(static_cast<qsizetype>(mockNatPmp.pendingDatagramSize()), '\0');
+                mockNatPmp.readDatagram(dg.data(), dg.size(), &sender, &senderPort);
+                if (dg.size() < 2) {
+                    continue;
+                }
+                const auto op = static_cast<std::uint8_t>(dg[1]);
+                if (op == 0u) {
+                    sawPubAddr = true;
+                    QByteArray resp(12, '\0');
+                    resp[0] = 0;
+                    resp[1] = static_cast<char>(128);
+                    resp[8] = static_cast<char>(198);
+                    resp[9] = static_cast<char>(51);
+                    resp[10] = static_cast<char>(100);
+                    resp[11] = static_cast<char>(7);
+                    mockNatPmp.writeDatagram(resp, sender, senderPort);
+                } else if ((op == 1u || op == 2u) && dg.size() >= 12) {
+                    const auto lifetime =
+                        (static_cast<std::uint32_t>(static_cast<std::uint8_t>(dg[8])) << 24) |
+                        (static_cast<std::uint32_t>(static_cast<std::uint8_t>(dg[9])) << 16) |
+                        (static_cast<std::uint32_t>(static_cast<std::uint8_t>(dg[10])) << 8) |
+                        static_cast<std::uint32_t>(static_cast<std::uint8_t>(dg[11]));
+                    if (lifetime == 0u) {
+                        sawUnmap = true;
+                        continue;
+                    }
+                    if (op == 1u) {
+                        sawMapUdp = true;
+                    } else {
+                        sawMapTcp = true;
+                    }
+                    QByteArray resp(16, '\0');
+                    resp[0] = 0;
+                    resp[1] = static_cast<char>(128u + op);
+                    resp[8] = dg[4];
+                    resp[9] = dg[5];
+                    resp[10] = dg[6];
+                    resp[11] = dg[7];
+                    resp[12] = dg[8];
+                    resp[13] = dg[9];
+                    resp[14] = dg[10];
+                    resp[15] = dg[11];
+                    mockNatPmp.writeDatagram(resp, sender, senderPort);
+                }
+            }
+        });
+
+        // Bind a silent UDP port for SSDP so SSDP immediately times out in 120 ms.
+        QUdpSocket silentSsdp;
+        require(silentSsdp.bind(QHostAddress::LocalHost, 0), "silent SSDP bind");
+
+        QtNatPortMapper mapper;
+        mapper.setSsdpTargetForTests(QHostAddress::LocalHost, silentSsdp.localPort());
+        mapper.setNatPmpGatewayForTests(QHostAddress::LocalHost, natPmpPort);
+        mapper.setLocalIpOverrideForTests(QStringLiteral("192.168.1.50"));
+        mapper.setTimeoutsForTests(120u, 500u);
+
+        NatPortMapResult got;
+        bool succeeded = false;
+        QObject::connect(&mapper, &QtNatPortMapper::mappingSucceeded,
+                         [&](const NatPortMapResult& r) {
+                             got = r;
+                             succeeded = true;
+                         });
+        mapper.mapTcpAndUdp(27960u);
+        require(waitUntil([&]() { return succeeded; }, 3000), "mock NAT-PMP fallback succeeded");
+        require(got.mapped && got.protocol == NatMapProtocol::NatPmp &&
+                    got.externalIp == QStringLiteral("198.51.100.7") && got.externalPort == 27960u,
+                "mock NAT-PMP result matches");
+        require(sawPubAddr && sawMapUdp && sawMapTcp, "mock NAT-PMP saw pubAddr+UDP+TCP");
+        mapper.unmapAll();
+        require(waitUntil([&]() { return sawUnmap; }, 2000), "mock NAT-PMP saw lifetime-0 unmap");
+    }
+    std::cout << "  [UPnP/NAT-PMP] PASS: mock UPnP IGD SOAP + NAT-PMP RFC 6886 map/unmap verified\n";
+}
+
+void testNatRelayRoomCodeMatch() {
+    QtNatRelayServer relay;
+    QString rErr;
+    require(relay.startListening(QHostAddress::LocalHost, 0, &rErr),
+            "relay start: " + rErr.toStdString());
+
+    DedicatedServerConfig dcfg;
+    dcfg.bindAddress = QHostAddress::LocalHost;
+    dcfg.port = 0;
+    dcfg.maxPlayers = 4u;
+    dcfg.gameName = QStringLiteral("Relayed CGNAT Arena");
+    dcfg.lanDiscoveryPort = 0;
+    dcfg.relayHost = QStringLiteral("127.0.0.1");
+    dcfg.relayPort = relay.listenPort();
+    dcfg.netMode = LockstepNetMode::Hybrid;
+
+    QtDedicatedLobbyServer server(dcfg);
+    std::string err;
+    require(server.start(&err), "relayed dedicated start: " + err);
+    require(waitUntil([&]() { return !server.relayRoomCode().isEmpty(); }, 3000),
+            "dedicated server obtained relay room code");
+    const QString roomCode = server.relayRoomCode();
+    require(roomCode.size() == 9 && roomCode[4] == QLatin1Char('-'),
+            "room code formatted as XXXX-XXXX");
+
+    // Verify invalid room code fails cleanly.
+    {
+        QtRelayGuestBridge badGuest;
+        QString badErr;
+        QObject::connect(&badGuest, &QtRelayGuestBridge::errorOccurred,
+                         [&](const QString& e) { badErr = e; });
+        require(badGuest.start(QHostAddress::LocalHost, relay.listenPort(),
+                               QStringLiteral("ZZZZ-9999")),
+                "bad guest start");
+        require(waitUntil([&]() { return !badErr.isEmpty(); }, 2000),
+                "invalid room code returned error");
+    }
+
+    // Two guests behind CGNAT join exclusively through the relay using the room code!
+    QtRelayGuestBridge gb1, gb2;
+    std::uint16_t lp1 = 0, lp2 = 0;
+    QObject::connect(&gb1, &QtRelayGuestBridge::readyToConnectLocally,
+                     [&](quint16 p) { lp1 = p; });
+    QObject::connect(&gb2, &QtRelayGuestBridge::readyToConnectLocally,
+                     [&](quint16 p) { lp2 = p; });
+    require(gb1.start(QHostAddress::LocalHost, relay.listenPort(), roomCode) &&
+                gb2.start(QHostAddress::LocalHost, relay.listenPort(), roomCode.toLower()),
+            "relay guest bridges start");
+    require(waitUntil([&]() { return lp1 != 0u && lp2 != 0u; }, 3000),
+            "relay guest bridges ready");
+
+    Pe32NetworkConfig cfg;
+    cfg.messageDelayFramesNet = 2;
+    cfg.messageResendDelayMs = 100;
+    QtLockstepPeerClient p1(0u, LockstepNetMode::Tcp, Pe32LockstepTransport::TcpIp, cfg);
+    QtLockstepPeerClient p2(0u, LockstepNetMode::Tcp, Pe32LockstepTransport::TcpIp, cfg);
+    TestPeerSim sim1, sim2;
+    QStringList p2Chats;
+    QObject::connect(&p2, &QtLockstepPeerClient::chatReceived,
+                     [&](const QString& line) { p2Chats.push_back(line); });
+
+    require(p1.connectToHost(QHostAddress::LocalHost, lp1, &err) &&
+                p2.connectToHost(QHostAddress::LocalHost, lp2, &err),
+            "relayed peers connect");
+    require(waitUntil([&]() { return p1.isConnected() && p2.isConnected(); }, 3000),
+            "relayed peers connected");
+    require(p1.sendSessionSetup("RelayAlice") && p2.sendSessionSetup("RelayBob"),
+            "relayed setup");
+    require(waitUntil([&]() { return p1.peerSlot() == 1u && p2.peerSlot() == 2u; }, 3000),
+            "relayed dynamic slots assigned");
+    require(p1.sendChatMessage("hello over NAT relay"), "relayed chat");
+    require(waitUntil([&]() { return !p2Chats.isEmpty(); }, 2000), "relayed chat received");
+
+    p1.primeInitialLookahead();
+    p2.primeInitialLookahead();
+    require(p1.sendLobbyReady() && p2.sendLobbyReady(), "relayed ready");
+    require(waitUntil([&]() { return p1.client().sessionStarted() && p2.client().sessionStarted(); },
+                      3000),
+            "relayed match started");
+
+    for (std::uint32_t f = 0; f < 25u; ++f) {
+        if (f == 5u) {
+            Pe32LockstepEvent mv;
+            mv.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::BattleOrderMove);
+            mv.arg1 = 4;
+            mv.arg2 = 6;
+            p1.queueLocalEvent(mv);
+        }
+        require(p1.sendFramePacket(f, sim1.samplePrng()) && p2.sendFramePacket(f, sim2.samplePrng()),
+                "relayed send");
+        require(waitUntil([&]() { return p1.canAdvanceFrame(f) && p2.canAdvanceFrame(f); }, 3000),
+                "relayed frame buffered");
+        require(p1.executeFrame(f, [&](const Pe32LockstepEvent& e) { sim1.applyEvent(e); }).status ==
+                    Pe32FrameExecuteStatus::Executed,
+                "relayed exec p1");
+        require(p2.executeFrame(f, [&](const Pe32LockstepEvent& e) { sim2.applyEvent(e); }).status ==
+                    Pe32FrameExecuteStatus::Executed,
+                "relayed exec p2");
+        (void)sim1.world.step();
+        (void)sim2.world.step();
+        sim1.advanceRng();
+        sim2.advanceRng();
+    }
+    require(encodeSnapshot(sim1.world.state()) == encodeSnapshot(sim2.world.state()),
+            "relayed 2P match produced byte-identical world state");
+    std::cout << "  [NAT Relay] PASS: room=" << roomCode.toStdString()
+              << " 2P lockstep + chat over TCP relay, byte-identical state\n";
 }
 
 } // namespace
@@ -1797,6 +2327,9 @@ int main(int argc, char** argv) {
     testWanLatencyJitterLossAndReorder();
     testEightPeerDedicatedServer();
     testMidGameReconnectSnapshotCatchUp();
+    testLiveSpectatorDropInAndReadOnly();
+    testNatPortMapperMockUpnpAndNatPmp();
+    testNatRelayRoomCodeMatch();
     std::cout << "qt-lockstep-transport-test: all checks passed\n";
     return 0;
 }

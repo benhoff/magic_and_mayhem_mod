@@ -2,6 +2,8 @@
 
 #include "lan_discovery.hpp"
 #include "lockstep_transport.hpp"
+#include "nat_port_mapper.hpp"
+#include "relay_server.hpp"
 
 #include <QHostAddress>
 #include <QObject>
@@ -33,6 +35,11 @@ struct DedicatedServerConfig {
     std::uint32_t initialSeed = 2026u;
     std::uint16_t lanDiscoveryPort = kDefaultLanDiscoveryPort; // 0 disables LAN beacon
     std::uint32_t inactivityTimeoutMs = kDefaultPeerInactivityTimeoutMs;
+    bool allowSpectators = true;
+    bool enableUpnp = false;
+    QString relayHost;
+    std::uint16_t relayPort = kDefaultRelayPort;
+    QString preferredRoomCode;
     LockstepNetMode netMode = LockstepNetMode::Hybrid;
     LockstepWanImpairmentConfig wanImpairment{};
     std::array<int, 13> ruleValues{150, 400, 8, 30, 3, 3, 3, 0, 1, 4, 5, 5, 12};
@@ -58,6 +65,9 @@ public:
     std::uint64_t matchesStarted() const { return matchesStarted_; }
     std::int32_t currentDelayFrames() const { return delayFrames_; }
     int connectedHumanCount() const;
+    int spectatorCount() const { return server_.spectatorCount(); }
+    const QString& relayRoomCode() const { return relayBridge_.roomCode(); }
+    const NatPortMapResult& natPortMapResult() const { return natMapper_.result(); }
 
     void setWanImpairment(const LockstepWanImpairmentConfig& wan) {
         server_.setWanImpairment(wan);
@@ -84,6 +94,9 @@ private Q_SLOTS:
     void onPeerDisconnected(quint8 peerSlot);
     void onPeerReconnecting(quint8 peerSlot, const QString& peerName);
     void onPeerRejoined(quint8 peerSlot, const QString& peerName, quint32 rejoinFrame);
+    void onSpectatorJoining(quint8 spectatorId, const QString& name);
+    void onSpectatorConnected(quint8 spectatorId, const QString& name);
+    void onSpectatorDisconnected(quint8 spectatorId);
     void onAboutToStartSession();
     void onSessionStarted();
 
@@ -100,9 +113,12 @@ private:
     };
 
     void syncAiFillers();
-    QByteArray buildLobbyStateJson(const QString& kind, bool rejoin = false) const;
+    QByteArray buildLobbyStateJson(const QString& kind,
+                                   bool rejoin = false,
+                                   bool spectate = false) const;
     void broadcastLobbyState(const QString& kind);
     void sendLoadoutToPeer(std::uint8_t peerSlot, int slotIdx);
+    void sendLoadoutToSpectator(std::uint8_t spectatorId, int slotIdx);
     void broadcastLoadout(int slotIdx);
     void refreshLanBeacon();
     void resetLobbyForNextMatch(bool notifyPeers);
@@ -110,6 +126,8 @@ private:
     DedicatedServerConfig config_;
     QtLockstepHostServer server_;
     QtLanDiscoveryBroadcaster lanBeacon_;
+    QtNatPortMapper natMapper_;
+    QtRelayHostBridge relayBridge_;
     std::array<SlotState, kDedicatedLobbyMaxSlots> slots_{};
     std::set<std::uint8_t> readyPeers_;
     std::uint32_t seed_ = 2026u;

@@ -112,6 +112,10 @@ void PureNativeBattleWindow::applyLockstepFrameEvents(
         bool reclaimed = false;
         if (slot >= 1u) {
           reclaimed = session_->setWizardAiControlled(unsigned(slot - 1u), false);
+          if (!lockstepSpectatorMode_ && int(slot - 1u) == options_.localOwner &&
+              session_->localOwner() != options_.localOwner) {
+            (void)session_->setLocalOwner(options_.localOwner);
+          }
         }
         const QString msg =
             reclaimed
@@ -302,7 +306,11 @@ bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
       stopLoop = true;
       return false;
     }
-    const auto before = lastAudioSnapshot_;
+    if (lockstepSpectatorMode_) {
+    followObservedWizardIfEnabled(false);
+    refreshReplayBar();
+  }
+  const auto before = lastAudioSnapshot_;
     replay_.applyScheduledInputs(*session_, session_->tick());
     const bool advanced = session_->stepSimulationOnly();
     replay_.completeAndVerifyPlaybackTick(*session_);
@@ -406,7 +414,10 @@ bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
     ++lockstepFrame_;
     if (lockstepCatchUpTargetFrame_.has_value() && lockstepFrame_ >= *lockstepCatchUpTargetFrame_) {
       lockstepCatchUpTargetFrame_.reset();
-      showViewportToast(QStringLiteral("Caught up — reclaimed live control!"), 3000);
+      showViewportToast(
+          lockstepSpectatorMode_ ? QStringLiteral("Live spectator feed synced!")
+                                 : QStringLiteral("Caught up — reclaimed live control!"),
+          3000);
     }
     if (report.status == mnm::game::Pe32FrameExecuteStatus::PrngDesync ||
         report.status == mnm::game::Pe32FrameExecuteStatus::AlreadyAborted) {
@@ -436,6 +447,10 @@ bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
     }
   }
 
+  if (lockstepSpectatorMode_) {
+    followObservedWizardIfEnabled(false);
+    refreshReplayBar();
+  }
   const auto before = lastAudioSnapshot_;
   const bool advanced = session_->stepSimulationOnly();
   if (advanced && battleTimeLimit_.enabled && !battleTimeLimit_.expired) {
@@ -627,7 +642,11 @@ void PureNativeBattleWindow::stepSession() {
       refreshReplayBar();
       return;
     }
-    const auto before = lastAudioSnapshot_;
+    if (lockstepSpectatorMode_) {
+    followObservedWizardIfEnabled(false);
+    refreshReplayBar();
+  }
+  const auto before = lastAudioSnapshot_;
     replay_.applyScheduledInputs(*session_, session_->tick());
     session_->step();
     replay_.completeAndVerifyPlaybackTick(*session_);
@@ -669,6 +688,10 @@ void PureNativeBattleWindow::stepSession() {
     return;
   }
 
+  if (lockstepSpectatorMode_) {
+    followObservedWizardIfEnabled(false);
+    refreshReplayBar();
+  }
   const auto before = lastAudioSnapshot_;
   const auto beforeTick = session_->tick();
   session_->step();
@@ -1668,8 +1691,15 @@ void PureNativeBattleWindow::applyLockstepReconnectSnapshot(std::uint32_t snapsh
     showViewportToast(feedback_, 4500);
     return;
   }
-  if (options_.localOwner >= 0) {
-    (void)session_->setLocalOwner(options_.localOwner);
+  if (lockstepSpectatorMode_) {
+    populateReplayPerspectiveCombo();
+    applyReplayObserverSettings(false);
+  } else if (options_.localOwner >= 0) {
+    const auto &c = session_->committed();
+    if (unsigned(options_.localOwner) < c.world.human.size() &&
+        c.world.human[unsigned(options_.localOwner)]) {
+      (void)session_->setLocalOwner(options_.localOwner);
+    }
   }
   if (const auto st = session_->battle()) {
     members_ = {st->wizard};
@@ -1680,9 +1710,16 @@ void PureNativeBattleWindow::applyLockstepReconnectSnapshot(std::uint32_t snapsh
   lockstepDesyncReported_ = false;
   lockstepAwaitingSnapshot_ = false;
   lockstepStallTimer_.restart();
-  (void)lockstepClient_->confirmReconnectSnapshotApplied(snapshotFrame, paused);
-  feedback_ = QStringLiteral("Snapshot restored at tick %1 — catching up...").arg(snapshotFrame);
+  if (lockstepSpectatorMode_) {
+    (void)lockstepClient_->confirmSpectatorSnapshotApplied(snapshotFrame, paused);
+    feedback_ = QStringLiteral("Spectator snapshot synced at tick %1 — catching up...")
+                    .arg(snapshotFrame);
+  } else {
+    (void)lockstepClient_->confirmReconnectSnapshotApplied(snapshotFrame, paused);
+    feedback_ = QStringLiteral("Snapshot restored at tick %1 — catching up...").arg(snapshotFrame);
+  }
   showViewportToast(feedback_, 3000);
+  refreshReplayBar();
   refreshNetworkOverlay();
   refreshHudOnly();
 }
@@ -1762,9 +1799,17 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
   lockstepLastSentFrame_.reset();
   lockstepStalled_ = false;
   lockstepDesyncReported_ = false;
-  lockstepAwaitingSnapshot_ = options_.awaitingReconnectSnapshot;
+  lockstepAwaitingSnapshot_ = options_.awaitingReconnectSnapshot || options_.spectatorMode;
+  lockstepSpectatorMode_ = options_.spectatorMode;
   lockstepCatchUpTargetFrame_.reset();
   lockstepPausedBySlot_.reset();
+  if (lockstepSpectatorMode_) {
+    replayObserverOwner_.reset();
+    replayRevealAllFow_ = true;
+    replayFollowCamera_ = false;
+    populateReplayPerspectiveCombo();
+    applyReplayObserverSettings(false);
+  }
   mpChatLines_.clear();
   if (mpChatLogOverlay_)
     mpChatLogOverlay_->hide();
@@ -1816,6 +1861,14 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
               lockstepAwaitingSnapshot_ = false;
               refreshNetworkOverlay();
             });
+    disconnect(lockstepClient_, &mnm::net::QtLockstepPeerClient::spectateLive, this, nullptr);
+    connect(lockstepClient_, &mnm::net::QtLockstepPeerClient::spectateLive, this,
+            [this](quint32 latestFrame) {
+              lockstepCatchUpTargetFrame_ = latestFrame;
+              lockstepAwaitingSnapshot_ = false;
+              refreshReplayBar();
+              refreshNetworkOverlay();
+            });
     disconnect(lockstepClient_, &mnm::net::QtLockstepPeerClient::chatReceived, this, nullptr);
     connect(lockstepClient_, &mnm::net::QtLockstepPeerClient::chatReceived, this,
             [this](const QString &line) {
@@ -1841,6 +1894,7 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
       }
     }
   }
+  refreshReplayBar();
   refreshNetworkOverlay();
   const auto refreshedStatus = session_->battle();
   const auto &effectiveStatus = refreshedStatus ? *refreshedStatus : *status;

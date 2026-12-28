@@ -994,25 +994,19 @@ void validateHumanVsAiBattle(const command_session::Continuation &c,
                              bool realmBattle,
                              unsigned defaultEnemyWizard) {
   const unsigned wizardCount = unsigned(w.controllers.size());
-  const bool hasAnyAiWizard = [&] {
-    for (unsigned i = 0; i < wizardCount && i < c.world.human.size(); ++i) {
-      if (!c.world.human[i])
-        return true;
-    }
-    return false;
-  }();
   const bool plannerOwnerValid =
-      !hasAnyAiWizard ||
-      (c.native.ownerPlanner &&
-       c.native.ownerPlanner->owner < wizardCount &&
+      !c.native.ownerPlanner ||
+      (c.native.ownerPlanner->owner < wizardCount &&
        c.native.ownerPlanner->owner < c.world.human.size() &&
        !c.world.human[c.native.ownerPlanner->owner]);
+  const bool mixedValid =
+      !w.mixed || (c.native.worldSummonGenerations.has_value() && c.native.ownerPlanner.has_value());
   const bool localOwnerValid =
       c.world.localOwner >= 0 && unsigned(c.world.localOwner) < wizardCount &&
       unsigned(c.world.localOwner) < c.world.human.size() &&
       c.world.human[unsigned(c.world.localOwner)];
-  if ((hasAnyAiWizard && (!w.mixed || !c.native.worldSummonGenerations)) ||
-      !plannerOwnerValid || (c.native.ownerSources && !w.strategic.enabled) ||
+  if (!mixedValid || !plannerOwnerValid ||
+      (c.native.ownerSources && !w.strategic.enabled) ||
       !localOwnerValid || wizardCount < 2u || wizardCount > 8u ||
       w.controllers.at(0).actor != 0 ||
       (!realmBattle && w.controllers.at(1).actor != defaultEnemyWizard) ||
@@ -1492,6 +1486,35 @@ bool EncounterScene::setWizardAiControlled(unsigned ownerIdx, bool aiControlled)
   return mutateSandboxState(
       [ownerIdx, aiControlled](command_session::Continuation &state) {
         state.world.human[ownerIdx] = !aiControlled;
+        if (state.native.wizards && ownerIdx < state.native.wizards->controllers.size()) {
+          auto &ctrl = state.native.wizards->controllers[ownerIdx];
+          if (!aiControlled) {
+            if (ctrl.active) {
+              ++state.native.wizards->retirements;
+              ctrl.active.reset();
+            }
+            ctrl.best.reset();
+            ctrl.candidate.reset();
+            ctrl.executionComplete = false;
+            if (state.native.ownerPlanner && state.native.ownerPlanner->owner == ownerIdx) {
+              std::optional<unsigned> fallbackAi;
+              for (unsigned i = 0u; i < state.native.wizards->controllers.size() && i < 8u; ++i) {
+                if (!state.world.human[i]) {
+                  fallbackAi = i;
+                  break;
+                }
+              }
+              if (fallbackAi) {
+                state.native.ownerPlanner->owner = *fallbackAi;
+                state.native.ownerPlanner->actor =
+                    state.native.wizards->controllers[*fallbackAi].actor;
+              } else {
+                state.native.ownerPlanner.reset();
+                state.native.wizards->mixed.reset();
+              }
+            }
+          }
+        }
       },
       /*resetVisualTrackers=*/false);
 }

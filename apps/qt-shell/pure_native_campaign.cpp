@@ -7,6 +7,8 @@
 #include "pure_native_campaign_entry.hpp"
 #include "../lockstep-net/lan_discovery.hpp"
 #include "../lockstep-net/lockstep_transport.hpp"
+#include "../lockstep-net/nat_port_mapper.hpp"
+#include "../lockstep-net/relay_server.hpp"
 #include <QApplication>
 #include <QComboBox>
 #include <QCoreApplication>

@@ -94,6 +94,7 @@ struct PureNativeBattleOptions {
   int localOwner = 0;
   mnm::net::QtLockstepPeerClient *lockstepClient = nullptr;
   bool awaitingReconnectSnapshot = false;
+  bool spectatorMode = false;
   QString exitButtonText;
   std::optional<std::filesystem::path> replayPath;
   std::optional<std::filesystem::path> autoSaveReplayDir;
@@ -115,6 +116,7 @@ public:
   ~PureNativeBattleWindow() override;
 
   bool isSessionReady() const { return bool(session_); }
+  bool isSpectatorMode() const { return lockstepSpectatorMode_; }
   bool isGpuDirect() const { return gpuDirect_; }
   const mnm::scene::EncounterScene *session() const { return session_.get(); }
   GlViewport &viewport() { return *viewport_; }
@@ -196,6 +198,7 @@ public:
   void rotateCamera(bool clockwise);
   void initializeForTests();
   void stepSimulationTicksForTests(int ticks);
+  bool stepLockstepTickForTests();
   void triggerSpellForTests(unsigned spell);
   bool acknowledgeActiveMissionDialogue(bool skipDialogueChain = false);
   bool saveMissionCheckpointTo(const std::filesystem::path &path);
@@ -281,6 +284,8 @@ private:
   void tickPresentationFrame();
   bool advanceOneSimulationTick(bool &stopLoop);
   void applyLockstepEvent(const mnm::game::Pe32LockstepEvent &ev);
+  bool isObserverControlsActive() const { return replay_.isPlayback() || lockstepSpectatorMode_; }
+  std::uint32_t lockstepFrame() const { return lockstepFrame_; }
   void applyLockstepFrameEvents(const std::vector<mnm::game::Pe32LockstepEvent> &events);
   void applyLockstepReconnectSnapshot(std::uint32_t snapshotFrame,
                                       const QByteArray &rawSnapshotBytes,
@@ -551,6 +556,7 @@ private:
   bool lockstepStalled_ = false;
   bool lockstepDesyncReported_ = false;
   bool lockstepAwaitingSnapshot_ = false;
+  bool lockstepSpectatorMode_ = false;
   std::optional<std::uint32_t> lockstepCatchUpTargetFrame_;
   std::optional<std::uint8_t> lockstepPausedBySlot_;
 

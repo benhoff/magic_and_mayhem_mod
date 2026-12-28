@@ -1,0 +1,377 @@
+#include "../apps/lockstep-net/relay_server.hpp"
+#include "pure_native_battle_entry.hpp"
+#include "pure_native_campaign.hpp"
+
+#include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QElapsedTimer>
+#include <QEventLoop>
+#include <QKeyEvent>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSlider>
+#include <QSpinBox>
+#include <QTemporaryDir>
+
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+
+namespace {
+
+void require(bool cond, const std::string &msg) {
+  if (!cond)
+    throw std::runtime_error("pure-native-mp-gui-e2e-test FAIL: " + msg);
+}
+
+bool waitUntil(const std::function<bool()> &pred, int timeoutMs = 10000) {
+  QElapsedTimer timer;
+  timer.start();
+  while (timer.elapsed() < timeoutMs) {
+    if (pred())
+      return true;
+    QApplication::processEvents(QEventLoop::AllEvents, 10);
+  }
+  return pred();
+}
+
+template <typename WidgetT>
+WidgetT *mustFind(QWidget *root, const char *objectName) {
+  require(root != nullptr, std::string("null root when finding ") + objectName);
+  auto *w = root->findChild<WidgetT *>(QString::fromLatin1(objectName));
+  require(w != nullptr, std::string("missing child widget: ") + objectName);
+  return w;
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+  QApplication app(argc, argv);
+  if (argc < 2) {
+    std::cerr << "Usage: pure-native-mp-gui-e2e-test <assets-root>\n";
+    return 2;
+  }
+  const std::filesystem::path assetsRoot(argv[1]);
+  if (!std::filesystem::is_directory(assetsRoot)) {
+    std::cerr << "Assets root not found: " << assetsRoot << "\n";
+    return 2;
+  }
+
+  try {
+    constexpr std::uint16_t kTestLanDiscPort = 27973u;
+
+    // Spin up a local NAT Relay server to verify Create -> Relay room code generation in GUI.
+    mnm::net::QtNatRelayServer relay;
+    QString relayErr;
+    require(relay.startListening(QHostAddress::LocalHost, 0, &relayErr),
+            "relay listen failed: " + relayErr.toStdString());
+
+    QTemporaryDir hostSaveDir, guestSaveDir, specSaveDir;
+    require(hostSaveDir.isValid() && guestSaveDir.isValid() && specSaveDir.isValid(),
+            "temp dirs valid");
+
+    auto makeOptions = [&](const QTemporaryDir &dir) {
+      PureNativeCampaignOptions opt;
+      opt.assetsRoot = assetsRoot;
+      opt.saveDir = dir.path().toStdString();
+      opt.enableAudio = false;
+      opt.silentAudio = true;
+      opt.smokeTest = false;
+      return opt;
+    };
+
+    PureNativeCampaignWindow host(makeOptions(hostSaveDir));
+    PureNativeCampaignWindow guest(makeOptions(guestSaveDir));
+    PureNativeCampaignWindow spectator(makeOptions(specSaveDir));
+    host.setMultiplayerLanDiscoveryPortForTests(kTestLanDiscPort);
+    guest.setMultiplayerLanDiscoveryPortForTests(kTestLanDiscPort);
+    spectator.setMultiplayerLanDiscoveryPortForTests(kTestLanDiscPort);
+
+    QString err;
+    require(host.loadAssets(&err), "host loadAssets: " + err.toStdString());
+    require(guest.loadAssets(&err), "guest loadAssets: " + err.toStdString());
+    require(spectator.loadAssets(&err), "spectator loadAssets: " + err.toStdString());
+
+    // 1. Host opens Create Multiplayer Game, configures 127.0.0.1 + ephemeral port + Relay, and submits.
+    require(host.openMultiplayerCreate(&err), "host openMultiplayerCreate: " + err.toStdString());
+    auto *bindCombo = mustFind<QComboBox>(&host, "mpCreateBindCombo");
+    bindCombo->setCurrentIndex(1); // 127.0.0.1 (Localhost)
+    auto *upnpCheck = mustFind<QCheckBox>(&host, "mpCreateUpnpCheck");
+    require(!upnpCheck->isChecked(), "Auto UPnP auto-unchecked for 127.0.0.1 bind");
+    auto *createPort = mustFind<QSpinBox>(&host, "mpCreatePortSpin");
+    createPort->setValue(0); // ephemeral port
+    auto *createRelay = mustFind<QLineEdit>(&host, "mpCreateRelayEdit");
+    createRelay->setText(QStringLiteral("127.0.0.1:%1").arg(relay.listenPort()));
+
+    MultiplayerSetupWidget::Form hostForm;
+    hostForm.gameName = QStringLiteral("GUI E2E Arena");
+    hostForm.userName = QStringLiteral("AliceHost");
+    hostForm.transport = MultiplayerSetupWidget::Transport::TcpIp;
+    require(host.multiplayerCreateSetupWidget()->setForm(hostForm), "host setForm");
+    mustFind<QPushButton>(host.multiplayerCreateSetupWidget(), "multiplayerOk")->click();
+
+    require(host.currentScreen() == PureNativeCampaignWindow::Screen::MultiplayerLobby,
+            "host entered MultiplayerLobby");
+    const std::uint16_t hostPort = host.multiplayerHostPort();
+    require(hostPort != 0u, "host listening on ephemeral port");
+    require(waitUntil([&]() { return !host.multiplayerRelayRoomCode().isEmpty(); }, 4000),
+            "host received NAT relay room code in GUI");
+    std::cout << "  [1/8] Host lobby open on port " << hostPort
+              << " with relay room code " << host.multiplayerRelayRoomCode().toStdString() << "\n";
+
+    // 2. Guest opens Join -> Browse LAN -> discovers Host's game -> selects it -> submits Join.
+    require(guest.openMultiplayerJoin(&err), "guest openMultiplayerJoin: " + err.toStdString());
+    mustFind<QPushButton>(&guest, "mpJoinBrowseLanButton")->click();
+    require(guest.multiplayerGameBrowserWidget() != nullptr, "LAN browser opened");
+    auto *lanList =
+        mustFind<QListWidget>(guest.multiplayerGameBrowserWidget(), "multiplayerGameSelectionList");
+    require(waitUntil([&]() {
+                for (int r = 0; r < lanList->count(); ++r) {
+                  if (lanList->item(r)->text().contains(QStringLiteral("GUI E2E Arena")))
+                    return true;
+                }
+                return false;
+              },
+              5000),
+            "Guest LAN browser discovered Host's game");
+    for (int r = 0; r < lanList->count(); ++r) {
+      if (lanList->item(r)->text().contains(QStringLiteral("GUI E2E Arena"))) {
+        lanList->setCurrentRow(r);
+        break;
+      }
+    }
+    mustFind<QPushButton>(guest.multiplayerGameBrowserWidget(), "multiplayerGameSelectionOk")
+        ->click();
+
+    auto *joinPort = mustFind<QSpinBox>(&guest, "mpJoinPortSpin");
+    require(std::uint16_t(joinPort->value()) == hostPort,
+            "LAN browser populated Guest join port with Host port");
+
+    MultiplayerSetupWidget::Form guestForm;
+    guestForm.userName = QStringLiteral("BobGuest");
+    guestForm.transport = MultiplayerSetupWidget::Transport::TcpIp;
+    require(guest.multiplayerJoinSetupWidget()->setForm(guestForm), "guest setForm");
+    mustFind<QPushButton>(guest.multiplayerJoinSetupWidget(), "multiplayerOk")->click();
+
+    require(guest.currentScreen() == PureNativeCampaignWindow::Screen::MultiplayerLobby,
+            "guest entered MultiplayerLobby");
+    require(waitUntil([&]() {
+                const auto hl = host.multiplayerHostLobbyWidget()->lobby();
+                const auto gl = guest.multiplayerJoinLobbyWidget()->lobby();
+                return hl.players[0].active && hl.players[1].active &&
+                       hl.players[1].name == QStringLiteral("BobGuest") &&
+                       gl.localSlot == 1 && gl.players[0].name == QStringLiteral("AliceHost") &&
+                       gl.players[1].name == QStringLiteral("BobGuest");
+              },
+              5000),
+            "Host & Guest lobbies synced both players");
+    std::cout << "  [2/8] Guest discovered Host via LAN browser and joined Slot 2\n";
+
+    // 3. Live debounced rule slider + team mode + team toggle + chat sync.
+    auto *manaSlider =
+        mustFind<QSlider>(host.multiplayerHostLobbyWidget(), "multiplayerLobbySlider1");
+    manaSlider->setValue(180);
+    auto *teamCombo = mustFind<QComboBox>(&host, "mpLobbyTeamCombo");
+    teamCombo->setCurrentIndex(1); // Two Teams
+    mustFind<QPushButton>(host.multiplayerHostLobbyWidget(), "multiplayerLobbyTeam1")->click();
+
+    require(waitUntil([&]() {
+                const auto hl = host.multiplayerHostLobbyWidget()->lobby();
+                const auto gl = guest.multiplayerJoinLobbyWidget()->lobby();
+                return gl.values[0] == 180 && gl.players[1].team == hl.players[1].team &&
+                       gl.players[1].team >= 0;
+              },
+              5000),
+            "Live Mana slider (180) and Team badge synced to Guest");
+
+    // Flip Slot 2 back to Team 2 so Alice (T1) and Bob (T2) are opponents in battle!
+    mustFind<QPushButton>(host.multiplayerHostLobbyWidget(), "multiplayerLobbyTeam1")->click();
+    require(waitUntil([&]() {
+                const auto gl = guest.multiplayerJoinLobbyWidget()->lobby();
+                return gl.players[0].team == 0 && gl.players[1].team == 1;
+              },
+              5000),
+            "Host & Guest on opposing teams (T1 vs T2)");
+
+    auto *hostComposer =
+        mustFind<QLineEdit>(host.multiplayerHostLobbyWidget(), "multiplayerLobbyComposer");
+    hostComposer->setText(QStringLiteral("Welcome Bob"));
+    QKeyEvent enterEv(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+    QApplication::sendEvent(hostComposer, &enterEv);
+    auto *guestChat =
+        mustFind<QPlainTextEdit>(guest.multiplayerJoinLobbyWidget(), "multiplayerLobbyChat");
+    require(waitUntil([&]() {
+                return guestChat->toPlainText().contains(QStringLiteral("Welcome Bob"));
+              },
+              4000),
+            "Lobby chat synced from Host to Guest");
+    std::cout << "  [3/8] Live lobby sliders, Team badges, and chat synced\n";
+
+    // 4. Multiplayer Spellbox round-trip on Host and Guest.
+    require(host.openMultiplayerSpellbox(&err), "host openMultiplayerSpellbox");
+    mustFind<QPushButton>(host.spellboxWidget(), "spellboxOK")->click();
+    require(host.currentScreen() == PureNativeCampaignWindow::Screen::MultiplayerLobby,
+            "host returned from Spellbox to Lobby");
+    require(guest.openMultiplayerSpellbox(&err), "guest openMultiplayerSpellbox");
+    mustFind<QPushButton>(guest.spellboxWidget(), "spellboxOK")->click();
+    require(guest.currentScreen() == PureNativeCampaignWindow::Screen::MultiplayerLobby,
+            "guest returned from Spellbox to Lobby");
+    std::cout << "  [4/8] Host & Guest Spellbox loadout round-trip complete\n";
+
+    // 5. Guest Ready badge -> Host Start -> Both enter Battle and step lockstep ticks!
+    mustFind<QPushButton>(guest.multiplayerJoinLobbyWidget(), "multiplayerLobbyStart")->click();
+    require(waitUntil([&]() {
+                return host.multiplayerHostLobbyWidget()->lobby().players[1].isReady;
+              },
+              4000),
+            "Host lobby shows Guest [Ready] badge");
+
+    mustFind<QPushButton>(host.multiplayerHostLobbyWidget(), "multiplayerLobbyStart")->click();
+    require(waitUntil([&]() {
+                return host.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
+                       guest.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
+                       host.battleWindow() != nullptr && guest.battleWindow() != nullptr;
+              },
+              8000),
+            "Host & Guest launched into live Battle");
+
+    initializeEmbeddedPureNativeBattleForTests(host.battleWindow());
+    initializeEmbeddedPureNativeBattleForTests(guest.battleWindow());
+    require(isEmbeddedPureNativeBattleReady(host.battleWindow()) &&
+                isEmbeddedPureNativeBattleReady(guest.battleWindow()),
+            "Host & Guest EncounterScenes initialized");
+
+    const auto hostSum = inspectEmbeddedPureNativeBattleForTests(host.battleWindow());
+    const auto guestSum = inspectEmbeddedPureNativeBattleForTests(guest.battleWindow());
+    require(hostSum.wizardCount == 2u && guestSum.wizardCount == 2u,
+            "Both battles spawned 2 wizards");
+    require(hostSum.mana == 180u && guestSum.mana == 180u,
+            "Synced 180 starting mana applied identically in both battles");
+
+    auto pumpLockstepUntil = [&](const std::function<bool()> &done, int timeoutMs = 10000) {
+      QElapsedTimer t;
+      t.start();
+      while (t.elapsed() < timeoutMs) {
+        if (done())
+          return true;
+        if (host.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
+            host.battleWindow() && isEmbeddedPureNativeBattleReady(host.battleWindow())) {
+          (void)stepEmbeddedPureNativeBattleLockstepTickForTests(host.battleWindow());
+        }
+        if (guest.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
+            guest.battleWindow() && isEmbeddedPureNativeBattleReady(guest.battleWindow())) {
+          (void)stepEmbeddedPureNativeBattleLockstepTickForTests(guest.battleWindow());
+        }
+        if (spectator.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
+            spectator.battleWindow() && isEmbeddedPureNativeBattleReady(spectator.battleWindow())) {
+          (void)stepEmbeddedPureNativeBattleLockstepTickForTests(spectator.battleWindow());
+        }
+        QApplication::processEvents(QEventLoop::AllEvents, 5);
+      }
+      return done();
+    };
+
+    require(pumpLockstepUntil([&]() {
+              return embeddedPureNativeBattleTick(host.battleWindow()) >= 12u &&
+                     embeddedPureNativeBattleTick(guest.battleWindow()) >= 12u;
+            }),
+            "Host & Guest advanced 12 synchronized lockstep battle ticks");
+    std::cout << "  [5/8] Real 2P GUI battle synced to tick "
+              << embeddedPureNativeBattleTick(host.battleWindow()) << " (mana=180)\n";
+
+    // 6. Window C drops in mid-battle as Live Spectator via Join bar's Spectate button!
+    require(spectator.openMultiplayerJoin(&err), "spectator openMultiplayerJoin");
+    mustFind<QLineEdit>(&spectator, "mpJoinHostEdit")->setText(QStringLiteral("127.0.0.1"));
+    mustFind<QSpinBox>(&spectator, "mpJoinPortSpin")->setValue(int(hostPort));
+    MultiplayerSetupWidget::Form specForm;
+    specForm.userName = QStringLiteral("CarolObs");
+    specForm.transport = MultiplayerSetupWidget::Transport::TcpIp;
+    require(spectator.multiplayerJoinSetupWidget()->setForm(specForm), "spectator setForm");
+    mustFind<QPushButton>(&spectator, "mpJoinSpectateButton")->click();
+
+    require(pumpLockstepUntil([&]() {
+              return spectator.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
+                     spectator.battleWindow() != nullptr;
+            }),
+            "Spectator entered Battle screen on drop-in");
+    initializeEmbeddedPureNativeBattleForTests(spectator.battleWindow());
+    require(isEmbeddedPureNativeBattleSpectatorMode(spectator.battleWindow()),
+            "Spectator battle window is in read-only spectator mode");
+
+    require(pumpLockstepUntil([&]() {
+              return embeddedPureNativeBattleTick(host.battleWindow()) >= 22u &&
+                     embeddedPureNativeBattleTick(guest.battleWindow()) >= 22u &&
+                     embeddedPureNativeBattleTick(spectator.battleWindow()) >= 22u &&
+                     embeddedPureNativeBattleNetworkHudText(spectator.battleWindow())
+                         .contains(QStringLiteral("SPECTATING"));
+            }),
+            "Spectator downloaded live EncounterScene snapshot and synced to tick 22");
+    cycleEmbeddedPureNativeBattlePerspectiveForTests(spectator.battleWindow());
+    std::cout << "  [6/8] Live Spectator dropped in mid-match, synced to tick "
+              << embeddedPureNativeBattleTick(spectator.battleWindow()) << "\n";
+
+    // 7. Guest disconnects mid-battle -> Host AI takes over -> Guest reconnects & reclaims wizard!
+    require(guest.openQuickBattleMenu(&err), "guest left battle (disconnect)");
+    require(pumpLockstepUntil([&]() {
+              return embeddedPureNativeBattleTick(host.battleWindow()) >= 28u &&
+                     embeddedPureNativeBattleTick(spectator.battleWindow()) >= 28u &&
+                     embeddedPureNativeBattleChatLogText(host.battleWindow())
+                         .contains(QStringLiteral("AI has taken control"));
+            }),
+            "Host detected Guest drop, handed wizard to AI, and kept ticking with Spectator");
+
+    // Guest rejoins with same wizard name ("BobGuest") -> snapshot catch-up -> reclaim!
+    require(guest.openMultiplayerJoin(&err), "guest openMultiplayerJoin for reconnect");
+    mustFind<QLineEdit>(&guest, "mpJoinHostEdit")->setText(QStringLiteral("127.0.0.1"));
+    mustFind<QSpinBox>(&guest, "mpJoinPortSpin")->setValue(int(hostPort));
+    require(guest.multiplayerJoinSetupWidget()->setForm(guestForm), "guest reconnect setForm");
+    mustFind<QPushButton>(guest.multiplayerJoinSetupWidget(), "multiplayerOk")->click();
+
+    require(pumpLockstepUntil([&]() {
+              return guest.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
+                     guest.battleWindow() != nullptr;
+            }),
+            "Guest re-entered Battle screen on mid-game reconnect");
+    initializeEmbeddedPureNativeBattleForTests(guest.battleWindow());
+
+    require(pumpLockstepUntil([&]() {
+              return embeddedPureNativeBattleTick(host.battleWindow()) >= 36u &&
+                     embeddedPureNativeBattleTick(guest.battleWindow()) >= 36u &&
+                     embeddedPureNativeBattleTick(spectator.battleWindow()) >= 36u &&
+                     embeddedPureNativeBattleChatLogText(host.battleWindow())
+                         .contains(QStringLiteral("reclaimed control from AI"));
+            }),
+            "Guest caught up via compressed snapshot, reclaimed wizard from AI, and synced to tick 36");
+    std::cout << "  [7/8] Guest disconnected (AI takeover) and reconnected/reclaimed at tick "
+              << embeddedPureNativeBattleTick(guest.battleWindow()) << "\n";
+
+    // 8. Finish battle -> QuickBattleResult scoreboard -> Rematch back to Multiplayer Lobby!
+    const std::uint32_t endTick = embeddedPureNativeBattleTick(host.battleWindow());
+    host.finishActiveBattle(true, endTick);
+    guest.finishActiveBattle(false, endTick);
+    require(host.currentScreen() == PureNativeCampaignWindow::Screen::QuickBattleResult &&
+                guest.currentScreen() == PureNativeCampaignWindow::Screen::QuickBattleResult,
+            "Host & Guest entered QuickBattleResult scoreboard");
+
+    host.returnToMultiplayerLobby();
+    require(host.currentScreen() == PureNativeCampaignWindow::Screen::MultiplayerLobby,
+            "Host returned to MultiplayerLobby for rematch");
+    require(waitUntil([&]() {
+                return guest.currentScreen() == PureNativeCampaignWindow::Screen::MultiplayerLobby;
+              },
+              4000),
+            "Guest automatically returned to MultiplayerLobby on Host rematch");
+    std::cout << "  [8/8] Battle finished -> Scoreboard -> Rematch lobby verified!\n";
+    std::cout << "pure-native-mp-gui-e2e-test: ALL 8 END-TO-END GUI STAGES PASSED\n";
+    return 0;
+  } catch (const std::exception &e) {
+    std::cerr << e.what() << "\n";
+    return 1;
+  }
+}

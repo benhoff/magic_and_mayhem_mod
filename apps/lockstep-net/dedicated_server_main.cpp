@@ -34,6 +34,9 @@ int main(int argc, char** argv) {
     parser.addOption({"seed", "Initial battle RNG seed", "seed", "2026"});
     parser.addOption({"discovery-port", "LAN UDP beacon port (0 disables)", "port", "27961"});
     parser.addOption({"inactivity-ms", "Peer inactivity timeout ms (0 disables)", "ms", "15000"});
+    parser.addOption({"upnp", "Attempt automatic UPnP IGD / NAT-PMP port mapping"});
+    parser.addOption({"relay", "Optional NAT relay server host[:port] (default port 27962)", "addr", ""});
+    parser.addOption({"room-code", "Optional preferred room code when using --relay", "code", ""});
     parser.addOption({"wan-latency-ms", "Simulated WAN one-way latency ms", "ms", "0"});
     parser.addOption({"wan-jitter-ms", "Simulated WAN +/- jitter ms", "ms", "0"});
     parser.addOption({"wan-udp-loss-pct", "Simulated WAN UDP packet loss %", "pct", "0"});
@@ -64,6 +67,20 @@ int main(int argc, char** argv) {
     cfg.initialSeed = std::max<std::uint32_t>(1u, parser.value("seed").toUInt());
     cfg.lanDiscoveryPort = static_cast<std::uint16_t>(parser.value("discovery-port").toUInt());
     cfg.inactivityTimeoutMs = parser.value("inactivity-ms").toUInt();
+    cfg.enableUpnp = parser.isSet("upnp");
+    const QString relaySpec = parser.value("relay").trimmed();
+    if (!relaySpec.isEmpty()) {
+        const int colon = relaySpec.lastIndexOf(QLatin1Char(':'));
+        if (colon > 0) {
+            cfg.relayHost = relaySpec.left(colon).trimmed();
+            const std::uint16_t rp = static_cast<std::uint16_t>(relaySpec.mid(colon + 1).toUInt());
+            cfg.relayPort = (rp != 0u) ? rp : mnm::net::kDefaultRelayPort;
+        } else {
+            cfg.relayHost = relaySpec;
+            cfg.relayPort = mnm::net::kDefaultRelayPort;
+        }
+    }
+    cfg.preferredRoomCode = parser.value("room-code").trimmed();
 
     const std::uint32_t wanLat = parser.value("wan-latency-ms").toUInt();
     const std::uint32_t wanJit = parser.value("wan-jitter-ms").toUInt();
