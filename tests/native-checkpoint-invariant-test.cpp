@@ -258,6 +258,43 @@ int main(int argc, char **argv) {
   }
   std::cout << "[PASS] ET 56 Tangle Seed .sav restore across fuse ticks 1, 2, and 50\n";
 
+  // 6. Calling advancePreStepAutoDismissDialogues() while pausedForDialogue() must
+  //    be a no-op and must not leave preStepAutoDismissConsumed_ stuck after resume.
+  {
+    auto optsPause = loadOpts;
+    optsPause.autoCompleteDialogue = false;
+    optsPause.autoDialogueDismissDelayTicks = 2u;
+    auto loadedPause = enc::loadInstalledCampaignMission(installRoot, optsPause);
+    loadedPause.missionConfig.pauseSimulationOnDialogue = true;
+    auto sPause = makeSession(loadedPause, optsPause.seed);
+    bool hitPause = sPause.pausedForDialogue();
+    for (int i = 0; i < 200 && !hitPause; ++i) {
+      const auto rep = sPause.step();
+      if (sPause.pausedForDialogue()) {
+        hitPause = true;
+        break;
+      }
+      (void)rep;
+    }
+    require(hitPause && sPause.pendingDialogue().has_value(),
+            "expected Celtic R1 to pause on opening dialogue");
+    const std::uint32_t pausedId = sPause.pendingDialogue()->eventId;
+    const std::uint32_t tickBefore = sPause.session().tick();
+    // Repeated pre-step calls while paused must not clear pending dialogue or jam step().
+    sPause.advancePreStepAutoDismissDialogues();
+    const auto repPaused = sPause.step();
+    require(repPaused.pausedForDialogue && repPaused.simulationTick == tickBefore &&
+                sPause.pendingDialogue().has_value() &&
+                sPause.pendingDialogue()->eventId == pausedId,
+            "step() while pausedForDialogue() must remain paused on the same dialogue");
+    (void)sPause.acknowledgeDialogueAndChain(pausedId, /*skipDialogueChain=*/true);
+    require(!sPause.pausedForDialogue(), "dialogue chain should clear after acknowledgeDialogueAndChain(skip=true)");
+    const auto repAfter = sPause.step();
+    require(repAfter.simulationTick == tickBefore + 1u,
+            "step() after acknowledging dialogue must advance cleanly without stuck pre-step flag");
+    std::cout << "[PASS] advancePreStepAutoDismissDialogues + pausedForDialogue early-return guard\n";
+  }
+
   std::cout << "ALL CHECKPOINT INVARIANT TESTS PASSED\n";
   return 0;
 }

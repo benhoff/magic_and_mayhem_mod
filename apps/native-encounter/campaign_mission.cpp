@@ -1727,7 +1727,8 @@ void CampaignMissionSession::advancePortalEntryAnimations() {
 }
 
 void CampaignMissionSession::advancePreStepAutoDismissDialogues() {
-  if (outcome_ != MissionOutcome::inProgress || preStepAutoDismissConsumed_)
+  if (outcome_ != MissionOutcome::inProgress || pausedForDialogue() ||
+      preStepAutoDismissConsumed_)
     return;
   if (session_.tick() < 1u && runner_.elapsedTicks() < 1u)
     return;
@@ -1757,6 +1758,13 @@ void CampaignMissionSession::advancePreStepAutoDismissDialogues() {
 MissionStepReport CampaignMissionSession::step(game::TickInput input) {
   MissionStepReport report;
   if (pausedForDialogue()) {
+    if (!preStepAutoDismissActions_.empty()) {
+      report.scenarioActions.insert(report.scenarioActions.end(),
+                                    preStepAutoDismissActions_.begin(),
+                                    preStepAutoDismissActions_.end());
+      preStepAutoDismissActions_.clear();
+    }
+    preStepAutoDismissConsumed_ = false;
     report.simulationTick = session_.tick();
     report.scenarioTick = runner_.elapsedTicks();
     report.pausedForDialogue = true;
