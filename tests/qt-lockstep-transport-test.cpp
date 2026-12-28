@@ -2456,6 +2456,153 @@ void testTeamChatIsolationAndAlliedMinimapPings() {
     std::cout << "  [Team Chat & Pings] PASS: 2v2 private team chat isolation + synchronized minimap pings\n";
 }
 
+void testDedicatedAdminConsoleBanAndSpectatorModeration() {
+    DedicatedServerConfig dcfg;
+    dcfg.bindAddress = QHostAddress::LocalHost;
+    dcfg.port = 0;
+    dcfg.maxPlayers = 4u;
+    dcfg.teamMode = 1;
+    dcfg.gameName = QStringLiteral("Admin Moderation Arena");
+    dcfg.lanDiscoveryPort = 0;
+    dcfg.netMode = LockstepNetMode::Hybrid;
+
+    QtDedicatedLobbyServer server(dcfg);
+    std::string err;
+    require(server.start(&err), "admin test dedicated start: " + err);
+
+    require(server.executeAdminCommand("help").contains("kickspec"), "admin help lists commands");
+    require(server.executeAdminCommand("status").contains("LOBBY"), "admin status shows LOBBY");
+    require(server.executeAdminCommand("map greek-ruins Greek Ruins").contains("Greek Ruins"),
+            "admin map changed");
+    require(server.executeAdminCommand("ai 1").contains("1"), "admin ai filler set");
+    require(server.executeAdminCommand("ai 0").contains("0"), "admin ai filler cleared");
+
+    Pe32NetworkConfig cfg;
+    cfg.messageDelayFramesNet = 2;
+    cfg.messageResendDelayMs = 100;
+
+    QtLockstepPeerClient p1(0u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+    QtLockstepPeerClient p2(0u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+    TestPeerSim sim1, sim2;
+    QStringList p1Chats, p2Chats;
+    QString p1LastSync;
+    QObject::connect(&p1, &QtLockstepPeerClient::chatReceived,
+                     [&](const QString& line) { p1Chats.push_back(line); });
+    QObject::connect(&p2, &QtLockstepPeerClient::chatReceived,
+                     [&](const QString& line) { p2Chats.push_back(line); });
+    QObject::connect(&p1, &QtLockstepPeerClient::sessionControlReceived,
+                     [&](const QString& txt) { p1LastSync = txt; });
+
+    require(p1.connectToHost(QHostAddress::LocalHost, server.listenPort(), &err) &&
+                p2.connectToHost(QHostAddress::LocalHost, server.listenPort(), &err),
+            "admin test peers connect");
+    require(waitUntil([&]() { return p1.isConnected() && p2.isConnected(); }),
+            "admin test peers connected");
+    require(p1.sendSessionSetup("Alice") && p2.sendSessionSetup("Bob"), "admin test setup");
+    require(waitUntil([&]() { return p1.peerSlot() == 1u && p2.peerSlot() == 2u; }),
+            "admin test slots assigned");
+
+    // Admin announcement reaches all players.
+    require(server.executeAdminCommand("say Welcome wizards").contains("[Server]: Welcome wizards"),
+            "admin say returned broadcast confirmation");
+    require(waitUntil([&]() {
+                return p1Chats.join("\n").contains("[Server]: Welcome wizards") &&
+                       p2Chats.join("\n").contains("[Server]: Welcome wizards");
+            }, 2000),
+            "players received admin say announcement");
+
+    // Guest (Bob, slot 2) toggles own team from T2 (1) -> T1 (0) -> back to T2 (1).
+    require(p2.sendSessionControl("{\"k\":\"pref\",\"p\":7,\"c\":1,\"h\":0,\"t\":0}"),
+            "Bob self-team toggle to T1");
+    require(waitUntil([&]() {
+                return server.executeAdminCommand("status").contains("Slot 2: Bob (Human) [T1]");
+            }, 2000),
+            "Dedicated server updated Bob to T1 from guest pref");
+    require(p2.sendSessionControl("{\"k\":\"pref\",\"p\":7,\"c\":1,\"h\":0,\"t\":1}"),
+            "Bob self-team toggle back to T2");
+    require(waitUntil([&]() {
+                return server.executeAdminCommand("status").contains("Slot 2: Bob (Human) [T2]");
+            }, 2000),
+            "Dedicated server updated Bob back to T2");
+
+    // Start match and connect a Live Spectator to test spectator chat, mute, and kickspec.
+    p1.primeInitialLookahead();
+    p2.primeInitialLookahead();
+    require(p1.sendLobbyReady() && p2.sendLobbyReady(), "admin match ready");
+    require(waitUntil([&]() { return p1.client().sessionStarted() && p2.client().sessionStarted(); }),
+            "admin match started");
+
+    QObject::connect(&p1, &QtLockstepPeerClient::snapshotRequestedForReconnect,
+                     [&](quint8 targetCode) {
+                         const Bytes wb = encodeSnapshot(sim1.world.state());
+                         QByteArray raw(reinterpret_cast<const char*>(wb.data()),
+                                        static_cast<qsizetype>(wb.size()));
+                         (void)p1.sendReconnectSnapshot(targetCode, 0u, raw, false);
+                     });
+
+    QtLockstepPeerClient spec(0u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+    QStringList specChats;
+    bool specLive = false;
+    QObject::connect(&spec, &QtLockstepPeerClient::chatReceived,
+                     [&](const QString& line) { specChats.push_back(line); });
+    QObject::connect(&spec, &QtLockstepPeerClient::reconnectSnapshotReceived,
+                     [&](quint32 sf, const QByteArray&, bool paused) {
+                         (void)spec.confirmSpectatorSnapshotApplied(sf, paused);
+                     });
+    QObject::connect(&spec, &QtLockstepPeerClient::spectateLive,
+                     [&](quint32) { specLive = true; });
+    require(spec.connectToHost(QHostAddress::LocalHost, server.listenPort(), &err),
+            "admin test spec connect");
+    require(waitUntil([&]() { return spec.isConnected(); }), "admin test spec connected");
+    require(spec.sendSpectateSetup("CarolObs"), "admin test spec setup");
+    require(waitUntil([&]() { return specLive; }, 3000), "admin test spec live");
+
+    // Unmuted spectator chat reaches players.
+    require(spec.sendChatMessage("nice opening"), "spec unmuted chat");
+    require(waitUntil([&]() {
+                return p1Chats.join("\n").contains("[Spectator] [CarolObs]: nice opening");
+            }, 2000),
+            "players received unmuted spectator chat");
+
+    // Admin mutes spectator chat -> spectator gets mute notice, players do NOT see message.
+    require(server.executeAdminCommand("mute-spectators on").contains("ON"),
+            "admin muted spectators");
+    require(spec.sendChatMessage("muted msg"), "spec muted chat attempt");
+    require(waitUntil([&]() {
+                return specChats.join("\n").contains("Spectator chat is muted");
+            }, 2000),
+            "spectator received mute notice");
+    require(!p1Chats.join("\n").contains("muted msg"), "muted spectator chat blocked from players");
+
+    // Admin kicks spectator cleanly.
+    require(server.executeAdminCommand("kickspec 1").contains("Kicked spectator #1"),
+            "admin kickspec succeeded");
+    require(waitUntil([&]() { return server.spectatorCount() == 0; }, 2000),
+            "spectator removed by kickspec");
+
+    // Admin bans slot 2 (Bob) -> Bob kicked, 127.0.0.1 banned, new connections rejected until unbanned!
+    require(server.executeAdminCommand("ban 2").contains("Banned IP 127.0.0.1"),
+            "admin ban slot 2 succeeded");
+    require(server.executeAdminCommand("bans").contains("127.0.0.1"), "admin bans lists 127.0.0.1");
+
+    QtLockstepPeerClient bannedClient(0u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+    QString banReject;
+    QObject::connect(&bannedClient, &QtLockstepPeerClient::sessionControlReceived,
+                     [&](const QString& txt) { banReject = txt; });
+    require(bannedClient.connectToHost(QHostAddress::LocalHost, server.listenPort(), &err),
+            "banned client connect attempt");
+    require(waitUntil([&]() { return banReject.contains("Banned from this server"); }, 2000),
+            "banned IP rejected immediately on connect");
+
+    require(server.executeAdminCommand("unban 127.0.0.1").contains("Unbanned IP 127.0.0.1"),
+            "admin unban succeeded");
+    const std::uint32_t seedBefore = server.currentSeed();
+    require(server.executeAdminCommand("rematch").contains("Lobby reset"),
+            "admin rematch succeeded");
+    require(server.currentSeed() == seedBefore + 1u, "admin rematch incremented seed");
+    std::cout << "  [Admin & Moderation] PASS: console cmds, guest team toggle, spec mute/kick, IP ban/unban\n";
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2479,6 +2626,7 @@ int main(int argc, char** argv) {
     testNatPortMapperMockUpnpAndNatPmp();
     testNatRelayRoomCodeMatch();
     testTeamChatIsolationAndAlliedMinimapPings();
+    testDedicatedAdminConsoleBanAndSpectatorModeration();
     std::cout << "qt-lockstep-transport-test: all checks passed\n";
     return 0;
 }

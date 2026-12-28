@@ -143,6 +143,8 @@ public:
   void openMultiplayerChatInput(bool teamOnly = false);
   bool sendMultiplayerChatLine(const QString &rawText, bool teamOnly = false);
   bool sendMultiplayerAlliedPing(mnm::hud::CellCoord cell);
+  void setSpectatorChatMutedLocally(bool muted);
+  bool isSpectatorChatMutedLocally() const { return mpMuteSpectatorChat_; }
   void appendMultiplayerChatLine(const QString &line);
   std::size_t recordedReplayInputCount() const { return replay_.recordedInputCount(); }
   bool isReplayFinalHashVerified() const { return replay_.finalHashVerified(); }
@@ -498,6 +500,7 @@ private:
   QLineEdit *mpChatInput_ = nullptr;
   QStringList mpChatLines_;
   bool mpChatTeamMode_ = false;
+  bool mpMuteSpectatorChat_ = false;
   QElapsedTimer mpLastPingTimer_;
   QLabel *toastOverlay_ = nullptr;
   bool audioQuickMuted_ = false;

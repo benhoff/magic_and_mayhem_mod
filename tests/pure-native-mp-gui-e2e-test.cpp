@@ -190,14 +190,19 @@ int main(int argc, char **argv) {
               5000),
             "Live Mana slider (180) and Team badge synced to Guest");
 
-    // Flip Slot 2 back to Team 2 so Alice (T1) and Bob (T2) are opponents in battle!
-    mustFind<QPushButton>(host.multiplayerHostLobbyWidget(), "multiplayerLobbyTeam1")->click();
+    // Guest clicks their own Team badge (multiplayerLobbyTeam1) to flip back to Team 2 so Alice (T1) and Bob (T2) are opponents!
+    auto *guestTeamBtn =
+        mustFind<QPushButton>(guest.multiplayerJoinLobbyWidget(), "multiplayerLobbyTeam1");
+    require(guestTeamBtn->isEnabled(), "Guest can click their own Team badge in Two Teams mode");
+    guestTeamBtn->click();
     require(waitUntil([&]() {
+                const auto hl = host.multiplayerHostLobbyWidget()->lobby();
                 const auto gl = guest.multiplayerJoinLobbyWidget()->lobby();
-                return gl.players[0].team == 0 && gl.players[1].team == 1;
+                return hl.players[0].team == 0 && hl.players[1].team == 1 &&
+                       gl.players[0].team == 0 && gl.players[1].team == 1;
               },
               5000),
-            "Host & Guest on opposing teams (T1 vs T2)");
+            "Guest self-toggled Team badge synced to Host & Guest (T1 vs T2)");
 
     auto *hostComposer =
         mustFind<QLineEdit>(host.multiplayerHostLobbyWidget(), "multiplayerLobbyComposer");
@@ -343,7 +348,33 @@ int main(int argc, char **argv) {
                      .contains(QStringLiteral("signaled (12, 18)")) &&
                 embeddedPureNativeBattleMinimapPingCount(guest.battleWindow()) == 0u,
             "Enemy Team 2 (Guest) received neither Team 1 chat nor Team 1 minimap ping");
-    std::cout << "  [6/9] Live Spectator + Team Chat isolation + Allied Minimap Ping verified\n";
+
+    // 6c. Spectator chat & local /mutespec toggle!
+    require(sendEmbeddedPureNativeBattleChatForTests(
+                spectator.battleWindow(), QStringLiteral("gg crowd"), /*teamOnly=*/false),
+            "Spectator sent chat");
+    require(pumpLockstepUntil([&]() {
+              return embeddedPureNativeBattleChatLogText(host.battleWindow())
+                         .contains(QStringLiteral("[Spectator] [CarolObs]: gg crowd")) &&
+                     embeddedPureNativeBattleChatLogText(guest.battleWindow())
+                         .contains(QStringLiteral("[Spectator] [CarolObs]: gg crowd"));
+            }),
+            "Host & Guest received unmuted Spectator chat");
+    require(sendEmbeddedPureNativeBattleChatForTests(
+                host.battleWindow(), QStringLiteral("/mutespec"), /*teamOnly=*/false),
+            "Host toggled /mutespec");
+    require(sendEmbeddedPureNativeBattleChatForTests(
+                spectator.battleWindow(), QStringLiteral("hidden from host"), /*teamOnly=*/false),
+            "Spectator sent second chat");
+    require(pumpLockstepUntil([&]() {
+              return embeddedPureNativeBattleChatLogText(guest.battleWindow())
+                  .contains(QStringLiteral("[Spectator] [CarolObs]: hidden from host"));
+            }),
+            "Unmuted Guest received second Spectator chat");
+    require(!embeddedPureNativeBattleChatLogText(host.battleWindow())
+                 .contains(QStringLiteral("hidden from host")),
+            "Host locally muted Spectator chat via /mutespec");
+    std::cout << "  [6/9] Live Spectator + Team Chat + Allied Ping + /mutespec verified\n";
 
     // 7. Guest disconnects mid-battle -> Host AI takes over -> Guest reconnects & reclaims wizard!
     require(guest.openQuickBattleMenu(&err), "guest left battle (disconnect)");

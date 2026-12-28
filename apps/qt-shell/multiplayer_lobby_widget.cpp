@@ -281,9 +281,10 @@ void MultiplayerLobbyWidget::populate() {
         teamButtons_[i]->setVisible(showTeam);
         if (showTeam) {
             const bool team2 = (player.team % 2) != 0;
+            const bool canSwitch = (mode_ == Mode::Host) || (slot == lobby_.localSlot);
             teamButtons_[i]->setText(team2 ? QStringLiteral("T2") : QStringLiteral("T1"));
-            teamButtons_[i]->setEnabled(mode_==Mode::Host);
-            teamButtons_[i]->setToolTip(mode_==Mode::Host
+            teamButtons_[i]->setEnabled(canSwitch);
+            teamButtons_[i]->setToolTip(canSwitch
                 ? QStringLiteral("Click to switch %1 between Team 1 and Team 2").arg(player.name)
                 : QStringLiteral("%1 — Team %2").arg(player.name).arg(team2 ? 2 : 1));
             teamButtons_[i]->setStyleSheet(team2

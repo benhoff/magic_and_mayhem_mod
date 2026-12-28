@@ -10,6 +10,7 @@
 #include "../lockstep-net/nat_port_mapper.hpp"
 #include "../lockstep-net/relay_server.hpp"
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDir>
@@ -547,6 +548,8 @@ void PureNativeCampaignWindow::updateStatusChrome() {
       mpLobbyTeamLabel_->setVisible(inMpLobby && mpIsHost_);
     if (mpLobbyTeamCombo_)
       mpLobbyTeamCombo_->setVisible(inMpLobby && mpIsHost_);
+    if (mpLobbyMuteSpecCheck_)
+      mpLobbyMuteSpecCheck_->setVisible(inMpLobby && mpIsHost_);
   }
   if (screen_ == Screen::Battle || screen_ == Screen::Cutscene) {
     statusBar()->setVisible(false);

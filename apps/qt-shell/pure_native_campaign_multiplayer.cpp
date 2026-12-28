@@ -233,6 +233,21 @@ void PureNativeCampaignWindow::ensureMultiplayerLobbyBar() {
     }
   });
 
+  mpLobbyMuteSpecCheck_ = new QCheckBox(QStringLiteral("Mute Spec"), mpLobbyBar_);
+  mpLobbyMuteSpecCheck_->setObjectName(QStringLiteral("mpLobbyMuteSpecCheck"));
+  mpLobbyMuteSpecCheck_->setFocusPolicy(Qt::NoFocus);
+  mpLobbyMuteSpecCheck_->setStyleSheet(QStringLiteral("color:#e6d5b2; font-size:11px;"));
+  mpLobbyMuteSpecCheck_->setToolTip(
+      QStringLiteral("Mute live spectator chat messages for all players in this session."));
+  lay->addWidget(mpLobbyMuteSpecCheck_);
+  connect(mpLobbyMuteSpecCheck_, &QCheckBox::toggled, this, [this](bool muted) {
+    if (mpIsHost_ && mpHostServer_) {
+      mpHostServer_->setSpectatorChatMuted(muted);
+      statusBar()->showMessage(muted ? QStringLiteral("Spectator chat muted.")
+                                     : QStringLiteral("Spectator chat unmuted."));
+    }
+  });
+
   mpLobbySpellboxButton_ = new QPushButton(QStringLiteral("Spellbox..."), mpLobbyBar_);
   mpLobbySpellboxButton_->setObjectName(QStringLiteral("mpLobbySpellboxButton"));
   mpLobbySpellboxButton_->setFocusPolicy(Qt::NoFocus);
@@ -413,6 +428,11 @@ void PureNativeCampaignWindow::teardownMultiplayerSession() {
     mpLobbyTeamCombo_->blockSignals(true);
     mpLobbyTeamCombo_->setCurrentIndex(0);
     mpLobbyTeamCombo_->blockSignals(false);
+  }
+  if (mpLobbyMuteSpecCheck_) {
+    mpLobbyMuteSpecCheck_->blockSignals(true);
+    mpLobbyMuteSpecCheck_->setChecked(false);
+    mpLobbyMuteSpecCheck_->blockSignals(false);
   }
   if (mpPeerClient_) {
     if (mpPeerClient_->isConnected())
@@ -915,10 +935,17 @@ bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
                                 obj.value(QStringLiteral("c")).toInt(lobby.players[slotIdx].colourIndex);
                             const int hc =
                                 obj.value(QStringLiteral("h")).toInt(lobby.players[slotIdx].handicap);
+                            if (mpTeamMode_ == mnm::shell::QuickBattleTeamMode::TwoTeams &&
+                                obj.contains(QStringLiteral("t"))) {
+                              mpSlotTeams_[std::size_t(slotIdx)] =
+                                  std::abs(obj.value(QStringLiteral("t")).toInt(
+                                      mpSlotTeams_[std::size_t(slotIdx)])) %
+                                  2;
+                            }
                             lobby.players[slotIdx] =
                                 makeLobbyPlayer(lobby.players[slotIdx].name, pIdx, cIdx, hc);
                             mpHostLobby_->setLobby(lobby);
-                            mpStartLobby_ = lobby;
+                            refreshMultiplayerLobbyBadges();
                             broadcastMultiplayerLobbyState(QStringLiteral("sync"));
                           }
                         } else if (kind == QStringLiteral("loadout")) {
@@ -1329,6 +1356,26 @@ void PureNativeCampaignWindow::startMultiplayerJoinConnection(const QString &gue
               pref.insert(QStringLiteral("p"), std::max(0, me.portraitIndex));
               pref.insert(QStringLiteral("c"), (me.colourIndex + 1) % 8);
               pref.insert(QStringLiteral("h"), me.handicap);
+              const QByteArray bytes = QJsonDocument(pref).toJson(QJsonDocument::Compact);
+              (void)mpPeerClient_->sendSessionControl(
+                  std::string_view(bytes.constData(), std::size_t(bytes.size())));
+            });
+    connect(mpJoinLobby_, &MultiplayerLobbyWidget::teamChangeRequested, this,
+            [this](int slot) {
+              if (mpSpectatorMode_ || !mpJoinLobby_ || !mpPeerClient_ ||
+                  !mpPeerClient_->isConnected() || slot != mpLocalSlot_ ||
+                  mpTeamMode_ != mnm::shell::QuickBattleTeamMode::TwoTeams) {
+                return;
+              }
+              const auto lobby = mpJoinLobby_->lobby();
+              const auto &me = lobby.players[std::size_t(slot)];
+              const int nextTeam = 1 - (std::max(0, me.team) % 2);
+              QJsonObject pref;
+              pref.insert(QStringLiteral("k"), QStringLiteral("pref"));
+              pref.insert(QStringLiteral("p"), std::max(0, me.portraitIndex));
+              pref.insert(QStringLiteral("c"), std::max(0, me.colourIndex));
+              pref.insert(QStringLiteral("h"), me.handicap);
+              pref.insert(QStringLiteral("t"), nextTeam);
               const QByteArray bytes = QJsonDocument(pref).toJson(QJsonDocument::Compact);
               (void)mpPeerClient_->sendSessionControl(
                   std::string_view(bytes.constData(), std::size_t(bytes.size())));

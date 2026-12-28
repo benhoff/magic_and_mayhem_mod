@@ -661,6 +661,11 @@ bool PureNativeBattleWindow::sendMultiplayerChatLine(const QString &rawText, boo
   QString text = rawText.trimmed();
   if (text.isEmpty())
     return false;
+  if (text.compare(QStringLiteral("/mutespec"), Qt::CaseInsensitive) == 0 ||
+      text.compare(QStringLiteral("/mutespectators"), Qt::CaseInsensitive) == 0) {
+    setSpectatorChatMutedLocally(!mpMuteSpectatorChat_);
+    return true;
+  }
   bool useTeam = teamOnly && !lockstepSpectatorMode_;
   if (!lockstepSpectatorMode_) {
     if (text.startsWith(QStringLiteral("/team "), Qt::CaseInsensitive)) {
@@ -723,9 +728,22 @@ void PureNativeBattleWindow::closeMultiplayerChatInput() {
   }
 }
 
+void PureNativeBattleWindow::setSpectatorChatMutedLocally(bool muted) {
+  mpMuteSpectatorChat_ = muted;
+  const QString msg = muted ? QStringLiteral("[System]: Spectator chat muted locally")
+                            : QStringLiteral("[System]: Spectator chat unmuted");
+  feedback_ = msg;
+  appendMultiplayerChatLine(msg);
+  showViewportToast(msg, 2500);
+}
+
 void PureNativeBattleWindow::appendMultiplayerChatLine(const QString &line) {
   if (!mpChatLogOverlay_ || line.trimmed().isEmpty())
     return;
+  if (mpMuteSpectatorChat_ &&
+      line.trimmed().startsWith(QStringLiteral("[Spectator] "), Qt::CaseInsensitive)) {
+    return;
+  }
   mpChatLines_.push_back(line.trimmed());
   while (mpChatLines_.size() > 5)
     mpChatLines_.removeFirst();

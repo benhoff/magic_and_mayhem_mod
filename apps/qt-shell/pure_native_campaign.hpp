@@ -379,6 +379,7 @@ private:
   QSpinBox *mpLobbyAiSpin_ = nullptr;
   QLabel *mpLobbyTeamLabel_ = nullptr;
   QComboBox *mpLobbyTeamCombo_ = nullptr;
+  QCheckBox *mpLobbyMuteSpecCheck_ = nullptr;
   QPushButton *mpLobbySpellboxButton_ = nullptr;
   QTimer *mpSpellboxCountdownTimer_ = nullptr;
   QTimer *mpSyncDebounceTimer_ = nullptr;

@@ -106,6 +106,16 @@ public:
     // Enable dynamic slot assignment (for unbound peers sending SessionSetup with senderSlot == 0).
     void setDynamicSlotRange(std::uint8_t minSlot, std::uint8_t maxSlot);
     bool kickPeer(std::uint8_t peerSlot, std::string_view reason = "Removed by Host");
+    bool kickSpectator(std::uint8_t spectatorId, std::string_view reason = "Removed by Host");
+    bool broadcastServerChat(std::string_view message);
+    void setSpectatorChatMuted(bool muted) { spectatorChatMuted_ = muted; }
+    bool isSpectatorChatMuted() const { return spectatorChatMuted_; }
+    std::optional<QHostAddress> peerAddress(std::uint8_t peerSlot) const;
+    bool banAddress(const QHostAddress& address);
+    bool unbanAddress(const QHostAddress& address);
+    bool isAddressBanned(const QHostAddress& address) const;
+    std::vector<QString> bannedAddresses() const;
+    std::map<std::uint8_t, QString> spectatorNames() const;
     void resetForNewMatch();
     void setFaultConfig(const LockstepHostFaultConfig& faults);
     void setWanImpairment(const LockstepWanImpairmentConfig& wan);
@@ -245,6 +255,8 @@ private:
     std::map<QTcpSocket*, std::uint8_t> tcpSpectatorIds_;
     std::map<std::uint8_t, std::string> spectatorNames_;
     std::set<std::uint8_t> liveSpectatorIds_;
+    bool spectatorChatMuted_ = false;
+    std::set<QString> bannedIps_;
     std::optional<PendingSpectatorSync> activeSpectatorSync_;
     std::map<QTcpSocket*, std::uint8_t> tcpSocketSlots_;
     std::map<QTcpSocket*, QByteArray> tcpRxBuffers_;

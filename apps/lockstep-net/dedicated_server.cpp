@@ -459,6 +459,9 @@ void QtDedicatedLobbyServer::onPeerSessionControl(quint8 peerSlot, const QString
             sl.colourIndex = std::clamp(obj.value(QStringLiteral("c")).toInt(sl.colourIndex),
                                         0, 7);
             sl.handicap = std::clamp(obj.value(QStringLiteral("h")).toInt(sl.handicap), 0, 50);
+            if (config_.teamMode == 1 && obj.contains(QStringLiteral("t"))) {
+                sl.team = std::abs(obj.value(QStringLiteral("t")).toInt(sl.team)) % 2;
+            }
             broadcastLobbyState(QStringLiteral("sync"));
         }
         return;
@@ -625,6 +628,261 @@ void QtDedicatedLobbyServer::onSessionStarted() {
             .arg(seed_)
             .arg(connectedHumanCount())
             .arg(delayFrames_));
+}
+
+QString QtDedicatedLobbyServer::executeAdminCommand(const QString& commandLine) {
+    const QString trimmed = commandLine.trimmed();
+    if (trimmed.isEmpty()) {
+        return {};
+    }
+    const QStringList parts = trimmed.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    const QString cmd = parts.front().toLower();
+
+    if (cmd == QStringLiteral("help") || cmd == QStringLiteral("?")) {
+        return QStringLiteral(
+            "Commands: status | kick <slot> [reason] | kickspec <id> [reason] | "
+            "ban <slot|ip> [reason] | unban <ip> | bans | map <id> [name] | "
+            "teams <ffa|teams> | ai <0..7> | say <msg> | rematch | "
+            "mute-spectators <on|off> | quit");
+    }
+
+    if (cmd == QStringLiteral("status")) {
+        QStringList lines;
+        lines << QStringLiteral("Server: '%1' | State: %2 | Port: %3 | Map: %4 (%5) | Seed: %6 | Teams: %7 | SpecMute: %8")
+                     .arg(config_.gameName,
+                          inMatch_ ? QStringLiteral("IN_MATCH") : QStringLiteral("LOBBY"))
+                     .arg(listenPort())
+                     .arg(config_.mapName, config_.mapId)
+                     .arg(seed_)
+                     .arg(config_.teamMode == 1 ? QStringLiteral("TwoTeams") : QStringLiteral("FFA"),
+                          server_.isSpectatorChatMuted() ? QStringLiteral("ON")
+                                                         : QStringLiteral("OFF"));
+        if (!relayBridge_.roomCode().isEmpty()) {
+            lines << QStringLiteral("Relay Room Code: %1").arg(relayBridge_.roomCode());
+        }
+        lines << QStringLiteral("Players (%1/%2 human, %3 spectators):")
+                     .arg(connectedHumanCount())
+                     .arg(config_.maxPlayers)
+                     .arg(server_.spectatorCount());
+        for (int i = 0; i < kDedicatedLobbyMaxSlots; ++i) {
+            const auto& sl = slots_[static_cast<std::size_t>(i)];
+            if (!sl.active) {
+                continue;
+            }
+            const auto slotNum = static_cast<std::uint8_t>(i + 1);
+            const QString role = sl.human ? QStringLiteral("Human") : QStringLiteral("AI");
+            const QString readyStr =
+                (sl.human && readyPeers_.count(slotNum) != 0u) ? QStringLiteral(" [Ready]") : QString{};
+            const QString teamStr =
+                config_.teamMode == 1 ? QStringLiteral(" [T%1]").arg((sl.team % 2) + 1) : QString{};
+            const auto rtt = server_.peerRttMs(slotNum);
+            const QString rttStr =
+                rtt.has_value() ? QStringLiteral(" (%1 ms)").arg(*rtt) : QString{};
+            lines << QStringLiteral("  Slot %1: %2 (%3)%4%5%6")
+                         .arg(slotNum)
+                         .arg(sl.name, role, teamStr, readyStr, rttStr);
+        }
+        const auto specs = server_.spectatorNames();
+        for (const auto& [specId, spName] : specs) {
+            lines << QStringLiteral("  Spectator #%1: %2").arg(specId).arg(spName);
+        }
+        const auto bans = server_.bannedAddresses();
+        if (!bans.empty()) {
+            QStringList bList;
+            for (const auto& ip : bans) {
+                bList << ip;
+            }
+            lines << QStringLiteral("Banned IPs: %1").arg(bList.join(QStringLiteral(", ")));
+        }
+        return lines.join(QLatin1Char('\n'));
+    }
+
+    if (cmd == QStringLiteral("kick")) {
+        if (parts.size() < 2) {
+            return QStringLiteral("Usage: kick <slot 1..8> [reason]");
+        }
+        bool ok = false;
+        const int slot = parts[1].toInt(&ok);
+        if (!ok || slot < 1 || slot > kDedicatedLobbyMaxSlots) {
+            return QStringLiteral("Invalid slot '%1' (expected 1..8)").arg(parts[1]);
+        }
+        const QString reason =
+            parts.size() > 2 ? parts.mid(2).join(QLatin1Char(' ')) : QStringLiteral("Kicked by admin");
+        if (!server_.kickPeer(static_cast<std::uint8_t>(slot), reason.toStdString())) {
+            return QStringLiteral("No active player in slot %1").arg(slot);
+        }
+        Q_EMIT logMessage(QStringLiteral("Admin kicked slot %1 (%2)").arg(slot).arg(reason));
+        return QStringLiteral("Kicked slot %1 (%2)").arg(slot).arg(reason);
+    }
+
+    if (cmd == QStringLiteral("kickspec")) {
+        if (parts.size() < 2) {
+            return QStringLiteral("Usage: kickspec <spectatorId 1..8> [reason]");
+        }
+        bool ok = false;
+        const int sid = parts[1].toInt(&ok);
+        if (!ok || sid < 1 || sid > int(kMaxSpectators)) {
+            return QStringLiteral("Invalid spectator id '%1'").arg(parts[1]);
+        }
+        const QString reason =
+            parts.size() > 2 ? parts.mid(2).join(QLatin1Char(' ')) : QStringLiteral("Removed by admin");
+        if (!server_.kickSpectator(static_cast<std::uint8_t>(sid), reason.toStdString())) {
+            return QStringLiteral("No active spectator #%1").arg(sid);
+        }
+        Q_EMIT logMessage(QStringLiteral("Admin kicked spectator #%1 (%2)").arg(sid).arg(reason));
+        return QStringLiteral("Kicked spectator #%1").arg(sid);
+    }
+
+    if (cmd == QStringLiteral("ban")) {
+        if (parts.size() < 2) {
+            return QStringLiteral("Usage: ban <slot 1..8 | IP> [reason]");
+        }
+        const QString target = parts[1];
+        const QString reason =
+            parts.size() > 2 ? parts.mid(2).join(QLatin1Char(' ')) : QStringLiteral("Banned by admin");
+        bool isSlot = false;
+        const int slot = target.toInt(&isSlot);
+        if (isSlot && slot >= 1 && slot <= kDedicatedLobbyMaxSlots) {
+            const auto addr = server_.peerAddress(static_cast<std::uint8_t>(slot));
+            if (!addr.has_value()) {
+                return QStringLiteral("No connected player in slot %1").arg(slot);
+            }
+            (void)server_.banAddress(*addr);
+            (void)server_.kickPeer(static_cast<std::uint8_t>(slot), reason.toStdString());
+            Q_EMIT logMessage(
+                QStringLiteral("Admin banned slot %1 (%2)").arg(slot).arg(addr->toString()));
+            return QStringLiteral("Banned IP %1 (slot %2)").arg(addr->toString()).arg(slot);
+        }
+        QHostAddress parsed(target);
+        if (parsed.isNull()) {
+            return QStringLiteral("Invalid slot or IP address '%1'").arg(target);
+        }
+        (void)server_.banAddress(parsed);
+        // Kick any currently connected peers matching the banned IP.
+        for (std::uint8_t s = 1u; s <= kDedicatedLobbyMaxSlots; ++s) {
+            if (const auto pa = server_.peerAddress(s); pa && server_.isAddressBanned(*pa)) {
+                (void)server_.kickPeer(s, reason.toStdString());
+            }
+        }
+        Q_EMIT logMessage(QStringLiteral("Admin banned IP %1").arg(parsed.toString()));
+        return QStringLiteral("Banned IP %1").arg(parsed.toString());
+    }
+
+    if (cmd == QStringLiteral("unban")) {
+        if (parts.size() < 2) {
+            return QStringLiteral("Usage: unban <IP>");
+        }
+        QHostAddress parsed(parts[1]);
+        if (parsed.isNull()) {
+            return QStringLiteral("Invalid IP address '%1'").arg(parts[1]);
+        }
+        if (!server_.unbanAddress(parsed)) {
+            return QStringLiteral("IP %1 was not banned").arg(parsed.toString());
+        }
+        Q_EMIT logMessage(QStringLiteral("Admin unbanned IP %1").arg(parsed.toString()));
+        return QStringLiteral("Unbanned IP %1").arg(parsed.toString());
+    }
+
+    if (cmd == QStringLiteral("bans")) {
+        const auto bans = server_.bannedAddresses();
+        if (bans.empty()) {
+            return QStringLiteral("No banned IPs.");
+        }
+        QStringList out;
+        for (const auto& ip : bans) {
+            out << ip;
+        }
+        return QStringLiteral("Banned IPs: %1").arg(out.join(QStringLiteral(", ")));
+    }
+
+    if (cmd == QStringLiteral("map")) {
+        if (inMatch_) {
+            return QStringLiteral("Cannot change map while a match is in progress (run 'rematch' first)");
+        }
+        if (parts.size() < 2) {
+            return QStringLiteral("Usage: map <mapId> [mapName]");
+        }
+        config_.mapId = parts[1];
+        config_.mapName = parts.size() > 2 ? parts.mid(2).join(QLatin1Char(' ')) : parts[1];
+        broadcastLobbyState(QStringLiteral("sync"));
+        refreshLanBeacon();
+        Q_EMIT logMessage(QStringLiteral("Admin changed map to %1 (%2)").arg(config_.mapName, config_.mapId));
+        return QStringLiteral("Map changed to %1 (%2)").arg(config_.mapName, config_.mapId);
+    }
+
+    if (cmd == QStringLiteral("teams")) {
+        if (inMatch_) {
+            return QStringLiteral("Cannot change team mode while a match is in progress");
+        }
+        if (parts.size() < 2) {
+            return QStringLiteral("Usage: teams <ffa|teams>");
+        }
+        const QString modeArg = parts[1].toLower();
+        if (modeArg == QStringLiteral("teams") || modeArg == QStringLiteral("2v2") ||
+            modeArg == QStringLiteral("4v4")) {
+            config_.teamMode = 1;
+        } else if (modeArg == QStringLiteral("ffa")) {
+            config_.teamMode = 0;
+        } else {
+            return QStringLiteral("Unknown team mode '%1' (expected ffa or teams)").arg(parts[1]);
+        }
+        broadcastLobbyState(QStringLiteral("sync"));
+        return QStringLiteral("Team mode set to %1")
+            .arg(config_.teamMode == 1 ? QStringLiteral("TwoTeams") : QStringLiteral("FFA"));
+    }
+
+    if (cmd == QStringLiteral("ai")) {
+        if (inMatch_) {
+            return QStringLiteral("Cannot change AI fillers while a match is in progress");
+        }
+        if (parts.size() < 2) {
+            return QStringLiteral("Usage: ai <0..7>");
+        }
+        bool ok = false;
+        const int count = parts[1].toInt(&ok);
+        if (!ok || count < 0 || count > 7) {
+            return QStringLiteral("Invalid AI count '%1' (expected 0..7)").arg(parts[1]);
+        }
+        config_.aiFillers = count;
+        syncAiFillers();
+        broadcastLobbyState(QStringLiteral("sync"));
+        return QStringLiteral("AI fillers set to %1").arg(config_.aiFillers);
+    }
+
+    if (cmd == QStringLiteral("say")) {
+        if (parts.size() < 2) {
+            return QStringLiteral("Usage: say <message>");
+        }
+        const QString msg = parts.mid(1).join(QLatin1Char(' '));
+        (void)server_.broadcastServerChat(msg.toStdString());
+        return QStringLiteral("Broadcast: [Server]: %1").arg(msg);
+    }
+
+    if (cmd == QStringLiteral("rematch")) {
+        resetLobbyForNextMatch(/*notifyPeers=*/true);
+        return QStringLiteral("Lobby reset for rematch (seed=%1)").arg(seed_);
+    }
+
+    if (cmd == QStringLiteral("mute-spectators") || cmd == QStringLiteral("mutespec")) {
+        bool nextMuted = !server_.isSpectatorChatMuted();
+        if (parts.size() >= 2) {
+            const QString arg = parts[1].toLower();
+            if (arg == QStringLiteral("on") || arg == QStringLiteral("1") ||
+                arg == QStringLiteral("true")) {
+                nextMuted = true;
+            } else if (arg == QStringLiteral("off") || arg == QStringLiteral("0") ||
+                       arg == QStringLiteral("false")) {
+                nextMuted = false;
+            } else {
+                return QStringLiteral("Usage: mute-spectators <on|off>");
+            }
+        }
+        server_.setSpectatorChatMuted(nextMuted);
+        return QStringLiteral("Spectator chat muted: %1")
+            .arg(nextMuted ? QStringLiteral("ON") : QStringLiteral("OFF"));
+    }
+
+    return QStringLiteral("Unknown command '%1' (type 'help')").arg(cmd);
 }
 
 } // namespace mnm::net

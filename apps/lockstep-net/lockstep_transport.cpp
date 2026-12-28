@@ -118,6 +118,18 @@ void QtLockstepHostServer::setDynamicSlotRange(std::uint8_t minSlot, std::uint8_
     }
 }
 
+QString canonicalIpKey(const QHostAddress& addr) {
+    if (addr.isNull()) {
+        return {};
+    }
+    bool ok = false;
+    const quint32 v4 = addr.toIPv4Address(&ok);
+    if (ok) {
+        return QHostAddress(v4).toString();
+    }
+    return addr.toString().toLower();
+}
+
 void QtLockstepHostServer::setPeerTeam(std::uint8_t peerSlot, std::int8_t team) {
     if (peerSlot < 1u || peerSlot > kPe32LockstepMaxPeers) {
         return;
@@ -156,6 +168,84 @@ bool QtLockstepHostServer::kickPeer(std::uint8_t peerSlot, std::string_view reas
     (void)sendSessionControlToPeer(peerSlot, json);
     synthesizePeerDisconnect(peerSlot, /*timedOut=*/false);
     return true;
+}
+
+bool QtLockstepHostServer::kickSpectator(std::uint8_t spectatorId, std::string_view reason) {
+    const auto it = spectatorSockets_.find(spectatorId);
+    if (it == spectatorSockets_.end()) {
+        return false;
+    }
+    QTcpSocket* sock = it->second;
+    spectatorSockets_.erase(it);
+    spectatorNames_.erase(spectatorId);
+    liveSpectatorIds_.erase(spectatorId);
+    if (activeSpectatorSync_ && activeSpectatorSync_->specId == spectatorId) {
+        activeSpectatorSync_.reset();
+    }
+    if (sock) {
+        tcpSpectatorIds_.erase(sock);
+        tcpRxBuffers_.erase(sock);
+        sock->disconnect(this);
+        sendDirectRejectAndClose(std::nullopt, sock, reason);
+        sock->deleteLater();
+    }
+    Q_EMIT spectatorDisconnected(spectatorId);
+    return true;
+}
+
+bool QtLockstepHostServer::broadcastServerChat(std::string_view message) {
+    if (!isListening() || message.empty()) {
+        return false;
+    }
+    Pe32LockstepPacket chat;
+    chat.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientChatMessage);
+    chat.senderSlot = 0;
+    chat.text = pe32FormatChatLine("Server", message);
+    broadcastPacket(chat);
+    return true;
+}
+
+std::optional<QHostAddress> QtLockstepHostServer::peerAddress(std::uint8_t peerSlot) const {
+    if (const auto it = tcpPeers_.find(peerSlot); it != tcpPeers_.end() && it->second) {
+        return it->second->peerAddress();
+    }
+    if (const auto it = udpPeers_.find(peerSlot); it != udpPeers_.end()) {
+        return it->second.address;
+    }
+    return std::nullopt;
+}
+
+bool QtLockstepHostServer::banAddress(const QHostAddress& address) {
+    const QString key = canonicalIpKey(address);
+    if (key.isEmpty()) {
+        return false;
+    }
+    return bannedIps_.insert(key).second;
+}
+
+bool QtLockstepHostServer::unbanAddress(const QHostAddress& address) {
+    const QString key = canonicalIpKey(address);
+    if (key.isEmpty()) {
+        return false;
+    }
+    return bannedIps_.erase(key) > 0u;
+}
+
+bool QtLockstepHostServer::isAddressBanned(const QHostAddress& address) const {
+    const QString key = canonicalIpKey(address);
+    return !key.isEmpty() && bannedIps_.find(key) != bannedIps_.end();
+}
+
+std::vector<QString> QtLockstepHostServer::bannedAddresses() const {
+    return std::vector<QString>(bannedIps_.begin(), bannedIps_.end());
+}
+
+std::map<std::uint8_t, QString> QtLockstepHostServer::spectatorNames() const {
+    std::map<std::uint8_t, QString> out;
+    for (const auto& [id, name] : spectatorNames_) {
+        out[id] = QString::fromStdString(name);
+    }
+    return out;
 }
 
 void QtLockstepHostServer::resetForNewMatch() {
@@ -501,6 +591,10 @@ void QtLockstepHostServer::onUdpReadyRead() {
         }
         ++stats_.rxPackets;
         const UdpEndpoint ep{dg.senderAddress(), static_cast<std::uint16_t>(dg.senderPort())};
+        if (isAddressBanned(ep.address)) {
+            ++stats_.rejectedPackets;
+            continue;
+        }
 
         if (mode_ == LockstepNetMode::Hybrid) {
             // Hybrid UDP only accepts:
@@ -565,6 +659,13 @@ void QtLockstepHostServer::onTcpNewConnection() {
     while (tcpServer_ && tcpServer_->hasPendingConnections()) {
         QTcpSocket* sock = tcpServer_->nextPendingConnection();
         if (!sock) {
+            continue;
+        }
+        if (isAddressBanned(sock->peerAddress())) {
+            ++stats_.rejectedPackets;
+            Q_EMIT packetRejected(QStringLiteral("rejected connection from banned IP"));
+            sendDirectRejectAndClose(std::nullopt, sock, "Banned from this server");
+            sock->deleteLater();
             continue;
         }
         if (tcpRxBuffers_.size() >= kMaxTcpConnections) {
@@ -851,6 +952,33 @@ void QtLockstepHostServer::handleIncomingPacket(const Pe32LockstepPacket& packet
                         tcpFrom, static_cast<std::uint8_t>(kSpectatorSnapshotFlag | specId), pong);
                     return;
                 }
+            }
+            if (effectivePacket.opcode ==
+                    static_cast<std::uint8_t>(Pe32LockstepOpcode::HostChatBroadcast) &&
+                effectivePacket.targetFrame == 0u && liveSpectatorIds_.count(specId) != 0u) {
+                if (spectatorChatMuted_) {
+                    Pe32LockstepPacket notice;
+                    notice.opcode =
+                        static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientChatMessage);
+                    notice.senderSlot = 0;
+                    notice.text = "[System]: Spectator chat is muted by Host";
+                    (void)sendTcpPacketToSocket(
+                        tcpFrom, static_cast<std::uint8_t>(kSpectatorSnapshotFlag | specId),
+                        notice);
+                    return;
+                }
+                const auto nameIt = spectatorNames_.find(specId);
+                const std::string spName =
+                    (nameIt != spectatorNames_.end() && !nameIt->second.empty())
+                        ? nameIt->second
+                        : ("Spectator " + std::to_string(specId));
+                Pe32LockstepPacket spChat;
+                spChat.opcode =
+                    static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientChatMessage);
+                spChat.senderSlot = 0;
+                spChat.text = "[Spectator] " + pe32FormatChatLine(spName, effectivePacket.text);
+                broadcastPacket(spChat);
+                return;
             }
             // Spectators are strictly read-only: ignore/reject any player command opcodes.
             ++stats_.rejectedPackets;

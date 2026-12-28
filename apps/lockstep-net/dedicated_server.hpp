@@ -68,6 +68,7 @@ public:
     int spectatorCount() const { return server_.spectatorCount(); }
     const QString& relayRoomCode() const { return relayBridge_.roomCode(); }
     const NatPortMapResult& natPortMapResult() const { return natMapper_.result(); }
+    QString executeAdminCommand(const QString& commandLine);
 
     void setWanImpairment(const LockstepWanImpairmentConfig& wan) {
         server_.setWanImpairment(wan);

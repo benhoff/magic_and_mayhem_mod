@@ -9,12 +9,17 @@
 #include <QHostAddress>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSocketNotifier>
 #include <QTimer>
 
 #include <algorithm>
 #include <cstdint>
 #include <iostream>
+#include <memory>
 #include <string>
+#if !defined(_WIN32)
+#include <unistd.h>
+#endif
 
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
@@ -41,6 +46,7 @@ int main(int argc, char** argv) {
     parser.addOption({"wan-jitter-ms", "Simulated WAN +/- jitter ms", "ms", "0"});
     parser.addOption({"wan-udp-loss-pct", "Simulated WAN UDP packet loss %", "pct", "0"});
     parser.addOption({"wan-udp-reorder-pct", "Simulated WAN UDP reorder %", "pct", "0"});
+    parser.addOption({"admin-stdin", "Enable interactive admin console commands on stdin"});
     parser.addOption({"timeout-ms", "Auto-exit timeout ms (0 runs persistently)", "ms", "0"});
     parser.process(app);
 
@@ -109,6 +115,38 @@ int main(int argc, char** argv) {
     std::cout << "READY port=" << server.listenPort()
               << " udp=" << (server.isHybridUdpListening() ? 1 : 0)
               << " discovery=" << cfg.lanDiscoveryPort << std::endl;
+
+#if !defined(_WIN32)
+    std::unique_ptr<QSocketNotifier> stdinNotifier;
+    const bool enableAdminStdin = parser.isSet("admin-stdin") || (::isatty(STDIN_FILENO) != 0);
+    if (enableAdminStdin) {
+        stdinNotifier = std::make_unique<QSocketNotifier>(STDIN_FILENO, QSocketNotifier::Read);
+        QObject::connect(stdinNotifier.get(), &QSocketNotifier::activated, &app, [&]() {
+            std::string line;
+            if (!std::getline(std::cin, line)) {
+                stdinNotifier->setEnabled(false);
+                if (parser.isSet("admin-stdin")) {
+                    app.quit();
+                }
+                return;
+            }
+            const QString qline = QString::fromStdString(line).trimmed();
+            if (qline.isEmpty()) {
+                return;
+            }
+            if (qline.compare(QStringLiteral("quit"), Qt::CaseInsensitive) == 0 ||
+                qline.compare(QStringLiteral("exit"), Qt::CaseInsensitive) == 0) {
+                std::cout << "ADMIN Shutting down server." << std::endl;
+                app.quit();
+                return;
+            }
+            const QString reply = server.executeAdminCommand(qline);
+            if (!reply.isEmpty()) {
+                std::cout << "ADMIN " << reply.toStdString() << std::endl;
+            }
+        });
+    }
+#endif
 
     const int timeoutMs = parser.value("timeout-ms").toInt();
     if (timeoutMs > 0) {
