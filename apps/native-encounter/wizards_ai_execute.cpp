@@ -404,17 +404,63 @@ void WizardFrame::maintainWizardStrategicDefense(cs::NativeWizardController &v) 
                                           pauseMovementForCast);
 
   // 3. When the wizard is not about to run unified select() on this tick (e.g.,
-  //    during a post-cast pacing hold v.active->issued or before v.nextThink),
-  //    still re-evaluate Kind 10 / 12 / 13 defense on cadence so bosses react
-  //    to threats/detection between casts.
+  //    during a post-cast pacing hold v.active->issued, a 40-tick Brain 1
+  //    ManaReserve hold, or before v.nextThink), keep running Brain 0 strategic
+  //    movement/defense independently of Brain 1 (Chaos.exe 0x0051ed96 Brain 0
+  //    vs 0x0051edc2 Brain 1).
   if (!pauseMovementForCast && (v.active.has_value() || s.tick < v.nextThink)) {
     const unsigned cadence = std::max(
         1u, unsigned(profile.aiDecisionProfile.effectiveCadenceTicks(4u)));
+    const bool pe32Brain0Wizard =
+        s.economy.originalRules && c.native.ownerSources &&
+        c.native.ownerSources->expandedPool;
+    const bool isManaReserveHold =
+        v.active && v.active->spell == 0u && v.active->issued;
     if (s.tick % cadence == (1u % cadence)) {
-      if (const auto def =
-              evaluateBestWizardStrategicDefense(c, profile, v.actor)) {
+      bool allowPassive = false;
+      if (pe32Brain0Wizard && isManaReserveHold && s.tick > 2u) {
+        bool hasOwnedSquad = false;
+        for (const auto &other : c.world.creatures) {
+          if (other.ai.slot != v.actor && living(other) &&
+              other.ai.owner == w.ai.owner && !m::isWizardKind(other.ai.kind)) {
+            hasOwnedSquad = true;
+            break;
+          }
+        }
+        bool manaStarved = false;
+        if (v.actor < s.admission.resource.size()) {
+          const unsigned res = s.admission.resource.at(v.actor);
+          if (res == 0u) {
+            manaStarved = true;
+          } else if (v.spellbook.enabled) {
+            unsigned minCostFp8 = UINT32_MAX;
+            for (unsigned sp = 0u;
+                 sp < v.spellbook.innateSpells.size() &&
+                 sp < s.admission.spells.size();
+                 ++sp) {
+              if (!v.spellbook.innateSpells[sp])
+                continue;
+              const unsigned cost = s.admission.spells[sp].cost;
+              if (cost > 0u)
+                minCostFp8 = std::min(minCostFp8, cost * 256u);
+            }
+            if (minCostFp8 != UINT32_MAX && res < minCostFp8)
+              manaStarved = true;
+          }
+        }
+        allowPassive = !hasOwnedSquad || manaStarved;
+      }
+      if (const auto def = evaluateBestWizardStrategicDefense(
+              c, profile, v.actor, allowPassive,
+              pe32Brain0Wizard && isManaReserveHold)) {
         (void)installWizardStrategicDefense(c, profile, commands, v.actor, *def);
       }
+    } else if (pe32Brain0Wizard && isManaReserveHold && s.tick > 1u) {
+      // Exact Chaos.exe Brain 0 (0x0042888a): during Brain 1's 40-tick
+      // ManaReserve hold, Brain 0 still sweeps idle wizard sources every tick
+      // (TaskKind 0 fallback ConsiderCandidate draw on shared 0x006a29d8) while
+      // heavier multi-tick regional probes complete on the 4-tick cadence above.
+      (void)m::nextRandom(c.native.ownerSources->storage.sources.random);
     }
   }
 }

@@ -267,15 +267,22 @@ WizardTacticalContext::WizardTacticalContext(
     const cs::NativeWizardController &vIn,
     const std::function<int(unsigned actor, unsigned spell, unsigned count)> &waitFnIn,
     const std::function<bool(unsigned source, unsigned target)> &clearShotFnIn,
-    m::RandomState *brainRngIn)
+    m::RandomState *brainRngIn, int maxStandSearchExpansions)
     : c(cIn), profile(profileIn), v(vIn), s(*cIn.native.wizards),
       wizard(cIn.world.creatures.at(vIn.actor)), owner(wizard.ai.owner),
       waitFn(waitFnIn), clearShotFn(clearShotFnIn),
       brainRng(brainRngIn),
       aiSlots(profileIn.aiDecisionProfile.pe32Slots),
       metricsCache(cIn.world.creatures.size()) {
-  if (brainRng)
-    standSearchBudget = 40;
+  if (maxStandSearchExpansions >= 0) {
+    standSearchBudget = maxStandSearchExpansions;
+  } else if (brainRng) {
+    // Exact Chaos.exe 0x0046b5d3 (AI_timelimit/2 = 15) -> 0x00415c9d (15/2 = 7
+    // planning units/tick) -> 0x0040b1e7 / 0x004ec76a (1 unit per expanded node):
+    // cap stand-search expansions to 7 (down from 40) so Brain 1 stand probes
+    // match Chaos.exe's ~30-50 R250 draws/tick instead of 150-230 draw bursts.
+    standSearchBudget = 7;
+  }
   cachedSpellWait.fill(-2);
   std::vector<game::Pe32ManaInventorySlot> manaInv;
   manaInv.reserve(wizard.inventory.size());
@@ -720,7 +727,7 @@ ResolvedStand WizardTacticalContext::resolveSpellStand(
       [&]() { return m::nextRandom(standRngRef); });
   standSearchBudget = std::max(0, standSearchBudget - res.expanded);
   if (res.expanded > 0)
-    brainCostUnits += (res.expanded + 5) / 6; // Exact 0x0042efaa (~6 expansions/unit, 40/tick)
+    brainCostUnits += (res.expanded + 5) / 6;
   if (res.paused || !res.found)
     return {};
   return {true, m::Cell{res.stand.x, res.stand.y, res.stand.z}, res.travelTicks};
@@ -1030,7 +1037,8 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     const cs::NativeWizardController &v,
     const std::function<int(unsigned actor, unsigned spell, unsigned count)> &waitFn,
     const std::function<bool(unsigned source, unsigned target)> &clearShotFn,
-    int *outBrainCostUnits, cs::model::RandomState *brainRng) {
+    int *outBrainCostUnits, cs::model::RandomState *brainRng,
+    int maxStandSearchExpansions) {
   using namespace strategic_detail;
   const auto &wizard = c.world.creatures.at(v.actor);
   if (!living(wizard)) {
@@ -1039,7 +1047,8 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     return std::nullopt;
   }
 
-  WizardTacticalContext ctx(c, profile, v, waitFn, clearShotFn, brainRng);
+  WizardTacticalContext ctx(c, profile, v, waitFn, clearShotFn, brainRng,
+                            maxStandSearchExpansions);
   if (ctx.brainRng) {
     // Exact Chaos.exe 0x004239ff..0x00423a5c (AIRandomness) at Brain 1 start:
     // roll once against 0x006a29d8 in Campaign (gameMode == 0) when an active

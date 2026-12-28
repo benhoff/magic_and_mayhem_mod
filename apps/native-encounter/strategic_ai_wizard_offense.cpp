@@ -460,9 +460,15 @@ void evaluateEnemyAreaAndTerrainSpells(WizardTacticalContext &ctx, unsigned eid)
             ctx.profile.navigationSeal.empty() ? c.world.dimensions
                                                : m::Extent{0, 0, 0}))
       continue;
+    const bool targetUndead =
+        (e.ai.physical != 0u) ||
+        (e.ai.type < ctx.profile.native.types.size() &&
+         ctx.profile.native.types[e.ai.type].isUndead);
     if (aoeSpell == 81u && enemyWizard)
       continue;
-    if (aoeSpell == 38u && e.block723 != 0u)
+    if (aoeSpell == 38u && (e.block723 != 0u || !targetUndead))
+      continue;
+    if (aoeSpell == 65u && targetUndead)
       continue;
     int buryPower = 35;
     int buryFalloff = 3;

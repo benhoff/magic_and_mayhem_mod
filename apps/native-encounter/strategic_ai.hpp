@@ -28,7 +28,7 @@ bool wizardNeedsEmergencyHazardEscape(const cs::Continuation &c, unsigned actor)
 
 std::optional<cs::NativeStrategicCandidate> evaluateBestWizardStrategicDefense(
     cs::Continuation &c, const Profile &profile, unsigned actor,
-    bool allowPassive = false);
+    bool allowPassive = false, bool useBrainRng = false);
 
 bool hasActiveWizardStrategicDefense(const cs::Continuation &c, unsigned actor,
                                      unsigned *outKind = nullptr,
@@ -77,6 +77,7 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     const std::function<int(unsigned actor, unsigned spell, unsigned count)> &waitFn,
     const std::function<bool(unsigned source, unsigned target)> &clearShotFn,
     int *outBrainCostUnits = nullptr,
-    cs::model::RandomState *brainRng = nullptr);
+    cs::model::RandomState *brainRng = nullptr,
+    int maxStandSearchExpansions = -1);
 
 } // namespace mnm::encounter

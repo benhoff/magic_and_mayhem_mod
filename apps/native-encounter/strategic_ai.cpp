@@ -86,7 +86,7 @@ bool wizardNeedsEmergencyHazardEscape(const cs::Continuation &c, unsigned actor)
 
 std::optional<cs::NativeStrategicCandidate> evaluateBestWizardStrategicDefense(
     cs::Continuation &c, const Profile &profile, unsigned actor,
-    bool allowPassive) {
+    bool allowPassive, bool useBrainRng) {
   if (!c.native.wizards || !c.native.wizards->strategic.enabled ||
       actor >= c.world.creatures.size())
     return std::nullopt;
@@ -97,6 +97,41 @@ std::optional<cs::NativeStrategicCandidate> evaluateBestWizardStrategicDefense(
     return std::nullopt;
   auto cands = evaluateStrategicCandidatesForMembers(
       c, profile, unsigned(w.ai.owner), {actor}, true, allowPassive);
+  // Exact Chaos.exe Brain 0 (0x0051ed96 -> 0x0042888a ConsiderCandidate):
+  // Every Brain 0 wizard planning sweep considers TaskKind 0 Fallback (-1.0f)
+  // plus any emitted strategic candidates on shared 0x006a29d8 PRNG.
+  if (useBrainRng && c.native.ownerSources && c.native.ownerSources->expandedPool &&
+      c.native.wizards->economy.originalRules) {
+    auto &brainRng = c.native.ownerSources->storage.sources.random;
+    float bestVal = -2.0f;
+    unsigned ties = 0u;
+    std::optional<cs::NativeStrategicCandidate> chosen;
+    auto considerVal = [&](float val,
+                           const cs::NativeStrategicCandidate *cand) {
+      if (bestVal <= val) {
+        if (bestVal < val)
+          ties = 0u;
+        ++ties;
+        if ((m::nextRandom(brainRng) & 0x7fffffffu) % ties == 0u) {
+          bestVal = val;
+          if (cand)
+            chosen = *cand;
+          else
+            chosen.reset();
+        }
+      }
+    };
+    considerVal(-1.0f, nullptr);
+    const bool anyEmergency = std::any_of(
+        cands.begin(), cands.end(),
+        [](const auto &cand) { return cand.emergency; });
+    for (const auto &cand : cands) {
+      if (anyEmergency && !cand.emergency)
+        continue;
+      considerVal(std::clamp(cand.score, -1.0f, 1.0f), &cand);
+    }
+    return chosen;
+  }
   if (cands.empty())
     return std::nullopt;
   return *std::max_element(cands.begin(), cands.end(),

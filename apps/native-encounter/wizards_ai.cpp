@@ -312,6 +312,11 @@ void WizardFrame::selectFullTacticalWizardPlan(cs::NativeWizardController &v,
   m::RandomState *brainRng =
       c.native.ownerSources ? &c.native.ownerSources->storage.sources.random
                             : nullptr;
+  // Exact Chaos.exe 0x0046b5d3 (AI_timelimit/2 = 15) + 0x00415c9d (7 planning
+  // units/tick) + 0x0040b1e7 (min(*taskGrant, brain1Remaining)): cap steady-state
+  // stand-search expansions to Brain 1's remaining per-tick budget (<= 7).
+  const int standSearchCap =
+      pe32Brain1Budget ? std::max(0, brain1UnitsLeft) : -1;
   // Save RNG before planning when Brain 1 multi-tick retention might defer
   // commit to a subsequent tick, so deferred ticks do not consume commit-tick
   // 0x006a29d8 draws early (matching Chaos.exe where deferred tasks evaluate
@@ -324,7 +329,7 @@ void WizardFrame::selectFullTacticalWizardPlan(cs::NativeWizardController &v,
       c, profile, v,
       [&](unsigned a, unsigned sp, unsigned cnt) { return wait(a, sp, cnt); },
       [&](unsigned src, unsigned tgt) { return clearShot(src, tgt); },
-      &brainCostUnits, brainRng);
+      &brainCostUnits, brainRng, standSearchCap);
   // Exact Chaos.exe Brain 1 multi-tick notional planning budget:
   // chaos.cfg AI_timelimit = 30 -> 15 for Brain 1 (0x0046b5e3) -> 7 planning units/tick
   // (0x00415c40). When a wizard's Brain 1 sweep consumes >= 7 planning units, the owner

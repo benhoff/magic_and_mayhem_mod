@@ -489,7 +489,8 @@ struct WizardTacticalContext {
       const cs::NativeWizardController &vIn,
       const std::function<int(unsigned actor, unsigned spell, unsigned count)> &waitFnIn,
       const std::function<bool(unsigned source, unsigned target)> &clearShotFnIn,
-      m::RandomState *brainRngIn = nullptr);
+      m::RandomState *brainRngIn = nullptr,
+      int maxStandSearchExpansions = -1);
 
   int spellWaitOf(unsigned spell) const;
   void considerBaseline(float score);

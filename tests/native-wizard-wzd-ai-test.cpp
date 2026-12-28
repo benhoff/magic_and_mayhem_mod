@@ -5265,6 +5265,172 @@ void testVisualParityFinal3AiRegressionChecks(
   }
 }
 
+void testOwnerBrainWave3StandBudgetAndManaReserveBrain0Parity(
+    const std::filesystem::path &installRoot) {
+  auto countDraws = [](const cs::model::RandomState &before,
+                       const cs::model::RandomState &after) -> unsigned {
+    auto cur = before;
+    for (unsigned n = 0; n < 4096u; ++n) {
+      if (cur == after)
+        return n;
+      (void)cs::model::nextRandom(cur);
+    }
+    return 4096u;
+  };
+
+  // 1. Exact Chaos.exe 0x00455836 (Bury) & 0x00410390 (Pestilence) undead pre-filter:
+  //    Bury must skip stand search for living non-undead targets, and Pestilence
+  //    must skip stand search for undead targets.
+  {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {10u, 11u};
+    req.initialGuards = {{11u, 0u}, {10u, 1u}}; // slot 2 = owner 0 Skeleton (11 = undead)
+    req.poolCapacity = 8u;
+    req.startingMana = 120u;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.humanPlayer = true;
+    const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    auto live = createLive(profile, 31u);
+    live.mutate([](cs::Continuation &c) {
+      c.native.wizards->economy.originalRules = true;
+      auto &w1 = c.world.creatures[1];
+      const auto dims = c.world.dimensions;
+      const int maxX = std::max(4, dims.x - 4);
+      // Place human wizard (slot 0, living) and Skeleton (slot 2, undead)
+      // just outside cast range (~11 tiles away, inside 5-tile stand-search band).
+      c.world.creatures[0].ai.position = {
+          std::clamp(w1.ai.position.x + 11, 2, maxX), w1.ai.position.y,
+          w1.ai.position.z};
+      c.world.creatures[2].ai.position = {
+          std::clamp(w1.ai.position.x + 11, 2, maxX),
+          std::clamp(w1.ai.position.y + 1, 2, std::max(4, dims.y - 4)),
+          w1.ai.position.z};
+      c.world.creatures[0].ai.visible[1] = 30;
+      c.world.creatures[2].ai.visible[1] = 0; // hide undead for Bury living-only check
+      auto &ctrl = c.native.wizards->controllers[1];
+      ctrl.learned.fill(false);
+      ctrl.learned[38u] = true; // Bury only
+      ctrl.spellbook.enabled = true;
+      ctrl.spellbook.innateSpells.fill(false);
+      ctrl.spellbook.innateSpells[38u] = true;
+    });
+    auto zeroWait = [](unsigned, unsigned, unsigned) { return 0; };
+    auto clearLos = [](unsigned, unsigned) { return true; };
+    {
+      const auto &c = live.continuation();
+      auto rng = cs::model::seedRandom(12345u);
+      const auto before = rng;
+      int cost = 0;
+      (void)selectFullWizardTacticalPlan(c, profile, c.native.wizards->controllers[1],
+                                         zeroWait, clearLos, &cost, &rng);
+      const unsigned draws = countDraws(before, rng);
+      require(draws <= 4u,
+              "0x00455836: Bury must not waste stand-search Brain PRNG draws on living non-undead enemies");
+    }
+    // Now flip visibility: hide living wizard (slot 0), show undead Skeleton (slot 2),
+    // and test Pestilence (65) only.
+    live.mutate([](cs::Continuation &c) {
+      c.world.creatures[0].ai.visible[1] = 0;
+      c.world.creatures[2].ai.visible[1] = 30;
+      auto &ctrl = c.native.wizards->controllers[1];
+      ctrl.learned.fill(false);
+      ctrl.learned[65u] = true; // Pestilence only
+      ctrl.spellbook.innateSpells.fill(false);
+      ctrl.spellbook.innateSpells[65u] = true;
+    });
+    {
+      const auto &c = live.continuation();
+      auto rng = cs::model::seedRandom(12345u);
+      const auto before = rng;
+      int cost = 0;
+      (void)selectFullWizardTacticalPlan(c, profile, c.native.wizards->controllers[1],
+                                         zeroWait, clearLos, &cost, &rng);
+      const unsigned draws = countDraws(before, rng);
+      require(draws <= 4u,
+              "0x00410390: Pestilence must not waste stand-search Brain PRNG draws on undead enemies");
+    }
+
+    // 2. Exact Chaos.exe 0x0046b5d3 / 0x00415c9d / 0x0040b1e7: Brain 1 stand-search
+    //    expansion budget cap bounds steady-state (<= 7) and default (<= 15) R250 draws.
+    live.mutate([](cs::Continuation &c) {
+      c.world.creatures[0].ai.visible[1] = 30;
+      c.world.creatures[2].ai.visible[1] = 0;
+      auto &ctrl = c.native.wizards->controllers[1];
+      ctrl.learned.fill(false);
+      ctrl.learned[71u] = true; // Fireball
+      ctrl.spellbook.innateSpells.fill(false);
+      ctrl.spellbook.innateSpells[71u] = true;
+    });
+    {
+      const auto &c = live.continuation();
+      auto noLos = [](unsigned, unsigned) { return false; };
+      auto rng7 = cs::model::seedRandom(777u);
+      const auto b7 = rng7;
+      int cost7 = 0;
+      (void)selectFullWizardTacticalPlan(c, profile, c.native.wizards->controllers[1],
+                                         zeroWait, noLos, &cost7, &rng7, 7);
+      const unsigned draws7 = countDraws(b7, rng7);
+      auto rngDef = cs::model::seedRandom(777u);
+      const auto bDef = rngDef;
+      int costDef = 0;
+      (void)selectFullWizardTacticalPlan(c, profile, c.native.wizards->controllers[1],
+                                         zeroWait, noLos, &costDef, &rngDef, -1);
+      const unsigned drawsDef = countDraws(bDef, rngDef);
+      require(draws7 <= 70u && drawsDef <= 150u,
+              "0x0046b5d3: Brain 1 stand-search cap must bound R250 draws (<=7 steady-state, <=15 default)");
+    }
+  }
+
+  // 3. Exact Chaos.exe 0x0051ed96 (Brain 0) vs 0x0051edc2 (Brain 1):
+  //    When Brain 1 installs a 40-tick ManaReserve hold on an AI wizard, Brain 0
+  //    must continue sweeping that wizard every tick rather than flatlining at 0 draws.
+  {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {10u, 11u};
+    req.initialGuards = {{10u, 0u}, {10u, 1u}};
+    req.poolCapacity = 8u;
+    req.startingMana = 0u;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.humanPlayer = true;
+    const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    auto live = createLive(profile, 41u);
+    live.mutate([](cs::Continuation &c) {
+      c.native.wizards->economy.originalRules = true;
+      c.native.wizards->admission.resource[1] = 0u;
+      c.world.creatures[0].ai.visible[1] = 0;
+      c.world.creatures[2].ai.visible[1] = 0;
+      c.world.creatures[3].ai.active = false;
+      c.world.creatures[3].ai.health = 0u;
+      cs::updateNativeWorldPlannerSources(c);
+    });
+    (void)live.step(); // tick 1 installs 40-tick ManaReserve hold on wizard 1
+    {
+      const auto &ctrl = live.continuation().native.wizards->controllers[1];
+      require(ctrl.active.has_value() && ctrl.active->spell == 0u &&
+                  ctrl.active->issued && ctrl.active->expires > 30u,
+              "0-mana AI wizard installs 40-tick Brain 1 ManaReserve hold on tick 1");
+    }
+    unsigned activeBrain0Ticks = 0u;
+    for (int t = 2; t <= 11; ++t) {
+      const auto before =
+          live.continuation().native.ownerSources->storage.sources.random;
+      (void)live.step();
+      const auto after =
+          live.continuation().native.ownerSources->storage.sources.random;
+      if (countDraws(before, after) >= 1u)
+        ++activeBrain0Ticks;
+    }
+    require(activeBrain0Ticks == 10u,
+            "0x0051ed96: Brain 0 must remain active every tick during Brain 1's 40-tick ManaReserve hold");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -5299,6 +5465,7 @@ int main(int argc, char **argv) try {
   testMidBattleSavedWorldRestoreParity(installRoot);
   testBrain1SummonBudgetThreatAndMovingBuffParity(installRoot);
   testVisualParityFinal3AiRegressionChecks(installRoot);
+  testOwnerBrainWave3StandBudgetAndManaReserveBrain0Parity(installRoot);
   std::cout << "native-wizard-wzd-ai-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {
