@@ -546,6 +546,17 @@ def classify_sim_prng_diff(
             and str(pd.get("instance", "")).lower() == "0x006e1ac8"
             and str(pd.get("callerVa", "")).lower() in ai_idle_callers
         )
+        prng_div_callers_at_t = {
+            str(c).lower()
+            for d in first_divs_at_t
+            if d.get("category") == "prng"
+            for c in (d.get("wineCallers") or [])
+        }
+        has_ai_shared_prng_cascade_at_t = (
+            has_ai_actor_div_at_t
+            and bool(prng_div_callers_at_t)
+            and prng_div_callers_at_t.issubset(ai_idle_callers)
+        )
         non_prng_divs_at_t = any(d.get("category") != "prng" for d in first_divs_at_t)
         def _is_cbrain_command_evt_only(div: dict[str, Any]) -> bool:
             if not cbrain_goal_prng_present:
@@ -567,6 +578,24 @@ def classify_sim_prng_diff(
                     d.get("field") in ("behavior", "action", "airborne", "manaFp8", "targetSlot", "cell", "fine")
                     or (d.get("field") == "statusMask" and has_effect_div_at_t)
                     or (d.get("field") == "presence" and has_ai_spell_cast_at_t)
+                )
+            )
+            or (
+                # When a rival AI actor diverges on first_tick (e.g. OwnerBrain issuing
+                # beh=3 AttackTarget) and skips/changes shared 0x006e1ac8 FindTarget
+                # (0x0051674a) or IdleFidget (0x0050dbee) draws, higher-slot actors
+                # ticked later on that same tick inherit the shifted tie-break PRNG
+                # (targetSlot or idle-fidget action 1 <-> 6; e.g. Medieval_R10 sav66).
+                has_ai_shared_prng_cascade_at_t
+                and d.get("category") == "actor"
+                and (
+                    (d.get("field") == "targetSlot" and "0x0051674a" in prng_div_callers_at_t)
+                    or (
+                        d.get("field") == "action"
+                        and "0x0050dbee" in prng_div_callers_at_t
+                        and d.get("wine") in (1, 6)
+                        and d.get("native") in (1, 6)
+                    )
                 )
             )
             or (

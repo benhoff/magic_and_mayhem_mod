@@ -4859,6 +4859,10 @@ CampaignMissionSession::applyOriginalSavedWorld(
 
   // 5. Restore door open/closed/unlocked states from Map::Save (0x00501a60) cells.
   restoreSavedDoorStates(savedWorld, report);
+  // Exact Chaos.exe 0x0056094c: re-snapshot ChangedLocation baseline tiles against
+  // the restored .sav map cells and mapEventAreas so random map sections differing
+  // from fresh-init do not trigger false ChangedLocation traps (e.g. Greek R1 EVENT_36).
+  initializeChangedLocationSnapshots(session_.continuation());
   // 6. Restore per-region EVT event states and mid-mission diplomacy matrix.
   const auto completedPortalEventIds =
       restoreSavedEventsAndDiplomacy(savedWorld, pe32OwnerName, report);

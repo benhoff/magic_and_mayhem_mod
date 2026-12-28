@@ -493,7 +493,10 @@ BallisticOrbStepResult stepLiveBallisticCastDeliveryOrb(
     if (spell == 38u || spell == 43u || spell == 58u || spell == 62u ||
         spell == 77u) {
       ex.aim = lastBlastCell;
-    } else if (spell == 33u) {
+    } else if (spell == 33u || spell == 35u) {
+      // Exact Chaos.exe 0x0048e56f..0x0048e5be (SPELL_35 Tangle Vine) and SPELL_33:
+      // ET 6 keeps its impact voxel (Effect+0x8/+0xc/+0x10 = curCell) rather than
+      // snapping to hitCreature->ai.position when hitting a 2x2 creature's hitbox.
       ex.aim = curCell;
     } else {
       ex.aim = hitTerrain ? curCell : hitCell;

@@ -15423,6 +15423,216 @@ void testFuzzFrontier741To760Parity(const std::filesystem::path &install) {
   }
 }
 
+void testRealMission37RegionParityFixes(const std::filesystem::path &install) {
+  // 1. SPELL_71 Fireball single-cell terrain blast damage on terrain impact
+  //    (Chaos.exe 0x0048b191 -> 0x0048ecf0 -> 0x004eb040, rm_s802 Celtic R3).
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{10u, 1}}, {71u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    // Find a destructible solid terrain kind (classification94 == 0x10, low blastResistance).
+    unsigned destKind = 0u;
+    for (unsigned k = 1u; k < prof.native.terrain.size(); ++k) {
+      const auto rec = game::pe32DecodeBlastTerrainRecord(&prof.native.terrain[k]);
+      if (rec.classification94 == 0x10 && rec.blastResistance < 20u &&
+          rec.destroyedMorphKind != k) {
+        destKind = k;
+        break;
+      }
+    }
+    require(destKind != 0u,
+            "rm_s802: expected a low-resistance destructible solid terrain kind");
+    auto live = encounter::createLive(prof, 8021u);
+    ensureWizardReady(live, 0u);
+    m::Cell blockCell{};
+    live.mutate([&](cs::Continuation &c) {
+      const auto dims = c.world.dimensions;
+      const auto wp = c.world.creatures[0].ai.position;
+      blockCell = {(wp.x + 2) % dims.x, wp.y, wp.z};
+      cs::NativeCreatureGeometry geom(c, prof.native);
+      for (int dx = 1; dx <= 4; ++dx) {
+        const std::size_t idx =
+            (std::size_t(wp.z) * std::size_t(dims.y) + std::size_t(wp.y)) *
+                std::size_t(dims.x) +
+            std::size_t((wp.x + dx) % dims.x);
+        c.native.cells[idx].kind = (dx == 2) ? static_cast<std::uint16_t>(destKind) : 0u;
+        c.native.cells[idx].occupant = 0xffffu;
+        if (dx == 2)
+          c.native.cells[idx].flags |= 0x4000u;
+        else
+          c.native.cells[idx].flags &= ~0x4000u;
+        ++c.native.cellEpoch;
+        geom.syncEditedCell(idx);
+      }
+      auto &ef = c.native.wizards->effects.at(0);
+      ef = {};
+      ef.generation = 1u;
+      ef.active = true;
+      ef.spell = 71u;
+      std::array<std::uint32_t, 63> in{};
+      in[0] = unsigned(wp.x * 32 + 16);
+      in[1] = unsigned(wp.y * 32 + 16);
+      in[2] = unsigned(wp.z * 16 + 8);
+      in[3] = unsigned(((wp.x + 4) % dims.x) * 32 + 16);
+      in[4] = in[1];
+      in[5] = in[2];
+      in[6] = 0u;
+      in[7] = 0xffffffffu;
+      in[8] = 71u;
+      in[9] = 32u;
+      in[20] = 256u;
+      encounter::initializeType3Projectile(c, in, ef.placement, ef.movement.movement);
+      ef.placement.type = 2u;
+      ef.movement.candidate = mnm::reconstruction::NoCreature;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::areaProjectile;
+      ex.owner = 0u;
+      ex.source = 0u;
+      ex.origin = wp;
+      ex.aim = {(wp.x + 4) % dims.x, wp.y, wp.z};
+      ex.damage = 30;
+      ex.remainingTicks = 60u;
+      ef.extended = std::move(ex);
+    });
+    bool destroyed = false;
+    for (int t = 0; t < 15 && !destroyed; ++t) {
+      live.step();
+      const auto &c = live.continuation();
+      const auto dims = c.world.dimensions;
+      const std::size_t idx =
+          (std::size_t(blockCell.z) * std::size_t(dims.y) + std::size_t(blockCell.y)) *
+              std::size_t(dims.x) +
+          std::size_t(blockCell.x);
+      if (c.native.cells[idx].kind != destKind)
+        destroyed = true;
+    }
+    require(destroyed,
+            "rm_s802: SPELL_71 Fireball terrain impact must invoke single-cell 0x004eb040 terrain damage");
+  }
+
+  // 2. SPELL_44 Earthbind ET 74 dead-target silent destroy (Chaos.exe 0x00499a4a..0x00499bcf,
+  //    rm_s823 Greek R3): if target dies during ET 74 warmup, destroy immediately with zero
+  //    mana refund and zero 1011 spell-fail cue.
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{10u, 1}}, {44u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 8231u);
+    ensureWizardReady(live, 0u);
+    unsigned manaBefore = 0u;
+    live.mutate([&](cs::Continuation &c) {
+      auto &s = *c.native.wizards;
+      manaBefore = s.admission.resource.at(0);
+      auto &ef = s.effects.at(0);
+      ef = {};
+      ef.generation = 1u;
+      ef.active = true;
+      ef.spell = 44u;
+      ef.placement.active = true;
+      ef.placement.type = 74u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::targetedBuff;
+      ex.owner = 0u;
+      ex.source = 0u;
+      ex.target = 1u;
+      ex.aim = c.world.creatures.at(1).ai.position;
+      ex.origin = c.world.creatures.at(0).ai.position;
+      ex.hopsRemaining = 0x4au;
+      ex.pulseCounter = 5u;
+      ex.remainingTicks = 20u;
+      ex.resolved = false;
+      ef.extended = std::move(ex);
+      // Kill target before ET 74 finishes warmup.
+      c.world.creatures.at(1).ai.health = 0u;
+    });
+    live.step();
+    const auto &cAfter = live.continuation();
+    require(!cAfter.native.wizards->effects.at(0).active,
+            "rm_s823: ET 74 Earthbind must destroy itself on tick target is dead (0x00499a4a)");
+    require(cAfter.native.wizards->admission.resource.at(0) == manaBefore,
+            "rm_s823: ET 74 Earthbind dead-target abort must not refund mana");
+    bool sawFail1011 = false;
+    for (const auto &cue : encounter::simulationCues(cAfter)) {
+      if (cue.spellOrCueId == game::kPe32SoundSpellFail)
+        sawFail1011 = true;
+    }
+    require(!sawFail1011,
+            "rm_s823: ET 74 Earthbind dead-target abort must not emit sound 1011");
+  }
+
+  // 3. SPELL_35 Tangle Vine ET 6 impact on 2x2 creature hitbox uses curCell, not hitCell
+  //    (Chaos.exe 0x0048e56f..0x0048e5be, rm_s821 Celtic R7).
+  {
+    auto prof = makeTestProfile(install, {1u, 21u}, {{21u, 1}}, {35u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 8211u);
+    ensureWizardReady(live, 0u);
+    m::Cell expectedCurCell{};
+    m::Cell creatureBaseCell{};
+    live.mutate([&](cs::Continuation &c) {
+      auto &s = *c.native.wizards;
+      const auto &foe = c.world.creatures.at(2);
+      require(foe.height >= 2u,
+              "rm_s821: expected multi-voxel creature (species 21) at slot 2");
+      creatureBaseCell = foe.ai.position;
+      // Place ET 6 orb inside the creature's upper (z+1) hitbox voxel moving
+      // directly through its hitbox so curCell != creatureBaseCell.
+      expectedCurCell = {creatureBaseCell.x, creatureBaseCell.y,
+                         std::min(c.world.dimensions.z - 1, creatureBaseCell.z + 1)};
+      auto &ef = s.effects.at(0);
+      ef = {};
+      ef.generation = 1u;
+      ef.active = true;
+      ef.spell = 35u;
+      ef.placement.active = true;
+      ef.placement.initialized = true;
+      ef.placement.type = 6u;
+      ef.placement.position = {unsigned(expectedCurCell.x), unsigned(expectedCurCell.y),
+                               unsigned(expectedCurCell.z)};
+      ef.placement.units = {unsigned(expectedCurCell.x * 32 + 8),
+                            unsigned(expectedCurCell.y * 32 + 16),
+                            unsigned(expectedCurCell.z * 16 + 8)};
+      ef.placement.cell =
+          (unsigned(expectedCurCell.z) * unsigned(c.world.dimensions.y) +
+           unsigned(expectedCurCell.y)) *
+              unsigned(c.world.dimensions.x) +
+          unsigned(expectedCurCell.x);
+      ef.placement.parameters[0] = static_cast<std::uint32_t>(ef.placement.units[0]);
+      ef.placement.parameters[1] = static_cast<std::uint32_t>(ef.placement.units[1]);
+      ef.placement.parameters[2] = static_cast<std::uint32_t>(ef.placement.units[2]);
+      ef.placement.parameters[3] = 8u; // vx (+8 sub-units/tick horizontally inside curCell)
+      ef.placement.parameters[4] = 0u; // vy
+      ef.placement.parameters[5] = 0u; // vz
+      ef.placement.parameters[6] = 0u;
+      ef.placement.parameters[7] = 1u; // live ballistic orb armed
+      ef.placement.parameters[8] = static_cast<std::uint32_t>(expectedCurCell.x);
+      ef.placement.parameters[9] = static_cast<std::uint32_t>(expectedCurCell.y);
+      ef.placement.parameters[10] = static_cast<std::uint32_t>(expectedCurCell.z);
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::castDelivery;
+      ex.owner = 0u;
+      ex.source = 0u;
+      ex.target = UINT32_MAX;
+      ex.origin = c.world.creatures.at(0).ai.position;
+      ex.aim = expectedCurCell;
+      ex.remainingTicks = 40u;
+      ef.extended = std::move(ex);
+    });
+    live.step();
+    const auto &cAfter = live.continuation();
+    bool sawVineCueAtCur = false;
+    bool sawVineCueAtBase = false;
+    for (const auto &cue : encounter::simulationCues(cAfter)) {
+      if (cue.spellOrCueId == game::kPe32SoundTangleVine) {
+        if (cue.position == expectedCurCell)
+          sawVineCueAtCur = true;
+        if (cue.position == creatureBaseCell)
+          sawVineCueAtBase = true;
+      }
+    }
+    require(sawVineCueAtCur && !sawVineCueAtBase,
+            "rm_s821: SPELL_35 ET 6 hitbox impact must land at curCell instead of snapping to creatureBaseCell");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -15506,7 +15716,8 @@ int main(int argc, char **argv) try {
   run("FuzzFrontier701To720Parity", testFuzzFrontier701To720Parity);
   run("FuzzFrontier721To740Parity", testFuzzFrontier721To740Parity);
   run("FuzzFrontier741To760Parity", testFuzzFrontier741To760Parity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 70 parity suites passed\n";
+  run("RealMission37RegionParityFixes", testRealMission37RegionParityFixes);
+  std::cout << "pure-native-spell-artifact-parity-test: all 71 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

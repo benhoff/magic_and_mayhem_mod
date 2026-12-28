@@ -572,7 +572,29 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
                         ev.conditions.dependentCharacter &&
                         equalsIgnoreCase(*ev.conditions.dependentCharacter, depName) &&
                         depStatus == simulation::Pe32EvtDependentCharStatus::AliveInBattle;
-                    if (!explicitAliveRedeploy)
+                    // Exact Chaos.exe 0x00566af0..0x00566afb & 0x005688e4 -> 0x00568be0:
+                    // repeating in-place re-deployments (e.g. Medieval_R14 EVENT_2..5
+                    // poisoning Ariadne, Medieval_R9 EVENT_2) target the living character
+                    // directly via DeploymentType=CHARACTER or apply status/stat directives
+                    // without requiring DependentCharacterStatus=ALIVE_IN_BATTLE.
+                    const bool hasInPlaceDirective =
+                        (ev.deployment.deploymentType &&
+                         equalsIgnoreCase(*ev.deployment.deploymentType, "CHARACTER")) ||
+                        ev.deployment.initialPoison.has_value() ||
+                        ev.deployment.initialHealth.has_value() ||
+                        ev.deployment.initialMana.has_value() ||
+                        ev.deployment.invisibility.has_value() ||
+                        ev.deployment.ironSkin.has_value() ||
+                        ev.deployment.haste.has_value() ||
+                        ev.deployment.bloodlust.has_value() ||
+                        ev.deployment.levitation.has_value() ||
+                        ev.deployment.gorgonStare.has_value() ||
+                        ev.deployment.earthBind.has_value() ||
+                        ev.deployment.manaBoost.value_or(false) ||
+                        ev.deployment.unsummonDuration.has_value() ||
+                        ev.deployment.promotion.has_value() ||
+                        !ev.deployment.artefacts.empty();
+                    if (!explicitAliveRedeploy && !hasInPlaceDirective)
                         return fail;
                 }
                 if (existing->status == ScenarioCharacterStatus::deadInBattle ||

@@ -1354,6 +1354,11 @@ static void dispatch_scheduled_commands(uint32_t tick) {
     if (cmd->kind == ORACLE_CMD_SAVE) {
       if (tick < cmd->tick)
         continue;
+      /* Chaos.exe does not serialize the transient SpeechBox (0x006c4838) in .sav
+       * (retail disables saving during dialogue). Defer until any active SpeechBox
+       * finishes closing so the .sav matches the live post-dialogue event state. */
+      if (read_u8_safe(0x006c4838u + 0x21u) != 0u)
+        continue;
       save_inflight = count_in_flight_projectiles();
       if (save_inflight > 0u && tick < cmd->tick + cmd->a1)
         continue; /* Defer until a quiet tick (no projectiles in flight) or wait deadline */
@@ -1369,6 +1374,13 @@ static void dispatch_scheduled_commands(uint32_t tick) {
         continue;
       }
     } else if (!pre_tick1_reseed && !iface_evt_match && cmd->tick != tick) {
+      continue;
+    }
+    /* When a mid-run reseed lands on a SpeechBox-paused tick alongside a deferred
+     * ORACLE_CMD_SAVE, defer the reseed until SpeechBox finishes closing too so
+     * paused frames do not consume draws before save/tick+1. */
+    if (cmd->kind == ORACLE_CMD_RESEED && !pre_tick1_reseed &&
+        read_u8_safe(0x006c4838u + 0x21u) != 0u) {
       continue;
     }
     if (cmd->kind == ORACLE_CMD_RESEED && cmd->tick == 1u && tick == 1u) {
@@ -1577,6 +1589,10 @@ static void dispatch_scheduled_commands(uint32_t tick) {
         if (accepted) {
           g_pending_saved_slot = (int32_t)cmd->a0;
           g_pending_saved_tick = tick;
+          /* If ORACLE_CMD_SAVE was deferred across SpeechBox-paused frames on this
+           * tick, flush sample_evt_transitions on this tick so EVT completions already
+           * baked into ms_<slot>.sav are stamped at the save tick rather than tick+1. */
+          g_last_evt_scan_tick = 0xffffffffu;
           /* Optional sav-continue reload parity (cmd->a2 != 0): Anim::Save (0x00465180)
            * omits elapsed (+0x10) and decremented repeats (+0x14), and Anim::Load
            * (0x004652a0 -> 0x00465370) reconstructs every saved Creature Anim from

@@ -815,6 +815,7 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
         s.economy.originalRules &&
         ((desc.kind == Pe32SpellHandlerKind::levitate && ex.appliedCount > 0u) ||
          desc.kind == Pe32SpellHandlerKind::haste ||
+         desc.kind == Pe32SpellHandlerKind::earthbind ||
          desc.kind == Pe32SpellHandlerKind::ironSkin);
     if (!postWarmupSilentAbort) {
       if (const auto refundFn = missingTargetRefundTable()[kindIdx(desc.kind)]) {

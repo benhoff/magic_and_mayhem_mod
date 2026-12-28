@@ -1326,9 +1326,12 @@ int runMicroDiff(const fs::path &install,
         bool hasActiveLightEffect = false;
         if (snapC.native.wizards) {
           for (const auto &ef : snapC.native.wizards->effects) {
-            if (ef.active && (ef.placement.type == 8u || ef.placement.type == 13u ||
-                              ef.placement.type == 14u || ef.placement.type == 17u ||
-                              ef.placement.type == 21u || ef.placement.type == 22u)) {
+            // Exact CFG/Encrypted/effects.cfg [FXA_*] LightSourceDiameter > 0:
+            // ONLY ET 3 (4), ET 13 (6), ET 21 (10), ET 22 (10), ET 24 (5), ET 36 (4)
+            // emit dynamic light (ET 8 summon puff, ET 14 fire, ET 17 have diameter 0).
+            if (ef.active && (ef.placement.type == 3u || ef.placement.type == 13u ||
+                              ef.placement.type == 21u || ef.placement.type == 22u ||
+                              ef.placement.type == 24u || ef.placement.type == 36u)) {
               hasActiveLightEffect = true;
               break;
             }
@@ -1486,12 +1489,14 @@ int runMicroDiff(const fs::path &install,
       return std::nullopt;
     };
 
+    const bool deferGiveItemPostStep = (commandDelayTicks > 0u || !savPath.empty());
     // Dispatch scheduled commands for tick t (non-reseed commands shifted by
     // commandDelayTicks to align with Chaos.exe's NetClient turn buffer).
     for (std::size_t ci = 0; ci < cmds.size(); ++ci) {
       const auto &cmd = cmds[ci];
       if (cmd.kind == "iface_evt" || cmd.kind == "save" ||
-          (cmd.kind == "iface" && !savPath.empty()))
+          (cmd.kind == "iface" && !savPath.empty()) ||
+          (cmd.kind == "give_item" && deferGiveItemPostStep))
         continue;
       const unsigned effectiveTick =
           (cmd.kind == "reseed" || cmd.kind == "iface" || cmd.kind == "give_item")
@@ -2081,6 +2086,27 @@ int runMicroDiff(const fs::path &install,
 
     const auto &afterC = mission.continuation();
     syncLivePe32Slots(afterC, false);
+    // Exact Chaos.exe oracle_observer.c parity: ORACLE_CMD_GIVE_ITEM runs in
+    // dispatch_scheduled_commands(tick) at the entry of tick+1's World::Update
+    // (when g_gameTick == tick), i.e. AFTER tick's Phase 24 CheckEvents and
+    // BEFORE tick's snapshot/inventory/sound-802 emission and tick+1's CheckEvents.
+    if (deferGiveItemPostStep) {
+      for (std::size_t ci = 0; ci < cmds.size(); ++ci) {
+        const auto &cmd = cmds[ci];
+        if (cmd.kind != "give_item" || cmd.tick != t || cmd.args.size() < 2)
+          continue;
+        bool accepted = false;
+        if (auto slot = resolveActiveSlotIn(afterC, cmd.args[0])) {
+          accepted = mission.giveInventoryItem(
+              *slot, unsigned(std::max(0, cmd.args[1])), /*notifyUi=*/true);
+        }
+        if (!firstCmdLog) cmdsJson << ",\n";
+        firstCmdLog = false;
+        cmdsJson << "    {\"index\":" << ci << ",\"tick\":" << t
+                 << ",\"kind\":\"give_item\",\"accepted\":"
+                 << (accepted ? "true" : "false") << "}";
+      }
+    }
     // Exact Chaos.exe oracle_observer.c parity: dispatch_scheduled_commands(t)
     // runs at end-of-tick t and captures live actor/item/portal coordinates for
     // NetClient packet delivery at t + commandDelayTicks.
@@ -2558,7 +2584,9 @@ int runMicroDiff(const fs::path &install,
         if (curState == 0 && curActs == 0u)
           continue;
       } else if (curState == prevEvtState[ei] &&
-                 (curState == 1 || curActs == prevEvtActs[ei])) {
+                 (curState == 1 ||
+                  (curState == 0 && ev.numberOfActions.value_or(1) < 0) ||
+                  curActs == prevEvtActs[ei])) {
         prevEvtActs[ei] = curActs;
         continue;
       } else {
@@ -3590,7 +3618,9 @@ int runSavReplay(const fs::path &install,
         prevEvtActs[ei] = curActs;
         if (curState == 0 && curActs == 0u) continue;
       } else if (curState == prevEvtState[ei] &&
-                 (curState == 1 || curActs == prevEvtActs[ei])) {
+                 (curState == 1 ||
+                  (curState == 0 && ev.numberOfActions.value_or(1) < 0) ||
+                  curActs == prevEvtActs[ei])) {
         prevEvtActs[ei] = curActs;
         continue;
       } else {

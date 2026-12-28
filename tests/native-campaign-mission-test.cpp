@@ -7968,6 +7968,54 @@ int main(int argc, char **argv) try {
             "non-KeyCharacter player defeat must trigger after 120-tick countdown");
   }
 
+  // Regression test for rm_s807 (Greek R1 EVENT_36 GM12 Pot Bang, Chaos.exe 0x0056094c):
+  // applyOriginalSavedWorld must re-snapshot ChangedLocation baselines AFTER restoring
+  // saved map cells / mapEventAreas so a ChangedLocation trap whose saved cell kind
+  // differs from fresh-init random map sections does not spuriously fire on tick base+1.
+  {
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Greek";
+    opts.regionId = 1;
+    opts.difficulty = 1;
+    opts.seed = 807u;
+    opts.regionSeed = 807u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.stitchFullRegion = true;
+    auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    const auto potBoxes = loaded.areas.findAreas("GM12 Pot Bang");
+    require(!potBoxes.empty(), "Greek R1 must define GM12 Pot Bang ChangedLocation area");
+    auto sess = loaded.start(807u);
+    const auto &initC = sess.continuation();
+    const auto dims = initC.world.dimensions;
+    const auto &pb = potBoxes.front();
+    const std::size_t cellCount =
+        std::size_t(dims.x) * std::size_t(dims.y) * std::size_t(dims.z);
+    SavedWorld sw{};
+    sw.mapWidth = static_cast<std::uint32_t>(dims.x);
+    sw.mapHeight = static_cast<std::uint32_t>(dims.y);
+    sw.mapDepth = static_cast<std::uint32_t>(dims.z);
+    sw.mapCells.resize(cellCount);
+    for (std::size_t i = 0; i < cellCount && i < initC.native.cells.size(); ++i) {
+      sw.mapCells[i].tileKind = initC.native.cells[i].kind;
+      sw.mapCells[i].links = initC.native.cells[i].links;
+      sw.mapCells[i].flags = 0u;
+    }
+    // Mutate a cell inside GM12 Pot Bang in the saved map (simulating a different
+    // random map section baked into the .sav) without changing anything after load.
+    const std::size_t mutIdx =
+        (std::size_t(pb.minPoint.z) * std::size_t(dims.y) + std::size_t(pb.minPoint.y)) *
+            std::size_t(dims.x) +
+        std::size_t(pb.minPoint.x);
+    require(mutIdx < sw.mapCells.size(), "GM12 Pot Bang cell index must be in bounds");
+    sw.mapCells[mutIdx].tileKind = (sw.mapCells[mutIdx].tileKind == 0u) ? 1u : 0u;
+    mnm::assets::SavedCampaignProgress scamp{};
+    (void)sess.applyOriginalSavedWorld(sw, scamp);
+    (void)sess.step();
+    require(!sess.runner().isCompleted(36u) && sess.runner().actionsExecuted(36u) == 0u,
+            "rm_s807: applyOriginalSavedWorld must re-snapshot ChangedLocation baselines so unchanged .sav map cells do not fire EVENT_36");
+  }
+
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

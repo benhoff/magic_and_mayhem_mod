@@ -315,13 +315,16 @@ void tickTargetedExtendedEffect(cs::Continuation &c, const Profile &profile,
     }
     return;
   }
-  if (s.economy.originalRules && desc.kind == Pe32SpellHandlerKind::haste &&
+  if (s.economy.originalRules &&
+      (desc.kind == Pe32SpellHandlerKind::haste ||
+       desc.kind == Pe32SpellHandlerKind::earthbind) &&
       !ex.resolved &&
       (ex.target >= c.world.creatures.size() ||
        !living(c.world.creatures.at(ex.target)))) {
-    // Exact Chaos.exe 0x00499a4a..0x00499bcf: ET 72 (Haste swirl) checks
-    // target->active && target->health every tick and destroys itself silently
-    // without refunding mana or holding its EffectManager slot.
+    // Exact Chaos.exe 0x00499a4a..0x00499bcf: ET 72 (Haste swirl) and ET 74
+    // (Earthbind swirl) share the target->active && target->health check every
+    // tick and destroy themselves silently without refunding mana or holding
+    // their EffectManager slot.
     e.active = false;
     e.extended.reset();
     return;
@@ -540,6 +543,17 @@ void tickAreaProjectileEffect(cs::Continuation &c, const Profile &profile,
                       std::max(3u, ex.radius), std::max(1, ex.damage / 2),
                       false, true, desc.ignitesTarget, false, false, &profile);
     } else if (hitTerrain) {
+      // Exact Chaos.exe 0x0048b191 (SPELL_71 Fireball), 0x0048b1f0 (SPELL_99),
+      // and 0x0048b449 (SPELL_98) -> 0x0048ecf0 -> 0x004eb040 (MapCell::ApplyBlastDamage):
+      // direct projectile impact on a solid terrain cell applies single-cell blast damage.
+      if (ex.damage > 0 && (projSpell == 71u || projSpell == 98u || projSpell == 99u)) {
+        game::Pe32BlastWaveGrid singleCell{};
+        singleCell.center = {impactCell.x, impactCell.y, impactCell.z};
+        singleCell.power[game::Pe32BlastWaveGrid::index(
+            game::kPe32BlastGridCenter, game::kPe32BlastGridCenter,
+            game::kPe32BlastGridCenter)] = ex.damage;
+        (void)applyNativeBlastWaveGridTerrainDamage(c, profile, singleCell, nullptr);
+      }
       increment(s.bounces);
     } else if (expired && !hitActor) {
       increment(s.expirations);

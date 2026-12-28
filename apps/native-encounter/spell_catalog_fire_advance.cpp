@@ -296,6 +296,8 @@ struct PendingFireTile {
   bool alreadyValidated = false;
   bool ticksSameTick = false;
   bool sameTickDrawn = false;
+  bool lowerSlotAppend = false;
+  unsigned appendCeilingOrd = 0u;
 };
 
 bool isDeferredEarlyLightningFire(const cs::NativeWizardEffect &other) {
@@ -609,6 +611,8 @@ void trySpreadClusterFireTile(cs::Continuation &c, const Profile &profile,
        ((parentOrd == 0u && (ex.trailCells.size() == 1u || isLightningFire)) ||
         isLightningFire)) ||
       blastWavePluggedLowSlots;
+  bool lowerSlotAppend = false;
+  unsigned appendCeilingOrd = 0u;
   unsigned spreadSlotOrd = 0u;
   if (isLightningFire) {
     if (recycleLowerSlot)
@@ -636,6 +640,7 @@ void trySpreadClusterFireTile(cs::Continuation &c, const Profile &profile,
       // ord 1 are also free again for EffectManager::Alloc to recycle first.
       const unsigned lowerOrdCeiling = std::max(1u, ex.pulseInterval);
       bool ordZeroFree = false;
+      bool foundLowerHole = false;
       unsigned freeLowerOrd = 0u;
       const unsigned slotCap =
           (ex.appliedCount >= 16u && &e >= s.effects.data() &&
@@ -699,12 +704,21 @@ void trySpreadClusterFireTile(cs::Continuation &c, const Profile &profile,
             }
             if (!taken) {
               freeLowerOrd = lo;
+              foundLowerHole = true;
               break;
             }
           }
         }
       }
       if (ordZeroFree) {
+        if (!foundLowerHole && parentOrd < lowerOrdCeiling) {
+          // Exact Chaos.exe EffectManager::Alloc: all lower slots 0..lowerOrdCeiling-1
+          // are occupied, so the new spread appends at lowerOrdCeiling (> parentOrd,
+          // < BlastWave root) and ticks on this SAME tick right before BlastWave root.
+          lowerSlotAppend = true;
+          appendCeilingOrd = lowerOrdCeiling;
+          ticksSameTick = true;
+        }
         // Exact Chaos.exe EffectManager::Alloc: when this Fire cluster detonated
         // above a prior BlastWave cloud (priorBlastLowSlots > 0) and later
         // bombardments (fireOrd == 1023u) occupy freed low slots in s.effects,
@@ -831,7 +845,8 @@ void trySpreadClusterFireTile(cs::Continuation &c, const Profile &profile,
       spreadSlotOrd > parentOrd) {
     ticksSameTick = true;
   }
-  pendingNewTiles.push_back({landed, spreadSlotOrd, true, ticksSameTick, false});
+  pendingNewTiles.push_back(
+      {landed, spreadSlotOrd, true, ticksSameTick, false, lowerSlotAppend, appendCeilingOrd});
 }
 
 void applyClusterFireBurnDamage(cs::Continuation &c, const Profile &profile,
@@ -1138,7 +1153,7 @@ void compactAndCommitFireClusterTiles(cs::Continuation &c, const Profile &profil
       (void)(1u + ((m::nextRandom(c.native.random) & 0x7fffffffu) % 99u));
     const std::size_t newIdx = ex.trailCells.size();
     unsigned effectiveSlotOrd = slotOrd;
-    if (slotOrd == 0u && !pt.ticksSameTick && pt.alreadyValidated) {
+    if (slotOrd == 0u && (!pt.ticksSameTick || pt.lowerSlotAppend) && pt.alreadyValidated) {
       // Recycled lower EffectManager slot ahead of existing Fire tiles:
       // EffectManager::Alloc fills free lower slots in ascending order (0, 1, ...),
       // so when ord 0 is already occupied by an earlier recycled tile, place the
@@ -1588,10 +1603,17 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
         const auto &pList = (ci == 0u) ? pendingNewTiles : clusters[ci].pendingNewTiles;
         for (std::size_t pi = 0u; pi < pList.size(); ++pi) {
           const auto &pt = pList[pi];
-          if (pt.ticksSameTick && !pt.sameTickDrawn && pt.slotOrd < bestOrd) {
-            bestOrd = pt.slotOrd;
-            bestCi = ci;
-            bestIdx = pi;
+          if (!pt.ticksSameTick || pt.sameTickDrawn)
+            continue;
+          const unsigned effPtOrd = pt.lowerSlotAppend ? pt.appendCeilingOrd : pt.slotOrd;
+          const bool beforeCur =
+              pt.lowerSlotAppend ? (effPtOrd <= curFireOrd) : (effPtOrd < curFireOrd);
+          if (beforeCur && effPtOrd <= bestOrd) {
+            if (effPtOrd < bestOrd || bestCi >= clusters.size()) {
+              bestOrd = effPtOrd;
+              bestCi = ci;
+              bestIdx = pi;
+            }
           }
         }
       }

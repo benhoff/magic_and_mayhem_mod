@@ -1420,10 +1420,11 @@ void testEvtTrapsDiplomacyDiffParityFixes() {
                     !restored.hasActiveCommandEventForCharacter("CmdTroll"),
                 "completeActiveCommand must complete deferred COMMAND");
 
-        // Tick 21 (non-multiple of 20): chained PrePause COMMAND arms immediately via Brain 0 triggerClass=4.
+        // Tick 21 (non-multiple of 20): chained PrePause COMMAND arms immediately via Brain 0
+        // triggerClass=4 and consumes its first TaskKind5::Update decrement (30 -> 29, 0x004417a6).
         const auto pre21 = restored.pollBrainCommandEvents(
             {}, [](std::string_view) { return false; });
-        require(pre21.empty() && restored.snapshot().slots.at(1).prePauseRemaining == 30 &&
+        require(pre21.empty() && restored.snapshot().slots.at(1).prePauseRemaining == 29 &&
                     restored.hasActiveCommandEventForCharacter("CmdTroll"),
                 "chained PrePause COMMAND must arm on tick 21 and activate strategyGuard");
 
@@ -1552,6 +1553,57 @@ void testEvtTrapsDiplomacyDiffParityFixes() {
         require(runner.resetOrphanActiveCommands({}) &&
                     !runner.snapshot().slots.at(2).activeCommand && !runner.isCompleted(4),
                 "resetOrphanActiveCommands must clear state 1 -> 0 without calling FinishEvent");
+    }
+
+    // 7. Repeating (NumberOfActions < 0) DEPLOYMENT targeting an already aliveInBattle
+    //    character (Chaos.exe 0x00566af0..0x00566afb + 0x005688e4 -> 0x00568be0,
+    //    MedievalScript14 EVENT_3 Ariadne poison):
+    //    - Fires when carrying an in-place directive (InitialPoison / DeploymentType=CHARACTER).
+    //    - Remains suppressed when bare DeploymentType=LOCATION with no directive (Hunter 1 typo).
+    {
+        ScenarioScript script;
+        ScenarioEvent e1;
+        e1.id = 1;
+        e1.valid = true;
+        e1.type = ScenarioEventType::deployment;
+        e1.numberOfActions = -1;
+        e1.deployment.deployedCharacter = "Ariadne";
+        e1.deployment.deploymentType = "LOCATION";
+        e1.deployment.deployedArmy = "Cornelius";
+        e1.deployment.initialPoison = 30;
+        script.events.push_back(e1);
+
+        ScenarioEvent e2;
+        e2.id = 2;
+        e2.valid = true;
+        e2.type = ScenarioEventType::deployment;
+        e2.numberOfActions = -1;
+        e2.deployment.deployedCharacter = "Hunter 1";
+        e2.deployment.deploymentType = "LOCATION";
+        e2.deployment.deployedArmy = "Wandering";
+        script.events.push_back(e2);
+
+        ScenarioRunner runner(script);
+        ScenarioWorldView world;
+        ScenarioActorState ariadne;
+        ariadne.name = "Ariadne";
+        ariadne.army = "Cornelius";
+        ariadne.status = ScenarioCharacterStatus::aliveInBattle;
+        ariadne.health = 100;
+        ariadne.maxHealth = 100;
+        ScenarioActorState hunter;
+        hunter.name = "Hunter 1";
+        hunter.army = "Wandering";
+        hunter.status = ScenarioCharacterStatus::aliveInBattle;
+        hunter.health = 100;
+        hunter.maxHealth = 100;
+        world.actors = {ariadne, hunter};
+
+        const auto actions = runner.step(world);
+        require(actions.size() == 1u && actions[0].eventId == 1u,
+                "repeating in-place DEPLOYMENT with InitialPoison must fire on aliveInBattle character");
+        require(runner.actionsExecuted(1) == 1u && runner.actionsExecuted(2) == 0u,
+                "bare repeating LOCATION DEPLOYMENT without directive must stay suppressed while alive");
     }
 }
 
