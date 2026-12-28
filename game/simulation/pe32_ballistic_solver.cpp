@@ -142,7 +142,8 @@ Pe32BallisticLaunchSolution pe32SolveBallisticThrowVelocity(
     bool fineCheck,
     float gravity,
     const Pe32MovingCasterLeadInput* movingLead,
-    const Pe32BallisticCreatureProbe& isCreatureBlocking) {
+    const Pe32BallisticCreatureProbe& isCreatureBlocking,
+    const Pe32CoarseTerrainHeightProbe& coarseTerrainHeight) {
     Pe32BallisticLaunchSolution out{};
     if (speed <= 0 || mapWidthTiles <= 0 || mapHeightTiles <= 0 || mapDepthTiles <= 0 ||
         !std::isfinite(gravity) || gravity <= 0.0f) {
@@ -228,7 +229,7 @@ Pe32BallisticLaunchSolution pe32SolveBallisticThrowVelocity(
 
     std::vector<std::uint8_t> arcBlocked(static_cast<std::size_t>(maxZPx), 0u);
 
-    if (isVoxelBlocked || isCreatureBlocking) {
+    if (isVoxelBlocked || isCreatureBlocking || coarseTerrainHeight) {
         std::int32_t xCrossX = 0, xCrossY = 0;
         std::int32_t yCrossX = 0, yCrossY = 0;
 
@@ -389,9 +390,11 @@ Pe32BallisticLaunchSolution pe32SolveBallisticThrowVelocity(
                     ((cellGx ^ tx) & ~31) == 0 &&
                     ((cellGy ^ ty) & ~31) == 0 &&
                     ((zPx ^ tz) & ~15) == 0;
-                if (sameTargetCell || !isVoxelBlocked)
+                if (sameTargetCell || (!isVoxelBlocked && !coarseTerrainHeight))
                     continue;
                 if (fineCheck) {
+                    if (!isVoxelBlocked)
+                        continue;
                     for (std::int32_t zi = zPx; zi < zPx + 16; zi += 4) {
                         const std::int32_t vz = (zi >> 2) & 3;
                         if (cx == startCx && cy == startCy && zCell == startCz &&
@@ -402,10 +405,16 @@ Pe32BallisticLaunchSolution pe32SolveBallisticThrowVelocity(
                             markArcBlocked4e33a0(arcBlocked, maxZPx, zi, 4, sz, tz, d0, d1, dInt);
                         }
                     }
-                } else {
-                    if (isVoxelBlocked(cx, cy, zCell, vx, vy, 0)) {
-                        markArcBlocked4e33a0(arcBlocked, maxZPx, zPx, 16, sz, tz, d0, d1, dInt);
+                } else if (coarseTerrainHeight) {
+                    // Exact Chaos.exe 0x004e289f..0x004e2996:
+                    // coarse check pushes TerrainDef[kind].classification_94 directly
+                    // as the height argument to 0x004e33a0 (not hardcoded 16).
+                    const std::int32_t hPx = coarseTerrainHeight(cx, cy, zCell);
+                    if (hPx >= 0) {
+                        markArcBlocked4e33a0(arcBlocked, maxZPx, zPx, hPx, sz, tz, d0, d1, dInt);
                     }
+                } else if (isVoxelBlocked && isVoxelBlocked(cx, cy, zCell, vx, vy, 0)) {
+                    markArcBlocked4e33a0(arcBlocked, maxZPx, zPx, 16, sz, tz, d0, d1, dInt);
                 }
             }
 

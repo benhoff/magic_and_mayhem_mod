@@ -37,28 +37,28 @@ unsigned resolveCreatureProjectileRangeTiles(const cs::Continuation &c,
   return rangeTiles;
 }
 
-game::Pe32VoxelSolidProbe makeCoarseProjectileVoxelProbe(
+game::Pe32CoarseTerrainHeightProbe makeCoarseProjectileTerrainHeightProbe(
     const cs::Continuation &c, const Profile &profile, unsigned w, unsigned h,
     unsigned l, std::size_t terrainCount) {
   return [&c, &profile, w, h, l, terrainCount](
-             std::int32_t tx, std::int32_t ty, std::int32_t tz,
-             std::int32_t, std::int32_t, std::int32_t vz) -> bool {
+             std::int32_t tx, std::int32_t ty, std::int32_t tz) -> std::int32_t {
     if (tz < 0 || tz >= std::int32_t(l) || tx < 0 ||
         tx >= std::int32_t(w) || ty < 0 || ty >= std::int32_t(h))
-      return false;
+      return -1;
     const std::size_t idx =
         (std::size_t(tz) * std::size_t(h) + std::size_t(ty)) *
             std::size_t(w) +
         std::size_t(tx);
     if (idx >= c.native.cells.size())
-      return false;
+      return -1;
     const auto &cell = c.native.cells[idx];
-    if ((cell.flags & 0x4000u) != 0u)
-      return true;
+    // Exact Chaos.exe 0x004e289f..0x004e2988:
+    // skip empty (kind == 0) or non-blocking (flags & 0x8000); otherwise
+    // return TerrainDef[kind].classification_94 directly as the Z height.
     if (cell.kind == 0u || (cell.flags & 0x8000u) != 0u ||
         cell.kind >= terrainCount)
-      return false;
-    return (vz * 4) < int(profile.native.terrain[cell.kind].classification_94);
+      return -1;
+    return static_cast<std::int32_t>(profile.native.terrain[cell.kind].classification_94);
   };
 }
 
@@ -93,15 +93,18 @@ bool hasClearBallisticProjectileShot(const cs::Continuation &c,
   }
   const auto voxelProbe =
       fineCheck ? makeProjectileVoxelProbe(c, profile)
-                : makeCoarseProjectileVoxelProbe(c, profile, w, h, l, terrainCount);
+                : game::Pe32VoxelSolidProbe{};
+  const auto coarseProbe =
+      fineCheck ? game::Pe32CoarseTerrainHeightProbe{}
+                : makeCoarseProjectileTerrainHeightProbe(c, profile, w, h, l, terrainCount);
   const auto creatureProbe =
-      makeBallisticCreatureProbe(c, source, UINT32_MAX, aim);
+      makeBallisticCreatureProbe(c, source, d[7], aim);
   // Exact Chaos.exe Creature::HasClearShot (0x005158bf..0x005158cb):
   // For ballistic creature spells (93..96), 0x004e1db0 already checks both
   // terrain voxels and blocking creatures; return sol.clear directly.
   const auto sol = game::pe32SolveBallisticThrowVelocity(
       origin, aim, std::int32_t(speed), dims.x, dims.y, dims.z, voxelProbe,
-      fineCheck, game::kPe32BallisticGravity, nullptr, creatureProbe);
+      fineCheck, game::kPe32BallisticGravity, nullptr, creatureProbe, coarseProbe);
   return sol.clear;
 }
 

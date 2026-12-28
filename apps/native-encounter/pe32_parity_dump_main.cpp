@@ -246,7 +246,8 @@ void writeCreatureSnapshotJson(std::ostream &os,
   if (isWiz && slot > 0u) {
     for (const auto &binding : mission.actors()) {
       if (binding.isWizard && binding.slot == slot &&
-          binding.speciesId >= 24 && binding.speciesId <= 26) {
+          (binding.speciesId == 0 ||
+           (binding.speciesId >= 24 && binding.speciesId <= 26))) {
         pe32Species = static_cast<unsigned>(binding.speciesId);
         break;
       }
@@ -1025,7 +1026,8 @@ int runMicroDiff(const fs::path &install,
           pe32Sp = (s <= 3u) ? (23u + unsigned(s)) : cr.ai.type;
           for (const auto &binding : mission.actors()) {
             if (binding.isWizard && binding.slot == s &&
-                binding.speciesId >= 24 && binding.speciesId <= 26) {
+                (binding.speciesId == 0 ||
+                 (binding.speciesId >= 24 && binding.speciesId <= 26))) {
               pe32Sp = static_cast<unsigned>(binding.speciesId);
               break;
             }
@@ -1241,6 +1243,8 @@ int runMicroDiff(const fs::path &install,
                                  0, 0, 0, -1, false, false, mnm::render::kPe32FowRadiusIndex});
       for (std::size_t ci = 0u; ci < snapC.world.creatures.size(); ++ci) {
         const auto &cr = snapC.world.creatures[ci];
+        if (!cr.ai.active)
+          continue;
         const unsigned pSlot =
             (ci < snapC.native.pe32PhaseSlots.size() &&
              snapC.native.pe32PhaseSlots[ci] != UINT32_MAX)
@@ -2104,6 +2108,18 @@ int runMicroDiff(const fs::path &install,
       cmdsJson << "}";
     }
 
+    // Exact Chaos.exe oracle_observer.c phase order: SpeechBox auto-dismiss runs
+    // BEFORE World::Update while g_gameTick is still t-1, so any Hermes departure/
+    // reset PRNG draws (0x0050dbee) and body-anim resets stamp at phase1Tick = t-1.
+    if (mission.runner().config().autoDialogueDismissDelayTicks > 0u) {
+      const auto beforePreDlgMain = mission.continuation().native.random;
+      mission.advancePreStepAutoDismissDialogues();
+      const unsigned phase1Tick = (t > 0u) ? (t - 1u) : t;
+      extractR250Draws(phase1Tick, "main", beforePreDlgMain,
+                       mission.continuation().native.random, allDraws);
+      recordBodyAnimTransitions(mission.continuation(), phase1Tick);
+    }
+
     const auto beforeMain = mission.continuation().native.random;
     const bool hasWiz = bool(mission.continuation().native.wizards);
     const auto beforeWiz = hasWiz ? mission.continuation().native.wizards->random
@@ -2410,7 +2426,9 @@ int runMicroDiff(const fs::path &install,
       effectsJson << "    {\"tick\":" << afterC.native.tick
                   << ",\"effectType\":62,\"spellId\":0,\"portalEventId\":" << pid << "}";
     }
-    if (mission.dialogueHistory().size() > prevDialogueCount) {
+    const bool dialogueFiredThisTick =
+        (mission.dialogueHistory().size() > prevDialogueCount);
+    if (dialogueFiredThisTick) {
       for (std::size_t di = prevDialogueCount; di < mission.dialogueHistory().size(); ++di) {
         emitSound2d(afterC.native.tick, 808u, "dialogue_open");
       }
@@ -2419,11 +2437,11 @@ int runMicroDiff(const fs::path &install,
     // Track creature body animation sequence transitions (fieldOff 0xb0 = 176).
     recordBodyAnimTransitions(afterC, afterC.native.tick);
     // Track player inventory items & per-slot deltas on Cornelius (slot 0).
-    // Exact Chaos.exe / oracle_observer.c: stop emitting playerItems slot-clear
-    // deltas once Cornelius dies (playerInvCount drops to 0 in missionMilestones).
+    // Exact Chaos.exe / oracle_observer.c (line 2574): scan slot 0's 42-slot
+    // inventory whenever slot 0 is active (regardless of health), so death-drop
+    // clears emit matching inventory_clear records on the death tick.
     if (!afterC.world.creatures.empty() &&
-        afterC.world.creatures[0].ai.active &&
-        afterC.world.creatures[0].ai.health > 0u) {
+        afterC.world.creatures[0].ai.active) {
       const auto &corn = afterC.world.creatures[0];
       const unsigned invCnt = corn.inventoryCount;
       for (std::size_t k = 0u; k < corn.inventory.size() && k < 42u; ++k) {
@@ -2682,7 +2700,7 @@ int runMicroDiff(const fs::path &install,
     }
     if (savImportReport.has_value() || afterC.native.tick > 1u) {
       stepFowGridFor(afterC, /*detectSpawns=*/true,
-                     /*suppressHermesFallback=*/hadPreFowIllum);
+                     /*suppressHermesFallback=*/hadPreFowIllum || dialogueFiredThisTick);
       fowGridSteppedOrLoaded = true;
     } else if (fowGrid) {
       const auto &stamps = mission.illuminationStamps();

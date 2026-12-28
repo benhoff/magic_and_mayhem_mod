@@ -1139,14 +1139,46 @@ void Combat::advanceCreatureProjectilesAtEffectSlot(unsigned effSlot) {
           resolvePe32DragonFireTerrainImpact(
               c, *p, *c.native.wizards, pr.attacker,
               unsigned(std::max(0, pr.owner)), impCell, dmg99, effSlot);
+        } else if (code == 1 && origRules && c.native.wizards &&
+                   (pr.spell == 93u || pr.spell == 94u || pr.spell == 95u ||
+                    pr.spell == 96u || pr.spell == 98u || pr.spell == 102u) &&
+                   effSlot < c.native.wizards->effects.size() &&
+                   !c.native.wizards->effects[effSlot].active) {
+          // Exact Chaos.exe 0x0048b38d / 0x0048b449 / 0x0048b3ee -> 0x0048b45e:
+          // terrain impact (target == -1) morphs the projectile in-place via
+          // Effect::ChangeType(12) into ET 12 dust (ANI_12 = EFFECTS2 seq 28,
+          // 5 frames + terminal stop), holding effSlot until t+5.
+          auto &de = c.native.wizards->effects[effSlot];
+          const unsigned gen = de.generation;
+          de = {};
+          de.generation = (gen + 1u == 0u) ? 1u : (gen + 1u);
+          de.active = true;
+          de.spell = 50u;
+          de.placement.type = 12u;
+          const unsigned projOrd1 =
+              pr.placement.parameters[kPe32ProjectileFireClusterOrdParam];
+          if (projOrd1 > 1u)
+            de.placement.parameters[58] = projOrd1 - 1u;
+          cs::NativeExtendedEffect dex;
+          dex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+          dex.resolved = true;
+          dex.source = pr.attacker < c.world.creatures.size() ? pr.attacker : UINT32_MAX;
+          dex.target = UINT32_MAX;
+          dex.owner = 0u;
+          dex.origin = {0, 0, 0};
+          dex.aim = {0, 0, 0};
+          dex.pulseInterval = 1u;
+          dex.hopsRemaining = 12u;
+          dex.remainingTicks = 5u;
+          de.extended = std::move(dex);
         }
       }
     }
-    // Exact Chaos.exe 0x00497666..0x0049769c (ET 4/5 Update):
-    // When code != 1 and code != 2 (i.e. still flying OR creature impact right after
-    // freeing the projectile slot via 0x48b0f0), spells 93, 94, 96, 98, 102 allocate
-    // a short-lived ET 19 trail particle in the lowest free EffectManager slot.
-    if (!hitObj && (code == 3 || code == 0) &&
+    // Exact Chaos.exe 0x00497655..0x0049769c (ET 4/5 Update, ebx == 4 at 0x00497101):
+    // When code != 2 and code != 4 (i.e. still flying, creature impact, OR terrain impact
+    // right after 0x48b0f0), spells 93, 94, 96, 98, 102 allocate a short-lived ET 19 trail
+    // particle in the lowest free EffectManager slot.
+    if (!hitObj && (code == 3 || code == 0 || code == 1) &&
         (pr.spell == 93u || pr.spell == 94u || pr.spell == 96u ||
          pr.spell == 98u || pr.spell == 99u || pr.spell == 102u) &&
         c.native.wizards && c.native.wizards->economy.originalRules) {
@@ -1229,7 +1261,25 @@ void Combat::advanceCreatureProjectiles() {
   const bool origRules = c.native.wizards && c.native.wizards->economy.originalRules;
   const unsigned cap = unsigned(c.native.projectiles.size());
   SparseType3ProjectilePool pool(c, cap);
-  for (unsigned i = 0; i < cap; ++i) {
+  std::vector<unsigned> order;
+  order.reserve(cap);
+  for (unsigned i = 0; i < cap; ++i)
+    order.push_back(i);
+  if (origRules && order.size() > 1u) {
+    // Exact Chaos.exe EffectManager::Update slot order: step creature projectiles
+    // in ascending EffectManager pool slot order (kPe32ProjectileEffSlotParam) so
+    // same-tick projectile impacts draw R250 damage in exact PE32 order.
+    std::stable_sort(order.begin(), order.end(), [&](unsigned lhs, unsigned rhs) {
+      const unsigned ls =
+          c.native.projectiles[lhs].placement.parameters[kPe32ProjectileEffSlotParam];
+      const unsigned rs =
+          c.native.projectiles[rhs].placement.parameters[kPe32ProjectileEffSlotParam];
+      const unsigned lk = ls > 0u ? ls : (1000000u + lhs);
+      const unsigned rk = rs > 0u ? rs : (1000000u + rhs);
+      return lk < rk;
+    });
+  }
+  for (const unsigned i : order) {
     auto &pr = c.native.projectiles[i];
     if (!pr.active)
       continue;
@@ -1256,7 +1306,7 @@ void Combat::advanceCreatureProjectiles() {
     }
     pool.addSlot(i, saved, c);
   }
-  for (unsigned i = 0; i < cap; ++i) {
+  for (const unsigned i : order) {
     auto &pr = c.native.projectiles[i];
     if (!pr.active)
       continue;

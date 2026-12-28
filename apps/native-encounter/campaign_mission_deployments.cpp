@@ -637,28 +637,44 @@ void registerDeployedSummonOwnership(cs::Continuation &c,
   }
 }
 
-std::int32_t resolveRivalWizardBindingSpecies(const std::vector<MissionActorBinding> &actors,
-                                              const MissionActorBinding *existing,
-                                              unsigned requestedSpecies, bool isWiz,
-                                              unsigned chosenSlot) {
+std::int32_t resolveRivalWizardBindingSpecies(
+    const std::vector<MissionActorBinding> &actors,
+    const std::vector<cs::model::AutonomousCreature> &creatures,
+    const MissionActorBinding *existing, unsigned requestedSpecies, bool isWiz,
+    unsigned chosenSlot) {
   std::int32_t bindingSpecies = static_cast<std::int32_t>(requestedSpecies);
   if (!isWiz || chosenSlot == 0u)
     return bindingSpecies;
-  // Exact Chaos.exe: rival wizards deployed via EVT Wizard=True are assigned
-  // PE32 species 24, 25, 26 sequentially in deployment order regardless of any
-  // script CreatureType field (e.g. CelticScript7 EVENT_2 Percival -> 24,
-  // MedievalScript4 EVENT_14 Ambrosius -> 26).
-  if (existing && existing->isWizard && existing->speciesId >= 24 && existing->speciesId <= 26)
+  // Exact Chaos.exe 0x005927a5..0x005927e7 -> 0x00505b40 + 0x00506f79:
+  // global usedWizardSlots[4] (0x6e980c) tracks species {0, 24, 25, 26} for
+  // currently active wizards; dying/exiting clears the slot, and Wizard::Spawn
+  // assigns the lowest free index (so if Cornelius has exited/died, a newly
+  // deployed wizard such as Greek_R4 Gaea receives species 0).
+  auto isActiveSlot = [&](unsigned slot) {
+    return slot < creatures.size() && creatures[slot].ai.active;
+  };
+  if (existing && existing->isWizard &&
+      (existing->speciesId == 0 ||
+       (existing->speciesId >= 24 && existing->speciesId <= 26)) &&
+      isActiveSlot(existing->slot))
     return existing->speciesId;
 
-  std::array<bool, 3> used{};
+  static constexpr std::array<std::int32_t, 4> kWizardSpecies{0, 24, 25, 26};
+  std::array<bool, 4> used{};
+  if (!creatures.empty() && creatures[0].ai.active &&
+      cs::model::isWizardKind(creatures[0].ai.kind) && chosenSlot != 0u)
+    used[0] = true;
   for (const auto &a : actors) {
-    if (a.isWizard && a.speciesId >= 24 && a.speciesId <= 26)
-      used[static_cast<std::size_t>(a.speciesId - 24)] = true;
+    if (!a.isWizard || a.exited || a.slot == chosenSlot || !isActiveSlot(a.slot))
+      continue;
+    if (a.speciesId == 0)
+      used[0] = true;
+    else if (a.speciesId >= 24 && a.speciesId <= 26)
+      used[static_cast<std::size_t>(a.speciesId - 23)] = true;
   }
   for (std::size_t idx = 0; idx < used.size(); ++idx) {
     if (!used[idx])
-      return static_cast<std::int32_t>(24 + idx);
+      return kWizardSpecies[idx];
   }
   return 24;
 }
@@ -1111,7 +1127,8 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       dep.characterName.empty() ? ("Unit_" + std::to_string(chosenSlot)) : dep.characterName;
   auto *existing = findActorMutable(actorName);
   const std::int32_t bindingSpecies = resolveRivalWizardBindingSpecies(
-      actors_, existing, requestedSpecies, isWiz, chosenSlot);
+      actors_, session_.continuation().world.creatures, existing, requestedSpecies, isWiz,
+      chosenSlot);
   // When deployment displaced the actor off the authored arenaTarget cell
   // (e.g. Celtic R4 EVENT_60 C4ALLFaun displaced off occupied CV0 PoP),
   // record the actual placed script coordinates so DependentLocation / NotAtLocation

@@ -647,6 +647,42 @@ inline void resizeFireTileMeta(cs::NativeWizardEffect &e, std::size_t count) {
     e.extended->fireTileMeta.clear();
   else
     e.extended->fireTileMeta.resize(count - kInlineFireTileMetaCap, 0u);
+  if (e.extended->fireTileBirthTicks.size() > count)
+    e.extended->fireTileBirthTicks.resize(count);
+}
+
+inline unsigned fireTileBirthTickAt(const cs::NativeWizardEffect &e, std::size_t k) {
+  if (e.extended && k < e.extended->fireTileBirthTicks.size())
+    return e.extended->fireTileBirthTicks[k];
+  const unsigned raw = fireTileMetaAt(e, k) & 0x7ffu;
+  return raw == 0x7ffu ? UINT32_MAX : raw;
+}
+
+inline void setFireTileBirthTickAt(cs::NativeWizardEffect &e, std::size_t k,
+                                   std::uint32_t birthTick) {
+  if (!e.extended)
+    return;
+  auto &bt = e.extended->fireTileBirthTicks;
+  if (k >= bt.size()) {
+    const std::size_t oldSz = bt.size();
+    bt.resize(k + 1u, 0u);
+    for (std::size_t i = oldSz; i < k; ++i) {
+      const unsigned raw = fireTileMetaAt(e, i) & 0x7ffu;
+      bt[i] = (raw == 0x7ffu) ? UINT32_MAX : raw;
+    }
+  }
+  bt[k] = birthTick;
+}
+
+inline bool isFireTileCancelledAt(const cs::NativeWizardEffect &e, std::size_t k) {
+  if (e.extended && k < e.extended->fireTileBirthTicks.size())
+    return e.extended->fireTileBirthTicks[k] == UINT32_MAX;
+  return (fireTileMetaAt(e, k) & 0x7ffu) == 0x7ffu;
+}
+
+inline void cancelFireTileAt(cs::NativeWizardEffect &e, std::size_t k) {
+  setFireTileMetaAt(e, k, (fireTileMetaAt(e, k) & ~0x7ffu) | 0x7ffu);
+  setFireTileBirthTickAt(e, k, UINT32_MAX);
 }
 
 inline thread_local const std::vector<unsigned> *gActivePendingFireSpreadOrds = nullptr;
@@ -896,6 +932,7 @@ constexpr std::size_t kPe32FireClusterOrdParam = 58u;
 constexpr std::size_t kPe32CastPoolUsedParam = 57u;
 constexpr std::size_t kPe32BlastLeaseParentFreedParam = 56u;
 constexpr std::size_t kPe32BlastLeaseAvailParam = 55u;
+constexpr std::size_t kPe32CastDeferTickParam = 53u;
 
 unsigned registerPe32BlastPoolLease(cs::Continuation &c, const Profile &profile,
                                     cs::NativeWizardState &s,

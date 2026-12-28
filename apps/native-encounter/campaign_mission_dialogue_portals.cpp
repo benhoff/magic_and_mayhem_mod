@@ -107,10 +107,12 @@ void issueHermesPostSpawnOrder(const game::ScenarioDialogueAction &dlg,
                                cs::model::AutonomousCreature &actor,
                                unsigned chosenSlot) {
   // Exact Chaos.exe 0x00567a48..0x00567a7f:
-  // Reset (wait) when HermesWait == true, else issue immediate fly-away Move;
-  // always set status8cd = 200 (0xc8) lifetime countdown.
-  commands.reset(actor);
-  if (!dlg.hermesWait && c.world.dimensions.z > 0) {
+  // Reset (wait) ONLY when HermesWait == true (drawing a second idle anim
+  // 0x0050dbee after 0x00567816 Creature::Spawn), else issue immediate fly-away
+  // Move without a redundant Reset; always set status8cd = 200 (0xc8).
+  if (dlg.hermesWait) {
+    commands.reset(actor);
+  } else if (c.world.dimensions.z > 0) {
     game::simulation::Pe32EvtHermesCaps caps;
     caps.width = static_cast<std::int32_t>(actor.width);
     caps.height = static_cast<std::int32_t>(actor.height);
@@ -920,12 +922,14 @@ std::optional<cs::model::Cell> CampaignMissionSession::initializeHermesActorAndS
       c.native.nextPe32PhaseSlot = cand + 1u;
   }
 
-  // Exact Chaos.exe 0x0056781b: initial facing 5 (SW, toward camera).
+  // Exact Chaos.exe 0x00567816..0x00567823: Creature::Spawn (0x00506290)
+  // initializes Hermes with facing 0 (push 0x5 at 0x0056781b is PRINTFX_5
+  // fade-in via ColorEffects::Add, not facing 5).
   if (chosenSlot < c.actions.motion.size())
-    c.actions.motion[chosenSlot].direction = 5u;
+    c.actions.motion[chosenSlot].direction = 0u;
   if (chosenSlot < c.execution.size()) {
     c.execution[chosenSlot].animationFacing =
-        (5u - 2u * profile_.native.cameraTurn) & 7u;
+        (0u - 2u * profile_.native.cameraTurn) & 7u;
   }
 
   // Mark pool slot as non-summon (species 27 is not an ordinary combatant).
@@ -986,6 +990,10 @@ void CampaignMissionSession::spawnHermesForDialogue(const game::ScenarioDialogue
       chosenSlot = UINT32_MAX;
       return;
     }
+    // Exact Chaos.exe 0x00567816 (Creature::Spawn -> Reset -> SetActionAnim(1)):
+    // enters idle and draws the initial 0x0050dbee idle anim before the
+    // post-spawn HermesWait Reset / Move branch at 0x00567a49..0x00567a6a.
+    commands.reset(c.world.creatures[chosenSlot]);
     issueHermesPostSpawnOrder(dlg, c, profile_, geom, commands,
                               c.world.creatures[chosenSlot], chosenSlot);
     placedCell = *stand;
@@ -1180,9 +1188,22 @@ void CampaignMissionSession::applyDialogue(const game::ScenarioAction &action,
     const MissionActorBinding *speaker = rosterSpeaker;
     std::optional<cs::model::Cell> revealCell;
     session_.mutate([&](cs::Continuation &c) {
+      // Exact Chaos.exe 0x005673df..0x00567486 (HermesAtCharacter + Illuminate):
+      // resolves Hermes's target stand cell (adjacent nav region / Hermes placed
+      // tile) and stamps it unconditionally via Map::StampFowCircle (0x004f2140)
+      // + display commit, rather than SpeakingCharacter's own cell.
+      if (isHermesSpawnDialogue && recordedDlg.hermesAtCharacter) {
+        if (const auto *hermesRec = findActor("Hermes");
+            hermesRec && !hermesRec->exited &&
+            hermesRec->slot < c.world.creatures.size() &&
+            isLiving(c.world.creatures[hermesRec->slot])) {
+          revealCell = c.world.creatures[hermesRec->slot].ai.position;
+          return;
+        }
+      }
       // Exact Chaos.exe 0x005674c9..0x00567533: Hermes spawn dialogue with
-      // SpeechLocation stamps SpeechLocation via Map::StampFowCircle BEFORE
-      // spawning Hermes, rather than stamping Hermes's placed tile.
+      // explicit SpeechLocation stamps SpeechLocation via Map::StampFowCircle
+      // BEFORE spawning Hermes, rather than stamping Hermes's placed tile.
       if (isHermesSpawnDialogue && recordedDlg.resolvedLocation) {
         revealCell = config_.coordTransform.toArena(
             *recordedDlg.resolvedLocation, c.world.dimensions.z);

@@ -1434,6 +1434,7 @@ void resolvePe32DragonFireTerrainImpact(cs::Continuation &c, const Profile &prof
   fe.placement.parameters[0] =
       (c.native.tick & 0x7ffu) | ((std::min(lBurn, 0x7ffu) & 0x7ffu) << 11u) |
       ((std::min(chosenSlot, 0x3ffu) & 0x3ffu) << 22u);
+  spell_detail::setFireTileBirthTickAt(fe, 0u, c.native.tick);
 }
 
 } // namespace mnm::encounter

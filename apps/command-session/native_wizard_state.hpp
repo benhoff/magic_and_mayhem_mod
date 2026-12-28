@@ -343,6 +343,9 @@ struct NativeExtendedEffect {
   std::vector<reconstruction::combat::Cell> trailCells;
   // Overflow Fire-cluster tile metadata for indices >= 63 beyond placement.parameters[0..62].
   std::vector<unsigned> fireTileMeta;
+  // Exact 32-bit per-tile Fire birth ticks (avoids 11-bit 0x7ff wraparound after tick 2047;
+  // UINT32_MAX marks a cancelled tile awaiting compaction).
+  std::vector<std::uint32_t> fireTileBirthTicks;
 };
 struct NativeWizardPlan {
   unsigned spell = 0, target = 0, serial = 0, started = 0, expires = 0;

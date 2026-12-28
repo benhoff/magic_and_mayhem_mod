@@ -1342,6 +1342,7 @@ bool tickDirectLightningWithFireMorph(cs::Continuation &c, const Profile &profil
         (c.native.tick & 0x7ffu) |
         ((std::min(burnC4, 0x7ffu) & 0x7ffu) << 11u) |
         ((slotOrd & 0x3ffu) << 22u);
+    setFireTileBirthTickAt(e, 0u, c.native.tick);
     if (s.economy.originalRules) {
       if (!validateAndDropFireAnchor(c, profile, e)) {
         e.active = false;
@@ -1358,6 +1359,7 @@ bool tickDirectLightningWithFireMorph(cs::Continuation &c, const Profile &profil
           e.placement.parameters[0] =
               (c.native.tick & 0x7ffu) | ((std::min(lBurn, 0x7ffu) & 0x7ffu) << 11u) |
               ((slotOrd & 0x3ffu) << 22u);
+          setFireTileBirthTickAt(e, 0u, c.native.tick);
         }
       }
     }

@@ -904,12 +904,14 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
   geometry.reserve(*at, *point, true);
   if (s.economy.originalRules && slot < c.actions.motion.size()) {
     // Exact Chaos.exe 0x00506ac9..0x00506af2 (Creature::Init):
-    // Face newly summoned/cloned/raised creature toward its owner's wizard (default 3 SE).
+    // Face newly summoned/cloned/raised creature toward its owner's wizard
+    // (0x00508250 leaves initial direction = 0 if dx == 0 && dy == 0; default 3 SE only without wizard).
     unsigned initDir = 3u;
     const auto dims = c.world.dimensions;
     for (const auto &w : c.world.creatures) {
       if (w.ai.active && w.ai.health && w.ai.owner == owner &&
           m::isWizardKind(w.ai.kind)) {
+        initDir = 0u;
         const int dx = game::pe32TorusSignedDelta(w.ai.position.x, point->x, dims.x);
         const int dy = game::pe32TorusSignedDelta(w.ai.position.y, point->y, dims.y);
         if (const auto f = cs::nativeFacingFromDelta(
@@ -1099,12 +1101,14 @@ bool performArtifactSummon(cs::Continuation &c, const Profile &profile,
   }
   if (s.economy.originalRules && slot < c.actions.motion.size()) {
     // Exact Chaos.exe 0x00506ac9..0x00506af2 (Creature::Init):
-    // Face newly summoned creature toward its owner's wizard (default 3 SE).
+    // Face newly summoned creature toward its owner's wizard
+    // (0x00508250 leaves initial direction = 0 if dx == 0 && dy == 0; default 3 SE only without wizard).
     unsigned initDir = 3u;
     const auto dims = c.world.dimensions;
     for (const auto &w : c.world.creatures) {
       if (w.ai.active && w.ai.health && w.ai.owner == owner &&
           m::isWizardKind(w.ai.kind)) {
+        initDir = 0u;
         const int dx = game::pe32TorusSignedDelta(w.ai.position.x, point->x, dims.x);
         const int dy = game::pe32TorusSignedDelta(w.ai.position.y, point->y, dims.y);
         if (const auto f = cs::nativeFacingFromDelta(

@@ -479,17 +479,22 @@ def classify_sim_prng_diff(
             s for s in (wine_trace.get("simSnapshots") or [])
             if base_tick <= int(s.get("tick", -1)) <= first_tick
         ]
+        local_player = int(
+            (wine_trace.get("fowHashes") or [{}])[0].get("localPlayer", 0)
+        )
         ai_wizard_owners = {
             int(z.get("owner", -1))
             for s in snaps_up_to_t
             for z in (s.get("wizards") or [])
             if int(z.get("species", 0)) != 0
+            or int(z.get("owner", -1)) != local_player
         }
         player_wizard_owners = {
             int(z.get("owner", -1))
             for s in snaps_up_to_t
             for z in (s.get("wizards") or [])
             if int(z.get("species", 0)) == 0
+            and int(z.get("owner", -1)) == local_player
         }
         ai_prng_present = any(
             str(d.get("instance", "")).lower() == "0x006a29d8"

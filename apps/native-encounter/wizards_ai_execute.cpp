@@ -459,7 +459,8 @@ void WizardFrame::tickWizardScriptedActions(cs::NativeWizardController &v) {
       continue;
     }
     bool executed = false;
-    if (act.spellType > 0 && act.spellType < 104 && !v.pendingCast) {
+    if (act.spellType > 0 && act.spellType < 104 && !v.pendingCast &&
+        (!s.economy.originalRules || wiz.ai.action != 14u)) {
       const unsigned spell = unsigned(act.spellType);
       m::Cell aimCell = wiz.ai.position;
       if (act.xTargetPosition != 0 || act.yTargetPosition != 0) {

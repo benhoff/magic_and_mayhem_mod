@@ -354,6 +354,15 @@ bool launchSpecialSummonDelivery(cs::Continuation &c, const Profile &profile,
             allocatePe32FireClusterOrd(s, c.native.tick, 2u, &c.native.projectiles);
         e.placement.parameters[kPe32CastPoolUsedParam] =
             pe32DynamicEffectPoolContiguousPrefix(s, c.native.tick);
+        // Exact Chaos.exe tick phase order: Phase 2 EffectManager::Update runs
+        // BEFORE Phase 12 OwnerBrain::Update (AI wizard casts), so an AI-cast
+        // ET 7 (SPELL_86 Illusion) never steps or detonates on its cast tick.
+        const int owner = c.world.creatures.at(actor).ai.owner;
+        const bool isHumanCaster =
+            owner >= 0 && unsigned(owner) < c.world.human.size() &&
+            c.world.human[unsigned(owner)];
+        if (spell == 86u && castDeliv == 7u && !isHumanCaster)
+          e.placement.parameters[kPe32CastDeferTickParam] = c.native.tick + 1u;
       }
       return true;
     }
@@ -501,6 +510,17 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
       e.placement.type = 2u;
       if (sp.range > 0)
         e.placement.parameters[20] = unsigned(sp.range) * 32u;
+    }
+    if (s.economy.originalRules && source < c.world.creatures.size()) {
+      // Exact Chaos.exe tick phase order: Phase 2 EffectManager::Update runs
+      // BEFORE Phase 12 OwnerBrain::Update (AI wizard casts), so an AI-cast
+      // ET 2/3 projectile never steps or detonates on its cast tick.
+      const int casterOwner = c.world.creatures[source].ai.owner;
+      const bool isHumanCaster =
+          casterOwner >= 0 && unsigned(casterOwner) < c.world.human.size() &&
+          c.world.human[unsigned(casterOwner)];
+      if (!isHumanCaster)
+        e.placement.parameters[kPe32CastDeferTickParam] = c.native.tick + 1u;
     }
     e.extended = std::move(ex);
     applySpellAlignmentBalance(s, source, spell);

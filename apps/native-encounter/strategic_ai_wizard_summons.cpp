@@ -209,11 +209,13 @@ void evaluateWizardSummonSpells(WizardTacticalContext &ctx) {
             summonAim = *fromMid;
         }
       }
-      // Exact Chaos.exe Kind 15 fallback (0x004426d0): if direct enemy-to-wizard
-      // stepping is blocked by an adjacent ally (leaving summonAim == wizard.position,
-      // which fails 0x004e1db0 self-throw validation), pick the nearest unoccupied
-      // standable cell within 1..2 tiles that has a clear ballistic throw arc.
-      if (summonAim == wizard.ai.position && s.economy.originalRules) {
+      // Exact Chaos.exe Kind 15 fallback (0x004426d0 -> 0x00442e65):
+      // self-centered AI summon passes wizard.finePosition (x*32, y*32, fineZ)
+      // to CastSpell; only displace to an adjacent cell within 1..2 tiles when
+      // the self-centered throw arc itself is obstructed.
+      if (summonAim == wizard.ai.position && s.economy.originalRules &&
+          !hasClearBallisticThrowArc(c, ctx.profile, v.actor, wizard.ai.position,
+                                     bestSp, std::nullopt, 0, wizard.finePosition)) {
         int bestDistSq = std::numeric_limits<int>::max();
         const m::Cell biasTarget =
             ctx.enemies.empty() ? wizard.ai.position : ctx.closestEnemyPos;

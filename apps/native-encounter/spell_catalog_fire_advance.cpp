@@ -529,6 +529,7 @@ void trySpreadClusterFireTile(cs::Continuation &c, const Profile &profile,
       ne.placement.parameters[0] =
           (tileBirth & 0x7ffu) |
           ((std::min(landedBurnC4, 0x7ffu) & 0x7ffu) << 11u);
+      setFireTileBirthTickAt(ne, 0u, tileBirth);
       if (s.economy.originalRules) {
         const unsigned fireOrd =
             allocatePe32FireClusterOrd(s, c.native.tick, 2u, &c.native.projectiles);
@@ -773,6 +774,7 @@ void trySpreadClusterFireTile(cs::Continuation &c, const Profile &profile,
               ne.placement.parameters[0] =
                   (c.native.tick & 0x7ffu) |
                   ((std::min(landedBurnC4, 0x7ffu) & 0x7ffu) << 11u);
+              setFireTileBirthTickAt(ne, 0u, c.native.tick);
               ne.placement.parameters[kPe32FireClusterOrdParam] = 1023u;
               if (landed.z + 1 < dims.z) {
                 const std::size_t aboveIdx =
@@ -966,6 +968,7 @@ bool advanceFallingClusterFireTile(cs::Continuation &c, const Profile &profile,
         (c.native.tick & 0x7ffu) |
             ((std::min(lBurn, 0x7ffu) & 0x7ffu) << 11u) |
             ((prevSlotOrd & 0x3ffu) << 22u));
+    setFireTileBirthTickAt(e, k, c.native.tick);
   }
   return true;
 }
@@ -1036,7 +1039,7 @@ void compactAndCommitFireClusterTiles(cs::Continuation &c, const Profile &profil
   std::size_t writeIdx = 0u;
   for (std::size_t k = 0u; k < ex.trailCells.size(); ++k) {
     const unsigned metaK = fireTileMetaAt(e, k);
-    const bool cancelled = (metaK & 0x7ffu) == 0x7ffu;
+    const bool cancelled = isFireTileCancelledAt(e, k);
     if (!keepTile[k] || cancelled) {
       if (c.native.wizards) {
         c.native.wizards->fireTileSpawnKinds.erase(
@@ -1057,6 +1060,7 @@ void compactAndCommitFireClusterTiles(cs::Continuation &c, const Profile &profil
     if (writeIdx != k) {
       ex.trailCells[writeIdx] = ex.trailCells[k];
       setFireTileMetaAt(e, writeIdx, metaK);
+      setFireTileBirthTickAt(e, writeIdx, fireTileBirthTickAt(e, k));
     }
     ++writeIdx;
   }
@@ -1216,6 +1220,7 @@ void compactAndCommitFireClusterTiles(cs::Continuation &c, const Profile &profil
         (tileBirth & 0x7ffu) |
             ((std::min(landedBurnC4, 0x7ffu) & 0x7ffu) << 11u) |
             ((std::min(effectiveSlotOrd, 0x3ffu) & 0x3ffu) << 22u));
+    setFireTileBirthTickAt(e, newIdx, tileBirth);
     addedAnyTile = true;
     if (landed.z + 1 < dims.z) {
       const std::size_t aboveIdx =
@@ -1231,17 +1236,23 @@ void compactAndCommitFireClusterTiles(cs::Continuation &c, const Profile &profil
   }
   if (addedAnyTile && ex.trailCells.size() > 1u) {
     // Keep active tiles sorted by EffectManager slot order (upper 10 bits of parameters[k]).
-    std::vector<std::pair<m::Cell, unsigned>> ordered;
+    struct OrderedFireTile {
+      m::Cell cell;
+      unsigned meta;
+      unsigned birthTick;
+    };
+    std::vector<OrderedFireTile> ordered;
     ordered.reserve(ex.trailCells.size());
     for (std::size_t k = 0u; k < ex.trailCells.size(); ++k)
-      ordered.emplace_back(ex.trailCells[k], fireTileMetaAt(e, k));
+      ordered.push_back({ex.trailCells[k], fireTileMetaAt(e, k), fireTileBirthTickAt(e, k)});
     std::stable_sort(ordered.begin(), ordered.end(),
                      [](const auto &a, const auto &b) {
-                       return (a.second >> 22u) < (b.second >> 22u);
+                       return (a.meta >> 22u) < (b.meta >> 22u);
                      });
     for (std::size_t k = 0u; k < ordered.size(); ++k) {
-      ex.trailCells[k] = ordered[k].first;
-      setFireTileMetaAt(e, k, ordered[k].second);
+      ex.trailCells[k] = ordered[k].cell;
+      setFireTileMetaAt(e, k, ordered[k].meta);
+      setFireTileBirthTickAt(e, k, ordered[k].birthTick);
     }
   }
 }
@@ -1490,8 +1501,8 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
   for (std::size_t k = 0u; k < ex.trailCells.size(); ++k) {
     const m::Cell fc = ex.trailCells[k];
     const unsigned packedMeta = fireTileMetaAt(e, k);
-    const unsigned birthTick = packedMeta & 0x7ffu;
-    if (birthTick == 0x7ffu) {
+    const unsigned birthTick = fireTileBirthTickAt(e, k);
+    if (birthTick == UINT32_MAX) {
       keepTile[k] = false;
       continue;
     }
@@ -1552,7 +1563,7 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
       tickSameTickPendingBeforeOrd(effOrd);
     // An interleaved effect (e.g. a rising totem slice at a lower EffectManager slot)
     // may have extinguished this Fire tile right before its turn; re-check sentinel.
-    if ((fireTileMetaAt(e, k) & 0x7ffu) == 0x7ffu) {
+    if (isFireTileCancelledAt(e, k)) {
       keepTile[k] = false;
       continue;
     }

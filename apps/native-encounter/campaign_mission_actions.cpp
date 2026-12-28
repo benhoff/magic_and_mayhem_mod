@@ -1313,7 +1313,49 @@ void CampaignMissionSession::applyDiplomacy(const game::ScenarioDiplomacyAction 
           continue;
         const int crSlot = static_cast<int>(cr.ai.slot);
         const int crOwner = cr.ai.owner;
-        // 1. Exact 0x0051edf0: cancel friendly creatures targeting cr.
+        // 1a. Exact 0x005178c0 (called first by 0x0051edf0): disengage cr itself
+        // and interrupt ALL active attackers (melee action 10/20 or ranged action 8,
+        // regardless of alliance) currently locked onto cr via SetAction(15).
+        if (cr.ai.engaged != 0u) {
+          if (cr.ai.action == 10u && cr.ai.target >= 0 &&
+              static_cast<std::size_t>(cr.ai.target) < c.world.creatures.size()) {
+            cr.ai.engaged = 0u;
+            auto &peer = c.world.creatures[static_cast<std::size_t>(cr.ai.target)];
+            if (peer.ai.incoming > 0u)
+              --peer.ai.incoming;
+          } else if (cr.ai.action == 20u && cr.alternateTarget >= 0 &&
+                     static_cast<std::size_t>(cr.alternateTarget) < c.world.creatures.size()) {
+            cr.ai.engaged = 0u;
+            auto &peer = c.world.creatures[static_cast<std::size_t>(cr.alternateTarget)];
+            if (peer.ai.incoming > 0u)
+              --peer.ai.incoming;
+          }
+        }
+        for (std::size_t oi = 0; oi < c.world.creatures.size(); ++oi) {
+          auto &other = c.world.creatures[oi];
+          if (!other.ai.active)
+            continue;
+          if (other.ai.engaged != 0u) {
+            if (other.ai.action == 10u && other.ai.target == crSlot) {
+              other.ai.engaged = 0u;
+              if (cr.ai.incoming > 0u)
+                --cr.ai.incoming;
+              commands.action(other, 15u);
+            } else if (other.ai.action == 20u && other.alternateTarget == crSlot) {
+              other.ai.engaged = 0u;
+              if (cr.ai.incoming > 0u)
+                --cr.ai.incoming;
+              commands.action(other, 15u);
+            }
+          }
+          if (other.ai.action == 8u && other.ai.target == crSlot) {
+            other.ai.readiness = 0u;
+            commands.action(other, 15u);
+          }
+        }
+        if (cr.ai.action == 10u || cr.ai.action == 20u)
+          commands.action(cr, 15u);
+        // 1b. Exact 0x0051edf0: cancel friendly creatures targeting cr.
         for (std::size_t oi = 0; oi < c.world.creatures.size(); ++oi) {
           auto &other = c.world.creatures[oi];
           if (!isLiving(other))
@@ -1323,7 +1365,18 @@ void CampaignMissionSession::applyDiplomacy(const game::ScenarioDiplomacyAction 
               (crOwner >= 0 && crOwner < 8 && other.ai.owner >= 0 && other.ai.owner < 8 &&
                c.world.relation[static_cast<std::size_t>(crOwner)]
                                [static_cast<std::size_t>(other.ai.owner)] != 0);
-          if (!friendlyToCr || other.ai.target != crSlot)
+          if (!friendlyToCr)
+            continue;
+          if (other.ai.action == 20u && other.alternateTarget == crSlot) {
+            if (other.ai.engaged != 0u) {
+              other.ai.engaged = 0u;
+              if (cr.ai.incoming > 0u)
+                --cr.ai.incoming;
+            }
+            other.targetMovingAttacker = 0u;
+            other.alternateTarget = -1;
+          }
+          if (other.ai.target != crSlot)
             continue;
           resetCombatIfActive(other);
         }

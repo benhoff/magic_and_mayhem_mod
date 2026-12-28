@@ -1,4 +1,6 @@
 #include "spell_catalog_internal.hpp"
+#include "wizards_projectiles_internal.hpp"
+#include "../../game/simulation/pe32_ballistic_solver.hpp"
 #include "../../game/simulation/pe32_spell_effects.hpp"
 #include "../../game/simulation/pe32_spell_hazards.hpp"
 #include "../command-session/native_owner_sources.hpp"
@@ -570,67 +572,100 @@ void tickTerrainEditEffect(cs::Continuation &c, const Profile &profile,
     return;
   }
   if (ex.resolved && e.placement.type == 22u && ex.hopsRemaining == 22u) {
-    // Exact Chaos.exe ET 22 WIZARD_DIE -> ET 71 FIREWORKS main PRNG draws
-    // (0x00493cd7, 0x00493d1d, 0x004969f3) on ET 22 update ticks 7, 12, 17, 23, 29
-    // (t+6..t+28 when spawned pre-EffectManager during creature death, or t+7..t+29
-    // when spawned into a lower EffectManager slot during a post-creature effect tick).
-    // Each burst also allocates an ET 71 firework in the lowest free EffectManager slot
-    // (0x00493d89: speed 20 to (x + r1%12 - 6, y + r2%12 - 6, min(z + 5, dims.z - 1))).
+    // Exact Chaos.exe ET 22 WIZARD_DIE -> ET 71 FIREWORKS (0x00493c40..0x00493e08):
+    // On ET 22 update ticks 7, 12, 17, 23, 29, draws 2 main PRNG words for (dx, dy)
+    // (0x00493cd7, 0x00493d1d), solves ballistic arc via 0x004e1db0 (speed 20, fineCheck=1)
+    // to (wrap(x+dx), wrap(y+dy), min(z+5, dims.z-1)), and ONLY when 0x004e1db0 succeeds
+    // calls Effect::Init(0x47 / ET 71) which draws the 3rd PRNG word (0x004969f3) and
+    // allocates an ET 71 firework slot.
     ++ex.pulseCounter;
     if (ex.pulseCounter == 7u || ex.pulseCounter == 12u || ex.pulseCounter == 17u ||
         ex.pulseCounter == 23u || ex.pulseCounter == 29u) {
       const int dx = int((m::nextRandom(c.native.random) & 0x7fffffffu) % 12u) - 6;
       const int dy = int((m::nextRandom(c.native.random) & 0x7fffffffu) % 12u) - 6;
-      (void)m::nextRandom(c.native.random);
       auto &ws = *c.native.wizards;
+      const auto dims = c.world.dimensions;
+      const int maxZ = std::max(0, dims.z - 1);
+      const int targetZTile = std::min(ex.aim.z + 5, maxZ);
+      const auto wrapTile = [](int v, int span) -> int {
+        if (span <= 0)
+          return 0;
+        int r = v % span;
+        return r < 0 ? r + span : r;
+      };
+      const game::Pe32IntVec3 startSub{ex.aim.x * 32, ex.aim.y * 32, ex.aim.z * 16};
+      const game::Pe32IntVec3 targetSub{
+          wrapTile(ex.aim.x + dx, dims.x) * 32,
+          wrapTile(ex.aim.y + dy, dims.y) * 32,
+          targetZTile * 16};
+      bool canLaunchFirework = true;
       if (ws.economy.originalRules) {
-        unsigned fwSlot = UINT32_MAX;
-        for (unsigned j = 0u; j < ws.effects.size(); ++j) {
-          if (j != slotIdx && !ws.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
-            fwSlot = j;
-            break;
+        const auto voxelProbe = projectile_detail::makeProjectileVoxelProbe(c, profile);
+        // Exact Chaos.exe 0x00493d86..0x00493d88: passes -1, -1, -1 for
+        // casterSlot/targetSlot/ignoreSlot (does NOT exclude the dead wizard).
+        const auto creatureProbe = projectile_detail::makeBallisticCreatureProbe(
+            c, UINT32_MAX, UINT32_MAX, targetSub);
+        canLaunchFirework = game::pe32SolveBallisticThrowVelocity(
+                                startSub, targetSub, 20, dims.x, dims.y, dims.z,
+                                voxelProbe, true, game::kPe32BallisticGravity,
+                                nullptr, creatureProbe)
+                                .clear;
+      }
+      if (canLaunchFirework) {
+        (void)m::nextRandom(c.native.random);
+        if (ws.economy.originalRules) {
+          const unsigned fwOwner = ex.owner;
+          const unsigned fwSource = ex.source;
+          const m::Cell fwAim = ex.aim;
+          unsigned fwSlot = UINT32_MAX;
+          for (unsigned j = 0u; j < ws.effects.size(); ++j) {
+            if (j != slotIdx && !ws.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
+              fwSlot = j;
+              break;
+            }
           }
-        }
-        const std::size_t cap = std::max<std::size_t>(ws.effectCapacity, ws.effects.size());
-        if (fwSlot == UINT32_MAX && ws.effects.size() < cap) {
-          fwSlot = unsigned(ws.effects.size());
-          ws.effects.emplace_back();
-        }
-        if (fwSlot != UINT32_MAX && fwSlot != slotIdx) {
-          const int maxZ = std::max(0, c.world.dimensions.z - 1);
-          const int dz = std::min(ex.aim.z + 5, maxZ) - ex.aim.z;
-          const double distFine = std::hypot(double(dx * 32), double(dy * 32), double(dz * 16));
-          const unsigned travelTicks = std::max(10u, unsigned(distFine / 20.0) + 5u);
-          auto &fw = ws.effects[fwSlot];
-          const unsigned fgen = fw.generation;
-          fw = {};
-          fw.generation = fgen + 1u;
-          if (fw.generation == 0u)
-            fw.generation = 1u;
-          fw.active = true;
-          fw.spell = 99u;
-          fw.placement.active = true;
-          fw.placement.initialized = true;
-          fw.placement.type = 71u;
-          cs::NativeExtendedEffect fex{};
-          fex.kind = cs::NativeExtendedEffectKind::terrainEdit;
-          fex.resolved = true;
-          fex.owner = ex.owner;
-          fex.source = ex.source;
-          fex.origin = ex.aim;
-          fex.aim = ex.aim;
-          fex.hopsRemaining = 71u;
-          fex.appliedCount = (fwSlot < slotIdx) ? (c.native.tick + 1u) : 0u;
-          fex.remainingTicks = travelTicks;
-          fw.extended = std::move(fex);
+          const std::size_t cap = std::max<std::size_t>(ws.effectCapacity, ws.effects.size());
+          if (fwSlot == UINT32_MAX && ws.effects.size() < cap) {
+            fwSlot = unsigned(ws.effects.size());
+            ws.effects.emplace_back();
+          }
+          if (fwSlot != UINT32_MAX && fwSlot != slotIdx) {
+            const int dz = targetZTile - fwAim.z;
+            const double distFine = std::hypot(double(dx * 32), double(dy * 32), double(dz * 16));
+            const unsigned travelTicks = std::max(10u, unsigned(distFine / 20.0) + 5u);
+            auto &fw = ws.effects[fwSlot];
+            const unsigned fgen = fw.generation;
+            fw = {};
+            fw.generation = fgen + 1u;
+            if (fw.generation == 0u)
+              fw.generation = 1u;
+            fw.active = true;
+            fw.spell = 99u;
+            fw.placement.active = true;
+            fw.placement.initialized = true;
+            fw.placement.type = 71u;
+            cs::NativeExtendedEffect fex{};
+            fex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+            fex.resolved = true;
+            fex.owner = fwOwner;
+            fex.source = fwSource;
+            fex.origin = fwAim;
+            fex.aim = fwAim;
+            fex.hopsRemaining = 71u;
+            fex.appliedCount = (fwSlot < slotIdx) ? (c.native.tick + 1u) : 0u;
+            fex.remainingTicks = travelTicks;
+            fw.extended = std::move(fex);
+          }
         }
       }
     }
-    if (ex.remainingTicks <= 1u) {
-      e.active = false;
-      e.extended.reset();
+    auto &ef = c.native.wizards->effects[slotIdx];
+    auto &eex = *ef.extended;
+    if (eex.remainingTicks <= 1u) {
+      ef.active = false;
+      ef.extended.reset();
     } else {
-      --ex.remainingTicks;
+      --eex.remainingTicks;
     }
     return;
   }
@@ -815,7 +850,8 @@ void advanceExtendedWizardEffects(
             sites[si].position.y >= a.ai.position.y &&
             sites[si].position.y < a.ai.position.y + span &&
             sites[si].position.z == a.ai.position.z &&
-            (!a.ai.motion || a.finePosition.z >= sites[si].position.z * 16)) {
+            (!a.ai.motion || a.ai.gateFC != 0u ||
+             a.finePosition.z >= sites[si].position.z * 16)) {
           if (a.ai.slot < overlapsPopNow.size())
             overlapsPopNow[a.ai.slot] = 1u;
           if (a.block7c != 0u)
@@ -862,9 +898,14 @@ void advanceExtendedWizardEffects(
             c.maintenance[a.ai.slot].upkeepDeadline =
                 std::max(1u, c.native.tick) + profile.native.maintenance.upkeepInterval;
           }
+        } else if (a.ai.gateFC == 2u) {
+          a.ai.gateFC = 1u;
         }
       } else if (!overlapping) {
-        a.ai.gateFC = 0u;
+        if (!ws.economy.originalRules || a.ai.gateFC != 2u || a.ai.motion ||
+            a.ai.action == 2u || a.ai.behavior == 5u || a.ai.health == 0u) {
+          a.ai.gateFC = 0u;
+        }
       }
     }
   }
@@ -912,6 +953,9 @@ void advanceExtendedWizardEffects(
       tickLightningEffect(c, profile, fx, s, desc, e);
       break;
     case cs::NativeExtendedEffectKind::areaProjectile:
+      if (e.placement.active &&
+          e.placement.parameters[kPe32CastDeferTickParam] > c.native.tick)
+        break;
       tickAreaProjectileEffect(c, profile, fx, s, desc, i, e, *pool);
       break;
     case cs::NativeExtendedEffectKind::bombardment:
@@ -973,7 +1017,7 @@ void advanceExtendedWizardEffects(
             continue;
           unsigned minBirth = UINT32_MAX;
           for (std::size_t k = 0u; k < fe.extended->trailCells.size(); ++k) {
-            minBirth = std::min(minBirth, fireTileMetaAt(fe, k) & 0x7ffu);
+            minBirth = std::min(minBirth, fireTileBirthTickAt(fe, k));
           }
           if (minBirth < blastStartTick) {
             alreadyTicked[j] = true;

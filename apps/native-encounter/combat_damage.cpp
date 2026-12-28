@@ -715,36 +715,66 @@ void Combat::handleLethalCreatureCleanup(m::AutonomousCreature &a, int source,
       }
     }
     // Exact Chaos.exe 0x0051f5e0 -> 0x0049d640 (ET 22 WIZARD_DIE) BEFORE 0x0049e170
-    // totem teardown so WIZARD_DIE takes a free effect slot and never reuses a freed
-    // totem slot on the same tick. Spawns 5 ET 71 firework bursts at t+6, t+11, t+16,
-    // t+22, t+28, each drawing 3 main PRNG words (0x00493cd7, 0x00493d1d, 0x004969f3).
-    for (auto &ef : c.native.wizards->effects) {
-      if (ef.active)
-        continue;
-      const unsigned prevGen = ef.generation;
-      ef = {};
-      ef.generation = prevGen + 1u;
-      if (ef.generation == 0u)
-        ef.generation = 1u;
-      ef.active = true;
-      ef.spell = 99u;
-      ef.placement.active = true;
-      ef.placement.initialized = true;
-      ef.placement.type = 22u; // Exact ET 22 WIZARD_DIE
-      ef.placement.position = {unsigned(deathPos.x), unsigned(deathPos.y),
-                               unsigned(deathPos.z)};
-      cs::NativeExtendedEffect wdie;
-      wdie.kind = cs::NativeExtendedEffectKind::terrainEdit;
-      wdie.owner = unsigned(std::max(0, deadWizardOwner));
-      wdie.source = a.ai.slot;
-      wdie.origin = deathPos;
-      wdie.aim = deathPos;
-      wdie.resolved = true;
-      wdie.hopsRemaining = 22u;
-      wdie.appliedCount = c.native.tick;
-      wdie.remainingTicks = 29u;
-      ef.extended = std::move(wdie);
-      break;
+    // totem teardown so WIZARD_DIE takes the lowest free non-busy EffectManager slot
+    // (never reusing a freed totem slot on the same tick). Spawns up to 5 ET 71
+    // firework bursts at t+6, t+11, t+16, t+22, t+28, each drawing 2 main PRNG words
+    // (0x00493cd7, 0x00493d1d) and a 3rd (0x004969f3) only when 0x004e1db0 succeeds.
+    {
+      auto &ws = *c.native.wizards;
+      unsigned wdieSlot = UINT32_MAX;
+      for (unsigned j = 0u; j < ws.effects.size(); ++j) {
+        if (!ws.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
+          wdieSlot = j;
+          break;
+        }
+      }
+      const std::size_t cap = std::max<std::size_t>(ws.effectCapacity, ws.effects.size());
+      if (wdieSlot == UINT32_MAX && ws.effects.size() < cap) {
+        wdieSlot = unsigned(ws.effects.size());
+        ws.effects.emplace_back();
+      }
+      if (wdieSlot != UINT32_MAX) {
+        // Exact Chaos.exe 0x0049d684..0x0049d6fa -> 0x00496a88 -> 0x004896b0(slot, 0):
+        // ET 22 WIZARD_DIE attaches to the top of the dead wizard at
+        // (finePos.x + aimXY, finePos.y + aimXY, min(finePos.z + height*16, (dims.z-1)*16)),
+        // whose tile cell ([esi+0x8/+0xc/+0x10]) is (fine >> 5, fine >> 5, fine >> 4).
+        const auto wrapFine = [](int v, int span) -> int {
+          if (span <= 0)
+            return 0;
+          int r = v % span;
+          return r < 0 ? r + span : r;
+        };
+        const int maxFineZ = std::max(0, c.world.dimensions.z - 1) * 16;
+        const int wdieFineZ = std::min(a.finePosition.z + int(a.height) * 16, maxFineZ);
+        const m::Cell wdieCell{
+            wrapFine(a.finePosition.x + int(a.aimXY), c.world.dimensions.x * 32) >> 5,
+            wrapFine(a.finePosition.y + int(a.aimXY), c.world.dimensions.y * 32) >> 5,
+            std::clamp(wdieFineZ >> 4, 0, std::max(0, c.world.dimensions.z - 1))};
+        auto &ef = ws.effects[wdieSlot];
+        const unsigned prevGen = ef.generation;
+        ef = {};
+        ef.generation = prevGen + 1u;
+        if (ef.generation == 0u)
+          ef.generation = 1u;
+        ef.active = true;
+        ef.spell = 99u;
+        ef.placement.active = true;
+        ef.placement.initialized = true;
+        ef.placement.type = 22u; // Exact ET 22 WIZARD_DIE
+        ef.placement.position = {unsigned(wdieCell.x), unsigned(wdieCell.y),
+                                 unsigned(wdieCell.z)};
+        cs::NativeExtendedEffect wdie;
+        wdie.kind = cs::NativeExtendedEffectKind::terrainEdit;
+        wdie.owner = unsigned(std::max(0, deadWizardOwner));
+        wdie.source = a.ai.slot;
+        wdie.origin = wdieCell;
+        wdie.aim = wdieCell;
+        wdie.resolved = true;
+        wdie.hopsRemaining = 22u;
+        wdie.appliedCount = c.native.tick;
+        wdie.remainingTicks = 29u;
+        ef.extended = std::move(wdie);
+      }
     }
     if (deadWizardOwner >= 0)
       (void)teardownOwnerTotemEffects(c, *p, unsigned(deadWizardOwner));

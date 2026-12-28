@@ -329,9 +329,14 @@ void Combat::advanceWorldObjects() {
           if (a.ai.slot < c.maintenance.size())
             c.maintenance[a.ai.slot].upkeepDeadline =
                 c.native.tick + p->native.maintenance.upkeepInterval;
+        } else if (a.ai.gateFC == 2u) {
+          a.ai.gateFC = 1u;
         }
       } else if (!onPoP) {
-        a.ai.gateFC = 0u;
+        if (!origRulesLoop || a.ai.gateFC != 2u || a.ai.motion || a.ai.action == 2u ||
+            a.ai.behavior == 5u || a.ai.health == 0u) {
+          a.ai.gateFC = 0u;
+        }
       }
     }
   }

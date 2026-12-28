@@ -389,7 +389,9 @@ void testVoxelRicochet4f6ae0And48ee40() {
         {156, 100, 32}, {160, 100, 32}, {96, 68, 32}, {160, 100, 32}, 64, 64, 16, verticalWall, 1.0f);
     expectTrue(traj.reflected, "ricochet_traj_reflected");
     expectTrue(traj.nextStartSub == Pe32IntVec3{156, 100, 32}, "ricochet_traj_start_prev_open");
-    expectEq(traj.nextTargetSub.x, 92, "ricochet_traj_target_x_reflected");
+    // Exact Chaos.exe 0x0048f066..0x0048f0b9 adds prevOpenSub.x (156) in floating-point
+    // before _ftol truncation: 156 + (-64.000008) = 91.999992 -> 91.
+    expectEq(traj.nextTargetSub.x, 91, "ricochet_traj_target_x_reflected");
     expectEq(traj.nextTargetSub.y, 132, "ricochet_traj_target_y_continues");
     expectEq(traj.nextTargetSub.z, 32, "ricochet_traj_target_z_level");
 
@@ -1703,6 +1705,41 @@ void testBlastTotemResistanceOrderAndZeroNormalRicochetRbf19() {
     }
 }
 
+void testCoarseBallisticClassification94Height4e289f() {
+    // Exact Chaos.exe 0x004e289f..0x004e2996: fineCheck == false passes
+    // TerrainDef[kind].classification_94 directly as the obstacle height in pixels
+    // rather than hardcoding 16px per non-empty cell.
+    // Source at (1, 1, 2) -> (64, 64, 32), target at (7, 1, 2) -> (224, 64, 32), speed 20.
+    // Intervening wall column at x=4, y=1, z=2 (zPx=32):
+    // - A flat ground slab (classification_94 == 0) must NOT block the throw arc.
+    // - A full 16px wall blocking z=2..14 must block the arc when ceiling is also low.
+    const Pe32IntVec3 startSub{32, 32, 32};
+    const Pe32IntVec3 targetSub{224, 32, 32};
+    auto lowSlabProbe = [](std::int32_t cx, std::int32_t cy, std::int32_t cz) -> std::int32_t {
+        if (cx == 4 && cy == 1 && cz == 2)
+            return 0; // classification_94 == 0 (flat passable ledge)
+        if (cx == 4 && cy == 1 && cz >= 3 && cz <= 15)
+            return 16; // low overhang right above z=2
+        return -1;
+    };
+    const auto clearUnderOverhang = pe32SolveBallisticThrowVelocity(
+        startSub, targetSub, 24, 16, 16, 16, {}, /*fineCheck=*/false,
+        kPe32BallisticGravity, nullptr, {}, lowSlabProbe);
+    expectTrue(clearUnderOverhang.clear && clearUnderOverhang.apexHeight < 48,
+               "coarse_ballistic_class94_0px_slab_clears_under_overhang");
+
+    auto tallWallProbe = [](std::int32_t cx, std::int32_t cy, std::int32_t cz) -> std::int32_t {
+        if (cx == 4 && cy == 1 && cz >= 2 && cz <= 15)
+            return 16; // full 16px wall closing the gap
+        return -1;
+    };
+    const auto blockedByTallWall = pe32SolveBallisticThrowVelocity(
+        startSub, targetSub, 24, 16, 16, 16, {}, /*fineCheck=*/false,
+        kPe32BallisticGravity, nullptr, {}, tallWallProbe);
+    expectTrue(!blockedByTallWall.clear,
+               "coarse_ballistic_class94_16px_wall_blocks_arc");
+}
+
 } // namespace
 
 int main() {
@@ -1735,6 +1772,7 @@ int main() {
     testPlacementRingCase1And5AndBallisticCreatureBlocking();
     testVerticalThrowFullColumnBlock4e2ee0();
     testBlastTotemResistanceOrderAndZeroNormalRicochetRbf19();
+    testCoarseBallisticClassification94Height4e289f();
     if (gFailures != 0) {
         std::cerr << gFailures << " failure(s)\n";
         return EXIT_FAILURE;

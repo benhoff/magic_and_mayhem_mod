@@ -339,8 +339,7 @@ void extinguishFireOnClearedCell(cs::Continuation &c, const Profile &profile,
         for (std::size_t k = 0u; k < fex.trailCells.size(); ++k) {
           const auto &fc = fex.trailCells[k];
           if (fc.x == wx && fc.y == wy && fc.z == wz) {
-            const unsigned meta = fireTileMetaAt(ef, k);
-            setFireTileMetaAt(ef, k, (meta & ~0x7ffu) | 0x7ffu);
+            cancelFireTileAt(ef, k);
             removedAny = true;
           }
         }
@@ -361,6 +360,7 @@ void extinguishFireOnClearedCell(cs::Continuation &c, const Profile &profile,
         if (writeIdx != k) {
           fex.trailCells[writeIdx] = fex.trailCells[k];
           setFireTileMetaAt(ef, writeIdx, fireTileMetaAt(ef, k));
+          setFireTileBirthTickAt(ef, writeIdx, fireTileBirthTickAt(ef, k));
         }
         ++writeIdx;
       }
@@ -781,9 +781,10 @@ void triggerUnsupportedDropsAndFalls(
           // the collapsing ET 45 on c.native.tick (consuming steps=0 today).
           unsigned initSteps = 0u;
           if (ws.economy.originalRules) {
-            const unsigned birthTick = fireTileMetaAt(ef, k) & 0x7ffu;
+            const unsigned birthTick = fireTileBirthTickAt(ef, k);
             for (const auto &lease : ws.blastPoolLeases) {
-              if (lease.admitted >= 512u && birthTick > lease.startTick &&
+              if (lease.admitted >= 512u && birthTick != UINT32_MAX &&
+                  birthTick > lease.startTick &&
                   c.native.tick >= lease.startTick) {
                 initSteps = 1u;
                 break;

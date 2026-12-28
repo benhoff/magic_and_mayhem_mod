@@ -298,6 +298,12 @@ public:
       const game::Bytes &bytes);
 
   MissionStepReport step(game::TickInput input = {});
+  // Advances pre-World::Update auto-dismiss SpeechBox dialogues (exact Chaos.exe
+  // oracle_observer.c / Pre-Update SpeechBox phase, which runs while g_gameTick == t-1)
+  // and caches the resulting actions so the subsequent step() merges them without
+  // re-advancing. Callers that do not invoke this explicitly still get identical
+  // simulation results because step() runs it automatically when not pre-advanced.
+  void advancePreStepAutoDismissDialogues();
 
   // Acknowledges a paused dialogue event and unpauses simulation stepping.
   bool acknowledgeDialogue(std::uint32_t eventId);
@@ -686,6 +692,8 @@ private:
   bool recordingPreFowIllumination_ = false;
   std::vector<CampaignMissionCheckpoint::SavedBlastSparkle> savedBlastSparkles_;
   std::vector<std::int32_t> preStepCreatureTargets_;
+  std::vector<game::ScenarioAction> preStepAutoDismissActions_;
+  bool preStepAutoDismissConsumed_ = false;
 };
 
 // Loads a real installed campaign mission (e.g., realm="Celtic", regionId=1 for

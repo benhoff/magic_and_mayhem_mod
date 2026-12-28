@@ -169,6 +169,10 @@ public:
                 persistence_detail::word(c.b,fcOff+0x44),
                 persistence_detail::word(c.b,fcOff+0x48)};
             eff.frame78=persistence_detail::signedWord(c.b,fcOff+0x4c);
+            for(std::size_t ti=0u;ti<14u;++ti) {
+                eff.trajectory128[ti]=persistence_detail::word(c.b,fcOff+0xfcu+ti*4u);
+                if(eff.trajectory128[ti]!=0u) eff.hasTrajectory128=true;
+            }
             eff.anim=effAnim;
             eff.aux1a2=persistence_detail::signedWord(c.b,tail9aOff+0x0e);
             eff.accDist1ce=persistence_detail::signedWord(c.b,tail9aOff+0x3a);

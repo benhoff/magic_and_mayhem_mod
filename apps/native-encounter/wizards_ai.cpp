@@ -559,6 +559,9 @@ int WizardFrame::computeLegacyPlanLifetime(const cs::NativeWizardPlan &p) {
 void WizardFrame::select(cs::NativeWizardController &v, int &budget) {
   if (v.pendingCast)
     return;
+  if (s.economy.originalRules && v.actor < c.world.creatures.size() &&
+      c.world.creatures[v.actor].ai.action == 14u)
+    return;
   // Stage S6 full spellbook tactical AI when extended spell metadata is present.
   // Compete brain1 spell plans head-to-head against wizard strategic defense /
   // evasion movement (Kinds 10 / 12 / 13) in one unified wizard brain decision.

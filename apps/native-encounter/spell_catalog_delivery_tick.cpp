@@ -1056,6 +1056,10 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
                             cs::NativeWizardEffect &e) {
   auto &ex = *e.extended;
   const unsigned spell = e.spell;
+  if (e.placement.active &&
+      e.placement.parameters[kPe32CastDeferTickParam] > c.native.tick) {
+    return;
+  }
   const auto dims = c.world.dimensions;
   bool liveBallisticArrived = false;
   if ((spell == 33u || spell == 35u || spell == 38u || spell == 43u || spell == 50u ||

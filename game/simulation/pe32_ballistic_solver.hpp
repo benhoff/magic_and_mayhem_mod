@@ -102,6 +102,12 @@ using Pe32BallisticCreatureProbe = std::function<void(
     bool fineCheck,
     const std::function<void(std::int32_t zStartPx, std::int32_t zHeightPx)>& blockSpan)>;
 
+// Exact Chaos.exe 0x004e289f..0x004e2996 coarse terrain height probe for fineCheck == false:
+// returns -1 when cell is empty (kind == 0) or non-blocking (flags & 0x8000),
+// otherwise returns TerrainDef[kind].classification_94 (blocking height in pixels).
+using Pe32CoarseTerrainHeightProbe = std::function<std::int32_t(
+    std::int32_t cx, std::int32_t cy, std::int32_t zCell)>;
+
 // Exact 0x004e1db0 / 0x004e2e70 / 0x004e33a0 parabolic throw-arc velocity solver.
 Pe32BallisticLaunchSolution pe32SolveBallisticThrowVelocity(
     Pe32IntVec3 startSub,
@@ -114,7 +120,8 @@ Pe32BallisticLaunchSolution pe32SolveBallisticThrowVelocity(
     bool fineCheck = true,
     float gravity = kPe32BallisticGravity,
     const Pe32MovingCasterLeadInput* movingLead = nullptr,
-    const Pe32BallisticCreatureProbe& isCreatureBlocking = {});
+    const Pe32BallisticCreatureProbe& isCreatureBlocking = {},
+    const Pe32CoarseTerrainHeightProbe& coarseTerrainHeight = {});
 
 // Exact 0x00489080..0x004891b3 parabolic position & 5-frame pitch angle computation.
 Pe32BallisticArcStep pe32EvalBallisticArcStep(Pe32IntVec3 originSub,

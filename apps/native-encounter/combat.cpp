@@ -615,15 +615,24 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
       }
     }
     if (hasActivePoP) {
+      const bool origRules =
+          self->c.native.wizards && self->c.native.wizards->economy.originalRules;
       if (!a.block7c && onPoP) {
         if (a.ai.gateFC == 0u) {
           a.ai.gateFC = 1u;
           if (a.ai.slot < self->c.maintenance.size())
             self->c.maintenance[a.ai.slot].upkeepDeadline =
                 self->c.native.tick + self->p->native.maintenance.upkeepInterval;
+        } else if (a.ai.gateFC == 2u) {
+          a.ai.gateFC = 1u;
         }
       } else if (!onPoP) {
-        a.ai.gateFC = 0u;
+        // Exact Chaos.exe 0x00512570: Teleport does not clear +0xfc (onPoP), so a
+        // saved/teleported sticky gateFC==2u persists until the creature next moves.
+        if (!origRules || a.ai.gateFC != 2u || a.ai.motion || a.ai.action == 2u ||
+            a.ai.behavior == 5u || a.ai.health == 0u) {
+          a.ai.gateFC = 0u;
+        }
       }
     }
   };

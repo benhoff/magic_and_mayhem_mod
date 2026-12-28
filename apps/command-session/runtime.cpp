@@ -191,7 +191,15 @@ void Runtime::commandContinuation(Continuation &c, const Hooks &h,
   if (c.native.wizards && anyHuman) {
     const bool ownerIsHuman =
         a.ai.owner >= 0 && a.ai.owner < 8 && c.world.human[static_cast<std::size_t>(a.ai.owner)];
-    need(ownerIsHuman && a.ai.active && a.ai.health, "battle actor is not under player control");
+    // Exact Chaos.exe NetClient opcode 6/7 (0x00539250 / 0x0053927f):
+    // Move/Attack network commands check only actor != null && actor->hp > 0
+    // (and target->hp > 0), without gating on local-player owner.
+    const bool allowPe32NetCommand =
+        c.native.wizards->economy.originalRules &&
+        (intent.kind == game::CreatureOrderKind::attack ||
+         intent.kind == game::CreatureOrderKind::move);
+    need((ownerIsHuman || allowPe32NetCommand) && a.ai.active && a.ai.health,
+         "battle actor is not under player control");
     if (intent.kind == game::CreatureOrderKind::follow && intent.target) {
       const auto &ward = c.world.creatures.at(intent.target->slot).ai;
       need(isOrdinaryCombatType(a.ai.type) && intent.actor.slot != intent.target->slot &&

@@ -461,13 +461,15 @@ bool WizardFrame::summon(unsigned actor, unsigned spell, m::Cell aim) {
     }
     if (s.economy.originalRules && slot < c.actions.motion.size()) {
       // Exact Chaos.exe 0x00506ac9..0x00506af2 (Creature::Init):
-      // If the owner has a wizard, face toward the wizard's cell (0x00508250);
-      // otherwise default to direction = 3 (SE).
+      // If the owner has a wizard, call 0x00508250(wiz.x, wiz.y) (leaving
+      // Creature::Init's zeroed direction = 0 if dx == 0 && dy == 0);
+      // only default to direction = 3 (SE) when no wizard exists for owner.
       unsigned initDir = 3u;
       const auto dims = c.world.dimensions;
       for (const auto &w : c.world.creatures) {
         if (w.ai.active && w.ai.health && w.ai.owner == owner &&
             m::isWizardKind(w.ai.kind)) {
+          initDir = 0u;
           const int dx = game::pe32TorusSignedDelta(w.ai.position.x, point->x, dims.x);
           const int dy = game::pe32TorusSignedDelta(w.ai.position.y, point->y, dims.y);
           if (const auto f = cs::nativeFacingFromDelta(

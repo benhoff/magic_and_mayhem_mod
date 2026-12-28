@@ -550,12 +550,83 @@ def test_grade_segment_command_acceptance(sweep_mod) -> None:
     assert r_real_dormant_fail["status"] == "FAIL", f"alive actor/target rejected as dormant must fail: {r_real_dormant_fail}"
 
 
+def test_classify_species0_rival_wizard_drift() -> None:
+    tc_mod = load_mod("verify_triple_check_37", "tools/verify-pe32-triple-check-37.py")
+    # Species-0 allied/rival AI wizard (e.g. Lucan/Ariadne, owner=2 != localPlayer=1)
+    # whose brain PRNG diverges must be classified as AI_DRIFT_ONLY, not SIM_FAIL.
+    wine_trace = {
+        "fowHashes": [{"tick": 500, "localPlayer": 1}],
+        "simSnapshots": [
+            {
+                "tick": 500,
+                "wizards": [
+                    {"owner": 1, "species": 0},
+                    {"owner": 2, "species": 0},
+                ],
+                "creatures": [],
+            },
+            {
+                "tick": 505,
+                "wizards": [
+                    {"owner": 1, "species": 0},
+                    {"owner": 2, "species": 0},
+                ],
+                "creatures": [],
+            },
+        ],
+        "prngDraws": [
+            {"tick": 502, "instance": "0x006a29d8", "callerVa": "0x00423a2b", "value": 123},
+        ],
+    }
+    fd_rival = {
+        "tick": 505,
+        "category": "actor",
+        "field": "behavior",
+        "actor": {"owner": 2, "species": 0, "wineSlot": 5, "nativeSlot": 5},
+        "wine": 2,
+        "native": 1,
+    }
+    diff_rival = {
+        "exactMatch": False,
+        "firstDivergence": fd_rival,
+        "sampleDivergences": [fd_rival],
+        "winePrngDrawsTotal": 1,
+        "nativePrngDrawsTotal": 1,
+    }
+    cls_rival = tc_mod.classify_sim_prng_diff(wine_trace, diff_rival, 500, 10)
+    assert cls_rival["status"] == "AI_DRIFT_ONLY", (
+        f"expected AI_DRIFT_ONLY for species-0 non-local wizard, got {cls_rival}"
+    )
+
+    # Local player wizard (owner == localPlayer == 1, species == 0) must still be FAIL.
+    fd_local = {
+        "tick": 505,
+        "category": "actor",
+        "field": "behavior",
+        "actor": {"owner": 1, "species": 0, "wineSlot": 0, "nativeSlot": 0},
+        "wine": 2,
+        "native": 1,
+    }
+    diff_local = {
+        "exactMatch": False,
+        "firstDivergence": fd_local,
+        "sampleDivergences": [fd_local],
+        "winePrngDrawsTotal": 1,
+        "nativePrngDrawsTotal": 1,
+    }
+    cls_local = tc_mod.classify_sim_prng_diff(wine_trace, diff_local, 500, 10)
+    assert cls_local["status"] == "FAIL", (
+        f"local player wizard drift must remain FAIL, got {cls_local}"
+    )
+
+
 def main() -> int:
     sweep_mod = load_mod("verify_sim_sweep_37", "tools/verify-pe32-sim-sweep-37.py")
     micro_mod = load_mod("verify_micro_diff", "tools/verify-pe32-micro-diff.py")
     test_evaluate_locked_extra_channels(sweep_mod, micro_mod)
     test_cli_signature_and_leaderboard(sweep_mod)
     test_grade_segment_command_acceptance(sweep_mod)
+    test_classify_species0_rival_wizard_drift()
     print(
         "test-pe32-sim-sweep-37: PASS (locked-prefix effectPositions/animSequences/sounds2d, "
         "rival-AI drift isolation, per-channel toggles, command-acceptance grading, "

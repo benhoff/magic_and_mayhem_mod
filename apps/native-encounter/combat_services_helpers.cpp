@@ -466,6 +466,15 @@ void Combat::expireCreatureStatus(m::AutonomousCreature &a) {
     const bool strictPest = p->pe32StatusTick.strictPe32PestilenceQuirks;
     const std::uint32_t pestStrength =
         static_cast<std::uint32_t>(std::max<std::int32_t>(0, p->pe32StatusTick.spell65Strength));
+    // Exact Chaos.exe 0x00507d4b -> 0x00507e7b -> 0x00507ee0: cure clears [self+0x114]
+    // BEFORE the 8/12-cell contagion scan runs, so under strictPe32PestilenceQuirks a
+    // self-occupying ring cell (e.g. mid-move or 2x2 creature) sees status114 == 0 and
+    // can immediately re-infect itself on the same tick.
+    const std::uint32_t selfStayDenom =
+        pestStrength + static_cast<std::uint32_t>(std::max<std::int32_t>(0, traits.immuneSystem));
+    const int selfStayChance =
+        (selfStayDenom > 0u) ? int((pestStrength * 100u) / selfStayDenom) : 0;
+    const bool selfCuredPreScan = strictPest && st.alive && (cureRoll > selfStayChance);
     auto neighborSpreadChance = [&](int neighborImmune) -> int {
       const std::int32_t resist = strictPest ? traits.intelligence : neighborImmune;
       const std::uint32_t denom =
@@ -503,7 +512,10 @@ void Combat::expireCreatureStatus(m::AutonomousCreature &a) {
         if (otherSlot >= c.world.creatures.size() ||
             (!strictPest && otherSlot == a.ai.slot))
           continue;
-        const bool alreadyInf = c.maintenance.at(otherSlot).status114 != 0u;
+        const bool alreadyInf =
+            (otherSlot == a.ai.slot && selfCuredPreScan)
+                ? false
+                : (c.maintenance.at(otherSlot).status114 != 0u);
         const auto otherType = c.world.creatures.at(otherSlot).ai.type;
         const int otherImmune =
             (otherType < p->native.types.size())

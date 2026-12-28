@@ -576,7 +576,10 @@ void restoreSavedCreatureStatuses(cs::Continuation &c, unsigned chosenSlot,
   actor.ai.readiness = sc.rangedLatch164;
   actor.cooldown = sc.cooldown66c;
   actor.ai.dirty932 = sc.dirty932;
-  actor.ai.gateFC = (sc.onPoPFc != 0u) ? 1u : 0u;
+  actor.ai.gateFC =
+      (sc.onPoPFc != 0u)
+          ? ((c.native.wizards && c.native.wizards->economy.originalRules) ? 2u : 1u)
+          : 0u;
   if (chosenSlot < c.actions.segments.size())
     c.actions.segments[chosenSlot].scorePendingFc = (sc.onPoPFc != 0u);
   if (chosenSlot < c.execution.size()) {
@@ -988,11 +991,13 @@ void restoreSavedActorsRuntimeState(
         const std::uint32_t cur = static_cast<std::uint32_t>(std::clamp(
             sc.activeCommandIndex, 0,
             static_cast<std::int32_t>(exec.orders.size() - 1u)));
-        exec.orderCursor = cur;
+        exec.orderCursor = exec.orders[cur].serial;
+        exec.queuedCount = static_cast<std::uint32_t>(exec.orders.size());
       }
     }
 
-    if (sc.health > 0 && sc.hasRouteSnapshot && slot < c.actions.segments.size() &&
+    if ((sc.health > 0 || (sc.action == 2u && sc.motion618 != 0u && sc.behavior != 5u)) &&
+        sc.hasRouteSnapshot && slot < c.actions.segments.size() &&
         slot < c.actions.motion.size() && slot < c.execution.size()) {
       const auto &w = sc.routeSnapshot;
       const std::uint32_t cursor = w[3];
@@ -1704,15 +1709,22 @@ void restoreSavedActiveEffects(
       if (!slotPtr)
         break;
       std::string dummyArmy;
-      const int pOwner =
-          (se.owner >= 0 && se.owner < 8) ? resolveNativeOwner(se.owner, dummyArmy) : 0;
       unsigned srcSlot = 0u;
+      bool hasSrcSlot = false;
       if (se.sourceCreatureId >= 0) {
         if (const auto sit = pe32IdToSlot.find(static_cast<std::uint32_t>(se.sourceCreatureId));
             sit != pe32IdToSlot.end()) {
           srcSlot = sit->second;
+          hasSrcSlot = true;
         }
       }
+      // Exact Chaos.exe 0x00488402: Effect+0x50 (se.owner) stores the live step-speed
+      // iteration count for ET 3 (decremented on ricochets), NOT the army owner.
+      int pOwner = (hasSrcSlot && srcSlot < c.world.creatures.size())
+                       ? c.world.creatures[srcSlot].ai.owner
+                       : 0;
+      if (se.armyOwner212 >= 0 && se.armyOwner212 < 8)
+        pOwner = resolveNativeOwner(se.armyOwner212, dummyArmy);
       unsigned tgtSlot = UINT32_MAX;
       if (se.targetCreatureId >= 0) {
         if (const auto tit = pe32IdToSlot.find(static_cast<std::uint32_t>(se.targetCreatureId));
@@ -1755,10 +1767,16 @@ void restoreSavedActiveEffects(
         input[6] = srcSlot;
         input[7] = tgtSlot;
         input[8] = 73u;
-        input[9] = (73u < wiz.spells.size() && wiz.spells[73].speed > 0)
-                       ? static_cast<unsigned>(wiz.spells[73].speed)
-                       : 16u;
+        input[9] = (se.owner > 0 && se.owner <= 128)
+                       ? static_cast<unsigned>(se.owner)
+                       : ((73u < wiz.spells.size() && wiz.spells[73].speed > 0)
+                              ? static_cast<unsigned>(wiz.spells[73].speed)
+                              : 16u);
         initializeType3Projectile(c, input, ef.placement, ef.movement.movement);
+        if (se.hasTrajectory128)
+          ef.movement.movement.motion.trajectory.words = se.trajectory128;
+        if (se.accDist1ce > 0)
+          ef.movement.movement.motion.changes = static_cast<std::uint32_t>(se.accDist1ce);
         const unsigned curCx = uFx >> 5;
         const unsigned curCy = uFy >> 5;
         const unsigned curCz = uFz >> 4;
@@ -1884,6 +1902,8 @@ void restoreSavedActiveEffects(
     if (et == 25u || et == 26u) {
       spellId = 33u; // Gooey Blob warmup (ET 25) or active cell (ET 26)
       extKind = cs::NativeExtendedEffectKind::persistentZone;
+    } else if (et == 2u && (spellId == 71u || spellId == 62u || spellId == 89u)) {
+      extKind = cs::NativeExtendedEffectKind::areaProjectile;
     } else if (et == 14u) {
       spellId = 58u; // Fire active cell
       extKind = cs::NativeExtendedEffectKind::persistentZone;
@@ -2009,7 +2029,7 @@ void restoreSavedActiveEffects(
     // Effect+0x50 (se.owner) is reused by ET 56 TangleVine for wing-chain hops.
     if (se.armyOwner212 >= 0 && se.armyOwner212 < 8)
       nativeOwner = resolveNativeOwner(se.armyOwner212, dummyArmy);
-    else if (et != 56u && se.owner >= 0 && se.owner < 8)
+    else if (et != 56u && et != 2u && se.owner >= 0 && se.owner < 8)
       nativeOwner = resolveNativeOwner(se.owner, dummyArmy);
 
     cs::NativeWizardEffect ef{};
@@ -2396,6 +2416,66 @@ void restoreSavedActiveEffects(
       const unsigned birthTick = savTick >= ageSoFar ? (savTick - ageSoFar) : 0u;
       ef.placement.parameters[0] =
           (birthTick & 0x7ffu) | ((std::min(burnC4, 0x7ffu) & 0x7ffu) << 11u);
+      ex.fireTileBirthTicks = {birthTick};
+    } else if (et == 2u && (spellId == 71u || spellId == 62u || spellId == 89u)) {
+      // Exact Chaos.exe ET 2 in-flight Fireball / Super Fireball (0x00488a00..0x00488b51):
+      // restore live fine position, exact 3D Bresenham trajectory (+0x128..+0x15f),
+      // accumulated distance (+0x1ce), and range limit so detonation & blast damage match.
+      const unsigned uFx = wrapSub(se.fineX, spanFx);
+      const unsigned uFy = wrapSub(se.fineY, spanFy);
+      const unsigned uFz = static_cast<unsigned>(std::clamp(se.fineZ, 0, maxFz));
+      const unsigned lFx = wrapSub(se.launchOrigin1de[0], spanFx);
+      const unsigned lFy = wrapSub(se.launchOrigin1de[1], spanFy);
+      const unsigned lFz = static_cast<unsigned>(std::clamp(se.launchOrigin1de[2], 0, maxFz));
+      const unsigned dFx = wrapSub(se.dstFineX, spanFx);
+      const unsigned dFy = wrapSub(se.dstFineY, spanFy);
+      const unsigned dFz = static_cast<unsigned>(std::clamp(se.dstFineZ, 0, maxFz));
+      const bool hasRay = !(lFx == dFx && lFy == dFy && lFz == dFz);
+      std::array<std::uint32_t, 63> input{};
+      input[0] = hasRay ? lFx : uFx;
+      input[1] = hasRay ? lFy : uFy;
+      input[2] = hasRay ? lFz : uFz;
+      input[3] = dFx;
+      input[4] = dFy;
+      input[5] = dFz;
+      input[6] = ex.source;
+      input[7] = ex.target;
+      input[8] = 73u;
+      input[9] = (se.owner > 0 && se.owner <= 128)
+                     ? static_cast<unsigned>(se.owner)
+                     : static_cast<unsigned>(std::clamp(
+                           (sp && sp->speed > 0) ? sp->speed : 24, 4, 64));
+      initializeType3Projectile(c, input, ef.placement, ef.movement.movement);
+      if (se.hasTrajectory128)
+        ef.movement.movement.motion.trajectory.words = se.trajectory128;
+      if (se.accDist1ce > 0)
+        ef.movement.movement.motion.changes = static_cast<std::uint32_t>(se.accDist1ce);
+      const unsigned curCx = uFx >> 5;
+      const unsigned curCy = uFy >> 5;
+      const unsigned curCz = uFz >> 4;
+      ef.placement.type = 2u;
+      ef.placement.units = {uFx, uFy, uFz};
+      ef.placement.parameters[0] = uFx;
+      ef.placement.parameters[1] = uFy;
+      ef.placement.parameters[2] = uFz;
+      ef.placement.position = {curCx, curCy, curCz};
+      ef.placement.initialPosition = {curCx, curCy, curCz};
+      ef.placement.cell =
+          (curCz * static_cast<unsigned>(dims.y) + curCy) * static_cast<unsigned>(dims.x) + curCx;
+      ef.movement.movement.motion.previousUnits = ef.placement.units;
+      ef.movement.movement.previousPosition = ef.placement.position;
+      if (ef.placement.cell < c.native.cells.size())
+        ef.movement.movement.terrain = c.native.cells[ef.placement.cell].kind;
+      ef.placement.parameters[22] = lFx;
+      ef.placement.parameters[23] = lFy;
+      ef.placement.parameters[24] = lFz;
+      ef.placement.parameters[25] = 1u;
+      if (sp && sp->range > 0)
+        ef.placement.parameters[20] = static_cast<unsigned>(sp->range) * 32u;
+      ex.pulseInterval = 1u;
+      ex.remainingTicks = (se.remainingTicks > 0 && se.remainingTicks <= 1000000)
+                              ? static_cast<unsigned>(se.remainingTicks)
+                              : 60u;
     } else if (et == 33u &&
                (extKind == cs::NativeExtendedEffectKind::totem || spellId == 65u)) {
       // Exact Chaos.exe 0x00490110..0x0049013e: ET 0x20 increments totem cellZ during
@@ -2514,17 +2594,21 @@ void restoreSavedActiveEffects(
       const unsigned spanFx = static_cast<unsigned>(std::max(1, dims.x * 32));
       const unsigned spanFy = static_cast<unsigned>(std::max(1, dims.y * 32));
       const unsigned maxFz = static_cast<unsigned>(std::max(0, dims.z * 16 - 1));
+      const bool hasWorldPos = (se.worldX > 0 || se.worldY > 0 || se.worldZ > 0);
+      const int srcFx = hasWorldPos ? se.worldX : se.fineX;
+      const int srcFy = hasWorldPos ? se.worldY : se.fineY;
+      const int srcFz = hasWorldPos ? se.worldZ : se.fineZ;
       const unsigned uFx =
-          (se.fineX >= 0 && static_cast<unsigned>(se.fineX) < spanFx)
-              ? static_cast<unsigned>(se.fineX)
+          (srcFx >= 0 && static_cast<unsigned>(srcFx) < spanFx)
+              ? static_cast<unsigned>(srcFx)
               : static_cast<unsigned>(std::max(0, cell.x)) * 32u + 16u;
       const unsigned uFy =
-          (se.fineY >= 0 && static_cast<unsigned>(se.fineY) < spanFy)
-              ? static_cast<unsigned>(se.fineY)
+          (srcFy >= 0 && static_cast<unsigned>(srcFy) < spanFy)
+              ? static_cast<unsigned>(srcFy)
               : static_cast<unsigned>(std::max(0, cell.y)) * 32u + 16u;
       const unsigned uFz =
-          (se.fineZ >= 0 && static_cast<unsigned>(se.fineZ) <= maxFz)
-              ? static_cast<unsigned>(se.fineZ)
+          (srcFz >= 0 && static_cast<unsigned>(srcFz) <= maxFz)
+              ? static_cast<unsigned>(srcFz)
               : static_cast<unsigned>(std::max(0, cell.z)) * 16u + 8u;
       ef.placement.active = true;
       ef.placement.initialized = true;
@@ -2857,6 +2941,12 @@ void CampaignMissionSession::restoreSavedWizards(
       actor.ai.enemyRadius = wizTemplate.ai.enemyRadius;
       actor.ai.allyRadius = wizTemplate.ai.allyRadius;
       actor.ai.retaliateThreshold = wizTemplate.ai.retaliateThreshold;
+      if (c.native.ownerVisibility &&
+          chosenSlot < c.native.ownerVisibility->definitions.size() &&
+          !c.native.ownerVisibility->definitions.empty()) {
+        c.native.ownerVisibility->definitions[chosenSlot] =
+            c.native.ownerVisibility->definitions[0];
+      }
       if (c.native.worldSummonGenerations &&
           chosenSlot < c.native.worldSummonGenerations->size()) {
         (*c.native.worldSummonGenerations)[chosenSlot] = 0u;
@@ -3033,7 +3123,11 @@ void CampaignMissionSession::restoreSavedWizards(
     b.owner = nativeOwner;
     b.speciesId = static_cast<std::int32_t>(sc.speciesId);
     b.isWizard = true;
-    b.keyCharacter = (chosenSlot == 0u);
+    // Exact Chaos.exe 0x0056c290 / 0x0046b133 (matching campaign_mission_init.cpp:371):
+    // the player wizard is only an immediate-defeat KeyCharacter when explicitly marked
+    // KeyCharacter=True in the EVT script (restored below at lines 4393-4408); otherwise
+    // player death runs the 120-tick defeat countdown.
+    b.keyCharacter = false;
     b.lastArenaPosition = *stand;
     b.lastScriptPosition = {sc.tileX, sc.tileY, sc.tileZ};
     restoreSavedActorInventory(c, actor, chosenSlot, nativeOwner, sc, b, report);
@@ -3128,6 +3222,10 @@ void CampaignMissionSession::restoreSavedCreatures(
         geom.snap(actor, targetCell);
       actor.ai.behavior = sc.behavior != 0u ? sc.behavior : 5u;
       actor.ai.action = sc.action != 0u ? sc.action : 19u;
+      if (chosenSlot < c.actions.motion.size()) {
+        c.actions.motion[chosenSlot].direction =
+            (sc.direction608 < 8u) ? (sc.direction608 & 7u) : savedFacingToDir8(sc.facing);
+      }
       if (plannerSummonEligible) {
         if (c.native.worldSummonGenerations && chosenSlot < c.native.worldSummonGenerations->size())
           (*c.native.worldSummonGenerations)[chosenSlot] = chosenGen;
@@ -3337,8 +3435,18 @@ void CampaignMissionSession::restoreSavedWorldObjects(
         obj.magnitude = spec->initialCharges;
       else
         obj.magnitude = 1u;
-      if (so.objectType == 19u)
-        ++c.native.activeManaSpriteCount;
+      if (so.objectType == 19u) {
+        // Exact Chaos.exe 0x004685dc -> 0x00543ee0(0x25): collected Mana Sprites play
+        // [ANI_37] (EFFECTS1 seq 11, 7 ticks) in-place before despawning and have already
+        // decremented g_activeManaSpriteCount.
+        if (so.anim.present() && so.anim.animId == 11u) {
+          obj.owner = 2;
+          obj.maximumHealth = 7u;
+          obj.health = (so.anim.frameIndex < 8u) ? (8u - so.anim.frameIndex) : 1u;
+        } else {
+          ++c.native.activeManaSpriteCount;
+        }
+      }
     }
     encounter::addWorldObject(c, obj);
     knownActiveWorldObjects_.insert(obj.id);

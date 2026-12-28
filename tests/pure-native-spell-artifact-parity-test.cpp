@@ -13060,7 +13060,7 @@ void testSavContinueAllDifficultyParity(const std::filesystem::path &install) {
       }
     }
     require(zSlot != UINT32_MAX, "Celtic_R9 restored PoP zombie must be active");
-    require(cAfter.world.creatures[zSlot].ai.gateFC == 1u &&
+    require(cAfter.world.creatures[zSlot].ai.gateFC != 0u &&
                 cAfter.maintenance[zSlot].upkeepDeadline == 1018u,
             "applyOriginalSavedWorld must restore gateFC (+0xfc) and popNextTick100 (+0x100)");
     require(cAfter.world.creatures[zSlot].chosenDestination == cs::model::Cell{0, 0, 0},

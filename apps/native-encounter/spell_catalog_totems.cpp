@@ -740,7 +740,7 @@ bool hasOverlappingFireOrBlobAt(const cs::NativeWizardState &s,
       continue;
     if (other.spell == 58u && other.extended->hopsRemaining == 64u) {
       for (std::size_t k = 0u; k < other.extended->trailCells.size(); ++k) {
-        if ((fireTileMetaAt(other, k) & 0x7ffu) == 0x7ffu)
+        if (isFireTileCancelledAt(other, k))
           continue;
         const auto &tc = other.extended->trailCells[k];
         if (tc.x == aim.x && tc.y == aim.y && tc.z == sliceZ)
@@ -765,7 +765,7 @@ void cancelOverlappingFireAndBlobAt(cs::Continuation &c, const Profile &profile,
     if (other.spell == 58u && other.extended->hopsRemaining == 64u) {
       auto &oex = *other.extended;
       for (std::size_t k = 0u; k < oex.trailCells.size(); ++k) {
-        if ((fireTileMetaAt(other, k) & 0x7ffu) == 0x7ffu)
+        if (isFireTileCancelledAt(other, k))
           continue;
         const auto &tc = oex.trailCells[k];
         if (tc.x == aim.x && tc.y == aim.y && tc.z == sliceZ) {
@@ -787,7 +787,7 @@ void cancelOverlappingFireAndBlobAt(cs::Continuation &c, const Profile &profile,
               cs::NativeCreatureGeometry(c, profile.native).syncEditedCell(idx);
             }
           }
-          setFireTileMetaAt(other, k, (fireTileMetaAt(other, k) & ~0x7ffu) | 0x7ffu);
+          cancelFireTileAt(other, k);
         }
       }
     } else if ((other.spell == 58u || other.spell == 33u) &&

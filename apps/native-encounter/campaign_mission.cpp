@@ -1726,6 +1726,34 @@ void CampaignMissionSession::advancePortalEntryAnimations() {
   }
 }
 
+void CampaignMissionSession::advancePreStepAutoDismissDialogues() {
+  if (outcome_ != MissionOutcome::inProgress || preStepAutoDismissConsumed_)
+    return;
+  if (session_.tick() < 1u && runner_.elapsedTicks() < 1u)
+    return;
+  if (runner_.config().autoDialogueDismissDelayTicks == 0u)
+    return;
+  preStepAutoDismissConsumed_ = true;
+  const auto preWorld = buildWorldView();
+  auto preDialogues = runner_.advanceAutoDismissDialogues(preWorld);
+  if (!preDialogues.empty()) {
+    const bool prevPreFow = recordingPreFowIllumination_;
+    recordingPreFowIllumination_ = true;
+    try {
+      session_.batchMutate([&]() {
+        for (const auto &act : preDialogues)
+          applyAction(act);
+      });
+    } catch (...) {
+      recordingPreFowIllumination_ = prevPreFow;
+      throw;
+    }
+    recordingPreFowIllumination_ = prevPreFow;
+    preStepAutoDismissActions_.insert(preStepAutoDismissActions_.end(),
+                                      preDialogues.begin(), preDialogues.end());
+  }
+}
+
 MissionStepReport CampaignMissionSession::step(game::TickInput input) {
   MissionStepReport report;
   if (pausedForDialogue()) {
@@ -1753,26 +1781,17 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
   //    Celtic R6 EVENT_8, Greek R10 EVENT_2->3->4 at t=52).
   std::vector<game::ScenarioAction> preCommandActions;
   if (session_.tick() >= 1u || runner_.elapsedTicks() >= 1u) {
-    const auto preWorld = buildWorldView();
-    if (runner_.config().autoDialogueDismissDelayTicks > 0u) {
-      auto preDialogues = runner_.advanceAutoDismissDialogues(preWorld);
-      if (!preDialogues.empty()) {
-        const bool prevPreFow = recordingPreFowIllumination_;
-        recordingPreFowIllumination_ = true;
-        try {
-          session_.batchMutate([&]() {
-            for (const auto &act : preDialogues)
-              applyAction(act);
-          });
-        } catch (...) {
-          recordingPreFowIllumination_ = prevPreFow;
-          throw;
-        }
-        recordingPreFowIllumination_ = prevPreFow;
-        preCommandActions.insert(preCommandActions.end(), preDialogues.begin(),
-                                 preDialogues.end());
-      }
+    if (!preStepAutoDismissConsumed_) {
+      advancePreStepAutoDismissDialogues();
     }
+    if (!preStepAutoDismissActions_.empty()) {
+      preCommandActions.insert(preCommandActions.end(),
+                               preStepAutoDismissActions_.begin(),
+                               preStepAutoDismissActions_.end());
+      preStepAutoDismissActions_.clear();
+    }
+    preStepAutoDismissConsumed_ = false;
+    const auto preWorld = buildWorldView();
     const auto &preCont = session_.continuation();
     auto brainCmds = runner_.pollBrainCommandEvents(
         preWorld,

@@ -244,6 +244,8 @@ struct SavedWorldEffect {
     std::int32_t originZ68=0;       // +0x68 (fcOff+0x3c: ballistic originZ)
     std::array<std::uint32_t,3> velBits6c{}; // +0x6c..+0x74 (fcOff+0x40..+0x48: float vx/vy/vz)
     std::int32_t frame78=0;         // +0x78 (fcOff+0x4c: ballistic frame counter)
+    std::array<std::uint32_t,14> trajectory128{}; // +0x128..+0x15f (fcOff+0xfc..+0x133: 3D Bresenham EffectTrajectory)
+    bool hasTrajectory128=false;
     SavedWorldAnimRef anim{};       // +0x160 (when attached != 0)
     std::int32_t aux1a2=0;          // +0x1a2 (tail9a+0x0e)
     std::int32_t accDist1ce=0;      // +0x1ce (tail9a+0x3a: accumulated ray distance)
