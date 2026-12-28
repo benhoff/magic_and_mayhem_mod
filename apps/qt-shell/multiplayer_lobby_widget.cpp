@@ -44,9 +44,15 @@ MultiplayerLobbyWidget::MultiplayerLobbyWidget(Mode mode,QWidget* parent):QWidge
             // Snap pointer input as well as keyboard input to the configured step.
             const int snapped=qBound(minimum_[i],minimum_[i]+((value-minimum_[i]+step_[i]/2)/step_[i])*step_[i],maximum_[i]);
             QSignalBlocker blocker(sliders_[i]);sliders_[i]->setValue(snapped);
-            if (i<13) {lobby_.values[i]=snapped;labels_[27+i]->setText(QString::number(snapped));}
-            else {lobby_.players[slot].handicap=snapped;labels_[i-9]->setText(QString::number(snapped));}
-            arrange();
+            if (i<13) {
+                lobby_.values[i]=snapped;labels_[27+i]->setText(QString::number(snapped));
+                arrange();
+                emit ruleValueChanged(i,snapped);
+            } else {
+                lobby_.players[slot].handicap=snapped;labels_[i-9]->setText(QString::number(snapped));
+                arrange();
+                emit handicapChanged(slot,snapped);
+            }
         });
     }
     auto button=[this](const QString& name,const QString& text) {
@@ -65,6 +71,12 @@ MultiplayerLobbyWidget::MultiplayerLobbyWidget(Mode mode,QWidget* parent):QWidge
         remove_[i]=button(QString("multiplayerLobbyRemove%1").arg(i),"×");
         remove_[i]->setAccessibleName(QString("Remove player %1").arg(i+1));
         connect(remove_[i],&QPushButton::clicked,this,[this,i]{emit playerRemovalRequested(slotPage_*kVisibleSlotsPerPage+i);});
+        teamButtons_[i]=new QPushButton("T1",this);
+        teamButtons_[i]->setObjectName(QString("multiplayerLobbyTeam%1").arg(i));
+        teamButtons_[i]->setCursor(Qt::PointingHandCursor);
+        teamButtons_[i]->setFocusPolicy(Qt::NoFocus);
+        teamButtons_[i]->hide();
+        connect(teamButtons_[i],&QPushButton::clicked,this,[this,i]{emit teamChangeRequested(slotPage_*kVisibleSlotsPerPage+i);});
     }
     slotPageButton_=new QPushButton("Slots 1-4  ▸  View 5-8",this);
     slotPageButton_->setObjectName("multiplayerLobbySlotPage");
@@ -130,6 +142,9 @@ bool MultiplayerLobbyWidget::loadAssets(const QString& root,QString* error) {
             if (i>=1) remove[i]=mnm::ui::rectangle(host.value(QString("STANDARDBUTTON_%1").arg(i)).value("Rect2"));
         }
         remove[0]=remove[1].translated(0,portraits[0].y()-portraits[1].y());
+        for (int i=0;i<4;++i) {
+            teamRectangles_[i]=QRect(remove[i].x()-48,textRects[i].y()+2,44,21);
+        }
         std::array<QRect,3> buttons;std::array<QString,3> buttonTexts;
         for (int i=0;i<3;++i) {
             const auto entry=i==0?assets.layout.value("TEXTBUTTON_1"):i==1?modeLayout.value(mode_==Mode::Host?"TEXTBUTTON_2":"TEXTBUTTON_1"):host.value("TEXTBUTTON_1");buttons[i]=mnm::ui::rectangle(entry.value("Rect2"));
@@ -237,7 +252,12 @@ void MultiplayerLobbyWidget::populate() {
     for (int i=0;i<4;++i) {
         const int slot = base + i;
         const auto& player=lobby_.players[slot];
-        labels_[i]->setText(player.active?player.name:noPlayer_);
+        QString displayName = player.active ? player.name : noPlayer_;
+        if (player.active) {
+            if (player.isAi) displayName += QStringLiteral(" [AI]");
+            else if (player.isReady) displayName += QStringLiteral(" [Ready]");
+        }
+        labels_[i]->setText(displayName);
         labels_[4+i]->setText(QString::number(player.handicap));labels_[4+i]->setVisible(player.active);
         portraits_[i]->setText(player.active?player.portraitText:"+");colours_[i]->setText(player.active?player.colourText:"—");
         portraits_[i]->setAccessibleName(QString("Choose player %1 portrait").arg(slot+1));
@@ -257,6 +277,19 @@ void MultiplayerLobbyWidget::populate() {
         remove_[i]->setVisible(showRemove);
         remove_[i]->setEnabled(showRemove && player.active && slot!=lobby_.localSlot);
         remove_[i]->setAccessibleName(QString("Remove player %1").arg(slot+1));
+        const bool showTeam = !liveViewOnly_ && player.active && player.team >= 0;
+        teamButtons_[i]->setVisible(showTeam);
+        if (showTeam) {
+            const bool team2 = (player.team % 2) != 0;
+            teamButtons_[i]->setText(team2 ? QStringLiteral("T2") : QStringLiteral("T1"));
+            teamButtons_[i]->setEnabled(mode_==Mode::Host);
+            teamButtons_[i]->setToolTip(mode_==Mode::Host
+                ? QStringLiteral("Click to switch %1 between Team 1 and Team 2").arg(player.name)
+                : QStringLiteral("%1 — Team %2").arg(player.name).arg(team2 ? 2 : 1));
+            teamButtons_[i]->setStyleSheet(team2
+                ? QStringLiteral("QPushButton { background:#6b231e; color:#ffece6; border:1px solid #c97268; border-radius:3px; font-weight:700; padding:0px 3px; } QPushButton:hover { background:#8a2f28; }")
+                : QStringLiteral("QPushButton { background:#1d4269; color:#e6f2ff; border:1px solid #6fa3d6; border-radius:3px; font-weight:700; padding:0px 3px; } QPushButton:hover { background:#27588c; }"));
+        }
     }
     if (slotPageButton_) {
         slotPageButton_->setVisible(!liveViewOnly_);
@@ -303,6 +336,7 @@ void MultiplayerLobbyWidget::arrange() {
         portraits_[i]->setGeometry(map(portraitRectangles_[i]));colours_[i]->setGeometry(map(colourRectangles_[i]));
         auto compact=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Tooltip,scale);portraits_[i]->setFont(compact);colours_[i]->setFont(compact);
         remove_[i]->setGeometry(map(removeRectangles_[i]));remove_[i]->setFont(font);
+        teamButtons_[i]->setGeometry(map(teamRectangles_[i]));teamButtons_[i]->setFont(compact);
     }
     if (slotPageButton_) {
         slotPageButton_->setGeometry(map(slotPageRectangle_));

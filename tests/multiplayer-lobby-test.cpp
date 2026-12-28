@@ -58,19 +58,33 @@ int main(int argc,char**argv) {
         const QVector<MultiplayerLobbyWidget::Message> initialMessages{{"Other","<b>literal</b>"}},invalidMessages{{"","Bad"}};
         require(widget.setMessages(initialMessages,&error)&&chat->toPlainText()=="Other: <b>literal</b>","messages plain text");for(int i=0;i<105;++i)require(widget.appendMessage({"Player",QString::number(i)},&error),"bounded append");require(widget.messages().size()==100&&widget.messages().front().text=="5"&&widget.messages().back().text=="104","bounded history retains latest messages");const auto previous=chat->toPlainText();require(!widget.setMessages(invalidMessages,&error)&&!error.isEmpty()&&chat->toPlainText()==previous,"invalid history is transactional");require(!widget.appendMessage({"Player","two\nlines"},&error)&&widget.messages().size()==100&&chat->toPlainText()==previous,"invalid append preserves history");
         auto invalid=lobby;invalid.values[0]=51;require(!widget.setLobby(invalid,&error)&&widget.lobby().sessionId=="opaque-session","off-step model rejected");invalid=lobby;invalid.localSlot=8;require(!widget.setLobby(invalid,&error),"invalid local slot");invalid=lobby;invalid.mapName.clear();require(!widget.setLobby(invalid,&error),"partial map");if(host){invalid=lobby;invalid.localReady=true;require(!widget.setLobby(invalid,&error),"host has no Ready state");}
-        // Verify 8-slot lobby paging (Slots 1-4 <-> Slots 5-8).
+        // Verify 8-slot lobby paging (Slots 1-4 <-> Slots 5-8), live slider signals, and badges.
         {
+            int ruleChangedIdx=-1,ruleChangedVal=-1,hcChangedSlot=-1,hcChangedVal=-1,teamReqSlot=-1;
+            QObject::connect(&widget,&MultiplayerLobbyWidget::ruleValueChanged,&widget,[&](int r,int v){ruleChangedIdx=r;ruleChangedVal=v;});
+            QObject::connect(&widget,&MultiplayerLobbyWidget::handicapChanged,&widget,[&](int s,int v){hcChangedSlot=s;hcChangedVal=v;});
+            QObject::connect(&widget,&MultiplayerLobbyWidget::teamChangeRequested,&widget,[&](int s){teamReqSlot=s;});
             auto lobby8=lobby;
             for(int i=4;i<8;++i){lobby8.players[i]={true,QString("Player %1").arg(i),"wizard","W1",QString::number(i%4),"Red",(i-4)*5};}
+            lobby8.players[1].isReady=true;lobby8.players[2].isAi=true;
+            lobby8.players[0].team=0;lobby8.players[1].team=1;
             if(!host){lobby8.localSlot=5;}
             require(widget.setLobby(lobby8,&error),"8-slot lobby accepted");
-            if(!host){require(widget.slotPage()==1,"guest in slot 6 auto-pages to Slots 5-8");}
-            else{
+            require(ruleChangedIdx==-1 && hcChangedSlot==-1,"setLobby does not emit interactive slider signals");
+            if(!host){require(widget.slotPage()==1,"guest in slot 6 auto-pages to Slots 5-8");
+                slider(15)->setValue(20);require(hcChangedSlot==5 && hcChangedVal==20,"guest local handicap emits handicapChanged for slot 6");
+            } else {
                 require(widget.slotPage()==0,"host stays on Slots 1-4");
+                require(widget.findChild<QLabel*>("multiplayerLobbyText2")->text()=="Player 1 [Ready]","Ready badge rendered");
+                require(widget.findChild<QLabel*>("multiplayerLobbyText3")->text()=="Player 2 [AI]","AI badge rendered");
+                auto* t0=button("Team0");auto* t1=button("Team1");
+                require(t0&&t0->isVisible()&&t0->text()=="T1"&&t1&&t1->isVisible()&&t1->text()=="T2","team badges rendered");
+                t1->click();require(teamReqSlot==1,"host team badge click emits teamChangeRequested");
+                slider(1)->setValue(180);require(ruleChangedIdx==0 && ruleChangedVal==180,"host rule slider emits ruleValueChanged");
                 auto* pageBtn=button("SlotPage");require(pageBtn&&pageBtn->isVisible(),"slot page button visible");
                 pageBtn->click();require(widget.slotPage()==1,"page button switches to Slots 5-8");
                 require(widget.findChild<QLabel*>("multiplayerLobbyText1")->text()=="Player 4","slot 5 displayed on page 2 row 0");
-                slider(14)->setValue(25);require(widget.lobby().players[4].handicap==25,"page 2 row 0 handicap updates slot 5");
+                slider(14)->setValue(25);require(widget.lobby().players[4].handicap==25 && hcChangedSlot==4 && hcChangedVal==25,"page 2 row 0 handicap updates slot 5 and emits signal");
                 removed=-1;button("Remove0")->click();require(removed==4,"host can remove slot 5 on page 2");
                 pageBtn->click();require(widget.slotPage()==0,"page button switches back to Slots 1-4");
             }

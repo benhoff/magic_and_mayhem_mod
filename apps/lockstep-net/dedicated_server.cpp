@@ -158,6 +158,7 @@ void QtDedicatedLobbyServer::syncAiFillers() {
             sl.portraitIndex = defaultPortraitForSlot(i);
             sl.colourIndex = defaultColourForSlot(i);
             sl.handicap = 0;
+            sl.team = i % 2;
             sl.loadout.reset();
             ++aiPlaced;
         } else {
@@ -167,7 +168,19 @@ void QtDedicatedLobbyServer::syncAiFillers() {
 }
 
 void QtDedicatedLobbyServer::refreshLanBeacon() {
-    if (!lanBeacon_.isActive() || !server_.isListening()) {
+    if (config_.lanDiscoveryPort == 0u || !server_.isListening()) {
+        return;
+    }
+    const int rejoinable = static_cast<int>(server_.host().droppedMatchPeerCount());
+    if (inMatch_) {
+        if (rejoinable <= 0 || server_.host().activePeerCount() == 0u) {
+            lanBeacon_.stop();
+            return;
+        }
+        if (!lanBeacon_.isActive()) {
+            (void)lanBeacon_.start(config_.lanDiscoveryPort);
+        }
+    } else if (!lanBeacon_.isActive()) {
         return;
     }
     LanDiscoveredGame info;
@@ -180,6 +193,8 @@ void QtDedicatedLobbyServer::refreshLanBeacon() {
     info.protocolVersion = kDedicatedLobbyProtocolVersion;
     info.sp1Balance = config_.sp1Balance;
     info.dedicated = true;
+    info.inProgress = inMatch_;
+    info.rejoinableSlots = inMatch_ ? rejoinable : 0;
     lanBeacon_.setBeaconInfo(std::move(info));
 }
 
@@ -220,10 +235,18 @@ QByteArray QtDedicatedLobbyServer::buildLobbyStateJson(const QString& kind, bool
         QJsonObject po;
         if (p.active) {
             po.insert(QStringLiteral("a"), true);
-            po.insert(QStringLiteral("n"), p.name.left(24));
+            po.insert(QStringLiteral("n"), p.name.left(20));
             po.insert(QStringLiteral("p"), p.portraitIndex);
             po.insert(QStringLiteral("c"), p.colourIndex);
             po.insert(QStringLiteral("h"), p.handicap);
+            if (!p.human) {
+                po.insert(QStringLiteral("ai"), true);
+            } else if (readyPeers_.count(static_cast<std::uint8_t>(i + 1)) != 0u) {
+                po.insert(QStringLiteral("r"), true);
+            }
+            if (config_.teamMode == 1) {
+                po.insert(QStringLiteral("t"), p.team % 2);
+            }
         } else {
             po.insert(QStringLiteral("a"), false);
         }
@@ -301,6 +324,7 @@ void QtDedicatedLobbyServer::onPeerSessionSetup(quint8 peerSlot, const QString& 
     sl.portraitIndex = defaultPortraitForSlot(idx);
     sl.colourIndex = defaultColourForSlot(idx);
     sl.handicap = 0;
+    sl.team = idx % 2;
     sl.loadout.reset();
     readyPeers_.erase(peerSlot);
 
@@ -392,6 +416,9 @@ void QtDedicatedLobbyServer::onPeerRttUpdated(quint8, quint32) {
 
 void QtDedicatedLobbyServer::onPeerLobbyReady(quint8 peerSlot, const QString& peerName) {
     readyPeers_.insert(peerSlot);
+    if (!inMatch_) {
+        broadcastLobbyState(QStringLiteral("sync"));
+    }
     Q_EMIT logMessage(QStringLiteral("Player '%1' (slot %2) is Ready (%3/%4)")
                           .arg(peerName)
                           .arg(peerSlot)
@@ -422,13 +449,16 @@ void QtDedicatedLobbyServer::onPeerDisconnected(quint8 peerSlot) {
         resetLobbyForNextMatch(/*notifyPeers=*/false);
         return;
     }
-    if (!inMatch_) {
-        syncAiFillers();
-        if (connectedHumanCount() > 0) {
-            broadcastLobbyState(QStringLiteral("sync"));
-        }
+    if (inMatch_) {
+        // Re-advertise LAN beacon as [In Progress • Rejoin] while a human slot is dropped.
         refreshLanBeacon();
+        return;
     }
+    syncAiFillers();
+    if (connectedHumanCount() > 0) {
+        broadcastLobbyState(QStringLiteral("sync"));
+    }
+    refreshLanBeacon();
 }
 
 void QtDedicatedLobbyServer::onPeerReconnecting(quint8 peerSlot, const QString& peerName) {
@@ -459,6 +489,7 @@ void QtDedicatedLobbyServer::onPeerReconnecting(quint8 peerSlot, const QString& 
 void QtDedicatedLobbyServer::onPeerRejoined(quint8 peerSlot,
                                             const QString& peerName,
                                             quint32 rejoinFrame) {
+    refreshLanBeacon();
     Q_EMIT playerJoined(peerSlot, peerName);
     Q_EMIT logMessage(
         QStringLiteral("Player '%1' reclaimed slot %2 at frame %3")
@@ -481,7 +512,7 @@ void QtDedicatedLobbyServer::onAboutToStartSession() {
 void QtDedicatedLobbyServer::onSessionStarted() {
     inMatch_ = true;
     ++matchesStarted_;
-    lanBeacon_.stop();
+    refreshLanBeacon();
     Q_EMIT matchStarted(matchesStarted_, seed_, delayFrames_);
     Q_EMIT logMessage(
         QStringLiteral("Match #%1 started (seed=%2, players=%3, delay=%4t)")

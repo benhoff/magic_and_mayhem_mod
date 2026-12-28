@@ -95,6 +95,7 @@ private:
         int portraitIndex = 0;
         int colourIndex = 0;
         int handicap = 0;
+        int team = 0;
         std::optional<std::array<int, 63>> loadout;
     };
 

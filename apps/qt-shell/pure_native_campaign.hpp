@@ -256,6 +256,8 @@ private:
   void showQuickBattleResult(bool victory, std::uint32_t ticksElapsed);
   void ensureMultiplayerLobbyBar();
   void syncMultiplayerAiSlots();
+  void refreshMultiplayerLobbyBadges();
+  void scheduleMultiplayerLobbySync();
   void refreshMultiplayerLanBeacon();
   void teardownMultiplayerSession();
   void broadcastMultiplayerLobbyState(const QString &kind);
@@ -304,6 +306,7 @@ private:
   std::set<std::uint8_t> mpReadyPeers_;
   int mpAiFillerCount_ = 0;
   mnm::shell::QuickBattleTeamMode mpTeamMode_ = mnm::shell::QuickBattleTeamMode::FreeForAll;
+  std::array<int, 8> mpSlotTeams_{0, 1, 0, 1, 0, 1, 0, 1};
   std::array<std::optional<std::array<int, 63>>, 8> mpWizardLoadouts_{};
   std::uint32_t mpBattleSeed_ = 2026u;
   std::int32_t mpDelayFrames_ = 3;
@@ -353,6 +356,8 @@ private:
   QComboBox *mpLobbyTeamCombo_ = nullptr;
   QPushButton *mpLobbySpellboxButton_ = nullptr;
   QTimer *mpSpellboxCountdownTimer_ = nullptr;
+  QTimer *mpSyncDebounceTimer_ = nullptr;
+  QTimer *mpGuestPrefDebounceTimer_ = nullptr;
   std::unique_ptr<mnm::net::QtLockstepHostServer> mpHostServer_;
   std::unique_ptr<mnm::net::QtLockstepPeerClient> mpPeerClient_;
   MultiplayerLobbyWidget::Lobby mpStartLobby_;

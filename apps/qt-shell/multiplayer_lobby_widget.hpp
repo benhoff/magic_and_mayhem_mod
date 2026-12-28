@@ -27,6 +27,9 @@ public:
         QString name, portraitId, portraitText, colourId, colourText;
         int handicap = 0;
         int portraitIndex = -1, colourIndex = -1; // Explicit artwork selections; -1 retains text.
+        bool isAi = false;
+        bool isReady = false;
+        int team = -1; // -1 = Free-For-All (no badge), 0 = Team 1, 1 = Team 2
     };
     static constexpr int kMaxPlayers = 8;
     static constexpr int kVisibleSlotsPerPage = 4;
@@ -62,6 +65,9 @@ signals:
     void playerChangeRequested(int slot);
     void colourChangeRequested(int slot);
     void playerRemovalRequested(int slot);
+    void teamChangeRequested(int slot);
+    void ruleValueChanged(int ruleIndex, int value);
+    void handicapChanged(int slot, int handicap);
     void cancelled();
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -98,6 +104,8 @@ private:
     std::array<QRect,4> portraitRectangles_{},colourRectangles_{};
     std::array<QPushButton*,4> remove_{};
     std::array<QRect,4> removeRectangles_{};
+    std::array<QPushButton*,4> teamButtons_{};
+    std::array<QRect,4> teamRectangles_{};
     QPushButton* slotPageButton_ = nullptr;
     QRect slotPageRectangle_{25,302,350,21};
     QPushButton* cancel_ = nullptr;

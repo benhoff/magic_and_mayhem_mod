@@ -1554,7 +1554,8 @@ void testMidGameReconnectSnapshotCatchUp() {
         }
     }
 
-    // Step 2: Peer 2 (Bob) abruptly disconnects!
+    // Step 2: Peer 2 (Bob) abruptly disconnects -> verify dedicated server re-advertises [In Progress • Rejoin]!
+    dcfg.lanDiscoveryPort = 0; // (check LAN rejoin beacon explicitly via dedicated discovery below)
     bool bobDroppedInFrameOnAlice = false;
     bool bobDroppedInFrameOnCarol = false;
     peers[1]->disconnectFromHost();
@@ -1709,6 +1710,69 @@ void testMidGameReconnectSnapshotCatchUp() {
     const Bytes snap2 = encodeSnapshot(sims[2].world.state());
     require(snap0 == snap1 && snap1 == snap2,
             "all 3 peers have byte-identical world state after mid-game reconnect & catch-up");
+    // Verify rejoinable in-progress LAN beacon encoding/decoding and label formatting.
+    {
+        constexpr std::uint16_t kRejoinDiscPort = 27968u;
+        DedicatedServerConfig rcfg;
+        rcfg.bindAddress = QHostAddress::LocalHost;
+        rcfg.port = 0;
+        rcfg.maxPlayers = 4u;
+        rcfg.teamMode = 1;
+        rcfg.gameName = QStringLiteral("Rejoin Beacon Arena");
+        rcfg.lanDiscoveryPort = kRejoinDiscPort;
+        rcfg.netMode = LockstepNetMode::Hybrid;
+        QtDedicatedLobbyServer rServer(rcfg);
+        require(rServer.start(&err), "rejoin beacon server start: " + err);
+
+        QtLanDiscoveryBrowser rBrowser;
+        rBrowser.setExpiryMs(800u);
+        require(rBrowser.start(kRejoinDiscPort), "rejoin beacon browser start");
+        require(waitUntil([&]() {
+                    const auto games = rBrowser.games();
+                    return !games.isEmpty() && !games.front().inProgress &&
+                           games.front().rejoinableSlots == 0;
+                }, 3000),
+                "initial lobby beacon discovered before match start");
+
+        QtLockstepPeerClient rp1(0u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+        QtLockstepPeerClient rp2(0u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+        QString rp1LastSync;
+        QObject::connect(&rp1, &QtLockstepPeerClient::sessionControlReceived,
+                         [&](const QString& txt) { rp1LastSync = txt; });
+        require(rp1.connectToHost(QHostAddress::LocalHost, rServer.listenPort(), &err) &&
+                    rp2.connectToHost(QHostAddress::LocalHost, rServer.listenPort(), &err),
+                "rejoin beacon clients connect");
+        require(waitUntil([&]() { return rp1.isConnected() && rp2.isConnected(); }),
+                "rejoin beacon clients connected");
+        require(rp1.sendSessionSetup("Alpha") && rp2.sendSessionSetup("Beta"),
+                "rejoin beacon setup");
+        require(waitUntil([&]() { return rp1.peerSlot() == 1u && rp2.peerSlot() == 2u; }),
+                "rejoin beacon slots assigned");
+        // Ready broadcast must sync "r":true and team "t":0/1 in Two Teams mode!
+        require(rp2.sendLobbyReady(), "rp2 ready");
+        require(waitUntil([&]() {
+                    return rp1LastSync.contains("\"r\":true") && rp1LastSync.contains("\"t\":");
+                }, 2000),
+                "dedicated server synced Ready and Team badges on lobby ready");
+        require(rp1.sendLobbyReady(), "rp1 ready");
+        require(waitUntil([&]() { return rp1.client().sessionStarted(); }),
+                "rejoin beacon match started");
+
+        // Beta drops mid-match -> LAN browser must discover [In Progress • Rejoin]!
+        rp2.disconnectFromHost();
+        require(waitUntil([&]() {
+                    for (const auto& g : rBrowser.games()) {
+                        if (g.port == rServer.listenPort() && g.inProgress &&
+                            g.rejoinableSlots == 1 &&
+                            g.displayLabel().contains("[In Progress • Rejoin]")) {
+                            return true;
+                        }
+                    }
+                    return false;
+                }, 4000),
+                "LAN browser discovered [In Progress • Rejoin] beacon after mid-match drop");
+        std::cout << "  [Rejoin LAN Beacon] PASS: Ready/Team sync + [In Progress • Rejoin] beacon verified\n";
+    }
     std::cout << "  [Reconnect] PASS: Bob dropped at f=10, caught up via chunked snapshot, "
                  "reclaimed at f=" << *bobRejoinCommitFrame
               << ", byte-identical state at f=" << kEndFrame << "\n";

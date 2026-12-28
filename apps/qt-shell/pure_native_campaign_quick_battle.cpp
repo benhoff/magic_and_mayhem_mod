@@ -838,14 +838,15 @@ void PureNativeCampaignWindow::showQuickBattleResult(bool victory, std::uint32_t
   const auto mpLobby = mpIsHost_ && mpHostLobby_ ? mpHostLobby_->lobby() : mpStartLobby_;
   unsigned mpActiveCount = 0u;
   if (wasMp) {
-    for (const auto &p : mpLobby.players) {
-      if (p.active)
-        ++mpActiveCount;
+    for (int i = 0; i < MultiplayerLobbyWidget::kMaxPlayers; ++i) {
+      if (mpLobby.players[i].active)
+        mpActiveCount = unsigned(i + 1);
     }
   }
   const unsigned activeSlots =
-      wasMp ? std::clamp(mpActiveCount, 2u, 4u)
-            : std::clamp(quickBattleConfig_.wizardCount, 2u, 4u);
+      wasMp ? std::clamp(mpActiveCount, 2u, unsigned(QuickBattleResultWidget::kMaxPlayers))
+            : std::clamp(quickBattleConfig_.wizardCount, 2u,
+                         unsigned(QuickBattleResultWidget::kMaxPlayers));
   const bool haveRealScores = liveScores.size() >= activeSlots;
   bool anyRecordedCombat = false;
   for (const auto &sc : liveScores) {
@@ -859,6 +860,8 @@ void PureNativeCampaignWindow::showQuickBattleResult(bool victory, std::uint32_t
       victory ? int(std::max<std::uint32_t>(10u, 200u - std::min<std::uint32_t>(ticksElapsed / 5u, 190u)))
               : 0;
 
+  static constexpr int kDefaultPortraits[8] = {0, 7, 4, 9, 2, 5, 6, 11};
+  static constexpr int kDefaultColours[8] = {2, 1, 0, 3, 4, 5, 6, 7};
   for (unsigned i = 0u; i < activeSlots; ++i) {
     auto &out = display.players[i];
     out.active = true;
@@ -866,21 +869,27 @@ void PureNativeCampaignWindow::showQuickBattleResult(bool victory, std::uint32_t
     if (wasMp) {
       const auto &mp = mpLobby.players[i];
       out.name = mp.name.isEmpty()
-                     ? (i == 0u ? QStringLiteral("HostWizard") : QStringLiteral("GuestWizard"))
+                     ? (i == 0u ? QStringLiteral("HostWizard") : QStringLiteral("GuestWizard %1").arg(i))
                      : mp.name;
       out.portraitText = mp.portraitText.isEmpty() ? QStringLiteral("P%1").arg(i + 1u) : mp.portraitText;
-      out.portraitIndex = mp.portraitIndex >= 0 ? mp.portraitIndex : (i == 0u ? 0 : 7);
-      out.colourIndex = mp.colourIndex >= 0 ? mp.colourIndex : (i == 0u ? 2 : 1);
+      out.portraitIndex = mp.portraitIndex >= 0 ? mp.portraitIndex : kDefaultPortraits[i % 8u];
+      out.colourIndex = mp.colourIndex >= 0 ? mp.colourIndex : kDefaultColours[i % 8u];
       slotHandicap = std::clamp(mp.handicap, 0, 50);
-    } else {
+    } else if (i < 4u) {
       const auto &pw = quickBattleConfig_.widgetSetup.players[i];
       out.name = pw.name.isEmpty()
                      ? (i == 0u ? QStringLiteral("Player") : QStringLiteral("AI Wizard %1").arg(i))
                      : pw.name;
       out.portraitText = pw.portraitText.isEmpty() ? QStringLiteral("P%1").arg(i + 1u) : pw.portraitText;
-      out.portraitIndex = pw.portraitIndex >= 0 ? pw.portraitIndex : int(i % 12u);
-      out.colourIndex = pw.colourIndex;
+      out.portraitIndex = pw.portraitIndex >= 0 ? pw.portraitIndex : kDefaultPortraits[i % 8u];
+      out.colourIndex = pw.colourIndex >= 0 ? pw.colourIndex : kDefaultColours[i % 8u];
       slotHandicap = std::clamp(pw.handicap, 0, 50);
+    } else {
+      out.name = QStringLiteral("AI Wizard %1").arg(i);
+      out.portraitText = QStringLiteral("P%1").arg(i + 1u);
+      out.portraitIndex = kDefaultPortraits[i % 8u];
+      out.colourIndex = kDefaultColours[i % 8u];
+      slotHandicap = int(std::clamp(quickBattleConfig_.handicaps[i], 0u, 50u));
     }
     if (haveRealScores && anyRecordedCombat) {
       const auto &rt = liveScores[i];

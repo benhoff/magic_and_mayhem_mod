@@ -264,6 +264,7 @@ public:
     bool isPeerReady(std::uint8_t peerSlot) const;
     std::string peerName(std::uint8_t peerSlot) const;
     bool isPeerDroppedInMatch(std::uint8_t peerSlot) const;
+    std::size_t droppedMatchPeerCount() const { return droppedMatchPeers_.size(); }
     std::optional<std::uint8_t> findDroppedMatchPeerByName(std::string_view name) const;
     std::string droppedMatchPeerName(std::uint8_t peerSlot) const;
     std::optional<std::uint8_t> firstActivePeerSlot() const;

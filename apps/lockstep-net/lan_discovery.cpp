@@ -26,12 +26,18 @@ QHostAddress normalizeSenderIpv4(const QHostAddress& raw) {
 QString LanDiscoveredGame::displayLabel() const {
     const QString tag = dedicated ? QStringLiteral(" [Dedicated]") : QString{};
     const QString sp1Tag = sp1Balance ? QStringLiteral(" [SP1]") : QString{};
+    const QString statusTag =
+        inProgress
+            ? (rejoinableSlots > 0 ? QStringLiteral(" [In Progress • Rejoin]")
+                                   : QStringLiteral(" [In Progress]"))
+            : QString{};
     const QString mapPart =
         mapName.isEmpty() ? QStringLiteral("Arena") : mapName;
     const QString hostStr = hostAddress.isNull() ? QStringLiteral("127.0.0.1")
                                                  : hostAddress.toString();
-    return QStringLiteral("%1%2%3 — %4 (%5/%6) @ %7:%8")
-        .arg(gameName.isEmpty() ? QStringLiteral("Native Arena") : gameName, tag, sp1Tag, mapPart)
+    return QStringLiteral("%1%2%3%4 — %5 (%6/%7) @ %8:%9")
+        .arg(gameName.isEmpty() ? QStringLiteral("Native Arena") : gameName, tag, sp1Tag,
+             statusTag, mapPart)
         .arg(currentPlayers)
         .arg(maxPlayers)
         .arg(hostStr)
@@ -108,6 +114,10 @@ QByteArray QtLanDiscoveryBroadcaster::encodeBeaconDatagram() const {
     obj.insert(QStringLiteral("pv"), info_.protocolVersion);
     obj.insert(QStringLiteral("sp1"), info_.sp1Balance);
     obj.insert(QStringLiteral("ded"), info_.dedicated);
+    if (info_.inProgress) {
+        obj.insert(QStringLiteral("ip"), true);
+        obj.insert(QStringLiteral("rj"), info_.rejoinableSlots);
+    }
     QByteArray out(kDiscoveryPrefix, static_cast<qsizetype>(kDiscoveryPrefixLen));
     out.append(QJsonDocument(obj).toJson(QJsonDocument::Compact));
     return out;
@@ -172,6 +182,15 @@ QtLanDiscoveryBrowser::~QtLanDiscoveryBrowser() {
     stop();
 }
 
+void QtLanDiscoveryBrowser::setExpiryMs(std::uint32_t expiryMs) {
+    expiryMs_ = std::max<std::uint32_t>(100u, expiryMs);
+    if (active_) {
+        const auto probeMs = std::clamp<std::uint32_t>(expiryMs_ / 3u, 50u, 1000u);
+        probeTimer_.start(static_cast<int>(probeMs));
+        pruneTimer_.start(static_cast<int>(probeMs));
+    }
+}
+
 bool QtLanDiscoveryBrowser::start(std::uint16_t discoveryPort, QString* error) {
     stop();
     discoveryPort_ = discoveryPort;
@@ -179,21 +198,19 @@ bool QtLanDiscoveryBrowser::start(std::uint16_t discoveryPort, QString* error) {
     gamesById_.clear();
     socket_ = std::make_unique<QUdpSocket>(this);
     connect(socket_.get(), &QUdpSocket::readyRead, this, &QtLanDiscoveryBrowser::onReadyRead);
-    // Prefer binding to discoveryPort with ShareAddress to passively hear LAN broadcasts;
-    // fall back to ephemeral port (active probe replies still arrive directly).
-    if (!socket_->bind(QHostAddress::AnyIPv4, discoveryPort_,
-                       QUdpSocket::ShareAddress | QUdpSocket::ReuseAddressHint)) {
-        if (!socket_->bind(QHostAddress::AnyIPv4, 0)) {
-            if (error) {
-                *error = socket_->errorString();
-            }
-            socket_.reset();
-            return false;
+    // Bind to an ephemeral port so a browser running on the same host as a broadcaster
+    // never contends with the broadcaster on discoveryPort (SO_REUSEPORT unicast split).
+    if (!socket_->bind(QHostAddress::AnyIPv4, 0)) {
+        if (error) {
+            *error = socket_->errorString();
         }
+        socket_.reset();
+        return false;
     }
     active_ = true;
-    probeTimer_.start(1500);
-    pruneTimer_.start(1000);
+    const auto probeMs = std::clamp<std::uint32_t>(expiryMs_ / 3u, 50u, 1000u);
+    probeTimer_.start(static_cast<int>(probeMs));
+    pruneTimer_.start(static_cast<int>(probeMs));
     sendProbeNow();
     return true;
 }
@@ -268,6 +285,8 @@ void QtLanDiscoveryBrowser::onReadyRead() {
         g.protocolVersion = obj.value(QStringLiteral("pv")).toInt(3);
         g.sp1Balance = obj.value(QStringLiteral("sp1")).toBool(false);
         g.dedicated = obj.value(QStringLiteral("ded")).toBool(false);
+        g.inProgress = obj.value(QStringLiteral("ip")).toBool(false);
+        g.rejoinableSlots = std::clamp(obj.value(QStringLiteral("rj")).toInt(0), 0, 8);
         g.lastSeenMs = clock_.elapsed();
 
         const auto it = gamesById_.find(id);
@@ -280,7 +299,8 @@ void QtLanDiscoveryBrowser::onReadyRead() {
                 (prev.hostAddress != g.hostAddress || prev.port != g.port ||
                  prev.gameName != g.gameName || prev.mapName != g.mapName ||
                  prev.currentPlayers != g.currentPlayers || prev.maxPlayers != g.maxPlayers ||
-                 prev.sp1Balance != g.sp1Balance || prev.dedicated != g.dedicated);
+                 prev.sp1Balance != g.sp1Balance || prev.dedicated != g.dedicated ||
+                 prev.inProgress != g.inProgress || prev.rejoinableSlots != g.rejoinableSlots);
             it->second = std::move(g);
             if (metaChanged) {
                 changed = true;

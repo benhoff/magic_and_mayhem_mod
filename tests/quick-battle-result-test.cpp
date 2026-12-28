@@ -97,6 +97,28 @@ int main(int argc,char** argv){
   require(p1->isVisible() && !p1->pixmap().isNull() && p1->text().isEmpty(),"slot 1 renders portrait 11 pixmap");
   require(p2->isVisible() && p2->pixmap().isNull() && p2->text()=="TXT","slot 2 falls back to portrait text");
   require(p3->isHidden(),"inactive slot 3 hidden");
+  // Verify 8-player paged scoreboard (Players 1-4 <-> Players 5-8).
+  {
+   auto* pageToggle=widget.findChild<QPushButton*>("quickResultPageToggle");
+   require(pageToggle && pageToggle->isHidden(),"page toggle hidden for <=4 players");
+   QuickBattleResultWidget::Results res8=pictured;
+   for(int i=0;i<8;++i){
+    auto& pl=res8.players[i];
+    pl.active=true;pl.name=QString("Wizard %1").arg(i+1);
+    pl.portraitIndex=i%12;pl.colourIndex=i%8;
+    pl.kills=QString::number(i+1);pl.deaths=QString::number(i);
+    pl.handicapBonus=QString::number(i*5);pl.score=QString::number(100+i*25);
+   }
+   widget.setResults(res8);app.processEvents();
+   require(pageToggle->isVisible() && widget.page()==0 && label(7)->text()=="Wizard 1" && label(10)->text()=="Wizard 4","8-player page 1 displayed");
+   pageToggle->click();app.processEvents();
+   require(widget.page()==1 && label(7)->text()=="Wizard 5" && label(10)->text()=="Wizard 8" && label(26)->text()=="275","8-player page 2 displayed");
+   require(p0->isVisible() && !p0->pixmap().isNull(),"page 2 portrait rendered");
+   pageToggle->click();app.processEvents();
+   require(widget.page()==0 && label(7)->text()=="Wizard 1","page toggle returns to page 1");
+   widget.setResults(pictured);app.processEvents();
+   require(pageToggle->isHidden() && widget.page()==0,"<=4 players resets page and hides toggle");
+  }
   widget.resize(1200,900);app.processEvents();
   require(!p0->pixmap().isNull() && p0->pixmap().width()>30,"portrait pixmap scales cleanly on resize");
   menu_sprite_fixture::write(root,"Interface/MultiplayerBattleSetup/MultiPBattle Screen buttons 800-600.spr",3);

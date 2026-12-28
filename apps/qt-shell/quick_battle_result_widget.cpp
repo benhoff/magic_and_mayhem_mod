@@ -81,6 +81,16 @@ QuickBattleResultWidget::QuickBattleResultWidget(QWidget* parent) : QWidget(pare
     connect(watchReplay_,&QPushButton::clicked,this,[this] {
         if (watchReplay_->isEnabled()) Q_EMIT actionRequested(Action::WatchReplay);
     });
+    pageButton_=new QPushButton(QStringLiteral("Players 1-4  ▸  5-8"),this);
+    pageButton_->setObjectName(QStringLiteral("quickResultPageToggle"));
+    pageButton_->setStyleSheet(QStringLiteral(
+        "QPushButton { color: #3e2313; background: rgba(212, 184, 128, 175); "
+        "border: 1px solid #7d6236; border-radius: 3px; padding: 1px 8px; font-weight: 700; }"
+        "QPushButton:hover { background: rgba(235, 208, 150, 210); color: #241309; }"));
+    pageButton_->setCursor(Qt::PointingHandCursor);
+    pageButton_->setFocusPolicy(Qt::NoFocus);
+    pageButton_->hide();
+    connect(pageButton_,&QPushButton::clicked,this,[this] { setPage(page_==0?1:0); });
     setResults({});
 }
 bool QuickBattleResultWidget::loadAssets(const QString& root, QString* error) {
@@ -128,8 +138,9 @@ bool QuickBattleResultWidget::loadAssets(const QString& root, QString* error) {
     }
 }
 void QuickBattleResultWidget::updatePortraitVisuals() {
+    const int base = page_ * kVisibleRowsPerPage;
     for (int i=0;i<4;++i) {
-        const auto& player=results_.players[i];
+        const auto& player=results_.players[base + i];
         auto* label=portraits_[i];
         const bool hasSprite = player.active && player.portraitIndex >= 0 &&
                                player.portraitIndex <= 11 && !portraitSprites_.isEmpty();
@@ -157,17 +168,54 @@ void QuickBattleResultWidget::updatePortraitVisuals() {
         }
     }
 }
-void QuickBattleResultWidget::setResults(const Results& results) {
-    const bool actionsChanged=results.primaryAction!=results_.primaryAction || results.canQuit!=results_.canQuit;
-    results_=results;
+void QuickBattleResultWidget::refreshVisibleRows() {
+    int activeTotal = 0;
+    bool hasPage2 = false;
+    for (int s = 0; s < kMaxPlayers; ++s) {
+        if (results_.players[s].active) {
+            ++activeTotal;
+            if (s >= kVisibleRowsPerPage)
+                hasPage2 = true;
+        }
+    }
+    if (!hasPage2)
+        page_ = 0;
+    const int base = page_ * kVisibleRowsPerPage;
     for (int i=0;i<4;++i) {
-        const auto& player=results.players[i];
+        const auto& player=results_.players[base + i];
         const std::array<QString,5> values{player.name,player.kills,player.deaths,player.handicapBonus,player.score};
         for (int column=0;column<5;++column) {
             auto* label=labels_[6+column*4+i]; label->setText(player.active?values[column]:QString()); label->setVisible(player.active);
         }
     }
+    if (pageButton_) {
+        pageButton_->setVisible(hasPage2);
+        pageButton_->setText(
+            page_ == 0
+                ? QStringLiteral("Players 1-4 (%1)  ▸  5-8").arg(activeTotal)
+                : QStringLiteral("Players 5-8 (%1)  ◂  1-4").arg(activeTotal));
+    }
     updatePortraitVisuals();
+}
+void QuickBattleResultWidget::setPage(int page) {
+    bool hasPage2 = false;
+    for (int s = kVisibleRowsPerPage; s < kMaxPlayers; ++s) {
+        if (results_.players[s].active) {
+            hasPage2 = true;
+            break;
+        }
+    }
+    const int clamped = hasPage2 ? qBound(0, page, 1) : 0;
+    if (page_ == clamped)
+        return;
+    page_ = clamped;
+    refreshVisibleRows();
+    arrange();
+}
+void QuickBattleResultWidget::setResults(const Results& results) {
+    const bool actionsChanged=results.primaryAction!=results_.primaryAction || results.canQuit!=results_.canQuit;
+    results_=results;
+    refreshVisibleRows();
     const bool spectate=results.primaryAction==PrimaryAction::Spectate;
     const bool proceed=results.primaryAction==PrimaryAction::Continue;
     buttons_[0]->setVisible(spectate); buttons_[0]->setEnabled(spectate);
@@ -209,6 +257,10 @@ void QuickBattleResultWidget::arrange() {
     matchStats_->setFont(statsFont);
     watchReplay_->setGeometry(map(QRect(578, 480, 186, 36)));
     watchReplay_->setFont(mnm::ui::menuFont(this, mnm::ui::MenuFontRole::Body, scale));
+    if (pageButton_) {
+        pageButton_->setGeometry(map(QRect(575, 100, 200, 24)));
+        pageButton_->setFont(mnm::ui::menuFont(this, mnm::ui::MenuFontRole::Tooltip, scale));
+    }
     updatePortraitVisuals();
 }
 void QuickBattleResultWidget::resizeEvent(QResizeEvent* event) { QWidget::resizeEvent(event); arrange(); }

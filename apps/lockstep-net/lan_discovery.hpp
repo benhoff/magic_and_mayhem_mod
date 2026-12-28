@@ -29,6 +29,8 @@ struct LanDiscoveredGame {
     int protocolVersion = 3;
     bool sp1Balance = false;
     bool dedicated = false;
+    bool inProgress = false;
+    int rejoinableSlots = 0;
     qint64 lastSeenMs = 0;
 
     QString displayLabel() const;
@@ -78,7 +80,7 @@ public:
     explicit QtLanDiscoveryBrowser(QObject* parent = nullptr);
     ~QtLanDiscoveryBrowser() override;
 
-    void setExpiryMs(std::uint32_t expiryMs) { expiryMs_ = expiryMs; }
+    void setExpiryMs(std::uint32_t expiryMs);
 
     bool start(std::uint16_t discoveryPort = kDefaultLanDiscoveryPort,
                QString* error = nullptr);

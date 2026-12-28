@@ -22,8 +22,10 @@ public:
         QString handicapBonus;
         QString score;
     };
+    static constexpr int kMaxPlayers = 8;
+    static constexpr int kVisibleRowsPerPage = 4;
     struct Results {
-        std::array<Player, 4> players{};
+        std::array<Player, kMaxPlayers> players{};
         PrimaryAction primaryAction = PrimaryAction::None;
         bool canQuit = true;
         QString matchStats;
@@ -32,6 +34,8 @@ public:
     explicit QuickBattleResultWidget(QWidget* parent = nullptr);
     bool loadAssets(const QString& root, QString* error = nullptr);
     void setResults(const Results& results);
+    int page() const { return page_; }
+    void setPage(int page);
     void focusFirstAction();
     QRect contentRect() const;
 Q_SIGNALS:
@@ -42,8 +46,10 @@ protected:
     void keyPressEvent(QKeyEvent*) override;
 private:
     void arrange();
+    void refreshVisibleRows();
     void updatePortraitVisuals();
     Results results_;
+    int page_ = 0;
     QImage background_;
     mnm::ui::MenuSpriteSheet portraitSprites_;
     std::array<QLabel*, 26> labels_{};
@@ -56,4 +62,5 @@ private:
     std::array<QRect, 3> buttonRectangles_{};
     QLabel* matchStats_ = nullptr;
     QPushButton* watchReplay_ = nullptr;
+    QPushButton* pageButton_ = nullptr;
 };
