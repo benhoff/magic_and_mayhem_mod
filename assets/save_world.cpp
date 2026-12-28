@@ -655,6 +655,7 @@ void Reader::creature() {
         rec.field8f1=persistence_detail::word(c.b,s56Off+48u);
         rec.field8f5=persistence_detail::word(c.b,s56Off+52u);
         rec.dirty932=persistence_detail::word(c.b,s737Off+45u);
+        rec.canCastOnAllies95a=persistence_detail::word(c.b,s737Off+85u);
         rec.hasRouteSnapshot=true;
         for(std::size_t wi=0;wi<131u;++wi)
             rec.routeSnapshot[wi]=persistence_detail::word(c.b,s737Off+89u+wi*4u);
@@ -1096,6 +1097,7 @@ bool encodeSavedWorldCreature(
             putI32(s737, 49u + wi * 4u, 100);
     }
     putI32(s737, 45u, static_cast<std::int32_t>(creature.dirty932));
+    putI32(s737, 85u, static_cast<std::int32_t>(creature.canCastOnAllies95a));
     if (creature.hasRouteSnapshot) {
         for (std::size_t wi = 0; wi < 131u; ++wi)
             putI32(s737, 89u + wi * 4u, static_cast<std::int32_t>(creature.routeSnapshot[wi]));

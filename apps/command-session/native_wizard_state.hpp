@@ -376,6 +376,10 @@ struct NativeWizardController {
     int countdownTicks = 0;
   };
   std::array<ScriptedActionRuntime, 10> scriptedActionTimers{};
+  // Exact Chaos.exe Creature+0x95a (CanCastOnAllies, default false): when false,
+  // friendly buff/heal AI tasks (41, 42, 74, 78, 83, 84, 85) iterate strictly owned
+  // creatures (0x0040f910) instead of all allied owners (0x0040f9e0).
+  bool canCastOnAllies = false;
 };
 struct NativeWizardEffect {
   bool active = false;

@@ -227,10 +227,9 @@ struct StrategicCandidateContext {
     cand.kind = kind;
     cand.targetIndex = targetIndex;
     cand.destination = dest;
-    // Use shared OwnerBrain PRNG (0x006a29d8 -> 0x0040b3fb) when ownerSources
-    // is active (mid-search CMD1 recovery saves/restores storage.sources.random);
-    // otherwise keep a deterministic local PRNG so unit tests without
-    // ownerSources remain independent of ws.random.
+    // Exact Chaos.exe 0x0040b3fb (exponentialRandom): the 9 strategic Brain 0
+    // NextCandidate evaluators (0x432540..0x43d02d) draw task duration when
+    // emitting each candidate, before ConsiderCandidate (0x4287ec/0x42888a).
     if (c.native.ownerSources && ws.economy.originalRules &&
         !profile.navigationSeal.empty()) {
       cand.duration = int(campaignStrategicTaskDuration(

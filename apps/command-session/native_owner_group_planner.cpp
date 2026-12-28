@@ -598,8 +598,12 @@ void planGroupTask(Continuation &c, const NativeCreatureProfile &p,
   auto prepare = [&](unsigned evaluator) {
     if (evaluator == MixedCure && proposal && proposal->strategic &&
         proposal->strategic->evaluateCandidates) {
+      if (c.native.ownerSources)
+        c.native.ownerSources->storage.sources.random = s.random;
       strategicCands = proposal->strategic->evaluateCandidates(
           s.owner, nativeOwnerSourceActors(s), proposal->root);
+      if (c.native.ownerSources)
+        s.random = c.native.ownerSources->storage.sources.random;
       strategicEvaluated = true;
       strategicCursor = 0;
       strategicLast.reset();
@@ -629,7 +633,7 @@ void planGroupTask(Continuation &c, const NativeCreatureProfile &p,
       // regional search across ~10 ticks at AI_timelimit/2 before committing non-emergency
       // orders (e.g. Celtic1 Redcap T1->T12, Skeleton T4->T15/T23).
       g.probe.remaining =
-          (isFirstBrain0RootScan && !hasEmergency) ? 10 : 0;
+          (isFirstBrain0RootScan && !hasEmergency && !strategicCands.empty()) ? 10 : 0;
       return;
     }
     if (evaluator > MixedHostile)
@@ -652,8 +656,12 @@ void planGroupTask(Continuation &c, const NativeCreatureProfile &p,
         return {};
       }
       if (!strategicEvaluated) {
+        if (c.native.ownerSources)
+          c.native.ownerSources->storage.sources.random = s.random;
         strategicCands = proposal->strategic->evaluateCandidates(
             s.owner, nativeOwnerSourceActors(s), proposal->root);
+        if (c.native.ownerSources)
+          s.random = c.native.ownerSources->storage.sources.random;
         strategicEvaluated = true;
         strategicCursor = 0;
         strategicLast.reset();

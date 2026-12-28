@@ -580,6 +580,16 @@ def classify_sim_prng_diff(
                 and (has_ai_spell_cast_at_t or has_ai_actor_div_at_t)
             )
             or (
+                # When a rival AI wizard casts an immediate-impact spell on first_tick
+                # (divergent AI manaFp8 + activeSpellIds on the same tick), target HP
+                # change on that exact tick is a direct consequence of the rival AI cast
+                # (e.g. Medieval_R3 seg 1 t=541 rival wizard casting spell 73).
+                has_ai_spell_cast_at_t
+                and has_effect_div_at_t
+                and d.get("category") == "actor"
+                and d.get("field") == "hp"
+            )
+            or (
                 # When rival AI wizards issue moves on first_tick and exhaust Chaos.exe's
                 # shared per-tick A* route budget (wine action=15), neutral/other actors
                 # queued later on the same tick also yield in action=15 (and delay takeoff

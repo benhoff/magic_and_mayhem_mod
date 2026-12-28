@@ -172,6 +172,7 @@ struct SavedWorldCreature {
     std::uint32_t strategyGuard8e5=0u; // esi+0x8e5 (s56Off+36): active COMMAND strategy guard (0x00526858)
     std::uint32_t valueScale8ed=0u; // esi+0x8ed (s56Off+44): combat value scale / veteran rank (0x005268b0)
     std::uint32_t dirty932=0u; // esi+0x932 (s737Off+45)
+    std::uint32_t canCastOnAllies95a=0u; // esi+0x95a (s737Off+85): CanCastOnAllies flag
     bool hasRouteSnapshot=false;
     std::array<std::uint32_t,131> routeSnapshot{}; // esi+0x96b (s737Off+89, 524 bytes)
     std::uint32_t motionActiveB77=0u; // esi+0xb77 (s737Off+613): active motion step flag

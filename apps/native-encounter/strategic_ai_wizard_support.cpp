@@ -19,23 +19,33 @@ void evaluateWizardSurvivalSpells(WizardTacticalContext &ctx, unsigned cureMag) 
   const auto &wMaint = c.maintenance.at(v.actor);
   if (ctx.readyNow(41) && !wizard.block7c && wMaint.status78c == 0u &&
       !hasPendingTargetedSpell(s, 41, v.actor)) {
-    const auto &wMetrics = ctx.casterMetrics();
-    const bool criticalSelf = wizard.ai.health * 2u < wizard.ai.maximumHealth;
-    game::Pe32AiCureInput ci;
-    ci.target = wMetrics;
-    ci.maxHealth = std::int32_t(wizard.ai.maximumHealth);
-    ci.healing = std::int32_t(cureMag);
-    ci.recentDamage = std::int32_t(wMaint.status8d5);
-    ci.curePriority = (wMaint.status114 > 0u && !wMetrics.isUndead);
-    ci.threats = ctx.wizardThreats;
-    ci.ctx = ctx.groupCtx;
-    ci.cast = ctx.makeCastCommon(41u, 0u);
-    const auto ev = game::pe32AiScoreCure(ci, ctx.aiSlots);
-    if (ev.admissible) {
-      // Emergency self-save (<50% HP) must not be suppressed below neutral defense preference.
-      const int pref = criticalSelf ? std::max(ctx.defPref, 100) : ctx.defPref;
-      ctx.consider(41u, v.actor, wizard.ai.position,
-                   ctx.biased(ev.finalScore, pref));
+    const unsigned wMaxHp = std::max(1u, wizard.ai.maximumHealth);
+    const unsigned wMissing = wMaxHp > wizard.ai.health ? (wMaxHp - wizard.ai.health) : 0u;
+    const int wEffHp = int(wizard.ai.health) - int(wMaint.status8d5 / 2u);
+    const bool wCritical = wEffHp < int(wMaxHp / 2u);
+    const bool wCureAdmitted =
+        s.economy.originalRules
+            ? (wCritical || wMissing >= cureMag)
+            : (wMissing > 0u || wMaint.status8d5 > 0u || wMaint.status114 > 0u);
+    if (wCureAdmitted) {
+      const auto &wMetrics = ctx.casterMetrics();
+      const bool criticalSelf = wizard.ai.health * 2u < wizard.ai.maximumHealth;
+      game::Pe32AiCureInput ci;
+      ci.target = wMetrics;
+      ci.maxHealth = std::int32_t(wizard.ai.maximumHealth);
+      ci.healing = std::int32_t(cureMag);
+      ci.recentDamage = std::int32_t(wMaint.status8d5);
+      ci.curePriority = (wMaint.status114 > 0u && !wMetrics.isUndead);
+      ci.threats = ctx.wizardThreats;
+      ci.ctx = ctx.groupCtx;
+      ci.cast = ctx.makeCastCommon(41u, 0u);
+      const auto ev = game::pe32AiScoreCure(ci, ctx.aiSlots);
+      if (ev.admissible) {
+        // Emergency self-save (<50% HP) must not be suppressed below neutral defense preference.
+        const int pref = criticalSelf ? std::max(ctx.defPref, 100) : ctx.defPref;
+        ctx.consider(41u, v.actor, wizard.ai.position,
+                     ctx.biased(ev.finalScore, pref));
+      }
     }
   }
 
@@ -126,29 +136,44 @@ void evaluateWizardHealingAndDisenchant(WizardTacticalContext &ctx,
       ++hurtAllies;
     if (aid == v.actor)
       continue; // Self-Cure already evaluated above.
-    // Exact Chaos.exe 0x0044627b / 0x004462c0: exclude +0x7c and +0x78c (Lucifer's Farewell),
-    // pass poison (status8d5) as recentDamage and non-undead Pestilence (status114 && !isUndead)
-    // as curePriority.
-    if (ctx.readyNow(41) && !a.block7c && maint.status78c == 0u &&
+    // Exact Chaos.exe 0x004461a4..0x0044630d (TaskKind19::NextCureCandidate):
+    // gate ownership on Creature+0x95a (canCastOnAllies -> 0x40f9e0 vs 0x40f910),
+    // exclude +0x7c and +0x78c (Lucifer's Farewell), gate on (critical ||
+    // missingHp >= cureMag), and check current-tile castability (0x40ad00; Cure
+    // never calls 0x40b130 stand search).
+    const bool cureCanTargetAlly =
+        !s.economy.originalRules || a.ai.owner == ctx.owner || v.canCastOnAllies;
+    if (cureCanTargetAlly && ctx.readyNow(41) && !a.block7c && maint.status78c == 0u &&
         !hasPendingTargetedSpell(s, 41, aid)) {
-      if (const auto st = ctx.resolveSpellStand(41u, aid, a.ai.position, false, true, 0u, 50);
-          st.found) {
-        const unsigned castDist = cellChebyshev(st.stand, a.ai.position);
-        const auto &aMetrics = ctx.metricsOf(aid);
-        game::Pe32AiCureInput ci;
-        ci.target = aMetrics;
-        ci.maxHealth = std::int32_t(a.ai.maximumHealth);
-        ci.healing = std::int32_t(cureMag);
-        ci.recentDamage = std::int32_t(maint.status8d5);
-        ci.curePriority = (maint.status114 > 0u && !aMetrics.isUndead);
-        ci.threats = ctx.threatsForAlly(aid, 5u);
-        ci.ctx = ctx.groupCtx;
-        ci.cast = ctx.makeCastCommon(41u, castDist, st.travelTicks);
-        const auto ev = game::pe32AiScoreCure(ci, ctx.aiSlots);
-        if (ev.admissible)
-          ctx.consider(41u, aid, a.ai.position,
-                       ctx.biased(ev.finalScore, ctx.defPref),
-                       st.travelTicks, st.stand);
+      const unsigned aMaxHp = std::max(1u, a.ai.maximumHealth);
+      const unsigned aMissing = aMaxHp > a.ai.health ? (aMaxHp - a.ai.health) : 0u;
+      const int aEffHp = int(a.ai.health) - int(maint.status8d5 / 2u);
+      const bool aCritical = aEffHp < int(aMaxHp / 2u);
+      const bool aCureAdmitted =
+          s.economy.originalRules
+              ? (aCritical || aMissing >= cureMag)
+              : (aMissing > 0u || maint.status8d5 > 0u || maint.status114 > 0u);
+      const int cureStandGrant = s.economy.originalRules ? 0 : 50;
+      if (aCureAdmitted) {
+        if (const auto st = ctx.resolveSpellStand(41u, aid, a.ai.position, false, true, 0u, cureStandGrant);
+            st.found) {
+          const unsigned castDist = cellChebyshev(st.stand, a.ai.position);
+          const auto &aMetrics = ctx.metricsOf(aid);
+          game::Pe32AiCureInput ci;
+          ci.target = aMetrics;
+          ci.maxHealth = std::int32_t(a.ai.maximumHealth);
+          ci.healing = std::int32_t(cureMag);
+          ci.recentDamage = std::int32_t(maint.status8d5);
+          ci.curePriority = (maint.status114 > 0u && !aMetrics.isUndead);
+          ci.threats = ctx.threatsForAlly(aid, 5u);
+          ci.ctx = ctx.groupCtx;
+          ci.cast = ctx.makeCastCommon(41u, castDist, st.travelTicks);
+          const auto ev = game::pe32AiScoreCure(ci, ctx.aiSlots);
+          if (ev.admissible)
+            ctx.consider(41u, aid, a.ai.position,
+                         ctx.biased(ev.finalScore, ctx.defPref),
+                         st.travelTicks, st.stand);
+        }
       }
     }
   }
@@ -443,11 +468,19 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
       return bi;
     };
 
+    // Exact Chaos.exe 0x0044f3f4..0x0045cad4 (Creature+0x95a CanCastOnAllies):
+    // all 6 ally-buff tasks (74, 85, 42, 83, 78, 84) iterate strictly owned
+    // creatures (0x40f910) when canCastOnAllies==false, or all allies (0x40f9e0)
+    // when true, and check current-tile castability only (0x40ad00, never 0x40b130).
+    const bool allyBuffCanTarget =
+        !s.economy.originalRules || a.ai.owner == ctx.owner || v.canCastOnAllies;
+    const int allyBuffStandGrant = s.economy.originalRules ? 0 : 50;
+
     // Exact Chaos.exe 0x0044f460 (TaskKind39 Iron Skin 74):
     // requires nearby opponents within max(SPELL[93..95].Range) (no global fallback).
-    if (ctx.readyNow(74) && ae.mitigation90 == 0 && !allyAreaEnemies.empty() &&
-        !hasPendingTargetedSpell(s, 74, aid)) {
-      if (const auto st = ctx.resolveSpellStand(74u, aid, a.ai.position, false, true, 0u, 50);
+    if (allyBuffCanTarget && ctx.readyNow(74) && ae.mitigation90 == 0 &&
+        !allyAreaEnemies.empty() && !hasPendingTargetedSpell(s, 74, aid)) {
+      if (const auto st = ctx.resolveSpellStand(74u, aid, a.ai.position, false, true, 0u, allyBuffStandGrant);
           st.found) {
         const auto ev = game::pe32AiScoreIronSkin(
             makeAllyBuffInput(74u, cellChebyshev(st.stand, a.ai.position),
@@ -463,9 +496,10 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
     // Exact Chaos.exe 0x0045b690 (TaskKind51 Invisibility 85):
     // admits ANY moving (behavior == 2) non-invisible ally without +0x7c or +0x78c,
     // using max(SPELL[93..95].Range) for empty-threat area observation.
-    if (ctx.readyNow(85) && am.status78c == 0u && a.ai.behavior == 2u &&
-        a.specialVision == 0u && !hasPendingTargetedSpell(s, 85, aid)) {
-      if (const auto st = ctx.resolveSpellStand(85u, aid, a.ai.position, false, true, 0u, 50);
+    if (allyBuffCanTarget && ctx.readyNow(85) && am.status78c == 0u &&
+        a.ai.behavior == 2u && a.specialVision == 0u &&
+        !hasPendingTargetedSpell(s, 85, aid)) {
+      if (const auto st = ctx.resolveSpellStand(85u, aid, a.ai.position, false, true, 0u, allyBuffStandGrant);
           st.found) {
         const auto ev = game::pe32AiScoreInvisibility(
             makeAllyBuffInput(85u, cellChebyshev(st.stand, a.ai.position),
@@ -481,12 +515,12 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
       }
     }
 
-    // Exact Chaos.exe 0x0045cac0..0x0045cb02 (Blood Lust 42): iterates friendly
+    // Exact Chaos.exe 0x0045cac0..0x0045cb02 (Blood Lust 42): iterates eligible
     // combat creatures without requiring visible enemies (pe32AiScoreBloodLust
     // scores the empty-threat branch with -0.6/+0.6 plus target HTH/LRC metrics).
-    if (combatAlly && ctx.readyNow(42) && am.timer94 == 0 &&
+    if (allyBuffCanTarget && combatAlly && ctx.readyNow(42) && am.timer94 == 0 &&
         !hasPendingTargetedSpell(s, 42, aid)) {
-      if (const auto st = ctx.resolveSpellStand(42u, aid, a.ai.position, false, true, 0u, 50);
+      if (const auto st = ctx.resolveSpellStand(42u, aid, a.ai.position, false, true, 0u, allyBuffStandGrant);
           st.found) {
         const auto ev = game::pe32AiScoreBloodLust(
             makeAllyBuffInput(42u, cellChebyshev(st.stand, a.ai.position),
@@ -540,11 +574,11 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
     // Even when enemies are absent, 0x0044fffe -> 0x00450014 still calls
     // AiScoreSpellCast(0x53) with w=0.0, score=0.0 -> (p-1)/(p+1) = 0.0,
     // which beats negative duplicate-summon scores and ManaReserve at high mana.
-    if (a.ai.owner == ctx.owner && ctx.readyNow(83) && overlayMode == 0u &&
+    if (allyBuffCanTarget && ctx.readyNow(83) && overlayMode == 0u &&
         am.status78c == 0u && !hasPendingTargetedSpell(s, 83, aid)) {
       if (!s.economy.originalRules && ctx.enemies.empty()) {
         ctx.brainCostUnits += 1;
-      } else if (const auto st = ctx.resolveSpellStand(83u, aid, a.ai.position, false, true, 0u, 50);
+      } else if (const auto st = ctx.resolveSpellStand(83u, aid, a.ai.position, false, true, 0u, allyBuffStandGrant);
                  st.found) {
         const auto ev = game::pe32AiScoreExcalibur(
             makeAllyBuffInput(83u, cellChebyshev(st.stand, a.ai.position),
@@ -562,11 +596,11 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
     // excludes overlay (0x51fef0 != 0) and +0x78c, and uses max(r93, r94, r95, r78)
     // without global fallback when local opponents are empty; 0x004506ec -> 0x00450702
     // still calls AiScoreSpellCast(0x4e) with w=0.0, score=0.0 when enemies are absent.
-    if (a.ai.owner == ctx.owner && ctx.readyNow(78) && overlayMode == 0u &&
+    if (allyBuffCanTarget && ctx.readyNow(78) && overlayMode == 0u &&
         am.status78c == 0u && !hasPendingTargetedSpell(s, 78, aid)) {
       if (!s.economy.originalRules && ctx.enemies.empty()) {
         ctx.brainCostUnits += 1;
-      } else if (const auto st = ctx.resolveSpellStand(78u, aid, a.ai.position, false, true, 0u, 50);
+      } else if (const auto st = ctx.resolveSpellStand(78u, aid, a.ai.position, false, true, 0u, allyBuffStandGrant);
                  st.found) {
         const auto area78Allies =
             obsRange78 == obsRange
@@ -600,13 +634,13 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
         a.flag104 != 0u || a.ai.flying != 0u ||
         (a.ai.type < ctx.profile.native.types.size() &&
          ctx.profile.native.types[a.ai.type].canFly);
-    if (a.ai.owner == ctx.owner && ctx.readyNow(84) && overlayMode == 0u &&
+    if (allyBuffCanTarget && ctx.readyNow(84) && overlayMode == 0u &&
         am.status78c == 0u && !alreadyFlying84 && a.ai.type != 22u &&
         (a.ai.behavior == 2u || aid == v.actor) &&
         hasClearOverheadCell(c, a) && !hasPendingTargetedSpell(s, 84, aid)) {
       if (!s.economy.originalRules && ctx.enemies.empty()) {
         ctx.brainCostUnits += 1;
-      } else if (const auto st = ctx.resolveSpellStand(84u, aid, a.ai.position, false, true, 0u, 50);
+      } else if (const auto st = ctx.resolveSpellStand(84u, aid, a.ai.position, false, true, 0u, allyBuffStandGrant);
                  st.found) {
         const auto ev = game::pe32AiScoreOrnithopter(
             makeAllyBuffInput(84u, cellChebyshev(st.stand, a.ai.position),
@@ -801,7 +835,8 @@ void evaluateWizardSacrificeSpells(WizardTacticalContext &ctx) {
             ctx.collectBlastExposedMetrics(ctx.enemies, a.ai.position, blastRad, wave);
         if (colEnemies.empty())
           continue;
-        const auto st = ctx.resolveSpellStand(sacSpell, aid, a.ai.position, false, true, 0u, 50);
+        const int sacStandGrant = s.economy.originalRules ? 0 : 50;
+        const auto st = ctx.resolveSpellStand(sacSpell, aid, a.ai.position, false, true, 0u, sacStandGrant);
         if (!st.found)
           continue;
         game::Pe32AiLucifersFarewellInput li;

@@ -301,7 +301,12 @@ WizardTacticalContext::WizardTacticalContext(
     if (!living(a))
       continue;
     if (isAllied(c, owner, a.ai.owner)) {
-      allies.push_back(a.ai.slot);
+      // Exact Chaos.exe 0x0040f9e0 (AlliedObservations, 0x40fa36..0x40fa49):
+      // non-owned allied targets must be visible[owner] and non-Hermes (type != 27).
+      if (a.ai.owner == owner || !s.economy.originalRules ||
+          (a.ai.visible[unsigned(owner)] && a.ai.type != 27u)) {
+        allies.push_back(a.ai.slot);
+      }
       if (a.ai.owner == owner && isCombatCreature(a.ai.type))
         ++ownedCombatCount;
     } else if (a.ai.visible[unsigned(owner)] && a.ai.type != 27u) {
@@ -595,13 +600,28 @@ ResolvedStand WizardTacticalContext::resolveSpellStand(
     return hasClearBallisticThrowArc(c, profile, v.actor, aimCell, spell,
                                      tgtOpt, 0, std::nullopt, cell);
   };
+  // Exact Chaos.exe 0x0040ad00 -> 0x0057c730 (checkPe32CastAdmissible):
+  // Spells that never call 0x40b130 stand search (grant <= 0) validate exact
+  // current-tile range, LOF/LOS, and AllowedTargets bitmask (e.g. Excalibur/
+  // ScythianBow/Ornithopter rawMask 0x02 admits own wizard only, never allies).
+  if (grant <= 0 && s.economy.originalRules) {
+    const std::optional<unsigned> tgtOpt =
+        (!cs::spellTargetsGround(spell) && targetSlot < c.world.creatures.size())
+            ? std::optional<unsigned>(targetSlot)
+            : std::nullopt;
+    if (checkPe32CastAdmissible(c, profile, v.actor, spell, tgtOpt, aimCell,
+                                std::nullopt) == 0) {
+      return {true, wizard.ai.position, 0};
+    }
+    return {};
+  }
   if (curOctDist <= rng * 2u && curSafe &&
       (!requireClearShot || currentClearShot) &&
       hasClearThrowFrom(wizard.ai.position))
     return {true, wizard.ai.position, 0};
 
   constexpr unsigned kMaxStandRadius = 5u;
-  if (!wizardCanStepToStand || standSearchBudget <= 0 ||
+  if (grant <= 0 || !wizardCanStepToStand || standSearchBudget <= 0 ||
       curOctDist > (rng + kMaxStandRadius) * 2u + kMaxStandRadius) {
     return {};
   }

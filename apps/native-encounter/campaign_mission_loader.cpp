@@ -2968,9 +2968,10 @@ void CampaignMissionSession::restoreSavedWizards(
 
     if (c.native.wizards && chosenSlot < c.native.wizards->admission.resource.size()) {
       unsigned maxMana = 0u;
-      for (const auto &ctrl : c.native.wizards->controllers) {
+      for (auto &ctrl : c.native.wizards->controllers) {
         if (ctrl.actor == chosenSlot) {
           maxMana = ctrl.maximumMana;
+          ctrl.canCastOnAllies = (sc.canCastOnAllies95a != 0u);
           break;
         }
       }

@@ -62,6 +62,14 @@ void applyDeploymentStatusesAndDirectives(
     cs::Continuation &c, const Profile &profile,
     const game::ScenarioDeploymentAction &dep,
     cs::model::AutonomousCreature &actor, unsigned chosenSlot, bool isWiz) {
+  if (dep.canCastOnAllies && c.native.wizards) {
+    for (auto &ctrl : c.native.wizards->controllers) {
+      if (ctrl.actor == chosenSlot) {
+        ctrl.canCastOnAllies = *dep.canCastOnAllies;
+        break;
+      }
+    }
+  }
   // Exact Chaos.exe: script key typo 'InitalMana' (e.g. CelticScript5 EVENT_1)
   // is ignored by Chaos.exe's parser, leaving wizard mana at full MaxMana.
   // Exact Chaos.exe 0x00569003..0x00569041 (G05): drain maxMana<<8 then add
