@@ -1,4 +1,9 @@
 #include "bot_driver.hpp"
+#include "bot_casting_controller.hpp"
+#include "bot_escort_controller.hpp"
+#include "bot_movement_controller.hpp"
+#include "bot_planner.hpp"
+#include "bot_squad_controller.hpp"
 
 #include "../../apps/native-encounter/encounter_projectiles.hpp"
 #include "../../apps/native-encounter/spell_catalog.hpp"
@@ -276,6 +281,7 @@ BotRunner BotRunner::create(const BotMissionContext &ctx,
     }
   }
 
+  st.telemetry.armTimeline.emplace_back(0u, policy.armName);
   return BotRunner(ctx, std::move(session), std::move(tape), std::move(st), policy, verbose);
 }
 
@@ -288,7 +294,10 @@ BotRunner BotRunner::fromCheckpoint(const BotMissionContext &ctx,
       game::ScenarioRunner(ctx.loaded.script, ctx.loaded.areas, ctx.loaded.diplomacy,
                            ctx.loaded.runnerConfig),
       cp.missionCheckpoint);
-  return BotRunner(ctx, std::move(session), cp.tape, cp.botState, policy, verbose);
+  BotRuntimeState st = cp.botState;
+  if (st.telemetry.armTimeline.empty() || st.telemetry.armTimeline.back().second != policy.armName)
+    st.telemetry.armTimeline.emplace_back(st.tick, policy.armName);
+  return BotRunner(ctx, std::move(session), cp.tape, std::move(st), policy, verbose);
 }
 
 BotCheckpoint BotRunner::captureCheckpoint() const {
@@ -296,6 +305,11 @@ BotCheckpoint BotRunner::captureCheckpoint() const {
   cp.tick = state_.tick;
   cp.score = evaluateScore();
   cp.criticalDone = completedCriticalCount();
+  cp.bossMinHpPct = lowestBossHpPct();
+  for (const auto &p : session_.portals()) {
+    if (p.open)
+      ++cp.portalsOpen;
+  }
   cp.missionCheckpoint = session_.exportCheckpoint();
   cp.tape = tape_;
   cp.botState = state_;
@@ -309,6 +323,17 @@ std::size_t BotRunner::completedCriticalCount() const {
       ++done;
   }
   return done;
+}
+
+unsigned BotRunner::lowestBossHpPct() const {
+  unsigned bestPct = 100u;
+  for (const auto &[slot, minHp] : state_.telemetry.bossMinHp) {
+    const auto it = state_.telemetry.bossMaxHp.find(slot);
+    if (it != state_.telemetry.bossMaxHp.end() && it->second > 0u && it->second < 5000u) {
+      bestPct = std::min(bestPct, minHp * 100u / it->second);
+    }
+  }
+  return bestPct;
 }
 
 std::int64_t BotRunner::evaluateScore() const {
@@ -387,14 +412,99 @@ RegionRunResult BotRunner::buildResult(std::uint32_t maxTicks,
   res.ticks = state_.tick;
   res.eventsDone = session_.runner().completedEventCount();
   res.eventsTotal = ctx_.loaded.script.events.size();
+  res.criticalDone = completedCriticalCount();
+  res.criticalTotal = state_.criticalEvents.size();
   res.doorsOpened = state_.doorsOpened;
   res.enemiesKilled = state_.enemiesKilled;
   res.castsIssued = state_.castsIssued;
   res.movesIssued = state_.movesIssued;
   res.branchesExplored = branchesExplored;
   res.winningArm = policy_.armName;
+  res.armTimeline = state_.telemetry.armTimeline;
+  if (res.armTimeline.size() >= 2u) {
+    std::string composed;
+    for (std::size_t i = 0u; i < res.armTimeline.size(); ++i) {
+      if (i > 0u)
+        composed += "->";
+      composed += res.armTimeline[i].second;
+    }
+    res.winningArm = composed;
+  }
+  res.uniqueVisitedCells = state_.telemetry.visitedCellKeys.size();
+  res.manaStarvedPct =
+      state_.tick > 0u ? (state_.telemetry.manaStarvedTicks * 100u / state_.tick) : 0u;
+  res.stagnantTicks = state_.telemetry.stagnantTotalTicks;
+  if (!state_.telemetry.topStuckCells.empty())
+    res.stuckSampleCell = state_.telemetry.topStuckCells.back();
+  {
+    unsigned bestPct = 100u;
+    std::string bestName;
+    for (const auto &[slot, minHp] : state_.telemetry.bossMinHp) {
+      const auto itMax = state_.telemetry.bossMaxHp.find(slot);
+      if (itMax != state_.telemetry.bossMaxHp.end() && itMax->second > 0u &&
+          itMax->second < 5000u) {
+        const unsigned pct = minHp * 100u / itMax->second;
+        if (pct < bestPct || bestName.empty()) {
+          bestPct = pct;
+          if (const auto itNm = state_.telemetry.bossName.find(slot);
+              itNm != state_.telemetry.bossName.end())
+            bestName = itNm->second;
+        }
+      }
+    }
+    res.bossMinHpPct = bestPct;
+    res.bossMinHpName = bestName;
+  }
   res.wallMs = wallMs;
   res.failureReason = state_.failureReason;
+
+  // Structured failure-mode classification for telemetry & regression triage
+  if (res.victory) {
+    res.failureCategory = FailureCategory::Victory;
+  } else if (res.defeat) {
+    const std::string lowReason = toLower(state_.telemetry.lastDefeatReason.empty()
+                                              ? res.failureReason
+                                              : state_.telemetry.lastDefeatReason);
+    if (lowReason.find("you were killed") != std::string::npos ||
+        lowReason.find("cornelius") != std::string::npos) {
+      res.failureCategory = FailureCategory::WizardDied;
+    } else {
+      res.failureCategory = FailureCategory::EscortDied;
+    }
+  } else {
+    bool anyOpenPortal = false;
+    for (const auto &p : session_.portals()) {
+      if (p.open) {
+        anyOpenPortal = true;
+        break;
+      }
+    }
+    bool hasLivingKillableBoss = false;
+    const auto &cc = session_.continuation();
+    for (const auto &act : session_.actors()) {
+      if (!act.isWizard || act.slot == 0u || act.slot >= cc.world.creatures.size() || act.exited)
+        continue;
+      const auto &cr = cc.world.creatures[act.slot];
+      if (isLiving(cr) && cr.ai.maximumHealth < 5000u && cr.ai.owner > 0 && cr.ai.owner < 8 &&
+          cc.world.relation[0][unsigned(cr.ai.owner)] == 0) {
+        hasLivingKillableBoss = true;
+        break;
+      }
+    }
+    if (anyOpenPortal) {
+      res.failureCategory = FailureCategory::PortalUnreachable;
+    } else if (hasLivingKillableBoss &&
+               (res.bossMinHpPct < 90u || state_.squadFocusRegenCount >= 2u)) {
+      res.failureCategory = FailureCategory::BossRegenStall;
+    } else if (res.manaStarvedPct >= 55u) {
+      res.failureCategory = FailureCategory::ManaStarved;
+    } else if (res.stagnantTicks >= std::max<std::uint32_t>(1500u, state_.tick * 45u / 100u) ||
+               res.uniqueVisitedCells < 45u) {
+      res.failureCategory = FailureCategory::NavStuck;
+    } else {
+      res.failureCategory = FailureCategory::BudgetExhausted;
+    }
+  }
 
   const auto &events = ctx_.loaded.script.events;
   auto completeDepsReady = [&](const ScenarioEvent &ev) -> bool {
@@ -661,6 +771,26 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
            spell == 79u || spell == 82u || spell == 90u);
       if (adm != 0 && adm != 1 && !(adm == 5 && infiniteRangeSupport))
         return false;
+      // Centralized Geometry & Friendly-Fire Casting Gate (bot_casting_controller)
+      if (policy_.enableFriendlyFireGuard || policy_.skipImmuneBossCasts) {
+        std::set<unsigned> protectedSlots;
+        for (const auto &act : session.actors()) {
+          if (act.slot != 0u && !act.exited && act.keyCharacter &&
+              state_.deadRequiredForPortal.count(toLower(act.name)) == 0u) {
+            protectedSlots.insert(act.slot);
+          }
+        }
+        if (tgtOpt && *tgtOpt > 0u && *tgtOpt < c.world.creatures.size() &&
+            !infiniteRangeSupport && spell != 55u && spell != 84u && spell != 40u) {
+          if (!canSafelyCastOffensiveSpell(session, policy_, spell, *tgtOpt,
+                                           c.world.creatures[0].ai.position, protectedSlots, 3)) {
+            return false;
+          }
+        } else if (policy_.enableFriendlyFireGuard && spellAoESplashRadius(spell) > 0 &&
+                   !isAoESafeFromFriendlyFire(session, aimCell, spell, protectedSlots)) {
+          return false;
+        }
+      }
     }
     try {
       game::CreatureIntent intent{playerHandle(), game::CreatureOrderKind::cast,
@@ -931,6 +1061,7 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
       return false;
     }
     if (session.outcome() == enc::MissionOutcome::defeat) {
+      state_.telemetry.lastDefeatReason = session.defeatReason();
       state_.failureReason = "Mission defeat at tick " + std::to_string(tick) + ": " +
                              session.defeatReason();
       return false;
@@ -976,11 +1107,55 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
     } else {
       surfaceTicks = 0u;
     }
-    if (wizPos == lastWizPos)
+    if (wizPos == lastWizPos) {
       ++stagnantMoveTicks;
-    else
+      ++state_.telemetry.stagnantTotalTicks;
+      if (stagnantMoveTicks == 48u) {
+        if (state_.telemetry.topStuckCells.size() < 16u)
+          state_.telemetry.topStuckCells.push_back(wizPos);
+        if (policy_.enableStuckCellBlacklist)
+          recordStuckCellBlacklist(state_, wizPos, 240u);
+      }
+    } else {
       stagnantMoveTicks = 0u;
+    }
+    if (policy_.enableStuckCellBlacklist && tick % 64u == 1u)
+      pruneExpiredCellBlacklists(state_);
     lastWizPos = wizPos;
+    {
+      const std::uint32_t cellKey =
+          (static_cast<std::uint32_t>(std::max(0, wizPos.z) & 0xff) << 16u) |
+          (static_cast<std::uint32_t>(std::max(0, wizPos.y) & 0xff) << 8u) |
+          static_cast<std::uint32_t>(std::max(0, wizPos.x) & 0xff);
+      state_.telemetry.visitedCellKeys.insert(cellKey);
+      const auto &tc = session.continuation();
+      if (tc.native.wizards && !tc.native.wizards->admission.resource.empty() &&
+          !tc.native.wizards->controllers.empty()) {
+        const unsigned curMp = tc.native.wizards->admission.resource[0] >> 8;
+        const unsigned maxMp = std::max(1u, tc.native.wizards->controllers[0].maximumMana);
+        if (curMp * 4u < maxMp)
+          ++state_.telemetry.manaStarvedTicks;
+      }
+      if (tick % 16u == 1u) {
+        for (const auto &act : session.actors()) {
+          if (!act.isWizard || act.slot == 0u || act.slot >= tc.world.creatures.size() ||
+              act.exited)
+            continue;
+          const auto &cr = tc.world.creatures[act.slot];
+          if (cr.ai.owner <= 0 || cr.ai.owner >= 8 ||
+              tc.world.relation[0][unsigned(cr.ai.owner)] != 0)
+            continue;
+          if (cr.ai.maximumHealth == 0u || cr.ai.maximumHealth >= 5000u)
+            continue;
+          const unsigned hp = isLiving(cr) ? cr.ai.health : 0u;
+          state_.telemetry.bossMaxHp[act.slot] = cr.ai.maximumHealth;
+          state_.telemetry.bossName[act.slot] = act.name;
+          auto it = state_.telemetry.bossMinHp.find(act.slot);
+          if (it == state_.telemetry.bossMinHp.end() || hp < it->second)
+            state_.telemetry.bossMinHp[act.slot] = hp;
+        }
+      }
+    }
 
     if (!recordTape)
       tryOpenNearbyDoors();
@@ -2463,6 +2638,43 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
       }
     }
 
+    // Composable Escort-Tether & Squad Rally-and-Burst Controllers
+    {
+      const auto &tc = session.continuation();
+      const auto escortStatus =
+          assessEscortStatus(session, state_, policy_, wizPos, spellLearned(41u), spellCost(41u));
+      const auto squadStatus =
+          assessSquadAndBoss(session, state_, policy_, wizPos, curManaFn(), maxManaFn(),
+                             escortStatus.protectedKeySlots);
+
+      if (policy_.enableEscortTether && goalKind == GoalKind::none) {
+        if (escortStatus.escortThreatSlot != UINT32_MAX && escortStatus.escortThreatDist <= 8 &&
+            escortStatus.escortThreatSlot < tc.world.creatures.size() &&
+            tc.world.creatures[escortStatus.escortThreatSlot].ai.maximumHealth < 5000u) {
+          goalKind = GoalKind::killActor;
+          goalActorSlot = escortStatus.escortThreatSlot;
+          goalCell = tc.world.creatures[escortStatus.escortThreatSlot].ai.position;
+        } else if (escortStatus.shouldTetherToEscort && escortStatus.tetherCell) {
+          goalKind = GoalKind::moveCell;
+          goalCell = *escortStatus.tetherCell;
+        }
+      }
+
+      if (policy_.enableSquadRallyBurst && squadStatus.focusTargetSlot != UINT32_MAX) {
+        if (squadStatus.shouldHoldAtRally && squadStatus.rallyCell &&
+            tick >= state_.squadLastRallyTick + 24u) {
+          for (unsigned sSlot : squadStatus.combatSummons) {
+            if (chebDistXY(tc.world.creatures[sSlot].ai.position, *squadStatus.rallyCell, dims) > 5)
+              (void)tryMove(sSlot, *squadStatus.rallyCell);
+          }
+          state_.squadLastRallyTick = tick;
+        } else if (squadStatus.burstWindowActive) {
+          for (unsigned sSlot : squadStatus.combatSummons)
+            (void)tryTarget(sSlot, squadStatus.focusTargetSlot);
+        }
+      }
+    }
+
     // Priority A2: Rush to heal/protect an injured or threatened allied KeyCharacter (e.g. Lucan/Ariadne/Lancelot)!
     if (goalKind == GoalKind::none && urgentAllyToHeal < c.world.creatures.size() &&
         !(maxMana > 600u && mapPopCount >= 9u && balgurEncounter &&
@@ -3380,6 +3592,54 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
               goalEventId = ev.id;
               break;
             }
+          }
+        }
+      }
+    }
+
+    // Composable Mission Goal DAG Planner fallback & unlock surfacing (bot_planner)
+    if (policy_.enableGoalDagPlanner && goalKind == GoalKind::none) {
+      const auto dag = MissionGoalGraph::build(
+          loaded.script, opts.difficulty, loaded.missionConfig.playerName, session.runner(),
+          criticalEvents, exitGateEvents);
+      if (const auto planned = selectNextActionableSubgoal(session, ctx_, state_, dag, wizPos)) {
+        if (planned->blockingUnlockEventId != 0u) {
+          criticalEvents.insert(planned->blockingUnlockEventId);
+          state_.dynamicTerrainUnlockEvents.insert(planned->blockingUnlockEventId);
+        }
+        if (planned->targetCell) {
+          goalKind = GoalKind::moveCell;
+          if (planned->kind == GoalNodeKind::KillActor && !planned->targetActorName.empty()) {
+            if (const auto *act = session.findActor(planned->targetActorName);
+                act && !act->exited && act->slot < c.world.creatures.size() &&
+                isLiving(c.world.creatures[act->slot])) {
+              goalKind = GoalKind::killActor;
+              goalActorSlot = act->slot;
+              goalCell = c.world.creatures[act->slot].ai.position;
+            } else {
+              goalCell = *planned->targetCell;
+            }
+          } else {
+            goalCell = *planned->targetCell;
+          }
+          goalEventId = planned->eventId;
+        }
+        if ((planned->recommendedTransport == TransportMode::Flight ||
+             planned->recommendedTransport == TransportMode::WaterCrossing) &&
+            planned->targetCell) {
+          const auto tplan = evaluateTransportPlan(
+              session, state_, policy_, wizPos, *planned->targetCell,
+              planned->kind == GoalNodeKind::OpenPortal ||
+                  planned->kind == GoalNodeKind::EnterPortal,
+              spellLearned(84u), curManaFn(), spellCost(84u));
+          if (tplan.shouldCastFlight && tryCast(84u, playerHandle(), std::nullopt)) {
+            lastOrnithopterTick = tick;
+            stagnantMoveTicks = 0u;
+          } else if (tplan.shouldWalkToOpenSky && tplan.waypoint) {
+            goalKind = GoalKind::moveCell;
+            goalCell = *tplan.waypoint;
+          } else if (tplan.useAirWaypoint && tplan.waypoint) {
+            goalCell = *tplan.waypoint;
           }
         }
       }
@@ -6690,24 +6950,36 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
               tick >= lastUnstickTick + 24u) {
             // Waypoint unsticker when stuck on a cliff ridge (Greek R10 z=11 above z=7 PoP)
             // or pinned in a pit/corridor (Medieval R4/R9)!
-            static constexpr int kDirs[8][2] = {
-                {0, -8}, {8, 0}, {0, 8}, {-8, 0}, {6, -6}, {6, 6}, {-6, 6}, {-6, -6}};
-            const int scale = lowerFloorOscillating ? 3 : (popCliffRidgeStuck ? 2 : 1);
-            const unsigned di = (tick / 24u) % 8u;
-            int wx = ((wizPos.x + kDirs[di][0] * scale) % dims.x + dims.x) % dims.x;
-            int wy = ((wizPos.y + kDirs[di][1] * scale) % dims.y + dims.y) % dims.y;
-            if (maxMana > 600u && hasPortalCollapseTrap && goalKind == GoalKind::portal) {
-              static constexpr int kR4PortalDirs[8][2] = {
-                  {0, 5}, {-2, 5}, {-5, -1}, {-3, -1}, {3, 4}, {-4, 4}, {-8, -1}, {-2, 0}};
-              const unsigned rdi = (tick / 24u) % 8u;
-              wx = ((wizPos.x + kR4PortalDirs[rdi][0]) % dims.x + dims.x) % dims.x;
-              wy = ((wizPos.y + kR4PortalDirs[rdi][1]) % dims.y + dims.y) % dims.y;
+            std::optional<cs::model::Cell> unstickWp;
+            if (policy_.enableStuckCellBlacklist &&
+                !(maxMana > 600u && hasPortalCollapseTrap && goalKind == GoalKind::portal)) {
+              unstickWp = selectSafeUnstickWaypoint(
+                  session, state_, policy_, wizPos, goalCell,
+                  wiz.ai.flying != 0 || wiz.flag104 != 0u, lowerFloorOscillating,
+                  popCliffRidgeStuck);
+            } else {
+              static constexpr int kDirs[8][2] = {
+                  {0, -8}, {8, 0}, {0, 8}, {-8, 0}, {6, -6}, {6, 6}, {-6, 6}, {-6, -6}};
+              const int scale = lowerFloorOscillating ? 3 : (popCliffRidgeStuck ? 2 : 1);
+              const unsigned di = (tick / 24u) % 8u;
+              int wx = ((wizPos.x + kDirs[di][0] * scale) % dims.x + dims.x) % dims.x;
+              int wy = ((wizPos.y + kDirs[di][1] * scale) % dims.y + dims.y) % dims.y;
+              if (maxMana > 600u && hasPortalCollapseTrap && goalKind == GoalKind::portal) {
+                static constexpr int kR4PortalDirs[8][2] = {
+                    {0, 5}, {-2, 5}, {-5, -1}, {-3, -1}, {3, 4}, {-4, 4}, {-8, -1}, {-2, 0}};
+                const unsigned rdi = (tick / 24u) % 8u;
+                wx = ((wizPos.x + kR4PortalDirs[rdi][0]) % dims.x + dims.x) % dims.x;
+                wy = ((wizPos.y + kR4PortalDirs[rdi][1]) % dims.y + dims.y) % dims.y;
+              }
+              if (auto wp = findLegalStandNearCell(session, 0u, {wx, wy, wizPos.z}, 3,
+                                                   wiz.ai.flying != 0 || wiz.flag104 != 0u);
+                  wp && (wizPos.z >= 14 || wp->z >= wizPos.z - 1 ||
+                         (wizPos.z > goalCell.z + 1 && wp->z >= goalCell.z - 1))) {
+                unstickWp = *wp;
+              }
             }
-            if (auto wp = findLegalStandNearCell(session, 0u, {wx, wy, wizPos.z}, 3,
-                                                 wiz.ai.flying != 0 || wiz.flag104 != 0u);
-                wp && (wizPos.z >= 14 || wp->z >= wizPos.z - 1 ||
-                       (wizPos.z > goalCell.z + 1 && wp->z >= goalCell.z - 1))) {
-              (void)tryMove(0u, *wp);
+            if (unstickWp) {
+              (void)tryMove(0u, *unstickWp);
               lastGoalMoveTick = lowerFloorOscillating ? (tick + 96u) : tick;
               lastUnstickTick = lowerFloorOscillating ? (tick + 96u) : tick;
             }

@@ -111,9 +111,33 @@ target_compile_options(native-artifact-door-trap-fuzz-test PRIVATE -Wall -Wextra
 add_executable(native-campaign-script-verifier ../../tests/native-campaign-script-verifier.cpp)
 target_link_libraries(native-campaign-script-verifier PRIVATE mnm-native-encounter)
 target_compile_options(native-campaign-script-verifier PRIVATE -Wall -Wextra -Werror -pedantic)
+add_executable(native-checkpoint-invariant-test
+  ../../tests/native-checkpoint-invariant-test.cpp)
+target_link_libraries(native-checkpoint-invariant-test PRIVATE mnm-native-encounter)
+target_compile_options(native-checkpoint-invariant-test PRIVATE -Wall -Wextra -Werror -pedantic -ffunction-sections -fdata-sections)
+add_executable(native-completion-bot-arch-test
+  ../../tests/native-completion-bot-arch-test.cpp
+  ../../tests/completion_bot/bot_navigation.cpp
+  ../../tests/completion_bot/bot_planner.cpp
+  ../../tests/completion_bot/bot_movement_controller.cpp
+  ../../tests/completion_bot/bot_casting_controller.cpp
+  ../../tests/completion_bot/bot_escort_controller.cpp
+  ../../tests/completion_bot/bot_squad_controller.cpp
+  ../../tests/completion_bot/bot_policies.cpp
+  ../../tests/completion_bot/bot_driver.cpp
+  ../../assets/save_loader.cpp
+  ../../assets/save_world.cpp
+  ../../assets/save_campaign.cpp)
+target_link_libraries(native-completion-bot-arch-test PRIVATE mnm-native-encounter mnm-save-library)
+target_compile_options(native-completion-bot-arch-test PRIVATE -Wall -Wextra -Werror -pedantic -ffunction-sections -fdata-sections)
 add_executable(native-campaign-37region-completion-test
   ../../tests/native-campaign-37region-completion-test.cpp
   ../../tests/completion_bot/bot_navigation.cpp
+  ../../tests/completion_bot/bot_planner.cpp
+  ../../tests/completion_bot/bot_movement_controller.cpp
+  ../../tests/completion_bot/bot_casting_controller.cpp
+  ../../tests/completion_bot/bot_escort_controller.cpp
+  ../../tests/completion_bot/bot_squad_controller.cpp
   ../../tests/completion_bot/bot_policies.cpp
   ../../tests/completion_bot/bot_driver.cpp
   ../../tests/completion_bot/bot_search.cpp

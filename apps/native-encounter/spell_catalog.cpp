@@ -1239,6 +1239,30 @@ void advanceExtendedWizardEffects(
           ++it;
       }
     }
+    if (ws.fallingFireTiles.size() > 128u) {
+      for (auto it = ws.fallingFireTiles.begin(); it != ws.fallingFireTiles.end();) {
+        const std::size_t fSlot = static_cast<std::size_t>((it->first >> 40u) & 0xffu);
+        const unsigned fGen = static_cast<unsigned>((it->first >> 24u) & 0xffffu);
+        const bool activeFire =
+            fSlot < ws.effects.size() && ws.effects[fSlot].active &&
+            ws.effects[fSlot].extended && ws.effects[fSlot].spell == 58u &&
+            (ws.effects[fSlot].generation & 0xffffu) == fGen;
+        if (!activeFire)
+          it = ws.fallingFireTiles.erase(it);
+        else
+          ++it;
+      }
+      if (ws.fallingFireTiles.size() > 512u) {
+        std::vector<std::uint64_t> fKeys;
+        fKeys.reserve(ws.fallingFireTiles.size());
+        for (const auto &kv : ws.fallingFireTiles)
+          fKeys.push_back(kv.first);
+        std::sort(fKeys.begin(), fKeys.end());
+        const std::size_t excess = fKeys.size() - 512u;
+        for (std::size_t i = 0u; i < excess; ++i)
+          ws.fallingFireTiles.erase(fKeys[i]);
+      }
+    }
     if (ws.fireTileSpawnKinds.size() > 1024u) {
       for (auto it = ws.fireTileSpawnKinds.begin(); it != ws.fireTileSpawnKinds.end();) {
         const std::size_t fSlot = static_cast<std::size_t>((it->first >> 40u) & 0xffu);

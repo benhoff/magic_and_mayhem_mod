@@ -590,8 +590,9 @@ void pulseStickyHazardZone(ZoneTickContext &ctx) {
           : m::Cell{std::clamp(base.x + kDx[dir], 1, std::max(1, dims.x - 2)),
                     std::clamp(base.y + kDy[dir], 1, std::max(1, dims.y - 2)),
                     base.z};
-  if (std::find(ctx.ex.trailCells.begin(), ctx.ex.trailCells.end(), spread) ==
-      ctx.ex.trailCells.end())
+  if (ctx.ex.trailCells.size() < 128u &&
+      std::find(ctx.ex.trailCells.begin(), ctx.ex.trailCells.end(), spread) ==
+          ctx.ex.trailCells.end())
     ctx.ex.trailCells.push_back(spread);
 }
 

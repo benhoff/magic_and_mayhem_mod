@@ -150,6 +150,57 @@ struct BotPolicy {
   bool flyToRechargePoP = false;          // Cast Ornithopter(84) to fly over walls/harassers straight to recharge PoP
   bool conserveManaUntilBoss = false;     // On 0-PoP sav maps, cap to 1 cheap bodyguard until boss killActor begins
   unsigned overlordManaReserve = 0u;      // Strict survival mana reserve when >=5000-HP Overlord is active
+
+  // Composable tactical controller flags (opt-in on search arms; Arm 0 baseline keeps all false)
+  bool enableSquadRallyBurst = false;     // Rally army + synchronized focus-fire burst to break curing bosses
+  bool enableEscortTether = false;        // Proactive escort tether + path-ahead threat clear + hard Cure floor
+  bool enableFriendlyFireGuard = false;   // Geometry + AoE splash exclusion around allied armies/escorts
+  bool enableGoalDagPlanner = false;      // Explicit mission DAG subgoal ordering + reachability-driven unlock/flight
+  bool enableStuckCellBlacklist = false;  // Per-actor stuck history + failed-cell/ledge cooldown blacklist
+};
+
+enum class FailureCategory : std::uint8_t {
+  None = 0,
+  Victory = 1,
+  WizardDied = 2,
+  EscortDied = 3,
+  BossRegenStall = 4,
+  NavStuck = 5,
+  PortalUnreachable = 6,
+  ManaStarved = 7,
+  BudgetExhausted = 8,
+  Exception = 9,
+};
+
+inline const char *failureCategoryName(FailureCategory cat) {
+  switch (cat) {
+  case FailureCategory::None: return "none";
+  case FailureCategory::Victory: return "victory";
+  case FailureCategory::WizardDied: return "wizard_died";
+  case FailureCategory::EscortDied: return "escort_died";
+  case FailureCategory::BossRegenStall: return "boss_regen_stall";
+  case FailureCategory::NavStuck: return "nav_stuck";
+  case FailureCategory::PortalUnreachable: return "portal_unreachable";
+  case FailureCategory::ManaStarved: return "mana_starved";
+  case FailureCategory::BudgetExhausted: return "budget_exhausted";
+  case FailureCategory::Exception: return "exception";
+  }
+  return "unknown";
+}
+
+struct BotTelemetry {
+  std::uint32_t manaStarvedTicks = 0u;
+  std::uint32_t stagnantTotalTicks = 0u;
+  std::map<std::uint32_t, unsigned> bossMinHp;
+  std::map<std::uint32_t, unsigned> bossMaxHp;
+  std::map<std::uint32_t, std::string> bossName;
+  std::set<std::uint32_t> visitedCellKeys;
+  std::vector<cs::model::Cell> topStuckCells;
+  std::vector<std::pair<std::uint32_t, std::string>> armTimeline;
+  std::string lastDefeatReason;
+
+  // Per-actor failed/stuck cell cooldown blacklist (packedCellKey -> expireTick)
+  std::map<std::uint32_t, std::uint32_t> blacklistedMoveCells;
 };
 
 struct RegionRunResult {
@@ -161,12 +212,22 @@ struct RegionRunResult {
   std::uint32_t ticks = 0;
   std::size_t eventsDone = 0;
   std::size_t eventsTotal = 0;
+  std::size_t criticalDone = 0;
+  std::size_t criticalTotal = 0;
   std::size_t doorsOpened = 0;
   std::size_t enemiesKilled = 0;
   std::size_t castsIssued = 0;
   std::size_t movesIssued = 0;
   std::size_t branchesExplored = 1;
   std::string winningArm = "baseline";
+  FailureCategory failureCategory = FailureCategory::None;
+  unsigned bossMinHpPct = 100u;
+  std::string bossMinHpName;
+  std::size_t uniqueVisitedCells = 0u;
+  unsigned manaStarvedPct = 0u;
+  std::uint32_t stagnantTicks = 0u;
+  std::optional<cs::model::Cell> stuckSampleCell;
+  std::vector<std::pair<std::uint32_t, std::string>> armTimeline;
   double wallMs = 0.0;
   std::string failureReason;
 };
@@ -177,10 +238,12 @@ struct BotOracleOptions {
   bool strictPe32 = false;
   fs::path dumpOracleScriptPath;
   bool enableSearch = true;
+  bool enableMilestoneBeam = true;
   std::uint64_t searchBudgetTicks = 55000u; // Deterministic tick budget across search branches
-  std::uint64_t searchBudgetMs = 240000u;   // Generous wall-clock safety cap (stays below 300s harness timeout)
+  std::uint64_t searchBudgetMs = 240000u;   // Authoritative wall-clock search cap
   bool verifyTapeReplay = false;
   std::string forceArmName;
+  std::string hintArmName;                  // Optional fast-path winning arm hint (falls back to full search)
 };
 
 // All mutable per-run bot decision state packaged in one copyable struct for
@@ -263,12 +326,27 @@ struct BotRuntimeState {
   std::size_t castsIssued = 0u;
   std::size_t movesIssued = 0u;
   std::string failureReason;
+
+  // Structured diagnostics, progress tracking & stuck-cell blacklist
+  BotTelemetry telemetry;
+
+  // Squad rally-and-burst state
+  bool squadBurstActive = false;
+  std::uint32_t squadBurstUntilTick = 0u;
+  std::uint32_t squadLastRallyTick = 0u;
+  unsigned squadFocusTargetSlot = UINT32_MAX;
+  unsigned squadPrevFocusHp = UINT32_MAX;
+  std::uint32_t squadFocusRegenCount = 0u;
 };
 
 struct BotCheckpoint {
   std::uint32_t tick = 0u;
   std::int64_t score = 0;
   std::size_t criticalDone = 0u;
+  unsigned bossMinHpPct = 100u;
+  std::size_t portalsOpen = 0u;
+  bool milestonePinned = false;
+  std::string label;
   enc::CampaignMissionCheckpoint missionCheckpoint;
   mnm::test_oracle::OracleTapeRecorder tape;
   BotRuntimeState botState;

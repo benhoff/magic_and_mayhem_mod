@@ -136,6 +136,47 @@ std::vector<BotPolicy> makeSearchArms(const BotPolicy &base) {
       p.flyToRechargePoP = true;
       arms.push_back(std::move(p));
     }
+    // Arm 7: Composable Tactical Controllers — Escort Tether + DAG Planner + Friendly-Fire Guard
+    {
+      BotPolicy p = base;
+      p.armName = "fresh-escort-tether-dag";
+      p.enableEscortTether = true;
+      p.enableFriendlyFireGuard = true;
+      p.enableGoalDagPlanner = true;
+      p.enableStuckCellBlacklist = true;
+      p.enableTerrainUnlockGraph = true;
+      p.enableStaticTerrainBfsFallback = true;
+      p.enableRoofAwareFlight = true;
+      p.escortCureManaReserve = 65u;
+      p.prioritizeEscortHealing = true;
+      p.breakPoPBlockerDeadlock = true;
+      p.skipImmuneBossCasts = true;
+      p.flyToRechargePoP = true;
+      p.rechargeHighPct = 52u;
+      p.maxRechargeTicks = 2200u;
+      arms.push_back(std::move(p));
+    }
+    // Arm 8: Composable Tactical Controllers — Squad Rally-and-Burst + Friendly-Fire Guard + DAG
+    {
+      BotPolicy p = base;
+      p.armName = "fresh-squad-burst-ffguard";
+      p.enableSquadRallyBurst = true;
+      p.enableFriendlyFireGuard = true;
+      p.enableGoalDagPlanner = true;
+      p.enableStuckCellBlacklist = true;
+      p.enableTerrainUnlockGraph = true;
+      p.enableStaticTerrainBfsFallback = true;
+      p.enableRoofAwareFlight = true;
+      p.popSniperClearHarasser = true;
+      p.emergencyBodyguard = true;
+      p.emergencyBodyguardDist = 6;
+      p.skipImmuneBossCasts = true;
+      p.flyToRechargePoP = true;
+      p.rechargeLowOverride = 110u;
+      p.rechargeHighPct = 56u;
+      p.maxRechargeTicks = 1800u;
+      arms.push_back(std::move(p));
+    }
     return arms;
   }
 
@@ -192,6 +233,16 @@ std::vector<BotPolicy> makeSearchArms(const BotPolicy &base) {
       p.prioritizeSwitchesOverCombat = true;
       p.conserveManaForOpenPortal = true;
       p.popPreferenceRank = 1u;
+      arms.push_back(std::move(p));
+    }
+    {
+      auto p = makeCelticCore("sav-celtic-dag-squad");
+      p.enableGoalDagPlanner = true;
+      p.enableSquadRallyBurst = true;
+      p.enableEscortTether = true;
+      p.enableStuckCellBlacklist = true;
+      p.rechargeLowOverride = 14u;
+      p.rechargeHighPct = 76u;
       arms.push_back(std::move(p));
     }
     return arms;
@@ -261,6 +312,20 @@ std::vector<BotPolicy> makeSearchArms(const BotPolicy &base) {
       p.conserveManaUntilBoss = true;
       p.rechargeLowOverride = 30u;
       p.rechargeHighPct = 78u;
+      arms.push_back(std::move(p));
+    }
+    {
+      auto p = makeGreekCore("sav-greek-squad-burst-dag");
+      p.enableSquadRallyBurst = true;
+      p.enableEscortTether = true;
+      p.enableFriendlyFireGuard = true;
+      p.enableGoalDagPlanner = true;
+      p.enableStuckCellBlacklist = true;
+      p.skipImmuneBossCasts = true;
+      p.kiteBehindSummons = true;
+      p.kiteStandOffDist = 6;
+      p.rechargeLowOverride = 28u;
+      p.rechargeHighPct = 72u;
       arms.push_back(std::move(p));
     }
     return arms;
@@ -334,6 +399,21 @@ std::vector<BotPolicy> makeSearchArms(const BotPolicy &base) {
     p.rechargeHighPct = 65u;
     p.flyToRechargePoP = true;
     p.maxRechargeTicks = 2400u;
+    arms.push_back(std::move(p));
+  }
+  {
+    auto p = makeMedCore("sav-med-squad-burst-tether");
+    p.enableSquadRallyBurst = true;
+    p.enableEscortTether = true;
+    p.enableFriendlyFireGuard = true;
+    p.enableGoalDagPlanner = true;
+    p.enableStuckCellBlacklist = true;
+    p.skipImmuneBossCasts = true;
+    p.flyToRechargePoP = true;
+    p.kiteBehindSummons = true;
+    p.kiteStandOffDist = 6;
+    p.savSurvivalManaReserve = 60u;
+    p.maxRechargeTicks = 2000u;
     arms.push_back(std::move(p));
   }
   return arms;

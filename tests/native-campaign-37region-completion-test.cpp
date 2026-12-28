@@ -2,13 +2,93 @@
 
 #include <algorithm>
 #include <execinfo.h>
+#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <vector>
 
 using namespace mnm::completion_bot;
+
+namespace {
+
+std::string jsonEscape(const std::string &s) {
+  std::ostringstream oss;
+  for (unsigned char ch : s) {
+    switch (ch) {
+    case '"': oss << "\\\""; break;
+    case '\\': oss << "\\\\"; break;
+    case '\n': oss << "\\n"; break;
+    case '\r': oss << "\\r"; break;
+    case '\t': oss << "\\t"; break;
+    default:
+      if (ch < 0x20u) {
+        oss << "\\u00" << std::hex << std::setw(2) << std::setfill('0') << unsigned(ch)
+            << std::dec;
+      } else {
+        oss << static_cast<char>(ch);
+      }
+      break;
+    }
+  }
+  return oss.str();
+}
+
+void writeJsonReport(const fs::path &path, const std::vector<RegionRunResult> &results) {
+  std::ofstream ofs(path);
+  if (!ofs)
+    throw std::runtime_error("Cannot open json report output: " + path.string());
+  ofs << "[\n";
+  for (std::size_t i = 0u; i < results.size(); ++i) {
+    const auto &r = results[i];
+    ofs << "  {\n"
+        << "    \"realm\": \"" << jsonEscape(r.spec.realm) << "\",\n"
+        << "    \"regionId\": " << r.spec.regionId << ",\n"
+        << "    \"regionName\": \"" << jsonEscape(r.regionName) << "\",\n"
+        << "    \"victory\": " << (r.victory ? "true" : "false") << ",\n"
+        << "    \"defeat\": " << (r.defeat ? "true" : "false") << ",\n"
+        << "    \"checkpointOk\": " << (r.checkpointOk ? "true" : "false") << ",\n"
+        << "    \"failureCategory\": \"" << failureCategoryName(r.failureCategory) << "\",\n"
+        << "    \"ticks\": " << r.ticks << ",\n"
+        << "    \"eventsDone\": " << r.eventsDone << ",\n"
+        << "    \"eventsTotal\": " << r.eventsTotal << ",\n"
+        << "    \"criticalDone\": " << r.criticalDone << ",\n"
+        << "    \"criticalTotal\": " << r.criticalTotal << ",\n"
+        << "    \"doorsOpened\": " << r.doorsOpened << ",\n"
+        << "    \"enemiesKilled\": " << r.enemiesKilled << ",\n"
+        << "    \"castsIssued\": " << r.castsIssued << ",\n"
+        << "    \"movesIssued\": " << r.movesIssued << ",\n"
+        << "    \"branchesExplored\": " << r.branchesExplored << ",\n"
+        << "    \"winningArm\": \"" << jsonEscape(r.winningArm) << "\",\n"
+        << "    \"bossMinHpPct\": " << r.bossMinHpPct << ",\n"
+        << "    \"bossMinHpName\": \"" << jsonEscape(r.bossMinHpName) << "\",\n"
+        << "    \"uniqueVisitedCells\": " << r.uniqueVisitedCells << ",\n"
+        << "    \"manaStarvedPct\": " << r.manaStarvedPct << ",\n"
+        << "    \"stagnantTicks\": " << r.stagnantTicks << ",\n";
+    if (r.stuckSampleCell) {
+      ofs << "    \"stuckSampleCell\": [" << r.stuckSampleCell->x << ", "
+          << r.stuckSampleCell->y << ", " << r.stuckSampleCell->z << "],\n";
+    } else {
+      ofs << "    \"stuckSampleCell\": null,\n";
+    }
+    ofs << "    \"armTimeline\": [";
+    for (std::size_t ti = 0u; ti < r.armTimeline.size(); ++ti) {
+      if (ti > 0u)
+        ofs << ", ";
+      ofs << "{\"tick\": " << r.armTimeline[ti].first << ", \"arm\": \""
+          << jsonEscape(r.armTimeline[ti].second) << "\"}";
+    }
+    ofs << "],\n"
+        << "    \"wallMs\": " << std::fixed << std::setprecision(1) << r.wallMs << ",\n"
+        << "    \"failureReason\": \"" << jsonEscape(r.failureReason) << "\"\n"
+        << "  }" << (i + 1u < results.size() ? "," : "") << "\n";
+  }
+  ofs << "]\n";
+}
+
+} // namespace
 
 int main(int argc, char **argv) {
   if (argc < 2) {
@@ -16,7 +96,9 @@ int main(int argc, char **argv) {
               << " <game-install-root> [--realm Celtic|Greek|Medieval] [--region N] [--ticks N]"
                  " [--max-ticks N] [--load-sav PATH] [--reseed SEED] [--strict-pe32]"
                  " [--dump-oracle-script PATH] [--verify-tape] [--no-search]"
-                 " [--search-budget-ms N] [--smoke] [--quiet] [--verbose]\n";
+                 " [--no-milestone-beam] [--search-budget-ms N] [--search-budget-ticks N]"
+                 " [--arm NAME] [--hint-arm NAME] [--json-report PATH]"
+                 " [--smoke] [--quiet] [--verbose]\n";
     return 2;
   }
   const fs::path installRoot(argv[1]);
@@ -25,6 +107,7 @@ int main(int argc, char **argv) {
   std::optional<std::int32_t> difficultyOverride;
   std::optional<std::uint32_t> maxTicksOverride;
   BotOracleOptions oracleOpts;
+  fs::path jsonReportPath;
   bool verbose = true;
   bool noCatch = false;
   bool smokeOnly = false;
@@ -51,12 +134,18 @@ int main(int argc, char **argv) {
       oracleOpts.verifyTapeReplay = true;
     else if (arg == "--no-search")
       oracleOpts.enableSearch = false;
+    else if (arg == "--no-milestone-beam")
+      oracleOpts.enableMilestoneBeam = false;
     else if (arg == "--search-budget-ms" && i + 1 < argc)
       oracleOpts.searchBudgetMs = static_cast<std::uint64_t>(std::stoull(argv[++i]));
     else if (arg == "--search-budget-ticks" && i + 1 < argc)
       oracleOpts.searchBudgetTicks = static_cast<std::uint64_t>(std::stoull(argv[++i]));
     else if (arg == "--arm" && i + 1 < argc)
       oracleOpts.forceArmName = argv[++i];
+    else if (arg == "--hint-arm" && i + 1 < argc)
+      oracleOpts.hintArmName = argv[++i];
+    else if (arg == "--json-report" && i + 1 < argc)
+      jsonReportPath = argv[++i];
     else if (arg == "--quiet")
       verbose = false;
     else if (arg == "--verbose")
@@ -102,6 +191,9 @@ int main(int argc, char **argv) {
   std::size_t passed = 0u;
   std::size_t failed = 0u;
   double totalMs = 0.0;
+  std::vector<RegionRunResult> jsonResults;
+  jsonResults.reserve(specs.size());
+
   for (const auto &s : specs) {
     const std::uint32_t regionTicks = maxTicksOverride.value_or(
         (s.realm == "Medieval" && s.regionId == 16)
@@ -115,6 +207,7 @@ int main(int argc, char **argv) {
     auto runOne = [&]() {
       const auto r = runCompletionBotWithSearch(installRoot, s, regionTicks, verbose,
                                                 difficultyOverride, oracleOpts);
+      jsonResults.push_back(r);
       totalMs += r.wallMs;
       const bool tapeModeOk = !oracleOpts.dumpOracleScriptPath.empty();
       if (r.victory || tapeModeOk) {
@@ -136,7 +229,8 @@ int main(int argc, char **argv) {
         std::cout << "[STALLED] " << std::left << std::setw(8) << s.realm << " R"
                   << std::setw(2) << s.regionId << " | " << std::setw(32)
                   << r.regionName.substr(0, 32)
-                  << " | br=" << r.branchesExplored << " " << r.failureReason << " ("
+                  << " | cat=" << failureCategoryName(r.failureCategory)
+                  << " br=" << r.branchesExplored << " " << r.failureReason << " ("
                   << std::fixed << std::setprecision(1) << r.wallMs << "ms)\n";
       }
     };
@@ -147,11 +241,19 @@ int main(int argc, char **argv) {
         runOne();
       } catch (const std::exception &ex) {
         ++failed;
+        RegionRunResult errRes;
+        errRes.spec = s;
+        errRes.failureCategory = FailureCategory::Exception;
+        errRes.failureReason = ex.what();
+        jsonResults.push_back(errRes);
         std::cout << "[EXCEPT ] " << std::left << std::setw(8) << s.realm << " R"
                   << std::setw(2) << s.regionId << " | " << ex.what() << "\n";
       }
     }
   }
+
+  if (!jsonReportPath.empty())
+    writeJsonReport(jsonReportPath, jsonResults);
 
   std::cout << "\nLIVE 37-REGION COMPLETION BOT SUMMARY: victory=" << passed << "/"
             << specs.size() << " failed=" << failed << " totalMs=" << std::fixed

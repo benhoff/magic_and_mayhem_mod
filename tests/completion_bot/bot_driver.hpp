@@ -67,6 +67,8 @@ public:
   bool hasError() const { return !state_.failureReason.empty() && !isDefeat() && !isVictory(); }
 
   std::size_t completedCriticalCount() const;
+  unsigned lowestBossHpPct() const;
+  std::size_t uniqueVisitedCells() const { return state_.telemetry.visitedCellKeys.size(); }
   std::int64_t evaluateScore() const;
 
   RegionRunResult buildResult(std::uint32_t maxTicks,

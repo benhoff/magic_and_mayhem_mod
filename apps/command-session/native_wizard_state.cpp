@@ -4,7 +4,9 @@
 #include <algorithm>
 #include <cmath>
 #include <set>
+#include <sstream>
 #include <stdexcept>
+#include <string>
 namespace mnm::command_session {
 void recomputeWizardSpellbook(
     NativeWizardController &controller,
@@ -416,23 +418,65 @@ void validateActiveWizardEffect(const Continuation &c, const NativeWizardState &
   const auto n = c.world.creatures.size();
   if (e.extended) {
     const auto &ex = *e.extended;
+    auto failExt = [&](const char *detail) {
+      std::ostringstream oss;
+      oss << "native wizard extended effect state (" << detail
+          << "; spell=" << e.spell << " gen=" << e.generation
+          << " kind=" << unsigned(ex.kind) << " owner=" << ex.owner
+          << " src=" << ex.source << " tgt=" << ex.target
+          << " n=" << n
+          << " origin=" << ex.origin.x << "," << ex.origin.y << "," << ex.origin.z
+          << " aim=" << ex.aim.x << "," << ex.aim.y << "," << ex.aim.z
+          << " dims=" << c.world.dimensions.x << "," << c.world.dimensions.y << ","
+          << c.world.dimensions.z
+          << " rad=" << ex.radius << " dmg=" << ex.damage << " str=" << ex.strength
+          << " rem=" << ex.remainingTicks << " pulse=" << ex.pulseInterval
+          << " hops=" << ex.hopsRemaining
+          << " visited=" << ex.visitedActors.size()
+          << " trail=" << ex.trailCells.size() << ")";
+      throw std::invalid_argument(oss.str());
+    };
     // hopsRemaining holds chain/delivery counters (0..64), Guardian's 0..124
     // incremental scan cursor (kPe32GuardianScanPoolCap = 125), or Tangle
     // Vine's packed 4+4-bit left/right branch step counts (0..255).
-    needWizard(e.generation && isCatalogSpell(e.spell) &&
-                   ex.kind != NativeExtendedEffectKind::none &&
-                   unsigned(ex.kind) <= unsigned(NativeExtendedEffectKind::castDelivery) &&
-                   (ex.source == UINT32_MAX || ex.source < n) &&
-                   (ex.target == UINT32_MAX || ex.target < n) &&
-                   ex.owner < 8 && cellInWorldBounds(c, ex.origin) && cellInWorldBounds(c, ex.aim) &&
-                   ex.radius <= 32 && ex.damage >= 0 && ex.damage <= 100000 &&
-                   ex.strength >= 0 && ex.strength <= 100000 &&
-                   ex.remainingTicks <= 1000000 &&
-                   ex.pulseInterval >= 1 && ex.pulseInterval <= 10000 &&
-                   ex.hopsRemaining <= 255 &&
-                   ex.visitedActors.size() <= 128 &&
-                   ex.trailCells.size() <= 128,
-               "native wizard extended effect state");
+    if (!e.generation)
+      failExt("generation==0");
+    if (!isCatalogSpell(e.spell))
+      failExt("not catalog spell");
+    if (ex.kind == NativeExtendedEffectKind::none ||
+        unsigned(ex.kind) > unsigned(NativeExtendedEffectKind::castDelivery))
+      failExt("invalid kind");
+    if (ex.source != UINT32_MAX && ex.source >= n)
+      failExt("source out of bounds");
+    if (ex.target != UINT32_MAX && ex.target >= n)
+      failExt("target out of bounds");
+    if (ex.owner >= 8)
+      failExt("owner>=8");
+    if (!cellInWorldBounds(c, ex.origin))
+      failExt("origin out of bounds");
+    if (!cellInWorldBounds(c, ex.aim))
+      failExt("aim out of bounds");
+    if (ex.radius > 32)
+      failExt("radius>32");
+    if (ex.damage < 0 || ex.damage > 100000)
+      failExt("damage out of range");
+    if (ex.strength < 0 || ex.strength > 100000)
+      failExt("strength out of range");
+    if (ex.remainingTicks > 1000000)
+      failExt("remainingTicks>1000000");
+    if (ex.pulseInterval < 1 || ex.pulseInterval > 10000)
+      failExt("pulseInterval out of range");
+    // hopsRemaining holds chain/delivery counters (0..64), Guardian's 0..124
+    // incremental scan cursor (kPe32GuardianScanPoolCap = 125), Tangle Vine's
+    // packed 4+4-bit branch counts (0..255), or BlastWave partialSlotsBelow
+    // recycled EffectManager slot count (0..1024).
+    if (ex.hopsRemaining > 1024)
+      failExt("hopsRemaining>1024");
+    if (ex.visitedActors.size() > 128)
+      failExt("visitedActors.size()>128");
+    const std::size_t maxTrailCells = (e.spell == 58u) ? 1024u : 128u;
+    if (ex.trailCells.size() > maxTrailCells)
+      failExt(e.spell == 58u ? "trailCells.size()>1024" : "trailCells.size()>128");
     for (unsigned actorId : ex.visitedActors)
       needWizard(actorId < n, "native wizard extended effect visited actor");
     for (const auto &tc : ex.trailCells)

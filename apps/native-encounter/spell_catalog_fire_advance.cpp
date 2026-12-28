@@ -1042,8 +1042,9 @@ void compactAndCommitFireClusterTiles(cs::Continuation &c, const Profile &profil
     const bool cancelled = isFireTileCancelledAt(e, k);
     if (!keepTile[k] || cancelled) {
       if (c.native.wizards) {
-        c.native.wizards->fireTileSpawnKinds.erase(
-            makeFireTileKey(slotIdx, e.generation, ex.trailCells[k]));
+        const auto fk = makeFireTileKey(slotIdx, e.generation, ex.trailCells[k]);
+        c.native.wizards->fireTileSpawnKinds.erase(fk);
+        c.native.wizards->fallingFireTiles.erase(fk);
       }
       if (c.native.wizards && c.native.wizards->economy.originalRules) {
         const unsigned freedOrd = (metaK >> 22u) & 0x3ffu;

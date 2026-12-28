@@ -324,11 +324,43 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
     return finalizeWinner(runner);
   }
 
-  // Run one arm while capturing periodic in-memory checkpoints (for defeat backtracking).
+  // Run one arm while capturing milestone-pinned + logarithmically spaced checkpoints.
   struct ArmTrace {
     BotRunner runner;
     std::vector<BotCheckpoint> checkpoints;
     std::int64_t peakScore = INT64_MIN;
+    std::size_t armIndex = 0u;
+    std::uint32_t lastProgressTick = 0u;
+  };
+
+  auto retainCheckpoint = [](std::vector<BotCheckpoint> &ckpts, BotCheckpoint cp) {
+    if (!ckpts.empty() && ckpts.back().tick == cp.tick) {
+      if (cp.milestonePinned && !ckpts.back().milestonePinned)
+        ckpts.back() = std::move(cp);
+      return;
+    }
+    ckpts.push_back(std::move(cp));
+    constexpr std::size_t kMaxCkpts = 24u;
+    if (ckpts.size() <= kMaxCkpts)
+      return;
+    // Prefer evicting the non-pinned interior checkpoint with the smallest gap to its neighbors,
+    // preserving both early turning points and dense recent snapshots plus all milestones.
+    std::size_t evictIdx = ckpts.size();
+    std::uint32_t bestGap = UINT32_MAX;
+    for (std::size_t i = 1u; i + 2u < ckpts.size(); ++i) {
+      if (ckpts[i].milestonePinned)
+        continue;
+      const std::uint32_t gap = ckpts[i + 1u].tick - ckpts[i - 1u].tick;
+      if (gap < bestGap) {
+        bestGap = gap;
+        evictIdx = i;
+      }
+    }
+    if (evictIdx < ckpts.size()) {
+      ckpts.erase(ckpts.begin() + static_cast<std::ptrdiff_t>(evictIdx));
+    } else if (ckpts.size() > kMaxCkpts) {
+      ckpts.erase(ckpts.begin() + 1);
+    }
   };
 
   const std::uint32_t ckptStep = 500u;
@@ -341,6 +373,7 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
   };
 
   auto runArmWithCheckpoints = [&](BotRunner runner,
+                                   std::size_t armIndex,
                                    std::uint32_t stopTick,
                                    bool saveCheckpoints,
                                    double budgetDeadlineMs,
@@ -350,11 +383,23 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
     std::int64_t peak = runner.evaluateScore();
     std::uint32_t lastProgressTick = runner.state().tick;
     std::size_t lastCrit = runner.completedCriticalCount();
-    if (saveCheckpoints)
-      ckpts.push_back(runner.captureCheckpoint());
+    unsigned bestBossPct = runner.lowestBossHpPct();
+    std::size_t lastVisited = runner.uniqueVisitedCells();
+    std::size_t lastSavedCrit = lastCrit;
+    unsigned lastSavedBossPct = bestBossPct;
+    std::size_t lastSavedPortals = 0u;
+    for (const auto &p : runner.session().portals()) {
+      if (p.open)
+        ++lastSavedPortals;
+    }
 
-    std::uint32_t nextCkpt =
-        ((runner.state().tick / ckptStep) + 1u) * ckptStep;
+    if (saveCheckpoints) {
+      auto initCp = runner.captureCheckpoint();
+      initCp.label = "start";
+      retainCheckpoint(ckpts, std::move(initCp));
+    }
+
+    std::uint32_t nextCkpt = ((runner.state().tick / ckptStep) + 1u) * ckptStep;
 
     while (runner.state().tick < stopTick && !runner.isVictory() && !runner.isDefeat() &&
            !runner.hasError()) {
@@ -366,214 +411,350 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
         searchTicksUsed += static_cast<std::uint64_t>(runner.state().tick - startT);
       if (!alive)
         break;
+
       const std::int64_t sc = runner.evaluateScore();
-      if (sc > peak + 1500) {
+      const std::size_t curCrit = runner.completedCriticalCount();
+      const unsigned curBossPct = runner.lowestBossHpPct();
+      const std::size_t curVisited = runner.uniqueVisitedCells();
+      std::size_t curOpenPortals = 0u;
+      for (const auto &p : runner.session().portals()) {
+        if (p.open)
+          ++curOpenPortals;
+      }
+
+      if (sc > peak + 1200) {
         peak = sc;
         lastProgressTick = runner.state().tick;
       } else if (sc > peak) {
         peak = sc;
       }
-      const std::size_t curCrit = runner.completedCriticalCount();
       if (curCrit > lastCrit) {
         lastCrit = curCrit;
         lastProgressTick = runner.state().tick;
       }
-      if (saveCheckpoints &&
-          (runner.state().tick >= nextCkpt || curCrit > (ckpts.empty() ? 0u : ckpts.back().criticalDone))) {
-        ckpts.push_back(runner.captureCheckpoint());
-        if (ckpts.size() > 16u)
-          ckpts.erase(ckpts.begin() + 2);
-        nextCkpt = runner.state().tick + ckptStep;
+      if (curBossPct + 5u <= bestBossPct) {
+        bestBossPct = curBossPct;
+        lastProgressTick = runner.state().tick;
       }
-      if (stallPruneTicks > 0u && runner.session().portals().empty() &&
-          runner.state().tick >= lastProgressTick + stallPruneTicks &&
-          runner.state().tick >= 5000u) {
+      if (curVisited >= lastVisited + 15u) {
+        lastVisited = curVisited;
+        lastProgressTick = runner.state().tick;
+      }
+
+      const bool critMilestone = (curCrit > lastSavedCrit);
+      const bool portalMilestone = (curOpenPortals > lastSavedPortals);
+      const bool bossMilestone = (curBossPct + 20u <= lastSavedBossPct);
+      const bool isMilestone = critMilestone || portalMilestone || bossMilestone;
+      if (saveCheckpoints && (runner.state().tick >= nextCkpt || isMilestone)) {
+        auto cp = runner.captureCheckpoint();
+        cp.milestonePinned = isMilestone;
+        if (portalMilestone)
+          cp.label = "portal";
+        else if (critMilestone)
+          cp.label = "crit";
+        else if (bossMilestone)
+          cp.label = "boss";
+        else
+          cp.label = "tick";
+        retainCheckpoint(ckpts, std::move(cp));
+        if (critMilestone)
+          lastSavedCrit = curCrit;
+        if (portalMilestone)
+          lastSavedPortals = curOpenPortals;
+        if (bossMilestone)
+          lastSavedBossPct = curBossPct;
+        if (runner.state().tick >= nextCkpt)
+          nextCkpt = runner.state().tick + ckptStep;
+      }
+
+      const std::uint32_t effectiveStallPrune =
+          (stallPruneTicks > 0u)
+              ? std::max<std::uint32_t>(stallPruneTicks,
+                                        runner.policy().maxRechargeTicks + 600u)
+              : 0u;
+      if (effectiveStallPrune > 0u && runner.session().portals().empty() &&
+          !runner.state().rechargingMana &&
+          runner.state().tick >= lastProgressTick + effectiveStallPrune &&
+          runner.state().tick >= 4000u) {
         break;
       }
       if (chargeTickBudget && !hasSearchBudget(budgetDeadlineMs))
         break;
     }
-    return ArmTrace{std::move(runner), std::move(ckpts), peak};
+    return ArmTrace{std::move(runner), std::move(ckpts), peak, armIndex, lastProgressTick};
   };
 
-  // Phase 0: Proven Baseline (Arm 0) — zero overhead on already-passing maps!
-  auto baseTrace = runArmWithCheckpoints(
-      BotRunner::create(ctx, arms[0], recordTape, verbose),
-      maxTicks,
-      captureCkpts,
-      /*budgetDeadlineMs=*/0.0,
-      /*stallPruneTicks=*/0u,
-      /*chargeTickBudget=*/false);
-
-  if (baseTrace.runner.isVictory() || !captureCkpts || arms.size() <= 1u)
-    return finalizeWinner(baseTrace.runner);
-
-  RegionRunResult bestResult = baseTrace.runner.buildResult(maxTicks, elapsedMs(), branchesExplored);
-  std::int64_t bestOverallScore = baseTrace.peakScore;
+  RegionRunResult bestResult;
+  std::int64_t bestOverallScore = INT64_MIN;
   std::optional<mnm::test_oracle::OracleTapeRecorder> bestTape;
-  if (recordTape)
-    bestTape = baseTrace.runner.tape();
+  auto recordBest = [&](const ArmTrace &tr) {
+    if (tr.peakScore > bestOverallScore || bestResult.regionName.empty()) {
+      bestOverallScore = tr.peakScore;
+      bestResult = tr.runner.buildResult(maxTicks, elapsedMs(), branchesExplored);
+      if (recordTape)
+        bestTape = tr.runner.tape();
+    }
+  };
+
+  // Optional Hint-Arm Fast-Path (--hint-arm): try last known winning arm first
+  // without altering Arm 0 purity when no hint is provided.
+  std::size_t skippedHintArmIdx = arms.size();
+  std::vector<ArmTrace> phase1Traces;
+  if (!oracleOpts.hintArmName.empty()) {
+    std::string targetHint = oracleOpts.hintArmName;
+    if (const auto arrowPos = targetHint.find("->"); arrowPos != std::string::npos)
+      targetHint = targetHint.substr(0u, arrowPos);
+    for (std::size_t ai = 0u; ai < arms.size(); ++ai) {
+      if (arms[ai].armName == targetHint) {
+        skippedHintArmIdx = ai;
+        auto hintTrace = runArmWithCheckpoints(
+            BotRunner::create(ctx, arms[ai], recordTape, verbose),
+            ai,
+            maxTicks,
+            captureCkpts,
+            /*budgetDeadlineMs=*/0.0,
+            /*stallPruneTicks=*/0u,
+            /*chargeTickBudget=*/false);
+        if (hintTrace.runner.isVictory() || !captureCkpts)
+          return finalizeWinner(hintTrace.runner);
+        recordBest(hintTrace);
+        if (hintTrace.runner.state().tick >= 600u)
+          phase1Traces.push_back(std::move(hintTrace));
+        break;
+      }
+    }
+  }
+
+  // Phase 0: Proven Baseline (Arm 0) — zero overhead on already-passing maps!
+  std::optional<ArmTrace> baseTraceOpt;
+  if (skippedHintArmIdx != 0u) {
+    if (skippedHintArmIdx < arms.size())
+      ++branchesExplored;
+    auto baseTrace = runArmWithCheckpoints(
+        BotRunner::create(ctx, arms[0], recordTape, verbose),
+        0u,
+        maxTicks,
+        captureCkpts,
+        /*budgetDeadlineMs=*/0.0,
+        /*stallPruneTicks=*/0u,
+        /*chargeTickBudget=*/false);
+    if (baseTrace.runner.isVictory() || !captureCkpts || arms.size() <= 1u)
+      return finalizeWinner(baseTrace.runner);
+    recordBest(baseTrace);
+    baseTraceOpt.emplace(std::move(baseTrace));
+  } else if (!captureCkpts || arms.size() <= 1u) {
+    bestResult.branchesExplored = branchesExplored;
+    bestResult.wallMs = elapsedMs();
+    return bestResult;
+  }
 
   const double searchStartMs = elapsedMs();
   const double searchDeadlineMs = searchStartMs + static_cast<double>(oracleOpts.searchBudgetMs);
 
-  // Deterministic Checkpoint-and-Branch helper: backtrack from a failed trace's checkpoint
-  // prior to T_fail, branch across orthogonal arms, and extend the best surviving rollout.
-  auto tryDefeatBacktrack = [&](const ArmTrace &failedTrace,
-                                int maxDepth) -> std::optional<BotRunner> {
-    std::vector<BotCheckpoint> curCkpts = failedTrace.checkpoints;
-    std::uint32_t failTick = failedTrace.runner.state().tick;
-
-    for (int depth = 0; depth < maxDepth && hasSearchBudget(searchDeadlineMs); ++depth) {
-      if (curCkpts.empty())
-        break;
-
-      const BotCheckpoint *nearCkpt = nullptr;
-      for (auto it = curCkpts.rbegin(); it != curCkpts.rend(); ++it) {
-        if (it->tick + 250u <= failTick) {
-          nearCkpt = &(*it);
-          break;
+  // Select up to 3 distinct branch points from a failed/stalled trace:
+  //   1) Near lookback (-350..-700t) for acute tactical recovery
+  //   2) Mid lookback (-1500..-2200t) for escort/mana trajectory recovery
+  //   3) Latest milestone/peak checkpoint (or -3200t) for phase policy switching
+  auto pickBranchCheckpoints = [&](const ArmTrace &trace) -> std::vector<const BotCheckpoint *> {
+    std::vector<const BotCheckpoint *> picked;
+    if (trace.checkpoints.empty())
+      return picked;
+    const std::uint32_t endTick = trace.runner.state().tick;
+    auto addUnique = [&](const BotCheckpoint *cp) {
+      if (!cp)
+        return;
+      for (const auto *existing : picked) {
+        if (existing->tick == cp->tick ||
+            (existing->tick > cp->tick ? existing->tick - cp->tick : cp->tick - existing->tick) <
+                300u) {
+          return;
         }
       }
-      if (!nearCkpt)
-        nearCkpt = &curCkpts.front();
+      picked.push_back(cp);
+    };
+    auto findBeforeOffset = [&](std::uint32_t offset) -> const BotCheckpoint * {
+      if (endTick <= offset)
+        return nullptr;
+      const std::uint32_t target = endTick - offset;
+      const BotCheckpoint *best = nullptr;
+      for (const auto &ck : trace.checkpoints) {
+        if (ck.tick <= target)
+          best = &ck;
+      }
+      return best;
+    };
 
-      const std::uint32_t horizon = std::min<std::uint32_t>(maxTicks, failTick + 2000u);
+    if (trace.runner.isDefeat()) {
+      addUnique(findBeforeOffset(350u));
+      if (oracleOpts.enableMilestoneBeam)
+        addUnique(findBeforeOffset(1500u));
+    } else {
+      // Stalled / timed-out trace: branch from latest milestone or peak before stall
+      const BotCheckpoint *lastMilestone = nullptr;
+      const BotCheckpoint *peakCkpt = &trace.checkpoints.front();
+      for (const auto &ck : trace.checkpoints) {
+        if (ck.milestonePinned && ck.tick + 250u <= endTick)
+          lastMilestone = &ck;
+        if (ck.score > peakCkpt->score + 1000 && ck.tick + 250u <= endTick)
+          peakCkpt = &ck;
+      }
+      addUnique(lastMilestone);
+      addUnique(peakCkpt);
+      if (oracleOpts.enableMilestoneBeam && trace.lastProgressTick > 400u)
+        addUnique(findBeforeOffset(endTick > trace.lastProgressTick + 300u
+                                       ? (endTick - trace.lastProgressTick)
+                                       : 1500u));
+    }
+    if (oracleOpts.enableMilestoneBeam)
+      addUnique(findBeforeOffset(3000u));
+    if (picked.empty())
+      picked.push_back(&trace.checkpoints.front());
+    return picked;
+  };
+
+  // Milestone-Switched Beam Backtracking: tries multi-offset + milestone checkpoints
+  // and allows switching to ANY orthogonal arm (including Arm 0 from non-Arm-0 parents).
+  auto tryMilestoneBeamBacktrack = [&](const ArmTrace &parentTrace,
+                                       int maxDepth) -> std::optional<BotRunner> {
+    const auto branchCks = pickBranchCheckpoints(parentTrace);
+    const std::uint32_t refTick = parentTrace.runner.state().tick;
+    const bool parentDefeat = parentTrace.runner.isDefeat();
+
+    for (const BotCheckpoint *ck : branchCks) {
+      if (!hasSearchBudget(searchDeadlineMs))
+        break;
+      const std::uint32_t horizon =
+          parentDefeat ? std::min<std::uint32_t>(maxTicks, refTick + 2400u)
+                       : std::min<std::uint32_t>(maxTicks, ck->tick + 4000u);
       std::optional<ArmTrace> bestBranch;
-      std::int64_t bestBranchScore = INT64_MIN;
+      std::int64_t bestBranchRank = INT64_MIN;
 
-      for (std::size_t ai = 1u; ai < arms.size() && hasSearchBudget(searchDeadlineMs); ++ai) {
+      for (std::size_t ai = 0u; ai < arms.size() && hasSearchBudget(searchDeadlineMs); ++ai) {
+        if (ai == parentTrace.armIndex)
+          continue; // Don't re-run the identical policy from the same checkpoint
         ++branchesExplored;
         auto br = runArmWithCheckpoints(
-            BotRunner::fromCheckpoint(ctx, *nearCkpt, arms[ai], /*verbose=*/false),
+            BotRunner::fromCheckpoint(ctx, *ck, arms[ai], /*verbose=*/false),
+            ai,
             horizon,
             /*saveCheckpoints=*/true,
             searchDeadlineMs,
-            /*stallPruneTicks=*/3200u,
+            /*stallPruneTicks=*/1800u,
             /*chargeTickBudget=*/true);
         if (br.runner.isVictory())
           return std::move(br.runner);
+        recordBest(br);
 
         const bool survivedPastFail =
-            (!br.runner.isDefeat() && br.runner.state().tick >= std::min(maxTicks, failTick + 300u)) ||
-            (br.runner.isDefeat() && br.runner.state().tick > failTick + 600u);
+            parentDefeat
+                ? ((!br.runner.isDefeat() &&
+                    br.runner.state().tick >= std::min(maxTicks, refTick + 300u)) ||
+                   (br.runner.isDefeat() && br.runner.state().tick > refTick + 600u))
+                : (br.runner.completedCriticalCount() > ck->criticalDone ||
+                   br.peakScore > ck->score + 4000 ||
+                   br.runner.lowestBossHpPct() + 10u <= ck->bossMinHpPct);
+
         const std::int64_t rankScore =
-            br.runner.evaluateScore() + (survivedPastFail ? 250000 : 0) +
+            br.peakScore + (survivedPastFail ? 250000 : 0) +
+            static_cast<std::int64_t>(br.runner.completedCriticalCount()) * 30000 +
             static_cast<std::int64_t>(br.runner.state().tick) * 4;
-        if (br.peakScore > bestOverallScore) {
-          bestOverallScore = br.peakScore;
-          bestResult = br.runner.buildResult(maxTicks, elapsedMs(), branchesExplored);
-          if (recordTape)
-            bestTape = br.runner.tape();
-        }
-        if (survivedPastFail && rankScore > bestBranchScore) {
-          bestBranchScore = rankScore;
+        if (survivedPastFail && rankScore > bestBranchRank) {
+          bestBranchRank = rankScore;
           bestBranch.emplace(std::move(br));
         }
       }
 
-      if (!bestBranch)
-        break;
+      if (!bestBranch || !hasSearchBudget(searchDeadlineMs))
+        continue;
 
-      if (!bestBranch->runner.isDefeat() && bestBranch->runner.state().tick < maxTicks &&
-          hasSearchBudget(searchDeadlineMs)) {
+      // Extend the winning beam branch to maxTicks; if it fails later and maxDepth > 1,
+      // recursively perform a second milestone policy switch!
+      if (!bestBranch->runner.isDefeat() && bestBranch->runner.state().tick < maxTicks) {
         auto extended = runArmWithCheckpoints(
             std::move(bestBranch->runner),
+            bestBranch->armIndex,
             maxTicks,
             /*saveCheckpoints=*/true,
             searchDeadlineMs,
-            /*stallPruneTicks=*/4000u,
+            /*stallPruneTicks=*/2400u,
             /*chargeTickBudget=*/true);
         if (extended.runner.isVictory())
           return std::move(extended.runner);
-        if (extended.peakScore > bestOverallScore) {
-          bestOverallScore = extended.peakScore;
-          bestResult = extended.runner.buildResult(maxTicks, elapsedMs(), branchesExplored);
-          if (recordTape)
-            bestTape = extended.runner.tape();
+        recordBest(extended);
+        if (maxDepth > 1 && hasSearchBudget(searchDeadlineMs) &&
+            !extended.checkpoints.empty()) {
+          // Single-level deeper switch from extended trace's latest near/milestone point
+          const auto subCks = pickBranchCheckpoints(extended);
+          if (!subCks.empty()) {
+            const BotCheckpoint *subCk = subCks.front();
+            for (std::size_t ai = 0u; ai < arms.size() && hasSearchBudget(searchDeadlineMs); ++ai) {
+              if (ai == extended.armIndex)
+                continue;
+              ++branchesExplored;
+              auto br2 = runArmWithCheckpoints(
+                  BotRunner::fromCheckpoint(ctx, *subCk, arms[ai], /*verbose=*/false),
+                  ai,
+                  maxTicks,
+                  /*saveCheckpoints=*/false,
+                  searchDeadlineMs,
+                  /*stallPruneTicks=*/2200u,
+                  /*chargeTickBudget=*/true);
+              if (br2.runner.isVictory())
+                return std::move(br2.runner);
+              recordBest(br2);
+            }
+          }
         }
-        if (!extended.runner.isDefeat())
-          break;
-        failTick = extended.runner.state().tick;
-        curCkpts = std::move(extended.checkpoints);
-      } else if (bestBranch->runner.isDefeat()) {
-        failTick = bestBranch->runner.state().tick;
-        curCkpts = std::move(bestBranch->checkpoints);
-      } else {
-        break;
       }
     }
     return std::nullopt;
   };
 
-  // Phase 1 (Deterministic clean diverse-arm sweep from t=0):
-  // Guarantees every era-tuned tactical arm gets a full deterministic rollout
-  // (up to `maxTicks`, pruned early after 4000 stagnant ticks) regardless of CPU load!
-  std::vector<ArmTrace> phase1Traces;
+  // Phase 1 (Deterministic diverse-arm sweep from t=0 with composite stagnation pruning):
+  // Retains BOTH defeat AND stalled traces so Phase 2 can branch from any high-progress rollout!
   for (std::size_t ai = 1u; ai < arms.size() && hasSearchBudget(searchDeadlineMs); ++ai) {
+    if (ai == skippedHintArmIdx)
+      continue;
     ++branchesExplored;
     auto trace = runArmWithCheckpoints(
         BotRunner::create(ctx, arms[ai], recordTape, /*verbose=*/false),
+        ai,
         maxTicks,
         /*saveCheckpoints=*/true,
         searchDeadlineMs,
-        /*stallPruneTicks=*/4000u,
+        /*stallPruneTicks=*/3200u,
         /*chargeTickBudget=*/true);
     if (trace.runner.isVictory())
       return finalizeWinner(trace.runner);
-    if (trace.peakScore > bestOverallScore) {
-      bestOverallScore = trace.peakScore;
-      bestResult = trace.runner.buildResult(maxTicks, elapsedMs(), branchesExplored);
-      if (recordTape)
-        bestTape = trace.runner.tape();
-    }
-    if (trace.runner.isDefeat() && trace.runner.state().tick >= 800u)
+    recordBest(trace);
+    if (trace.runner.state().tick >= 600u && !trace.checkpoints.empty())
       phase1Traces.push_back(std::move(trace));
   }
 
-  // Phase 2 (Checkpoint-and-Branch Defeat/Stall Backtracking):
-  // Backtrack from Arm 0's defeat/stall checkpoint AND from the best-scoring Phase 1 defeats!
-  if (baseTrace.runner.isDefeat() && hasSearchBudget(searchDeadlineMs)) {
-    if (auto won = tryDefeatBacktrack(baseTrace, /*maxDepth=*/2))
+  // Phase 2 (Milestone-Switched Beam Backtracking):
+  // First branch from Arm 0's trace (defeat OR stall), then from the top-ranked Phase 1 traces.
+  if (baseTraceOpt && hasSearchBudget(searchDeadlineMs)) {
+    if (auto won = tryMilestoneBeamBacktrack(*baseTraceOpt, /*maxDepth=*/2))
       return finalizeWinner(*won);
-  } else if (!baseTrace.runner.isVictory() && !baseTrace.checkpoints.empty() &&
-             hasSearchBudget(searchDeadlineMs)) {
-    const BotCheckpoint *peakCkpt = &baseTrace.checkpoints.front();
-    for (const auto &ck : baseTrace.checkpoints) {
-      if (ck.score > peakCkpt->score + 1000)
-        peakCkpt = &ck;
-    }
-    for (std::size_t ai = 1u; ai < arms.size() && hasSearchBudget(searchDeadlineMs); ++ai) {
-      ++branchesExplored;
-      auto br = runArmWithCheckpoints(
-          BotRunner::fromCheckpoint(ctx, *peakCkpt, arms[ai], /*verbose=*/false),
-          maxTicks,
-          /*saveCheckpoints=*/true,
-          searchDeadlineMs,
-          /*stallPruneTicks=*/3500u,
-          /*chargeTickBudget=*/true);
-      if (br.runner.isVictory())
-        return finalizeWinner(br.runner);
-      if (br.peakScore > bestOverallScore) {
-        bestOverallScore = br.peakScore;
-        bestResult = br.runner.buildResult(maxTicks, elapsedMs(), branchesExplored);
-        if (recordTape)
-          bestTape = br.runner.tape();
-      }
-    }
   }
 
-  std::vector<std::size_t> defeatOrder(phase1Traces.size());
-  for (std::size_t i = 0u; i < defeatOrder.size(); ++i)
-    defeatOrder[i] = i;
-  std::sort(defeatOrder.begin(), defeatOrder.end(),
-            [&](std::size_t a, std::size_t b) {
-              return phase1Traces[a].peakScore > phase1Traces[b].peakScore;
-            });
-  for (std::size_t idx : defeatOrder) {
-    if (!hasSearchBudget(searchDeadlineMs))
+  std::vector<std::size_t> traceOrder(phase1Traces.size());
+  for (std::size_t i = 0u; i < traceOrder.size(); ++i)
+    traceOrder[i] = i;
+  std::sort(traceOrder.begin(), traceOrder.end(), [&](std::size_t a, std::size_t b) {
+    const std::size_t ca = phase1Traces[a].runner.completedCriticalCount();
+    const std::size_t cb = phase1Traces[b].runner.completedCriticalCount();
+    if (ca != cb)
+      return ca > cb;
+    return phase1Traces[a].peakScore > phase1Traces[b].peakScore;
+  });
+
+  std::size_t exploredParents = 0u;
+  for (std::size_t idx : traceOrder) {
+    if (!hasSearchBudget(searchDeadlineMs) || exploredParents >= 3u)
       break;
-    if (auto won = tryDefeatBacktrack(phase1Traces[idx], /*maxDepth=*/1))
+    ++exploredParents;
+    if (auto won = tryMilestoneBeamBacktrack(phase1Traces[idx], /*maxDepth=*/1))
       return finalizeWinner(*won);
   }
 
