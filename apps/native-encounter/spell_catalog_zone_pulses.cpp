@@ -319,9 +319,13 @@ void immobilizeStickyHazardTargets(ZoneTickContext &ctx, bool applyContactDamage
     // Exact Chaos.exe 0x0048ad20: Gooey Blob expands across all 4 tiles of a 2x2 creature.
     if (ctx.desc.kind == Pe32SpellHandlerKind::gooeyBlob && a.width == 2u)
       expandGooeyBlob2x2Footprint(ctx.c, ctx.profile, ctx.ex);
-    // Exact Chaos.exe 0x0050cf30: EnterEntangledBehavior6 (includes wizards, applies species/mode/levitate guards).
-    if (enterEntangledBehavior6(ctx.c, ctx.profile, ctx.commands, a))
+    // Exact Chaos.exe 0x0050cf30: EnterEntangledBehavior6 (includes wizards, applies
+    // species/mode/levitate guards) does NOT set block723 (+0x723), allowing
+    // idle_gesture (0x00516862) to keep rolling on entangled actors.
+    if (enterEntangledBehavior6(ctx.c, ctx.profile, ctx.commands, a) &&
+        !(ctx.c.native.wizards && ctx.c.native.wizards->economy.originalRules)) {
       a.block723 = 1;
+    }
     if (applyContactDamage && (ctx.ex.appliedCount > 0u || ctx.desc.damagesOnFirstPulse)) {
       ctx.fx.damage(a, std::max(1, ctx.ex.damage), int(ctx.ex.owner), ctx.ex.source);
       increment(ctx.s.impacts);

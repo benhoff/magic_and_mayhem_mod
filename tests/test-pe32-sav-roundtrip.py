@@ -267,6 +267,8 @@ def test_partition_commands_at_cutover() -> None:
     assert post.startswith("reseed 36 16201\n") and "use_item 40 0 0" in post and "save 36" not in post
     motifs = fuzz.generate_native_to_wine_sav_motifs()
     assert len(motifs) >= 4 and all(m.sav_save_tick is not None for m in motifs)
+    tf_cases = [c for c in rt.DEFAULT_LIVE_CASES if c.get("sav") is None]
+    assert any(c["name"] == "live_template_free_combat_exact" and c.get("require_exact_lockstep") for c in tf_cases)
 
 
 def test_offline_reencode_cli_if_built() -> None:

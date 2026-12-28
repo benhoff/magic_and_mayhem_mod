@@ -105,7 +105,8 @@ void advanceSecondaryStatusesAndAlignment(cs::Continuation &c,
       exec.dirtyValue = 1;
       if (a.ai.behavior == 6u) {
         commands.transition(a, 1u);
-      } else if (!m::isWizardKind(a.ai.kind)) {
+      } else if (!m::isWizardKind(a.ai.kind) &&
+                 !(c.native.wizards && c.native.wizards->economy.originalRules)) {
         fx.maintenance.health(a, -15, -1, true);
       }
     }

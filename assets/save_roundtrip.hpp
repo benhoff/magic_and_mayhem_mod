@@ -110,4 +110,97 @@ PersistenceResult<WorldReencodeResult> applySavedWorldLivePatch(
     const SavedWorld& world,
     const SavedWorldLivePatch& patch);
 
+// Stitched map section entry stored in RegionManager::Save (0x00542d81,
+// 36 * 0x124 bytes at maintenance tail + 0x3f28). Used by RegionManager::FindSection
+// (0x0053f980), CollapseManager::Update (0x0046f880), and EVT trap rotation (0x0056a429).
+struct SavedWorldMapSection {
+    std::int32_t x0 = 0;
+    std::int32_t y0 = 0;
+    std::int32_t x1 = 0;
+    std::int32_t y1 = 0;
+    std::int32_t rotation = 0;
+    std::string name;
+    std::int32_t sectionId = 0;
+    std::int32_t collapseBudget = 512; // +0x118 (0x41d5 - 0x40bd), clamped to 0x200 at 0x0046f887
+    std::int32_t field11c = -1;        // +0x11c (map header +0x44)
+    std::int32_t field120 = -1;        // +0x120 (map header +0x48)
+};
+
+// Complete template-free PE32 World::Save (0x004713a0) synthesis input.
+// Builds a self-contained SavedWorld byte stream (`worldTail`) from scratch
+// without requiring any base Wine `.sav` template file.
+struct SavedWorldSynthesisInput {
+    std::string mapPath; // e.g. "Realms\\Celtic\\Forest" (Win32 backslashes)
+    std::array<std::uint32_t, 4> globals4{1u, 0u, 0u, 0u};
+    std::uint32_t worldTick = 0u;
+    std::uint32_t mapWidth = 0u;
+    std::uint32_t mapHeight = 0u;
+    std::uint32_t mapDepth = 0u;
+    std::uint32_t waterLevel = 0u;
+    std::vector<SavedWorldMapCell> mapCells;
+    // Places of Power (up to 15): {x, y, z, owner, manaValue}.
+    std::vector<std::array<std::int32_t, 5>> placesOfPower;
+    std::vector<std::array<std::int32_t, 3>> manaSpriteRespawnCells;
+    std::uint32_t activeManaSpriteCount = 0u;
+    // Persistent 3D FOW shroud grid (size == mapWidth * mapHeight * ((mapDepth+1)/2)).
+    // If empty, initialized to all -127 (unexplored).
+    std::vector<std::int8_t> mapShroudGrid;
+    std::vector<SavedWorldEventArea> mapEventAreas;
+    std::vector<SavedWorldLightningSegment> lightningSegments;
+    std::vector<SavedWorldStateSlot> stateSlots;
+    std::vector<SavedWorldCreature> creatures;
+    std::optional<SavedWorldCreatureSchedulerPatch> creatureScheduler;
+    std::vector<SavedWorldEffect> effects;
+    std::vector<SavedWorldObject> worldObjects;
+    std::vector<SavedWorldNavigationRegion> navigationRegions;
+    std::vector<SavedWorldMapSection> mapSections;
+    std::vector<SavedWorldMagicMistColumn> magicMistColumns;
+    std::uint32_t magicMistPhase = 0u;
+    std::vector<std::array<std::uint8_t, 0x47cu>> rawEvents;
+    std::uint32_t nextManaSpriteRegenTick = 5000u;
+    std::uint32_t savedMaxManaSprites = 0u;
+    std::uint32_t savedManaSpriteRegenRate = 5000u;
+    std::uint32_t cameraZoom = 2u;
+    std::uint32_t cameraRotation = 0u;
+};
+
+PersistenceResult<Bytes> synthesizeSavedWorld(
+    const SavedWorldSynthesisInput& input);
+
+// Complete template-free PE32 Version-20 SavedGame (0x004ea5a0) synthesis input.
+// Builds a full retail-compatible SavedGame (decodeSavedGame / decodeSavedCampaign /
+// decodeSavedWorld / Chaos.exe Game::Load + World::Load) with zero template .sav.
+struct SavedGameSynthesisInput {
+    std::string realmName = "Celtic";
+    std::string realmConfigPath; // defaults to "realms\\<realm>\\<realm>.CFG"
+    std::string nextRealmPath;   // defaults to canonical next realm path
+    std::int32_t playerWizardIndex = 0;
+    std::int32_t wizardCount = 9;
+    std::int32_t lastRegion = 9;
+    std::uint32_t gameMode = 5u;
+    std::uint32_t difficulty = 1u;
+    std::uint32_t battleRegionId = 1u;
+    std::uint32_t battlePrngSeed = 18u;
+    std::optional<RealmConfig> realmConfig;
+    std::string playerName = "Cornelius";
+    std::string playerAnimationFile = "noname";
+    std::int32_t playerMaxMana = 50;
+    std::int32_t playerMaxHealth = 200;
+    std::int32_t playerControlLimit = 15;
+    std::int32_t playerMagicResistance = 45;
+    std::int32_t playerIntelligence = 45;
+    std::uint32_t playerExperience = 0u;
+    std::array<std::int32_t, 9> playerAiWeights{100, 100, 100, 100, 100, 25, 100, 100, 100};
+    std::array<std::uint32_t, 3> playerTalismans{1u, 1u, 1u};
+    std::vector<std::uint32_t> playerIngredients;
+    std::vector<std::uint32_t> playerUnlockedSpells;
+    std::vector<SavedScriptCharacter> scriptCharacters;
+    std::vector<std::uint32_t> activeFlags;
+    std::vector<std::uint32_t> completedRegionFlags;
+    SavedWorldSynthesisInput world;
+};
+
+PersistenceResult<SavedGame> synthesizeSavedGame(
+    const SavedGameSynthesisInput& input);
+
 } // namespace mnm::assets

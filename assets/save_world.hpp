@@ -252,6 +252,10 @@ struct SavedWorldCreature {
     std::vector<SavedWorldCreatureCommand> commands; // esi+0x8f9 / 0x902 (36 B each)
     std::int32_t activeCommandIndex=0; // cursor index into commands when !commands.empty()
     std::optional<std::array<std::uint32_t,51>> tailExtension; // esi+0xd03 != 0: 50 DWORDs (+0xd07) + 1 (+0xdcf) = 204 B
+    std::vector<std::uint32_t> knownSpells; // esi+0x56c (b469+0 count, b469+4..+120 up to 30 spell IDs)
+    // Exact Chaos.exe 0x004e1260 / Creature+0xb97..0xbbf (s737+645..+688) effect-collision footprint:
+    std::uint32_t footprintWidth=1u;  // 1 (1x1 tapered 8x8 mask, diam=8) or 2 (2x2 12x12 mask, diam=64)
+    std::uint32_t footprintHeight=0u; // non-zero writes exact mask16 + height (+677) + diameter (+685) when !rawS737
 };
 // Compact per-cell map snapshot extracted from Map::Save (0x00501a60, stride 12).
 struct SavedWorldMapCell {

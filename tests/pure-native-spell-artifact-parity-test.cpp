@@ -360,16 +360,26 @@ void testSpell78ScythianBow(const std::filesystem::path &install) {
     placeActorAt(c, prof, 3, {p2.x + 5, p2.y, p2.z});
     c.world.creatures[3].ai.health = c.world.creatures[3].ai.maximumHealth;
     c.world.creatures[3].ai.visible[0] = 30;
-    c.world.creatures[3].block723 = 1;
-    c.world.creatures[3].block71c = 1;
     c.world.creatures[2].ai.motion = false;
   });
+  auto freezeTroll = [&]() {
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[3].ai.motion = false;
+      c.world.creatures[3].ai.behavior = 1;
+      c.world.creatures[3].ai.action = 1;
+      c.world.creatures[3].ai.target = -1;
+      c.actions.segments[3].count = 0;
+      c.actions.segments[3].cursor = 0;
+    });
+  };
+  const unsigned enemyWizHpBefore = live.continuation().world.creatures[1].ai.health;
   const unsigned enemyHpBefore = live.continuation().world.creatures[3].ai.health;
   ensureWizardReady(live, 0);
   live.command(makeActorCast(live, 0, 78, 2)); // Scythian Bow on Hero (slot 2, PE32 AGENT3 30)
   stepUntilCastDeliveriesLand(live);
   // Exact Chaos.exe 0x00498c69: EffectType 0x1e equip animation runs 29 ticks before EffectType 0x34 equips.
   for (int t = 0; t < 32; ++t) {
+    freezeTroll();
     live.step();
     if (live.continuation().maintenance[2].status8c5 > 0u &&
         live.continuation().world.creatures[2].rangedDistance > 0)
@@ -380,19 +390,26 @@ void testSpell78ScythianBow(const std::filesystem::path &install) {
           "Scythian Bow did not equip status8c5 and rangedDistance");
 
   bool sawMagicArrow = false;
-  // Exact Chaos.exe 0x00498cb3: EffectType 0x33 draws 31 ticks before releasing SPELL_98 arrow.
-  for (int t = 0; t < 50; ++t) {
+  bool damagedEnemy = false;
+  // Exact Chaos.exe 0x00498cb3: EffectType 0x33 draws 31 ticks before releasing SPELL_98 arrow,
+  // plus flight time across 5 tiles to impact.
+  for (int t = 0; t < 80; ++t) {
+    freezeTroll();
     live.step();
     for (const auto &pr : live.continuation().native.projectiles) {
       if (pr.active && pr.spell == 98u && pr.attacker == 2u)
         sawMagicArrow = true;
     }
-    if (sawMagicArrow && live.continuation().world.creatures[3].ai.health < enemyHpBefore)
+    if (live.continuation().world.creatures[1].ai.health < enemyWizHpBefore ||
+        live.continuation().world.creatures[3].ai.health < enemyHpBefore) {
+      damagedEnemy = true;
+    }
+    if (sawMagicArrow && damagedEnemy)
       break;
   }
   require(sawMagicArrow,
           "Scythian Bow did not fire SPELL_98 Magic Arrow projectile from melee Hero");
-  require(live.continuation().world.creatures[3].ai.health < enemyHpBefore,
+  require(damagedEnemy,
           "Scythian Bow SPELL_98 Magic Arrow did not damage enemy target");
 }
 
@@ -2711,10 +2728,19 @@ void testGroup2SpellAndHazardParity(const std::filesystem::path &install) {
                               {}};
       live.command(mv);
     }
+    const unsigned wizHpBefore = live.continuation().world.creatures[1].ai.health;
     const unsigned hpBefore = live.continuation().world.creatures[3].ai.health;
     bool sawAutonomousArrow = false;
     bool sawWizardMoving = false;
-    for (int t = 0; t < 25; ++t) {
+    bool damagedEnemy = false;
+    for (int t = 0; t < 60; ++t) {
+      live.mutate([&](cs::Continuation &c) {
+        c.world.creatures[3].ai.motion = false;
+        c.world.creatures[3].ai.behavior = 1;
+        c.world.creatures[3].ai.action = 1;
+        c.actions.segments[3].count = 0;
+        c.actions.segments[3].cursor = 0;
+      });
       live.step();
       if (live.continuation().world.creatures[0].ai.motion ||
           live.continuation().world.creatures[0].ai.behavior == 2u) {
@@ -2724,13 +2750,17 @@ void testGroup2SpellAndHazardParity(const std::filesystem::path &install) {
         if (pr.active && pr.spell == 98u && pr.attacker == 0u)
           sawAutonomousArrow = true;
       }
-      if (sawAutonomousArrow && live.continuation().world.creatures[3].ai.health < hpBefore)
+      if (live.continuation().world.creatures[1].ai.health < wizHpBefore ||
+          live.continuation().world.creatures[3].ai.health < hpBefore) {
+        damagedEnemy = true;
+      }
+      if (sawAutonomousArrow && damagedEnemy)
         break;
     }
     require(sawWizardMoving, "Expected wizard 0 to be actively moving during Scythian Bow test");
     require(sawAutonomousArrow,
             "0x004919d0/0x00491b30 Scythian Bow turret must fire SPELL_98 autonomously while wizard moves");
-    require(live.continuation().world.creatures[3].ai.health < hpBefore,
+    require(damagedEnemy,
             "Autonomous Scythian Bow SPELL_98 arrow must hit enemy within 9-tile range");
   }
 

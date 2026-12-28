@@ -651,6 +651,12 @@ void Reader::creature() {
         rec.incoming668=persistence_detail::word(c.b,b469Off+236u);
         rec.cooldown66c=persistence_detail::word(c.b,b469Off+240u);
         rec.rangedLatch670=persistence_detail::word(c.b,b469Off+244u);
+        {
+            const std::uint32_t spellCnt=std::min<std::uint32_t>(persistence_detail::word(c.b,b469Off+0u),30u);
+            rec.knownSpells.reserve(spellCnt);
+            for(std::uint32_t si=0u;si<spellCnt;++si)
+                rec.knownSpells.push_back(persistence_detail::word(c.b,b469Off+4u+si*4u));
+        }
         rec.targetMovingAttacker680=persistence_detail::word(c.b,b469Off+252u);
         rec.substate684=persistence_detail::word(c.b,b469Off+256u);
         rec.routePhase688=persistence_detail::word(c.b,b469Off+260u);
@@ -1021,8 +1027,21 @@ bool encodeSavedWorldCreature(
         return false;
     // 469 bytes (exact Creature::Save 0x005257cd..0x0052634d offsets) + optional anim + modeKind (+0x7cd) + modeExtraWord.
     std::vector<std::uint8_t> b469(469u, 0u);
-    if (creature.rawB469)
+    if (creature.rawB469) {
         std::copy(creature.rawB469->begin(), creature.rawB469->end(), b469.begin());
+    } else {
+        // PE32 Creature constructor defaults for template-free synthesis:
+        //   +0x56c (b469+0): known spell count (<= 30) + spell IDs at b469+4..+120
+        //   +0x5e8 (b469+124) = -1, +0x6b4 (b469+300) = -1, trail +0x754..+0x774 (b469+400..432) = -1
+        const std::size_t nSpells = std::min<std::size_t>(creature.knownSpells.size(), 30u);
+        putI32(b469, 0u, static_cast<std::int32_t>(nSpells));
+        for (std::size_t si = 0u; si < nSpells; ++si)
+            putI32(b469, 4u + si * 4u, static_cast<std::int32_t>(creature.knownSpells[si]));
+        putI32(b469, 124u, -1);
+        putI32(b469, 300u, -1);
+        for (std::size_t ti = 0u; ti < 9u; ++ti)
+            putI32(b469, 400u + ti * 4u, -1);
+    }
     if (creature.hasSpellList) {
         putI32(b469, 0u, static_cast<std::int32_t>(creature.spellCount56c));
         putI32(b469, 4u, static_cast<std::int32_t>(creature.selectedSpell570));
@@ -1153,7 +1172,8 @@ bool encodeSavedWorldCreature(
         if (!writeU32(static_cast<std::uint32_t>(creature.activeCommandIndex)))
             return false;
     }
-    // 737 bytes (including RouteSnapshot at +89, motionActiveB77 at +613, routePresentB8b at +633).
+    // 737 bytes (including RouteSnapshot at +89, motionActiveB77 at +613, routePresentB8b at +633,
+    // and 0x004e1260 collision footprint at +645..+688).
     std::vector<std::uint8_t> s737(737u, 0u);
     if (creature.rawS737) {
         std::copy(creature.rawS737->begin(), creature.rawS737->end(), s737.begin());
@@ -1163,6 +1183,26 @@ bool encodeSavedWorldCreature(
         putI32(s737, 1u, -1);
         for (std::size_t wi = 0u; wi < 9u; ++wi)
             putI32(s737, 49u + wi * 4u, 100);
+        // Exact Chaos.exe 0x004e1260 CreatureFootprint::Init at Creature+0xb97..0xbbf (s737+645..688):
+        // Required for projectile (Fireball/Arrow/Spear) and Lightning collision detection!
+        if (creature.footprintHeight > 0u) {
+            static constexpr std::array<std::uint16_t, 16> kMask1x1 = {
+                0x1800u, 0x3c00u, 0x7e00u, 0xff00u, 0xff00u, 0x7e00u, 0x3c00u, 0x1800u,
+                0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+            };
+            static constexpr std::array<std::uint16_t, 16> kMask2x2 = {
+                0u, 0u, 0x3ffcu, 0x3ffcu, 0x3ffcu, 0x3ffcu, 0x3ffcu, 0x3ffcu,
+                0x3ffcu, 0x3ffcu, 0x3ffcu, 0x3ffcu, 0x3ffcu, 0x3ffcu, 0u, 0u,
+            };
+            const bool is2x2 = (creature.footprintWidth == 2u);
+            const auto& mask = is2x2 ? kMask2x2 : kMask1x1;
+            for (std::size_t r = 0u; r < 16u; ++r) {
+                s737[645u + r * 2u] = static_cast<std::uint8_t>(mask[r] & 0xffu);
+                s737[645u + r * 2u + 1u] = static_cast<std::uint8_t>((mask[r] >> 8u) & 0xffu);
+            }
+            putI32(s737, 677u, static_cast<std::int32_t>(creature.footprintHeight));
+            putI32(s737, 685u, is2x2 ? 64 : 8);
+        }
     }
     putI32(s737, 45u, static_cast<std::int32_t>(creature.dirty932));
     putI32(s737, 85u, static_cast<std::int32_t>(creature.canCastOnAllies95a));

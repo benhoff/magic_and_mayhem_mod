@@ -4069,12 +4069,21 @@ std::set<std::uint32_t> CampaignMissionSession::restoreSavedEventsAndDiplomacy(
     }
     if (savedWorld.counter > 0u)
       snap.elapsedTicks = savedWorld.counter;
+    const bool fullBinaryEventTable = !savedWorld.raw.empty();
     const auto &scriptEvents = runner_.script().events;
     for (std::size_t i = 0; i < scriptEvents.size() && i < snap.slots.size(); ++i) {
       const auto &ev = scriptEvents[i];
       const auto it = evById.find(ev.id);
-      if (it == evById.end())
+      if (it == evById.end()) {
+        // Exact Chaos.exe EventManager::Load (0x0056cdf7..0x0056ce2a): slots beyond
+        // saved eventCount (or saved with valid == 0) are reset to valid=0 and never fire.
+        if (fullBinaryEventTable) {
+          snap.slots[i].completed = true;
+          snap.slots[i].prePauseRemaining = -1;
+          snap.slots[i].postPauseRemaining = 0;
+        }
         continue;
+      }
       const auto &se = *it->second;
       if (se.artefactTriggerCount > 0)
         snap.slots[i].artefactTriggerCount = se.artefactTriggerCount;

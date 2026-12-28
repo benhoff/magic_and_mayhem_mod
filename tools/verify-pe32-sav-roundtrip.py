@@ -219,6 +219,42 @@ DEFAULT_LIVE_CASES: list[dict[str, Any]] = [
         "require_exact_lockstep": True,
     },
     {
+        "name": "live_template_free_combat_exact",
+        "realm": "Medieval",
+        "region": 12,
+        "difficulty": 1,
+        "sav": None,
+        "player_wzd": "Wizards/_startMEDIEVAL.wzd",
+        "pre_ticks": 80,
+        "post_ticks": 40,
+        "seed": 42106,
+        "pre_commands": [
+            # 100% template-free synthesis from a cold Native start (ZERO Wine template .sav!):
+            # buffs (Iron Skin + Haste), carried inventory, summoned Redcap (10),
+            # Guardian Totem (69), Gooey Blob (33), Magic Mist (77), and live 3D FOW shroud,
+            # verified for full 40/40 EXACT forward Wine-vs-Native lockstep!
+            "give_item {t+2} 0 0",
+            "give_item {t+3} 0 1",
+            "cast {t+4} 74 0 0 -1 -1 -1 -1 -1 -1",
+            "cast {t+12} 82 0 0 -1 -1 -1 -1 -1 -1",
+            "cast {t+20} 10 0 -1 -1 -1 -1 -1 1 0",
+            "cast {t+32} 69 0 -1 -1 -1 -1 -1 1 1",
+            "cast {t+44} 33 0 -1 -1 -1 -1 -1 -1 1",
+            "cast {t+56} 77 0 -1 -1 -1 -1 -1 0 -1",
+        ],
+        "post_commands": [
+            "use_item {e+4} 0 1",
+            "cast {e+12} 41 0 0 -1 -1 -1 -1 -1 -1",
+        ],
+        "expect_nonzero_statuses": ("ironSkin", "haste"),
+        "expect_inventory_check": True,
+        "expect_summon_check": True,
+        "expect_effect_check": True,
+        "expect_shroud_check": True,
+        "expect_mist_check": True,
+        "require_exact_lockstep": True,
+    },
+    {
         "name": "live_evt_fow_shroud",
         "realm": "Celtic",
         "region": 9,
@@ -1031,7 +1067,8 @@ def run_live_native_export_case(
     realm = str(case.get("realm", "Celtic"))
     region = int(case.get("region", 1))
     difficulty = int(case.get("difficulty", 1))
-    sav_in = resolve_sav_path(case["sav"])
+    template_free = case.get("sav") is None
+    sav_in = None if template_free else resolve_sav_path(case["sav"])
     pre_ticks = int(case.get("pre_ticks", 35))
     post_ticks = int(case.get("post_ticks", 35))
     seed = int(case.get("seed", 42001))
@@ -1043,7 +1080,7 @@ def run_live_native_export_case(
 
     # Determine base worldTick from input .sav (using roundtrip_bin or quick probe).
     base_tick = 0
-    if roundtrip_bin is not None:
+    if not template_free and roundtrip_bin is not None:
         probe_rep = case_dir / "base_probe.json"
         probe_out = case_dir / "base_probe.sav"
         pr = subprocess.run(
@@ -1060,11 +1097,14 @@ def run_live_native_export_case(
         "--realm", realm,
         "--region", str(region),
         "--difficulty", str(difficulty),
-        "--load-sav", str(sav_in),
         "--out", str(exported_sav),
         "--seed", str(seed),
         "--ticks", str(pre_ticks),
     ]
+    if not template_free:
+        exp_cmd += ["--load-sav", str(sav_in)]
+    if case.get("player_wzd"):
+        exp_cmd += ["--player-wzd", str(case["player_wzd"])]
     pre_templates = list(case.get("pre_commands") or [])
     if pre_templates:
         pre_lines = _render_cmd_templates(pre_templates, base_tick=base_tick)
@@ -1082,6 +1122,8 @@ def run_live_native_export_case(
     if exp_res.returncode != 0:
         return {"name": name, "status": "EXPORT_ERROR", "error": exp_res.stderr or exp_res.stdout}
     exp_meta = json.loads(exp_res.stdout.strip().splitlines()[-1])
+    if template_free and not bool(exp_meta.get("templateFree", False)):
+        return {"name": name, "status": "EXPORT_ERROR", "error": "Expected templateFree=true in export metadata"}
     export_tick = int(exp_meta["exportTick"])
     post_seed = seed ^ 0x2222
     stop_tick = export_tick + post_ticks

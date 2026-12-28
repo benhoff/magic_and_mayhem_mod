@@ -1040,6 +1040,212 @@ int main(int argc, char** argv) try {
               sw2.mapCells[1].flags == 0x0002u);
     }
 
+    // Template-free retail .sav synthesis (synthesizeSavedGame + synthesizeSavedWorld):
+    // verifies full Version-20 SavedGame -> encodeSavedGame -> noCdSave container ->
+    // decodeSavedGame -> decodeSavedCampaign -> decodeSavedWorld round-trip with zero template,
+    // including 0x004e1260 1x1/2x2 collision footprints, knownSpells, MapCell references,
+    // RegionManager -1 maintenance sentinels, Magic Mist, and EventManager dummy valid=0 record.
+    {
+        SavedGameSynthesisInput synth{};
+        synth.realmName = "Medieval";
+        synth.difficulty = 2u;
+        synth.battleRegionId = 12u;
+        synth.battlePrngSeed = 42106u;
+        synth.playerName = "Cornelius";
+        synth.playerMaxMana = 325;
+        synth.playerMaxHealth = 205;
+        synth.playerControlLimit = 25;
+        synth.playerMagicResistance = 50;
+        synth.playerIntelligence = 45;
+        synth.playerTalismans = {3u, 2u, 2u};
+        synth.playerIngredients = {0u, 1u, 3u};
+        synth.playerUnlockedSpells = {41u, 71u, 74u, 82u};
+        synth.scriptCharacters.push_back(SavedScriptCharacter{0u, "Cornelius", 1, 0});
+        synth.activeFlags = {3u, 17u};
+
+        auto& sw = synth.world;
+        sw.mapPath = "Realms\\Medieval\\Swamp";
+        sw.worldTick = 80u;
+        sw.mapWidth = 4u;
+        sw.mapHeight = 4u;
+        sw.mapDepth = 4u;
+        sw.waterLevel = 2u;
+        sw.mapCells.resize(4u * 4u * 4u);
+        sw.mapCells[0].tileKind = 0x228u;
+        sw.mapCells[0].effectHead = 0xffffu;
+        sw.mapCells[0].creatureId = 0u;
+        sw.mapCells[0].objectId = 0xffffu;
+        sw.mapCells[0].links = 0x8005u;
+        sw.mapCells[0].flags = 0x0001u;
+        sw.placesOfPower.push_back({1, 2, 1, 0, 120});
+        sw.mapShroudGrid.assign(4u * 4u * 2u, std::int8_t(-127));
+        sw.mapShroudGrid[0] = 0;
+        sw.mapShroudGrid[5] = -64;
+        sw.mapEventAreas.push_back(SavedWorldEventArea{0, 0, 0, 2, 2, 2, "TF Box"});
+
+        SavedWorldStateSlot s0{};
+        s0.slot = 0u; s0.isHuman = false; s0.name = "Wandering"; s0.wizardIndex = 1;
+        s0.hasDiplomacy = true;
+        s0.friendly = {1, 0, 0, 0, 0, 0, 0, 0};
+        s0.canView = {1, 0, 0, 0, 0, 0, 0, 0};
+        sw.stateSlots.push_back(s0);
+
+        SavedWorldStateSlot s1{};
+        s1.slot = 1u; s1.isHuman = true; s1.name = "Cornelius"; s1.wizardIndex = 0;
+        s1.hasDiplomacy = true;
+        s1.friendly = {0, 1, 0, 0, 0, 0, 0, 0};
+        s1.canView = {0, 1, 0, 0, 0, 0, 0, 0};
+        sw.stateSlots.push_back(s1);
+
+        SavedWorldCreature wiz{};
+        wiz.creatureId = 0u; wiz.active = true; wiz.speciesId = 0u;
+        wiz.animationFile = "creatures\\wizard1.ani";
+        wiz.tileX = 0; wiz.tileY = 0; wiz.tileZ = 0;
+        wiz.worldX = 0; wiz.worldY = 0; wiz.worldZ = 0;
+        wiz.health = 205; wiz.maxHealth = 205; wiz.manaFp8 = 51200; wiz.maxMana = 325;
+        wiz.owner = 0; wiz.field8e9 = 0xffffffffu; wiz.field8f1 = 25u;
+        wiz.knownSpells = {41u, 71u, 74u, 82u};
+        wiz.footprintWidth = 1u; wiz.footprintHeight = 4u;
+        wiz.primaryAnim = {3u, 0u, 0u, 0u};
+        sw.creatures.push_back(wiz);
+
+        SavedWorldCreature gorgon{};
+        gorgon.creatureId = 1u; gorgon.active = true; gorgon.speciesId = 18u;
+        gorgon.tileX = 2; gorgon.tileY = 2; gorgon.tileZ = 0;
+        gorgon.health = 200; gorgon.maxHealth = 200; gorgon.owner = 1;
+        gorgon.field8e9 = 0xffffffffu;
+        gorgon.knownSpells = {99u};
+        gorgon.footprintWidth = 2u; gorgon.footprintHeight = 4u;
+        gorgon.primaryAnim = {1u, 0u, 0u, 0u};
+        sw.creatures.push_back(gorgon);
+
+        SavedWorldEffect mistTotem{};
+        mistTotem.effectId = 0u; mistTotem.active = true; mistTotem.effectType = 33u;
+        mistTotem.spellId = 69; mistTotem.tileX = 1; mistTotem.tileY = 1; mistTotem.tileZ = 2;
+        mistTotem.remainingTicks = 210; mistTotem.armyOwner212 = 0;
+        sw.effects.push_back(mistTotem);
+
+        SavedWorldObject food{};
+        food.objectId = 0u; food.active = true; food.objectType = 0u;
+        food.tileX = 3; food.tileY = 1; food.tileZ = 0; food.dataA = 40; food.charges = 1;
+        sw.worldObjects.push_back(food);
+
+        SavedWorldNavigationRegion nr{};
+        nr.state = 1; nr.x = 1; nr.y = 1; nr.z = 0; nr.parameter = 1u;
+        sw.navigationRegions.push_back(nr);
+        SavedWorldMapSection ms{};
+        ms.x0 = 0; ms.y0 = 0; ms.x1 = 4; ms.y1 = 4;
+        ms.rotation = 2;
+        ms.name = "Realms\\Medieval\\Swamp\\MSsec01.nod";
+        ms.sectionId = 1;
+        ms.collapseBudget = 512;
+        ms.field11c = -1;
+        ms.field120 = -1;
+        sw.mapSections.push_back(ms);
+
+        sw.magicMistColumns.push_back(SavedWorldMagicMistColumn{2u, 1u, 0, 2, 180u});
+        sw.magicMistPhase = 7u;
+        sw.creatureScheduler = SavedWorldCreatureSchedulerPatch{1u, 4u, 9u, 15u, true};
+
+        const auto synthRes = synthesizeSavedGame(synth);
+        check(std::holds_alternative<SavedGame>(synthRes));
+        const auto encSave = encodeSavedGame(std::get<SavedGame>(synthRes));
+        check(std::holds_alternative<Bytes>(encSave));
+        const Bytes packed = encodePackedContainer(
+            std::get<Bytes>(encSave), 0x2468ace0u, ContainerTransform::noCdSave);
+        const auto decCont = decodePackedContainer(packed, {}, ContainerTransform::noCdSave);
+        check(std::holds_alternative<PackedContainer>(decCont));
+        const auto decSave = decodeSavedGame(std::get<PackedContainer>(decCont).decoded);
+        check(std::holds_alternative<SavedGame>(decSave));
+        const auto& sg = std::get<SavedGame>(decSave);
+        SavedCampaignOptions campOpts{};
+        campOpts.requireSpellboxConsistency = false;
+        const auto decCamp = decodeSavedCampaign(sg, campOpts);
+        check(std::holds_alternative<SavedCampaignProgress>(decCamp));
+        const auto& cp = std::get<SavedCampaignProgress>(decCamp);
+        check(cp.realmName == "Medieval" && cp.difficulty == 2u &&
+              cp.activeBattleRegionId == std::optional<std::uint32_t>(12u) &&
+              cp.activeBattlePrngSeed == std::optional<std::uint32_t>(42106u) &&
+              cp.playerWizard.name == "Cornelius" && cp.playerWizard.maxMana == 325 &&
+              cp.scriptState.activeFlags == std::vector<std::uint32_t>({3u, 17u}));
+
+        const auto decWorld = decodeSavedWorld(sg);
+        check(std::holds_alternative<SavedWorld>(decWorld));
+        const auto& dw = std::get<SavedWorld>(decWorld);
+        check(dw.mapPath == "Realms\\Medieval\\Swamp" && dw.counter == 80u &&
+              dw.mapWidth == 4u && dw.mapHeight == 4u && dw.mapDepth == 4u);
+        check(dw.mapCells.size() == 64u && dw.mapCells[0].tileKind == 0x228u &&
+              dw.mapCells[0].creatureId == 0u && dw.mapCells[0].flags == 0x0001u);
+        check(dw.mapShroudGrid.size() == 32u && dw.mapShroudGrid[0] == 0 &&
+              dw.mapShroudGrid[5] == -64 && dw.mapShroudGrid[1] == -127);
+        check(dw.mapEventAreas.size() == 1u && dw.mapEventAreas[0].name == "TF Box");
+        check(dw.stateSlots.size() == 2u && !dw.stateSlots[0].isHuman &&
+              dw.stateSlots[0].slot == 0u && dw.stateSlots[0].wizardIndex == 1 &&
+              dw.stateSlots[1].isHuman && dw.stateSlots[1].slot == 1u &&
+              dw.stateSlots[1].name == "Cornelius" && dw.stateSlots[1].wizardIndex == 0);
+        // Verify trailing localHumanArmySlot u32 at end of eight-state-slots equals 1.
+        bool verifiedHumanTail = false;
+        for (const auto& blk : dw.blocks) {
+            if (blk.name == "eight-state-slots") {
+                const std::size_t toff = blk.offset + blk.size - 4u;
+                const std::uint32_t tailSlot =
+                    std::uint32_t(dw.raw[toff]) | (std::uint32_t(dw.raw[toff + 1u]) << 8u) |
+                    (std::uint32_t(dw.raw[toff + 2u]) << 16u) | (std::uint32_t(dw.raw[toff + 3u]) << 24u);
+                check(tailSlot == 1u);
+                verifiedHumanTail = true;
+            }
+        }
+        check(verifiedHumanTail);
+        check(dw.creatures.size() == 2u);
+        check(dw.creatures[0].knownSpells == std::vector<std::uint32_t>({41u, 71u, 74u, 82u}));
+        check(dw.creatures[1].knownSpells == std::vector<std::uint32_t>({99u}));
+        // Verify 0x004e1260 1x1 and 2x2 collision footprints in s737+645..+688.
+        check(dw.creatures[0].rawS737.has_value() && dw.creatures[1].rawS737.has_value());
+        const auto& s0_737 = *dw.creatures[0].rawS737;
+        const auto& s1_737 = *dw.creatures[1].rawS737;
+        const auto u16At = [](const std::array<std::uint8_t, 737>& a, std::size_t off) {
+            return std::uint16_t(a[off]) | (std::uint16_t(a[off + 1u]) << 8u);
+        };
+        const auto u32At = [](const std::array<std::uint8_t, 737>& a, std::size_t off) {
+            return std::uint32_t(a[off]) | (std::uint32_t(a[off + 1u]) << 8u) |
+                   (std::uint32_t(a[off + 2u]) << 16u) | (std::uint32_t(a[off + 3u]) << 24u);
+        };
+        check(u16At(s0_737, 645u) == 0x1800u && u16At(s0_737, 645u + 6u) == 0xff00u &&
+              u32At(s0_737, 677u) == 4u && u32At(s0_737, 685u) == 8u);
+        check(u16At(s1_737, 645u) == 0u && u16At(s1_737, 645u + 4u) == 0x3ffcu &&
+              u32At(s1_737, 677u) == 4u && u32At(s1_737, 685u) == 64u);
+        check(dw.effects.size() == 1u && dw.effects[0].spellId == 69 && dw.effects[0].remainingTicks == 210);
+        check(dw.worldObjects.size() == 1u && dw.worldObjects[0].dataA == 40);
+        check(dw.navigationRegions.size() == 1u && dw.navigationMaintenance.populated &&
+              dw.navigationMaintenance.active == -1 && dw.navigationMaintenance.queue[0].region == -1);
+        // Verify RegionManager stitched section entry at maint + 0x3f28 (CollapseManager 0x0046f880).
+        bool verifiedSection = false;
+        for (const auto& blk : dw.blocks) {
+            if (blk.name == "optional-records-660") {
+                const std::size_t secOff = blk.offset + 8u + dw.navigationRegions.size() * 660u + 0x3f28u;
+                const auto i32AtRaw = [&](std::size_t off) {
+                    return static_cast<std::int32_t>(
+                        std::uint32_t(dw.raw[off]) | (std::uint32_t(dw.raw[off + 1u]) << 8u) |
+                        (std::uint32_t(dw.raw[off + 2u]) << 16u) | (std::uint32_t(dw.raw[off + 3u]) << 24u));
+                };
+                check(i32AtRaw(secOff + 0x000u) == 0 && i32AtRaw(secOff + 0x004u) == 0 &&
+                      i32AtRaw(secOff + 0x008u) == 4 && i32AtRaw(secOff + 0x00cu) == 4 &&
+                      i32AtRaw(secOff + 0x010u) == 2 && i32AtRaw(secOff + 0x114u) == 1 &&
+                      i32AtRaw(secOff + 0x118u) == 512 && i32AtRaw(secOff + 0x11cu) == -1 &&
+                      i32AtRaw(secOff + 0x120u) == -1);
+                verifiedSection = true;
+            }
+        }
+        check(verifiedSection);
+        check(dw.magicMistPhase == 7u && dw.magicMistColumns.size() == 1u &&
+              dw.magicMistColumns[0].life == 180u);
+        // Empty rawEvents emits 1 dummy valid=0 record so Chaos.exe EventManager::Load
+        // (0x0056ce57: 0 <= curIdx < eventCount) succeeds cleanly.
+        check(dw.events.size() == 1u && !dw.events[0].valid);
+        check(dw.schedulerCursor == 1u && dw.schedulerPhase20 == 4u &&
+              dw.schedulerVisPhase == 9u && dw.schedulerPhase90 == 15u);
+    }
+
     std::cout<<"world ownership, ranges, truncation, budgets and envelope checks passed\n";
     return 0;
 } catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}

@@ -9400,37 +9400,14 @@ def run_paired_case(
             eff_clean_dir = v4.resolve_media_dir(clean_dir, "game-nocd")
             actual_save_tick = int(case.sav_save_tick)
 
+            template_sav: Path | None = None
             if is_real_mission:
                 assert case.load_sav_path is not None
                 template_sav = Path(case.load_sav_path).resolve()
             else:
+                # 100% template-free synthesis: Native synthesizes the entire Version-20
+                # retail .sav from scratch with ZERO Wine bootstrap template!
                 assert arena is not None
-                boot_dir = save_out_dir / "boot"
-                boot_dir.mkdir(parents=True, exist_ok=True)
-                boot_cmds = f"reseed 1 {case.seed}\nsave 1 0 0 1\n"
-                boot_trace = v4.run_wine_pe32_headless(
-                    name=f"n2w_boot_{case.name}",
-                    realm=realm,
-                    region_id=region_id,
-                    difficulty=case.difficulty,
-                    nocd_dir=nocd_dir,
-                    custom_script=arena.script,
-                    player_wzd=eff_player_wzd,
-                    init_dump=False,
-                    prng_seed=case.seed,
-                    log_prng=False,
-                    command_script=boot_cmds,
-                    auto_dismiss_dialogue=arena.auto_dismiss_dialogue,
-                    stop_tick=4,
-                    timeout_s=timeout_s,
-                    save_out_dir=boot_dir,
-                )
-                picked_boot = _pick_saved_milestone_sav(boot_trace.get("savedFiles") or [])
-                if picked_boot is None:
-                    raise RuntimeError(
-                        f"[{case.name}] Wine tick-1 bootstrap failed to produce template .sav"
-                    )
-                template_sav = picked_boot
 
             pre_cmd_text, post_cmd_text = _partition_commands_at_cutover(
                 case.commands,
@@ -9447,13 +9424,14 @@ def run_paired_case(
                 "--realm", realm,
                 "--region", str(region_id),
                 "--difficulty", str(case.difficulty),
-                "--load-sav", str(template_sav),
                 "--out", str(exported_sav),
                 "--seed", str(case.seed),
                 "--until-tick", str(actual_save_tick),
                 "--commands", str(pre_cmd_file),
                 "--command-delay", str(command_delay_ticks),
             ]
+            if template_sav is not None:
+                exp_cmd += ["--load-sav", str(template_sav)]
             if not is_real_mission and arena is not None:
                 script_file = save_out_dir / "arena_script.cfg"
                 script_file.write_text(arena.script, encoding="utf-8")
