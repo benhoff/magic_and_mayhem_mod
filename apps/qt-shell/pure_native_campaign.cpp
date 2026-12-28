@@ -5,6 +5,7 @@
 #pragma pop_macro("slots")
 #include "pure_native_campaign_internal.hpp"
 #include "pure_native_campaign_entry.hpp"
+#include "../lockstep-net/lan_discovery.hpp"
 #include "../lockstep-net/lockstep_transport.hpp"
 #include <QApplication>
 #include <QComboBox>

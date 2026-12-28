@@ -74,6 +74,17 @@ struct LockstepHostFaultConfig {
     std::vector<std::pair<std::uint32_t, std::uint8_t>> dropSchedule;
 };
 
+// Deterministic WAN network impairment simulator (latency, jitter, UDP loss & reorder)
+// applied inside QtLockstepHostServer for reproducible WAN testing without root/tc.
+struct LockstepWanImpairmentConfig {
+    bool enabled = false;
+    std::uint32_t baseLatencyMs = 0;  // one-way propagation delay (2x for RTT)
+    std::uint32_t jitterMs = 0;       // +/- uniform jitter per packet
+    double udpPacketLossPct = 0.0;    // % of UDP datagrams randomly dropped (0..100)
+    double udpReorderPct = 0.0;       // % of UDP datagrams delayed extra to arrive out-of-order
+    std::uint32_t seed = 20261228u;   // deterministic PRNG seed
+};
+
 // Cross-platform Qt6::Network authoritative lockstep host wrapping Pe32LockstepHost.
 class QtLockstepHostServer final : public QObject {
     Q_OBJECT
@@ -93,6 +104,8 @@ public:
     bool kickPeer(std::uint8_t peerSlot, std::string_view reason = "Removed by Host");
     void resetForNewMatch();
     void setFaultConfig(const LockstepHostFaultConfig& faults);
+    void setWanImpairment(const LockstepWanImpairmentConfig& wan);
+    const LockstepWanImpairmentConfig& wanImpairment() const { return wanImpairment_; }
     void setPeerInactivityTimeoutMs(std::uint32_t timeoutMs);
     std::uint32_t peerInactivityTimeoutMs() const { return inactivityTimeoutMs_; }
 
@@ -126,6 +139,7 @@ Q_SIGNALS:
     void peerTimedOut(quint8 peerSlot);
     void peerRttUpdated(quint8 peerSlot, quint32 rttMs);
     void peerUdpFastPathChanged(quint8 peerSlot, bool active);
+    void aboutToStartSession();
     void sessionStarted();
     void authoritativeFrameBroadcast(quint32 targetFrame);
     void resendReplySent(quint8 peerSlot, quint32 targetFrame);
@@ -157,6 +171,9 @@ private:
                                   QTcpSocket* tcpFrom,
                                   std::string_view reason);
     void sendHybridUdpTokenToPeer(std::uint8_t peerSlot);
+    std::uint64_t nextWanPrng();
+    double nextWanUnit();
+    std::uint32_t sampleWanDelayMs(bool allowReorder);
     bool sendTcpPacketToPeer(std::uint8_t peerSlot, const mnm::game::Pe32LockstepPacket& packet);
     bool sendUdpPacketToEndpoint(const UdpEndpoint& ep,
                                  const mnm::game::Pe32LockstepPacket& packet);
@@ -172,6 +189,10 @@ private:
     bool hybridUdpListening_ = false;
     bool hybridUdpDropAll_ = false;
     LockstepHostFaultConfig faults_;
+    LockstepWanImpairmentConfig wanImpairment_;
+    std::uint64_t wanPrngState_ = 0x9e3779b97f4a7c15ULL;
+    std::uint64_t wanGeneration_ = 1u;
+    std::map<std::uint8_t, qint64> wanTcpNextDeliverMs_;
     bool faultAlreadyDropped_ = false;
     std::set<std::pair<std::uint32_t, std::uint8_t>> droppedScheduledKeys_;
     LockstepTransportStats stats_;

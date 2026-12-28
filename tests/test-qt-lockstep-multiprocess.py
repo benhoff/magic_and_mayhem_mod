@@ -45,6 +45,10 @@ def _run_scenario(
     drop_frame: int = -1,
     drop_peer: int = 2,
     drop_spec: str = "",
+    wan_latency_ms: int = 0,
+    wan_jitter_ms: int = 0,
+    wan_udp_loss_pct: float = 0.0,
+    wan_udp_reorder_pct: float = 0.0,
     corrupt_by_slot: dict[int, int] | None = None,
     disconnect_by_slot: dict[int, int] | None = None,
     crash_by_slot: dict[int, int] | None = None,
@@ -71,8 +75,16 @@ def _run_scenario(
         str(drop_peer),
         "--drop-spec",
         drop_spec,
+        "--wan-latency-ms",
+        str(wan_latency_ms),
+        "--wan-jitter-ms",
+        str(wan_jitter_ms),
+        "--wan-udp-loss-pct",
+        str(wan_udp_loss_pct),
+        "--wan-udp-reorder-pct",
+        str(wan_udp_reorder_pct),
         "--timeout-ms",
-        "15000",
+        "20000",
     ]
     host_proc = subprocess.Popen(
         host_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
@@ -250,11 +262,30 @@ def main() -> int:
     assert p2_hyb["snapshot_sha256"] == p1_udp["snapshot_sha256"]
     assert p1_hyb["chat_log"] == ["[Peer1]: gl hf"] and p2_hyb["chat_log"] == ["[Peer1]: gl hf"]
 
+    # 11. 2-peer Hybrid under simulated WAN (40ms latency, +/-15ms jitter, 8% UDP loss, 15% reorder)
+    h_wan, [p1_wan, p2_wan] = _run_scenario(
+        peer_bin,
+        mode="hybrid",
+        peer_count=2,
+        frames=40,
+        wan_latency_ms=40,
+        wan_jitter_ms=15,
+        wan_udp_loss_pct=8.0,
+        wan_udp_reorder_pct=15.0,
+    )
+    assert h_wan["session_started"] is True
+    assert h_wan["dropped_injected"] >= 1 and h_wan["resend_replies"] >= 1
+    assert p1_wan["executed_frames"] == 40 and p2_wan["executed_frames"] == 40
+    assert p1_wan["snapshot_sha256"] == p1_udp["snapshot_sha256"]
+    assert p2_wan["snapshot_sha256"] == p1_udp["snapshot_sha256"]
+    assert not p1_wan["desynced"] and not p2_wan["desynced"]
+
     print(
         "qt-lockstep-multiprocess PASS: "
         f"udp2={p1_udp['snapshot_sha256'][:10]} "
         f"tcp4={next(iter(shas_4))[:10]} "
         f"hybrid2={p1_hyb['snapshot_sha256'][:10]} "
+        f"wan_hybrid2={p1_wan['snapshot_sha256'][:10]}(drops={h_wan['dropped_injected']},resends={h_wan['resend_replies']}) "
         f"crash4_survivors={next(iter(surv_shas))[:10]} "
         f"dc3_survivors={p_dc3[0]['snapshot_sha256'][:10]} "
         f"udp4_multidrop_resends={h_udp4['resend_replies']} "

@@ -1,3 +1,5 @@
+#include "dedicated_server.hpp"
+#include "lan_discovery.hpp"
 #include "lockstep_transport.hpp"
 #include "persistence/snapshot.hpp"
 #include "simulation/world.hpp"
@@ -5,6 +7,8 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QEventLoop>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTcpSocket>
 #include <QTimer>
 #include <QUdpSocket>
@@ -954,6 +958,361 @@ void testHybridUdpFastPathAndTcpFallback() {
     }
 }
 
+void testLanDiscoveryBroadcasterAndBrowser() {
+    constexpr std::uint16_t kTestDiscPort = 28961u;
+    QtLanDiscoveryBroadcaster broadcaster;
+    broadcaster.setBeaconIntervalMs(150u);
+    LanDiscoveredGame info;
+    info.id = QStringLiteral("lan-test-1");
+    info.port = 27960u;
+    info.gameName = QStringLiteral("Celtic LAN Duel");
+    info.mapName = QStringLiteral("Greenhenge");
+    info.currentPlayers = 1;
+    info.maxPlayers = 4;
+    info.protocolVersion = 3;
+    info.sp1Balance = false;
+    info.dedicated = false;
+    broadcaster.setBeaconInfo(info);
+    QString err;
+    require(broadcaster.start(kTestDiscPort, &err), "broadcaster start");
+
+    QtLanDiscoveryBrowser browser;
+    browser.setExpiryMs(300u);
+    require(browser.start(kTestDiscPort, &err), "browser start");
+
+    require(waitUntil([&]() { return !browser.games().isEmpty(); }, 2000),
+            "browser discovered LAN game beacon");
+    auto found = browser.games();
+    require(found.size() == 1 && found[0].gameName == QStringLiteral("Celtic LAN Duel") &&
+                found[0].mapName == QStringLiteral("Greenhenge") && found[0].port == 27960u &&
+                found[0].currentPlayers == 1 && !found[0].dedicated,
+            "discovered LAN game metadata matches");
+
+    // Update beacon (2 players, dedicated tag) -> browser reflects update.
+    info.currentPlayers = 2;
+    info.dedicated = true;
+    broadcaster.setBeaconInfo(info);
+    require(waitUntil([&]() {
+                const auto g = browser.games();
+                return g.size() == 1 && g[0].currentPlayers == 2 && g[0].dedicated &&
+                       g[0].displayLabel().contains("[Dedicated]");
+            }, 2000),
+            "browser updated beacon metadata");
+
+    // Stop broadcaster -> browser prunes stale entry after expiryMs.
+    broadcaster.stop();
+    require(waitUntil([&]() { return browser.games().isEmpty(); }, 2500),
+            "browser pruned expired LAN game");
+}
+
+void testDedicatedLobbyServerLifecycle() {
+    constexpr std::uint16_t kDedDiscPort = 28962u;
+    DedicatedServerConfig dcfg;
+    dcfg.bindAddress = QHostAddress::LocalHost;
+    dcfg.port = 0;
+    dcfg.maxPlayers = 3;
+    dcfg.gameName = QStringLiteral("VPS Arena");
+    dcfg.mapId = QStringLiteral("celtic-forest");
+    dcfg.mapName = QStringLiteral("Celtic Forest");
+    dcfg.sp1Balance = false;
+    dcfg.initialSeed = 2026u;
+    dcfg.lanDiscoveryPort = kDedDiscPort;
+
+    QtDedicatedLobbyServer dedicated(dcfg);
+    std::string err;
+    require(dedicated.start(&err), "dedicated server start");
+    require(dedicated.isHybridUdpListening(), "dedicated server Hybrid UDP active");
+
+    // Verify LAN discovery finds the dedicated server automatically.
+    QtLanDiscoveryBrowser browser;
+    QString qerr;
+    require(browser.start(kDedDiscPort, &qerr), "browser start for dedicated");
+    require(waitUntil([&]() {
+                const auto g = browser.games();
+                return g.size() == 1 && g[0].dedicated && g[0].port == dedicated.listenPort() &&
+                       g[0].gameName == QStringLiteral("VPS Arena");
+            }, 2000),
+            "LAN browser discovered dedicated server");
+    browser.stop();
+
+    Pe32NetworkConfig cfg;
+    cfg.messageDelayFramesNet = 2;
+    QtLockstepPeerClient pA(0u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+    QtLockstepPeerClient pB(0u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+    QtLockstepPeerClient pBadSp1(0u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+
+    bool sawStartBeforeSessionA = false, sawStartBeforeSessionB = false;
+    bool gotLoadoutOnB = false;
+    QString badReject;
+    QObject::connect(&pA, &QtLockstepPeerClient::sessionControlReceived,
+                     [&](const QString& txt) {
+                         if (txt.contains("\"k\":\"start\"") && !pA.client().sessionStarted()) {
+                             sawStartBeforeSessionA = true;
+                         }
+                     });
+    QObject::connect(&pB, &QtLockstepPeerClient::sessionControlReceived,
+                     [&](const QString& txt) {
+                         if (txt.contains("\"k\":\"start\"") && !pB.client().sessionStarted()) {
+                             sawStartBeforeSessionB = true;
+                         }
+                         if (txt.contains("\"k\":\"loadout\"")) {
+                             gotLoadoutOnB = true;
+                         }
+                     });
+    QObject::connect(&pBadSp1, &QtLockstepPeerClient::sessionControlReceived,
+                     [&](const QString& txt) {
+                         if (txt.contains("\"k\":\"reject\"")) {
+                             badReject = txt;
+                         }
+                     });
+
+    require(pA.connectToHost(QHostAddress::LocalHost, dedicated.listenPort(), &err), "pA connect");
+    require(waitUntil([&]() { return pA.isConnected(); }), "pA connected");
+    require(pA.sendSessionSetup("Alpha"), "pA setup");
+    require(waitUntil([&]() { return pA.peerSlot() == 1u && pA.isUdpFastPathActive(); }),
+            "pA dynamically assigned slot 1 + upgraded to UDP");
+
+    require(pB.connectToHost(QHostAddress::LocalHost, dedicated.listenPort(), &err), "pB connect");
+    require(waitUntil([&]() { return pB.isConnected(); }), "pB connected");
+    require(pB.sendSessionSetup("Bravo"), "pB setup");
+    require(waitUntil([&]() { return pB.peerSlot() == 2u && pB.isUdpFastPathActive(); }),
+            "pB dynamically assigned slot 2 + upgraded to UDP");
+
+    // Valid hello + pref + loadout sync.
+    require(pA.sendSessionControl("{\"k\":\"hello\",\"pv\":3,\"sp1\":false}"), "pA hello");
+    require(pB.sendSessionControl("{\"k\":\"hello\",\"pv\":3,\"sp1\":false}"), "pB hello");
+    require(pA.sendSessionControl("{\"k\":\"loadout\",\"lo\":[0,5,21,9]}"), "pA loadout");
+    require(waitUntil([&]() { return gotLoadoutOnB; }), "pB received pA loadout from dedicated server");
+
+    // Mismatched SP1 peer gets rejected and kicked cleanly.
+    require(pBadSp1.connectToHost(QHostAddress::LocalHost, dedicated.listenPort(), &err),
+            "pBadSp1 connect");
+    require(waitUntil([&]() { return pBadSp1.isConnected(); }), "pBadSp1 connected");
+    require(pBadSp1.sendSessionSetup("WrongRules"), "pBadSp1 setup");
+    require(waitUntil([&]() { return pBadSp1.peerSlot() == 3u; }), "pBadSp1 slot 3");
+    require(pBadSp1.sendSessionControl("{\"k\":\"hello\",\"pv\":3,\"sp1\":true}"), "pBadSp1 hello");
+    require(waitUntil([&]() {
+                return badReject.contains("SP1 Balance") && !pBadSp1.isConnected();
+            }),
+            "dedicated server rejected and kicked mismatched SP1 client");
+
+    auto runDedicatedMatch = [&](std::uint32_t frames) {
+        pA.setDelayFrames(dedicated.currentDelayFrames());
+        pB.setDelayFrames(dedicated.currentDelayFrames());
+        pA.primeInitialLookahead();
+        pB.primeInitialLookahead();
+        require(pA.sendLobbyReady() && pB.sendLobbyReady(), "dedicated ready");
+        require(waitUntil([&]() {
+                    return pA.client().sessionStarted() && pB.client().sessionStarted();
+                }),
+                "dedicated match started");
+        TestPeerSim sA, sB;
+        std::uint32_t fA = 0u, fB = 0u;
+        while (fA < frames || fB < frames) {
+            if (fA < frames && pA.canAdvanceFrame(fA)) {
+                require(pA.sendFramePacket(fA, sA.samplePrng()), "pA frame");
+                require(pA.executeFrame(fA, [&](const Pe32LockstepEvent& ev) { sA.applyEvent(ev); })
+                                .status == Pe32FrameExecuteStatus::Executed,
+                        "pA exec");
+                (void)sA.world.step();
+                sA.advanceRng();
+                ++fA;
+            }
+            if (fB < frames && pB.canAdvanceFrame(fB)) {
+                require(pB.sendFramePacket(fB, sB.samplePrng()), "pB frame");
+                require(pB.executeFrame(fB, [&](const Pe32LockstepEvent& ev) { sB.applyEvent(ev); })
+                                .status == Pe32FrameExecuteStatus::Executed,
+                        "pB exec");
+                (void)sB.world.step();
+                sB.advanceRng();
+                ++fB;
+            }
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+        }
+        require(encodeSnapshot(sA.world.state()) == encodeSnapshot(sB.world.state()),
+                "dedicated server match snapshots byte-identical");
+    };
+
+    // Match 1
+    runDedicatedMatch(18u);
+    require(dedicated.matchesStarted() == 1u, "dedicated matchesStarted == 1");
+    require(sawStartBeforeSessionA && sawStartBeforeSessionB,
+            "dedicated server sent start control strictly before SessionStart to both peers");
+
+    // Rematch on same dedicated server without disconnecting!
+    require(pA.sendSessionControl("{\"k\":\"rematch\"}"), "request rematch");
+    require(waitUntil([&]() { return dedicated.currentSeed() == 2027u; }),
+            "dedicated server incremented seed for rematch");
+    pA.resetForNewMatch();
+    pB.resetForNewMatch();
+    runDedicatedMatch(15u);
+    require(dedicated.matchesStarted() == 2u, "dedicated matchesStarted == 2");
+
+    // Both disconnect -> dedicated server auto-resets and accepts a fresh player into slot 1.
+    pA.sendDisconnect(15u);
+    pB.sendDisconnect(15u);
+    require(waitUntil([&]() {
+                return dedicated.connectedHumanCount() == 0 && dedicated.currentSeed() == 2028u;
+            }),
+            "dedicated server auto-reset after all players disconnected");
+
+    QtLockstepPeerClient pFresh(0u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+    require(pFresh.connectToHost(QHostAddress::LocalHost, dedicated.listenPort(), &err),
+            "fresh peer connect");
+    require(waitUntil([&]() { return pFresh.isConnected(); }), "fresh peer connected");
+    require(pFresh.sendSessionSetup("FreshPlayer"), "fresh peer setup");
+    require(waitUntil([&]() { return pFresh.peerSlot() == 1u; }),
+            "persistent dedicated server assigned slot 1 to new player after reset");
+}
+
+void testWanLatencyJitterLossAndReorder() {
+    auto runWanProfile = [](const char* label, int peerCount, std::uint32_t frames,
+                            std::uint32_t baseLatMs, std::uint32_t jitterMs,
+                            double lossPct, double reorderPct, std::uint32_t seed) {
+        QtLockstepHostServer host(LockstepNetMode::Hybrid);
+        for (int s = 1; s <= peerCount; ++s) {
+            host.expectPeerSlot(static_cast<std::uint8_t>(s), "WanPeer" + std::to_string(s));
+        }
+        LockstepWanImpairmentConfig wan;
+        wan.enabled = true;
+        wan.baseLatencyMs = baseLatMs;
+        wan.jitterMs = jitterMs;
+        wan.udpPacketLossPct = lossPct;
+        wan.udpReorderPct = reorderPct;
+        wan.seed = seed;
+        host.setWanImpairment(wan);
+
+        std::string err;
+        require(host.startListening(QHostAddress::LocalHost, 0, &err),
+                std::string(label) + ": host listen");
+
+        Pe32NetworkConfig cfg;
+        cfg.messageDelayFramesNet = recommendedLockstepDelayFramesForRttMs(baseLatMs * 2u);
+        cfg.messageResendDelayMs = std::max<std::int32_t>(120, static_cast<std::int32_t>(baseLatMs * 3u));
+
+        std::vector<std::unique_ptr<QtLockstepPeerClient>> peers;
+        for (int s = 1; s <= peerCount; ++s) {
+            auto c = std::make_unique<QtLockstepPeerClient>(
+                static_cast<std::uint8_t>(s), LockstepNetMode::Hybrid,
+                Pe32LockstepTransport::TcpIp, cfg);
+            c->setHybridUdpFallbackMs(3000u);
+            require(c->connectToHost(QHostAddress::LocalHost, host.listenPort(), &err),
+                    std::string(label) + ": connect");
+            peers.push_back(std::move(c));
+        }
+        require(waitUntil([&]() {
+                    for (const auto& c : peers) {
+                        if (!c->isConnected()) {
+                            return false;
+                        }
+                    }
+                    return true;
+                }, 5000),
+                std::string(label) + ": all connected");
+
+        for (int i = 0; i < peerCount; ++i) {
+            require(peers[static_cast<std::size_t>(i)]->sendSessionSetup(
+                        "WanPeer" + std::to_string(i + 1)),
+                    std::string(label) + ": setup");
+        }
+        require(waitUntil([&]() {
+                    for (const auto& c : peers) {
+                        if (!c->isUdpFastPathActive() || !c->lastRttMs().has_value()) {
+                            return false;
+                        }
+                    }
+                    return true;
+                }, 5000),
+                std::string(label) + ": all upgraded to UDP under WAN latency");
+
+        for (const auto& c : peers) {
+            c->primeInitialLookahead();
+            require(c->sendLobbyReady(), std::string(label) + ": ready");
+        }
+        require(waitUntil([&]() {
+                    for (const auto& c : peers) {
+                        if (!c->client().sessionStarted()) {
+                            return false;
+                        }
+                    }
+                    return host.host().sessionStarted();
+                }, 5000),
+                std::string(label) + ": session started under WAN");
+
+        std::vector<TestPeerSim> sims(static_cast<std::size_t>(peerCount));
+        std::vector<std::uint32_t> curFrame(static_cast<std::size_t>(peerCount), 0u);
+        std::vector<QElapsedTimer> stallTimers(static_cast<std::size_t>(peerCount));
+        for (auto& t : stallTimers) {
+            t.start();
+        }
+
+        QElapsedTimer wall;
+        wall.start();
+        while (true) {
+            bool allDone = true;
+            for (int i = 0; i < peerCount; ++i) {
+                const auto idx = static_cast<std::size_t>(i);
+                if (curFrame[idx] >= frames) {
+                    continue;
+                }
+                allDone = false;
+                auto& peer = *peers[idx];
+                if (peer.canAdvanceFrame(curFrame[idx])) {
+                    if (curFrame[idx] == static_cast<std::uint32_t>(4 + i)) {
+                        Pe32LockstepEvent mv;
+                        mv.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::BattleOrderMove);
+                        mv.arg1 = 10 + i * 2;
+                        mv.arg2 = 12 + i;
+                        peer.queueLocalEvent(mv);
+                    }
+                    require(peer.sendFramePacket(curFrame[idx], sims[idx].samplePrng()),
+                            std::string(label) + ": send frame");
+                    const auto rep = peer.executeFrame(curFrame[idx], [&](const Pe32LockstepEvent& ev) {
+                        sims[idx].applyEvent(ev);
+                    });
+                    require(rep.status == Pe32FrameExecuteStatus::Executed,
+                            std::string(label) + ": exec frame (desync=" + rep.diagnostic + ")");
+                    (void)sims[idx].world.step();
+                    sims[idx].advanceRng();
+                    ++curFrame[idx];
+                    stallTimers[idx].restart();
+                } else {
+                    peer.pollAndSendResendIfStalled(
+                        curFrame[idx], static_cast<std::uint32_t>(stallTimers[idx].elapsed()));
+                }
+            }
+            if (allDone) {
+                break;
+            }
+            require(wall.elapsed() < 15000, std::string(label) + ": timed out under WAN");
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+        }
+
+        const Bytes refSnap = encodeSnapshot(sims[0].world.state());
+        for (int i = 1; i < peerCount; ++i) {
+            require(encodeSnapshot(sims[static_cast<std::size_t>(i)].world.state()) == refSnap,
+                    std::string(label) + ": snapshots diverged");
+        }
+        require(host.stats().droppedInjectedPackets >= 1u,
+                std::string(label) + ": expected simulated UDP packet loss to occur");
+        require(host.host().resendReplyCount() >= 1u,
+                std::string(label) + ": expected opcode 19 resend recovery under UDP loss");
+        std::cout << "  [WAN " << label << "] PASS: peers=" << peerCount
+                  << " frames=" << frames
+                  << " lat=" << baseLatMs << "ms+/-" << jitterMs << "ms"
+                  << " loss=" << lossPct << "% reorder=" << reorderPct << "%"
+                  << " drops=" << host.stats().droppedInjectedPackets
+                  << " resends=" << host.host().resendReplyCount()
+                  << " udpTx=" << host.stats().udpTxPackets
+                  << " wallMs=" << wall.elapsed() << "\n";
+    };
+
+    // Moderate WAN: ~70 ms RTT, +/-15 ms jitter, 6% UDP loss, 12% reorder (2 peers)
+    runWanProfile("moderate-2p", 2, 40u, 35u, 15u, 6.0, 12.0, 20261228u);
+    // Harsh WAN: ~120 ms RTT, +/-25 ms jitter, 12% UDP loss, 15% reorder (3 peers)
+    runWanProfile("harsh-3p", 3, 35u, 60u, 25u, 12.0, 15.0, 99887766u);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -968,6 +1327,9 @@ int main(int argc, char** argv) {
     testServerHardeningAndTelemetry();
     testDynamicSlotsKickAndRematch();
     testHybridUdpFastPathAndTcpFallback();
+    testLanDiscoveryBroadcasterAndBrowser();
+    testDedicatedLobbyServerLifecycle();
+    testWanLatencyJitterLossAndReorder();
     std::cout << "qt-lockstep-transport-test: all checks passed\n";
     return 0;
 }

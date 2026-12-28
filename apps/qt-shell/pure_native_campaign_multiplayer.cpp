@@ -1,5 +1,6 @@
 #include "pure_native_campaign.hpp"
 #include "pure_native_campaign_internal.hpp"
+#include "../lockstep-net/lan_discovery.hpp"
 #include "../lockstep-net/lockstep_transport.hpp"
 
 #include <QComboBox>
@@ -319,6 +320,15 @@ void PureNativeCampaignWindow::teardownMultiplayerSession() {
   spellboxMultiplayerMode_ = false;
   if (mpSpellboxCountdownTimer_)
     mpSpellboxCountdownTimer_->stop();
+  if (mpLanBroadcaster_) {
+    mpLanBroadcaster_->stop();
+    mpLanBroadcaster_.reset();
+  }
+  if (mpLanBrowser_) {
+    mpLanBrowser_->stop();
+    mpLanBrowser_.reset();
+  }
+  mpDiscoveredGames_.clear();
   mpLocalSlot_ = 0;
   mpHumanSlots_.fill(false);
   mpReadyPeers_.clear();
@@ -350,6 +360,114 @@ void PureNativeCampaignWindow::teardownMultiplayerSession() {
     mpHostServer_->stop();
     mpHostServer_.reset();
   }
+}
+
+void PureNativeCampaignWindow::refreshMultiplayerLanBeacon() {
+  if (!mpIsHost_ || !mpHostServer_ || !mpHostServer_->isListening() || !mpHostLobby_)
+    return;
+  if (!mpLanBroadcaster_)
+    mpLanBroadcaster_ = std::make_unique<mnm::net::QtLanDiscoveryBroadcaster>(this);
+  if (!mpLanBroadcaster_->isActive())
+    (void)mpLanBroadcaster_->start(mnm::net::kDefaultLanDiscoveryPort);
+  const auto lobby = mpHostLobby_->lobby();
+  int humans = 0;
+  for (bool h : mpHumanSlots_) {
+    if (h)
+      ++humans;
+  }
+  mnm::net::LanDiscoveredGame info;
+  info.id = QStringLiteral("host-%1-%2").arg(mpHostServer_->listenPort()).arg(lobby.gameName);
+  info.port = mpHostServer_->listenPort();
+  info.gameName = lobby.gameName;
+  info.mapName = lobby.mapName;
+  info.currentPlayers = std::max(1, humans);
+  info.maxPlayers = 4;
+  info.protocolVersion = kMpLobbyProtocolVersion;
+  info.sp1Balance = nativeOptions_.sp1Balance;
+  info.dedicated = false;
+  mpLanBroadcaster_->setBeaconInfo(std::move(info));
+}
+
+bool PureNativeCampaignWindow::openMultiplayerLanBrowser(QString *error) {
+  if (!mpGameBrowser_) {
+    mpGameBrowser_ = new MultiplayerGameSelectionWidget(stack_);
+    stack_->addWidget(mpGameBrowser_);
+    connect(mpGameBrowser_, &MultiplayerGameSelectionWidget::cancelled, this, [this] {
+      playUiSfx(UiSfx::Click);
+      if (mpLanBrowser_)
+        mpLanBrowser_->stop();
+      if (mpJoinContainer_) {
+        setActiveScreen(Screen::MultiplayerSetup, mpJoinContainer_,
+                        QStringLiteral("Magic & Mayhem • Join Multiplayer Game"));
+        if (mpJoinSetup_)
+          mpJoinSetup_->focusFirstField();
+      } else {
+        QString err;
+        if (!openQuickBattleMenu(&err))
+          showMainMenu();
+      }
+    });
+    connect(mpGameBrowser_, &MultiplayerGameSelectionWidget::sessionSelected, this,
+            [this](const QString &id) {
+              playUiSfx(UiSfx::RegionSelect);
+              if (mpLanBrowser_)
+                mpLanBrowser_->stop();
+              for (const auto &g : mpDiscoveredGames_) {
+                if (g.id == id) {
+                  if (mpJoinHostEdit_)
+                    mpJoinHostEdit_->setText(g.hostAddress.toString());
+                  if (mpJoinPortSpin_)
+                    mpJoinPortSpin_->setValue(int(g.port));
+                  statusBar()->showMessage(
+                      QStringLiteral("Selected LAN game '%1' at %2:%3 — click OK to join.")
+                          .arg(g.gameName, g.hostAddress.toString())
+                          .arg(g.port));
+                  break;
+                }
+              }
+              if (mpJoinContainer_) {
+                setActiveScreen(Screen::MultiplayerSetup, mpJoinContainer_,
+                                QStringLiteral("Magic & Mayhem • Join Multiplayer Game"));
+                if (mpJoinSetup_)
+                  mpJoinSetup_->focusFirstField();
+              }
+            });
+  }
+  if (!mpGameBrowser_->loadAssets(assetsRootQt_, error))
+    return false;
+  mpDiscoveredGames_.clear();
+  (void)mpGameBrowser_->setSessions({});
+
+  if (!mpLanBrowser_) {
+    mpLanBrowser_ = std::make_unique<mnm::net::QtLanDiscoveryBrowser>(this);
+    connect(mpLanBrowser_.get(), &mnm::net::QtLanDiscoveryBrowser::gamesChanged, this,
+            [this](const QVector<mnm::net::LanDiscoveredGame> &games) {
+              mpDiscoveredGames_ = games;
+              if (!mpGameBrowser_)
+                return;
+              QVector<MultiplayerGameSelectionWidget::Session> rows;
+              rows.reserve(games.size());
+              for (const auto &g : games) {
+                rows.push_back({g.id, g.displayLabel()});
+              }
+              (void)mpGameBrowser_->setSessions(rows, mpGameBrowser_->selectedSessionId());
+              statusBar()->showMessage(
+                  games.isEmpty()
+                      ? QStringLiteral("Scanning LAN (UDP %1) — no games found yet...")
+                            .arg(mnm::net::kDefaultLanDiscoveryPort)
+                      : QStringLiteral("Found %1 LAN game(s). Select one and click OK.")
+                            .arg(games.size()));
+            });
+  }
+  (void)mpLanBrowser_->start(mnm::net::kDefaultLanDiscoveryPort);
+
+  setActiveScreen(Screen::MultiplayerSetup, mpGameBrowser_,
+                  QStringLiteral("Magic & Mayhem • Browse LAN Games"));
+  mpGameBrowser_->focusSelection();
+  statusBar()->showMessage(
+      QStringLiteral("Scanning local network for hosted & dedicated lobbies (UDP %1)...")
+          .arg(mnm::net::kDefaultLanDiscoveryPort));
+  return true;
 }
 
 bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
@@ -753,6 +871,7 @@ bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
               setActiveScreen(Screen::MultiplayerLobby, mpHostLobby_,
                               QStringLiteral("Magic & Mayhem • Multiplayer Lobby (Host)"));
               mpHostLobby_->focusFirstControl();
+              refreshMultiplayerLanBeacon();
               const QString shownAddr =
                   (bindAddr == QHostAddress::AnyIPv4) ? detectLanIpv4Address() : bindChoice;
               statusBar()->showMessage(
@@ -810,6 +929,19 @@ bool PureNativeCampaignWindow::openMultiplayerJoin(QString *error) {
     mpJoinPortSpin_->setRange(1024, 65535);
     mpJoinPortSpin_->setValue(int(kDefaultMpTcpPort));
     barLayout->addWidget(mpJoinPortSpin_);
+    auto *browseLanBtn = new QPushButton(QStringLiteral("Browse LAN..."), bar);
+    browseLanBtn->setObjectName(QStringLiteral("mpJoinBrowseLanButton"));
+    browseLanBtn->setStyleSheet(QStringLiteral(
+        "QPushButton { background: #2d2115; color: #f7e6bf; border: 1px solid #9f804c; "
+        "border-radius: 3px; padding: 2px 10px; font-size: 11px; font-weight: 600; }"
+        "QPushButton:hover { background: #3e2e1d; border-color: #d6b267; }"));
+    barLayout->addWidget(browseLanBtn);
+    connect(browseLanBtn, &QPushButton::clicked, this, [this] {
+      playUiSfx(UiSfx::Click);
+      QString err;
+      if (!openMultiplayerLanBrowser(&err))
+        statusBar()->showMessage(QStringLiteral("LAN browser failed: %1").arg(err));
+    });
     barLayout->addStretch(1);
     root->addWidget(bar);
 
@@ -950,7 +1082,7 @@ bool PureNativeCampaignWindow::openMultiplayerJoin(QString *error) {
                       });
               connect(mpPeerClient_.get(), &mnm::net::QtLockstepPeerClient::slotAssigned, this,
                       [this](quint8 assignedSlot) {
-                        mpLocalSlot_ = std::clamp(int(assignedSlot) - 1, 1, 3);
+                        mpLocalSlot_ = std::clamp(int(assignedSlot) - 1, 0, 3);
                         if (mpJoinLobby_) {
                           auto lobby = mpJoinLobby_->lobby();
                           lobby.localSlot = mpLocalSlot_;
@@ -1138,12 +1270,16 @@ void PureNativeCampaignWindow::returnToMultiplayerLobby() {
     mpHostServer_->resetForNewMatch();
     syncMultiplayerAiSlots();
     broadcastMultiplayerLobbyState(QStringLiteral("rematch"));
+    refreshMultiplayerLanBeacon();
     setActiveScreen(Screen::MultiplayerLobby, mpHostLobby_,
                     QStringLiteral("Magic & Mayhem • Multiplayer Lobby (Host)"));
     mpHostLobby_->focusFirstControl();
     statusBar()->showMessage(
         QStringLiteral("Returned to Host Lobby — ready for rematch (seed %1).").arg(mpBattleSeed_));
   } else if (mpJoinLobby_) {
+    if (mpPeerClient_ && mpPeerClient_->isConnected()) {
+      (void)mpPeerClient_->sendSessionControl("{\"k\":\"rematch\"}");
+    }
     setActiveScreen(Screen::MultiplayerLobby, mpJoinLobby_,
                     QStringLiteral("Magic & Mayhem • Multiplayer Lobby (Guest)"));
     mpJoinLobby_->focusFirstControl();
@@ -1199,6 +1335,8 @@ void PureNativeCampaignWindow::broadcastMultiplayerLobbyState(const QString &kin
   const QByteArray compact = QJsonDocument(obj).toJson(QJsonDocument::Compact);
   (void)mpHostServer_->broadcastSessionControl(
       std::string_view(compact.constData(), std::size_t(compact.size())));
+  if (kind == QStringLiteral("sync"))
+    refreshMultiplayerLanBeacon();
 }
 
 void PureNativeCampaignWindow::applyMultiplayerLobbyControl(const QString &jsonText) {
@@ -1266,7 +1404,7 @@ void PureNativeCampaignWindow::applyMultiplayerLobbyControl(const QString &jsonT
       lobby.players[i] = MultiplayerLobbyWidget::Player{};
     }
   }
-  lobby.localSlot = std::clamp(mpLocalSlot_, 1, 3);
+  lobby.localSlot = std::clamp(mpLocalSlot_, 0, 3);
   mpJoinLobby_->setLobby(lobby);
   mpStartLobby_ = lobby;
 
@@ -1319,6 +1457,8 @@ void PureNativeCampaignWindow::launchMultiplayerBattleFromLobby() {
   spellboxMultiplayerMode_ = false;
   if (mpSpellboxCountdownTimer_)
     mpSpellboxCountdownTimer_->stop();
+  if (mpLanBroadcaster_)
+    mpLanBroadcaster_->stop();
   (void)mpPeerClient_->setDelayFrames(mpDelayFrames_);
   const auto &lobby = mpIsHost_ ? (mpHostLobby_ ? mpHostLobby_->lobby() : mpStartLobby_)
                                 : mpStartLobby_;

@@ -20,10 +20,14 @@ add_library(mnm-lockstep-core STATIC
 target_include_directories(mnm-lockstep-core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/../../game")
 target_compile_options(mnm-lockstep-core PRIVATE -Wall -Wextra -Werror -pedantic)
 
-# Cross-platform Qt6::Network UDP/TCP adapter over versioned MNL1 wire framing.
+# Cross-platform Qt6::Network UDP/TCP/Hybrid adapter, LAN discovery & dedicated lobby server.
 add_library(mnm-qt-lockstep-transport STATIC
     lockstep_transport.cpp
-    lockstep_transport.hpp)
+    lockstep_transport.hpp
+    lan_discovery.cpp
+    lan_discovery.hpp
+    dedicated_server.cpp
+    dedicated_server.hpp)
 target_include_directories(mnm-qt-lockstep-transport PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(mnm-qt-lockstep-transport PUBLIC QT_NO_KEYWORDS)
 target_link_libraries(mnm-qt-lockstep-transport PUBLIC mnm-lockstep-core Qt6::Core Qt6::Network)
@@ -33,6 +37,11 @@ target_compile_options(mnm-qt-lockstep-transport PRIVATE -Wall -Wextra -Werror -
 add_executable(mnm-lockstep-peer lockstep_peer_main.cpp)
 target_link_libraries(mnm-lockstep-peer PRIVATE mnm-qt-lockstep-transport)
 target_compile_options(mnm-lockstep-peer PRIVATE -Wall -Wextra -Werror -pedantic)
+
+# Persistent standalone dedicated lobby + lockstep server (Hybrid TCP+UDP + LAN beacon).
+add_executable(mnm-dedicated-server dedicated_server_main.cpp)
+target_link_libraries(mnm-dedicated-server PRIVATE mnm-qt-lockstep-transport)
+target_compile_options(mnm-dedicated-server PRIVATE -Wall -Wextra -Werror -pedantic)
 
 include(CTest)
 if(BUILD_TESTING)

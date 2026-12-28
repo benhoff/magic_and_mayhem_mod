@@ -8,6 +8,7 @@
 #include "main_menu_widget.hpp"
 #include "map_selection_widget.hpp"
 #include "mini_menu_widget.hpp"
+#include "multiplayer_game_selection_widget.hpp"
 #include "multiplayer_lobby_widget.hpp"
 #include "multiplayer_setup_widget.hpp"
 #include "native_confirm_modal.hpp"
@@ -39,6 +40,9 @@
 #include <vector>
 
 namespace mnm::net {
+struct LanDiscoveredGame;
+class QtLanDiscoveryBroadcaster;
+class QtLanDiscoveryBrowser;
 class QtLockstepHostServer;
 class QtLockstepPeerClient;
 } // namespace mnm::net
@@ -164,6 +168,7 @@ public:
   bool openQuickBattleMenu(QString *error = nullptr);
   bool openMultiplayerCreate(QString *error = nullptr);
   bool openMultiplayerJoin(QString *error = nullptr);
+  bool openMultiplayerLanBrowser(QString *error = nullptr);
   bool openMultiplayerSpellbox(QString *error = nullptr);
   void returnToMultiplayerLobby();
   bool openQuickBattleSetup(QString *error = nullptr);
@@ -251,6 +256,7 @@ private:
   void showQuickBattleResult(bool victory, std::uint32_t ticksElapsed);
   void ensureMultiplayerLobbyBar();
   void syncMultiplayerAiSlots();
+  void refreshMultiplayerLanBeacon();
   void teardownMultiplayerSession();
   void broadcastMultiplayerLobbyState(const QString &kind);
   void broadcastMultiplayerLoadout(int slot);
@@ -335,6 +341,10 @@ private:
   QSpinBox *mpJoinPortSpin_ = nullptr;
   MultiplayerLobbyWidget *mpHostLobby_ = nullptr;
   MultiplayerLobbyWidget *mpJoinLobby_ = nullptr;
+  MultiplayerGameSelectionWidget *mpGameBrowser_ = nullptr;
+  QVector<mnm::net::LanDiscoveredGame> mpDiscoveredGames_;
+  std::unique_ptr<mnm::net::QtLanDiscoveryBroadcaster> mpLanBroadcaster_;
+  std::unique_ptr<mnm::net::QtLanDiscoveryBrowser> mpLanBrowser_;
   QWidget *mpLobbyBar_ = nullptr;
   QLabel *mpLobbyAiLabel_ = nullptr;
   QSpinBox *mpLobbyAiSpin_ = nullptr;

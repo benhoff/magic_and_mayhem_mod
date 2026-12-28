@@ -1,0 +1,113 @@
+// Persistent standalone dedicated lobby + lockstep server for Magic & Mayhem (1998).
+// Accepts mnm-native GUI clients ("Join Multiplayer Game") and headless peers over
+// Hybrid TCP control + token-authenticated UDP fast-path (with automatic TCP fallback).
+
+#include "dedicated_server.hpp"
+
+#include <QCommandLineParser>
+#include <QCoreApplication>
+#include <QHostAddress>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTimer>
+
+#include <algorithm>
+#include <cstdint>
+#include <iostream>
+#include <string>
+
+int main(int argc, char** argv) {
+    QCoreApplication app(argc, argv);
+    QCommandLineParser parser;
+    parser.setApplicationDescription(
+        "Magic & Mayhem standalone dedicated lobby & lockstep server (Hybrid TCP+UDP)");
+    parser.addHelpOption();
+    parser.addOption({"host", "Bind IP address (default 0.0.0.0)", "ip", "0.0.0.0"});
+    parser.addOption({"port", "TCP/UDP port (default 27960, 0 for ephemeral)", "port", "27960"});
+    parser.addOption({"name", "Lobby game name", "name", "Magic & Mayhem Dedicated"});
+    parser.addOption({"map-id", "Map ID (e.g. celtic-forest)", "id", "celtic-forest"});
+    parser.addOption({"map-name", "Map display name", "name", "Celtic Forest"});
+    parser.addOption({"max-players", "Max human slots (2..4)", "n", "4"});
+    parser.addOption({"ai", "AI filler wizards (0..3)", "n", "0"});
+    parser.addOption({"teams", "ffa or 2v2", "mode", "ffa"});
+    parser.addOption({"sp1", "Enable UK SP1 balance ruleset"});
+    parser.addOption({"seed", "Initial battle RNG seed", "seed", "2026"});
+    parser.addOption({"discovery-port", "LAN UDP beacon port (0 disables)", "port", "27961"});
+    parser.addOption({"inactivity-ms", "Peer inactivity timeout ms (0 disables)", "ms", "15000"});
+    parser.addOption({"wan-latency-ms", "Simulated WAN one-way latency ms", "ms", "0"});
+    parser.addOption({"wan-jitter-ms", "Simulated WAN +/- jitter ms", "ms", "0"});
+    parser.addOption({"wan-udp-loss-pct", "Simulated WAN UDP packet loss %", "pct", "0"});
+    parser.addOption({"wan-udp-reorder-pct", "Simulated WAN UDP reorder %", "pct", "0"});
+    parser.addOption({"timeout-ms", "Auto-exit timeout ms (0 runs persistently)", "ms", "0"});
+    parser.process(app);
+
+    mnm::net::DedicatedServerConfig cfg;
+    const QString hostStr = parser.value("host").trimmed();
+    if (hostStr == QStringLiteral("0.0.0.0") || hostStr.isEmpty()) {
+        cfg.bindAddress = QHostAddress::AnyIPv4;
+    } else {
+        QHostAddress parsed(hostStr);
+        cfg.bindAddress = parsed.isNull() ? QHostAddress::AnyIPv4 : parsed;
+    }
+    cfg.port = static_cast<std::uint16_t>(parser.value("port").toUInt());
+    cfg.gameName = parser.value("name");
+    cfg.mapId = parser.value("map-id");
+    cfg.mapName = parser.value("map-name");
+    cfg.maxPlayers = static_cast<std::uint8_t>(std::clamp(parser.value("max-players").toInt(), 2, 4));
+    cfg.aiFillers = std::clamp(parser.value("ai").toInt(), 0, 3);
+    cfg.teamMode = (parser.value("teams").toLower() == QStringLiteral("2v2")) ? 1 : 0;
+    cfg.sp1Balance = parser.isSet("sp1");
+    cfg.initialSeed = std::max<std::uint32_t>(1u, parser.value("seed").toUInt());
+    cfg.lanDiscoveryPort = static_cast<std::uint16_t>(parser.value("discovery-port").toUInt());
+    cfg.inactivityTimeoutMs = parser.value("inactivity-ms").toUInt();
+
+    const std::uint32_t wanLat = parser.value("wan-latency-ms").toUInt();
+    const std::uint32_t wanJit = parser.value("wan-jitter-ms").toUInt();
+    const double wanLoss = parser.value("wan-udp-loss-pct").toDouble();
+    const double wanReord = parser.value("wan-udp-reorder-pct").toDouble();
+    if (wanLat > 0u || wanJit > 0u || wanLoss > 0.0 || wanReord > 0.0) {
+        cfg.wanImpairment.enabled = true;
+        cfg.wanImpairment.baseLatencyMs = wanLat;
+        cfg.wanImpairment.jitterMs = wanJit;
+        cfg.wanImpairment.udpPacketLossPct = wanLoss;
+        cfg.wanImpairment.udpReorderPct = wanReord;
+    }
+
+    mnm::net::QtDedicatedLobbyServer server(cfg);
+    QObject::connect(&server, &mnm::net::QtDedicatedLobbyServer::logMessage, &app,
+                     [](const QString& line) {
+                         std::cerr << "[mnm-dedicated-server] " << line.toStdString() << std::endl;
+                     });
+
+    std::string err;
+    if (!server.start(&err)) {
+        std::cerr << "Failed to start mnm-dedicated-server: " << err << "\n";
+        return 2;
+    }
+
+    std::cout << "READY port=" << server.listenPort()
+              << " udp=" << (server.isHybridUdpListening() ? 1 : 0)
+              << " discovery=" << cfg.lanDiscoveryPort << std::endl;
+
+    const int timeoutMs = parser.value("timeout-ms").toInt();
+    if (timeoutMs > 0) {
+        QTimer::singleShot(timeoutMs, &app, &QCoreApplication::quit);
+    }
+
+    const int rc = app.exec();
+    QJsonObject report;
+    report["role"] = "dedicated_server";
+    report["port"] = static_cast<int>(server.listenPort());
+    report["matches_started"] = static_cast<qint64>(server.matchesStarted());
+    report["rx_packets"] = static_cast<qint64>(server.transport().stats().rxPackets);
+    report["tx_packets"] = static_cast<qint64>(server.transport().stats().txPackets);
+    report["udp_tx_packets"] = static_cast<qint64>(server.transport().stats().udpTxPackets);
+    report["tcp_tx_packets"] = static_cast<qint64>(server.transport().stats().tcpTxPackets);
+    report["dropped_injected"] =
+        static_cast<qint64>(server.transport().stats().droppedInjectedPackets);
+    report["rejected_packets"] = static_cast<qint64>(server.transport().stats().rejectedPackets);
+    std::cout << "REPORT "
+              << QString::fromUtf8(QJsonDocument(report).toJson(QJsonDocument::Compact)).toStdString()
+              << std::endl;
+    return rc;
+}

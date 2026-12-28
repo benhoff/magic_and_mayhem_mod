@@ -146,6 +146,7 @@ int runHost(QCoreApplication& app,
             std::optional<std::uint32_t> dropFrame,
             std::uint8_t dropPeer,
             const std::vector<std::pair<std::uint32_t, std::uint8_t>>& dropSchedule,
+            const LockstepWanImpairmentConfig& wan,
             int timeoutMs) {
     QtLockstepHostServer server(mode);
     for (int s = 1; s <= peerCount; ++s) {
@@ -157,6 +158,9 @@ int runHost(QCoreApplication& app,
         faults.dropPeerSlot = dropPeer;
         faults.dropSchedule = dropSchedule;
         server.setFaultConfig(faults);
+    }
+    if (wan.enabled) {
+        server.setWanImpairment(wan);
     }
 
     std::string err;
@@ -418,6 +422,11 @@ int main(int argc, char** argv) {
     parser.addOption({"drop-frame", "inject drop of authoritative frame N (host)", "frame", "-1"});
     parser.addOption({"drop-peer", "peer slot to drop frame for (host)", "slot", "2"});
     parser.addOption({"drop-spec", "comma-separated frame:peer drops (host)", "spec", ""});
+    parser.addOption({"wan-latency-ms", "WAN one-way latency ms (host)", "ms", "0"});
+    parser.addOption({"wan-jitter-ms", "WAN +/- jitter ms (host)", "ms", "0"});
+    parser.addOption({"wan-udp-loss-pct", "WAN UDP packet loss % (host)", "pct", "0"});
+    parser.addOption({"wan-udp-reorder-pct", "WAN UDP reorder % (host)", "pct", "0"});
+    parser.addOption({"wan-seed", "WAN PRNG seed (host)", "seed", "20261228"});
     parser.addOption({"corrupt-prng-frame", "corrupt PRNG word on frame N (peer)", "frame", "-1"});
     parser.addOption({"disconnect-frame", "cleanly disconnect at frame N (peer)", "frame", "-1"});
     parser.addOption({"crash-frame", "abruptly close socket at frame N (peer)", "frame", "-1"});
@@ -442,7 +451,16 @@ int main(int argc, char** argv) {
             (dropFrameVal >= 0) ? std::optional<std::uint32_t>(static_cast<std::uint32_t>(dropFrameVal))
                                 : std::nullopt;
         const auto dropSchedule = parseDropSpec(parser.value("drop-spec"));
-        return runHost(app, mode, addr, port, peers, dropFrame, dropPeer, dropSchedule, timeoutMs);
+        LockstepWanImpairmentConfig wan;
+        wan.baseLatencyMs = parser.value("wan-latency-ms").toUInt();
+        wan.jitterMs = parser.value("wan-jitter-ms").toUInt();
+        wan.udpPacketLossPct = parser.value("wan-udp-loss-pct").toDouble();
+        wan.udpReorderPct = parser.value("wan-udp-reorder-pct").toDouble();
+        wan.seed = parser.value("wan-seed").toUInt();
+        wan.enabled = (wan.baseLatencyMs > 0u || wan.jitterMs > 0u ||
+                       wan.udpPacketLossPct > 0.0 || wan.udpReorderPct > 0.0);
+        return runHost(app, mode, addr, port, peers, dropFrame, dropPeer, dropSchedule, wan,
+                       timeoutMs);
     }
 
     const auto slot = static_cast<std::uint8_t>(parser.value("slot").toUInt());

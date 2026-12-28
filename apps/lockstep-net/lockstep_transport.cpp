@@ -179,6 +179,45 @@ void QtLockstepHostServer::setFaultConfig(const LockstepHostFaultConfig& faults)
     droppedScheduledKeys_.clear();
 }
 
+void QtLockstepHostServer::setWanImpairment(const LockstepWanImpairmentConfig& wan) {
+    wanImpairment_ = wan;
+    wanPrngState_ =
+        (static_cast<std::uint64_t>(wan.seed) << 32u) ^ 0x9e3779b97f4a7c15ULL;
+    if (wanPrngState_ == 0u) {
+        wanPrngState_ = 0x51a7beef12345678ULL;
+    }
+    wanTcpNextDeliverMs_.clear();
+}
+
+std::uint64_t QtLockstepHostServer::nextWanPrng() {
+    std::uint64_t z = (wanPrngState_ += 0x9e3779b97f4a7c15ULL);
+    z = (z ^ (z >> 30u)) * 0xbf58476d1ce4e5b9ULL;
+    z = (z ^ (z >> 27u)) * 0x94d049bb133111ebULL;
+    return z ^ (z >> 31u);
+}
+
+double QtLockstepHostServer::nextWanUnit() {
+    return static_cast<double>(nextWanPrng() >> 11u) * (1.0 / 9007199254740992.0);
+}
+
+std::uint32_t QtLockstepHostServer::sampleWanDelayMs(bool allowReorder) {
+    if (!wanImpairment_.enabled) {
+        return 0u;
+    }
+    std::int64_t d = static_cast<std::int64_t>(wanImpairment_.baseLatencyMs);
+    if (wanImpairment_.jitterMs > 0u) {
+        const std::int64_t j = static_cast<std::int64_t>(wanImpairment_.jitterMs);
+        const std::int64_t span = 2 * j + 1;
+        const std::int64_t offset = static_cast<std::int64_t>(nextWanPrng() % static_cast<std::uint64_t>(span)) - j;
+        d += offset;
+    }
+    if (allowReorder && wanImpairment_.udpReorderPct > 0.0 &&
+        nextWanUnit() * 100.0 < wanImpairment_.udpReorderPct) {
+        d += static_cast<std::int64_t>(std::max<std::uint32_t>(15u, wanImpairment_.jitterMs + 20u));
+    }
+    return static_cast<std::uint32_t>(std::max<std::int64_t>(0, d));
+}
+
 void QtLockstepHostServer::setPeerInactivityTimeoutMs(std::uint32_t timeoutMs) {
     inactivityTimeoutMs_ = timeoutMs;
     if (!isListening()) {
@@ -252,6 +291,8 @@ bool QtLockstepHostServer::startListening(const QHostAddress& address,
 }
 
 void QtLockstepHostServer::stop() {
+    ++wanGeneration_;
+    wanTcpNextDeliverMs_.clear();
     inactivityTimer_.stop();
     hybridUdpListening_ = false;
     if (udpSocket_) {
@@ -792,6 +833,9 @@ void QtLockstepHostServer::handleIncomingPacket(const Pe32LockstepPacket& packet
             (void)sendPacketToPeer(effectivePacket.senderSlot, waitPkt, /*isResendReply=*/true);
         }
     }
+    if (!wasStarted && host_.sessionStarted()) {
+        Q_EMIT aboutToStartSession();
+    }
     for (auto& out : outPackets) {
         if (isResend) {
             sendPacketToPeer(effectivePacket.senderSlot, out, /*isResendReply=*/true);
@@ -843,11 +887,35 @@ bool QtLockstepHostServer::sendUdpPacketToEndpoint(const UdpEndpoint& ep,
     if (mode_ == LockstepNetMode::Hybrid && hybridUdpDropAll_) {
         return true;
     }
+    if (wanImpairment_.enabled && wanImpairment_.udpPacketLossPct > 0.0 &&
+        nextWanUnit() * 100.0 < wanImpairment_.udpPacketLossPct) {
+        ++stats_.droppedInjectedPackets;
+        return true;
+    }
     std::vector<std::uint8_t> bytes;
     std::string err;
     if (!encodeLockstepPacket(packet, bytes, &err)) {
         Q_EMIT errorOccurred(QString::fromStdString(err));
         return false;
+    }
+    ++stats_.txPackets;
+    ++stats_.udpTxPackets;
+    const std::uint32_t delayMs = sampleWanDelayMs(/*allowReorder=*/true);
+    if (delayMs > 0u) {
+        const std::uint64_t gen = wanGeneration_;
+        QByteArray payload(reinterpret_cast<const char*>(bytes.data()),
+                           static_cast<qsizetype>(bytes.size()));
+        QTimer::singleShot(static_cast<int>(delayMs), this,
+                           [this, gen, ep, payload = std::move(payload)]() {
+                               if (gen != wanGeneration_ || !udpSocket_) {
+                                   return;
+                               }
+                               if (mode_ == LockstepNetMode::Hybrid && hybridUdpDropAll_) {
+                                   return;
+                               }
+                               (void)udpSocket_->writeDatagram(payload, ep.address, ep.port);
+                           });
+        return true;
     }
     const qint64 written = udpSocket_->writeDatagram(
         reinterpret_cast<const char*>(bytes.data()), static_cast<qint64>(bytes.size()),
@@ -856,8 +924,6 @@ bool QtLockstepHostServer::sendUdpPacketToEndpoint(const UdpEndpoint& ep,
         Q_EMIT errorOccurred(udpSocket_->errorString());
         return false;
     }
-    ++stats_.txPackets;
-    ++stats_.udpTxPackets;
     return true;
 }
 
@@ -875,6 +941,31 @@ bool QtLockstepHostServer::sendTcpPacketToPeer(std::uint8_t peerSlot,
         Q_EMIT errorOccurred(QString::fromStdString(err));
         return false;
     }
+    ++stats_.txPackets;
+    ++stats_.tcpTxPackets;
+    if (wanImpairment_.enabled) {
+        const std::uint32_t delayMs = sampleWanDelayMs(/*allowReorder=*/false);
+        const qint64 now = serverClock_.elapsed();
+        const qint64 deliverAt =
+            std::max<qint64>(now + static_cast<qint64>(delayMs), wanTcpNextDeliverMs_[peerSlot]);
+        wanTcpNextDeliverMs_[peerSlot] = deliverAt;
+        const qint64 effDelay = std::max<qint64>(0, deliverAt - now);
+        if (effDelay > 0) {
+            const std::uint64_t gen = wanGeneration_;
+            QTimer::singleShot(static_cast<int>(effDelay), this,
+                               [this, gen, sock, framed = std::move(framed)]() {
+                                   if (gen != wanGeneration_ || !sock ||
+                                       sock->state() != QAbstractSocket::ConnectedState) {
+                                       return;
+                                   }
+                                   (void)sock->write(framed);
+                                   if (sock && sock->state() == QAbstractSocket::ConnectedState) {
+                                       sock->flush();
+                                   }
+                               });
+            return true;
+        }
+    }
     const qint64 written = sock->write(framed);
     if (sock && sock->state() == QAbstractSocket::ConnectedState) {
         sock->flush();
@@ -883,8 +974,6 @@ bool QtLockstepHostServer::sendTcpPacketToPeer(std::uint8_t peerSlot,
         Q_EMIT errorOccurred(sock ? sock->errorString() : QStringLiteral("TCP socket closed"));
         return false;
     }
-    ++stats_.txPackets;
-    ++stats_.tcpTxPackets;
     return true;
 }
 

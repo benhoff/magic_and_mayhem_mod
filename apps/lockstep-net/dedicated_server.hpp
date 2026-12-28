@@ -1,0 +1,115 @@
+#pragma once
+
+#include "lan_discovery.hpp"
+#include "lockstep_transport.hpp"
+
+#include <QHostAddress>
+#include <QObject>
+#include <QString>
+
+#include <array>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <set>
+#include <string>
+
+namespace mnm::net {
+
+inline constexpr int kDedicatedLobbyProtocolVersion = 3;
+
+struct DedicatedServerConfig {
+    QHostAddress bindAddress = QHostAddress::AnyIPv4;
+    std::uint16_t port = 27960u;
+    std::uint8_t maxPlayers = 4u; // 2..4
+    QString gameName = QStringLiteral("Magic & Mayhem Dedicated");
+    QString mapId = QStringLiteral("celtic-forest");
+    QString mapName = QStringLiteral("Celtic Forest");
+    QString mapChecksum; // Optional precomputed 16-hex checksum (empty skips mismatch check)
+    bool sp1Balance = false;
+    int aiFillers = 0; // 0..3
+    int teamMode = 0;  // 0 = Free-For-All, 1 = Two Teams (2v2)
+    std::uint32_t initialSeed = 2026u;
+    std::uint16_t lanDiscoveryPort = kDefaultLanDiscoveryPort; // 0 disables LAN beacon
+    std::uint32_t inactivityTimeoutMs = kDefaultPeerInactivityTimeoutMs;
+    LockstepNetMode netMode = LockstepNetMode::Hybrid;
+    LockstepWanImpairmentConfig wanImpairment{};
+    std::array<int, 13> ruleValues{150, 400, 8, 30, 3, 3, 3, 0, 1, 4, 5, 5, 12};
+};
+
+// Persistent headless authoritative lobby + lockstep server compatible with
+// mnm-native GUI clients ("Join Multiplayer Game") and headless peers.
+class QtDedicatedLobbyServer final : public QObject {
+    Q_OBJECT
+
+public:
+    explicit QtDedicatedLobbyServer(DedicatedServerConfig config = {},
+                                    QObject* parent = nullptr);
+    ~QtDedicatedLobbyServer() override;
+
+    bool start(std::string* error = nullptr);
+    void stop();
+
+    bool isListening() const { return server_.isListening(); }
+    std::uint16_t listenPort() const { return server_.listenPort(); }
+    bool isHybridUdpListening() const { return server_.isHybridUdpListening(); }
+    std::uint32_t currentSeed() const { return seed_; }
+    std::uint64_t matchesStarted() const { return matchesStarted_; }
+    std::int32_t currentDelayFrames() const { return delayFrames_; }
+    int connectedHumanCount() const;
+
+    void setWanImpairment(const LockstepWanImpairmentConfig& wan) {
+        server_.setWanImpairment(wan);
+    }
+    void setFaultConfig(const LockstepHostFaultConfig& faults) {
+        server_.setFaultConfig(faults);
+    }
+
+    QtLockstepHostServer& transport() { return server_; }
+    const QtLockstepHostServer& transport() const { return server_; }
+
+Q_SIGNALS:
+    void playerJoined(quint8 peerSlot, const QString& name);
+    void playerLeft(quint8 peerSlot);
+    void matchStarted(quint64 matchNumber, quint32 seed, qint32 delayFrames);
+    void lobbyResetForRematch(quint32 nextSeed);
+    void logMessage(const QString& line);
+
+private Q_SLOTS:
+    void onPeerSessionSetup(quint8 peerSlot, const QString& peerName);
+    void onPeerSessionControl(quint8 peerSlot, const QString& jsonText);
+    void onPeerRttUpdated(quint8 peerSlot, quint32 rttMs);
+    void onPeerLobbyReady(quint8 peerSlot, const QString& peerName);
+    void onPeerDisconnected(quint8 peerSlot);
+    void onAboutToStartSession();
+    void onSessionStarted();
+
+private:
+    struct SlotState {
+        bool active = false;
+        bool human = false;
+        QString name;
+        int portraitIndex = 0;
+        int colourIndex = 0;
+        int handicap = 0;
+        std::optional<std::array<int, 63>> loadout;
+    };
+
+    void syncAiFillers();
+    void broadcastLobbyState(const QString& kind);
+    void broadcastLoadout(int slotIdx);
+    void refreshLanBeacon();
+    void resetLobbyForNextMatch(bool notifyPeers);
+
+    DedicatedServerConfig config_;
+    QtLockstepHostServer server_;
+    QtLanDiscoveryBroadcaster lanBeacon_;
+    std::array<SlotState, 4> slots_{};
+    std::set<std::uint8_t> readyPeers_;
+    std::uint32_t seed_ = 2026u;
+    std::int32_t delayFrames_ = 3;
+    std::uint64_t matchesStarted_ = 0;
+    bool inMatch_ = false;
+};
+
+} // namespace mnm::net

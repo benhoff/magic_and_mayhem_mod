@@ -47,6 +47,10 @@ option(MNM_EXPERIMENTAL_MINI_MENUS "Enable unvalidated Mini Menu integration for
 add_library(mnm-qt-lockstep-transport STATIC
     ../lockstep-net/lockstep_transport.cpp
     ../lockstep-net/lockstep_transport.hpp
+    ../lockstep-net/lan_discovery.cpp
+    ../lockstep-net/lan_discovery.hpp
+    ../lockstep-net/dedicated_server.cpp
+    ../lockstep-net/dedicated_server.hpp
     ../../game/simulation/pe32_lockstep.cpp)
 set_target_properties(mnm-qt-lockstep-transport PROPERTIES AUTOMOC ON)
 target_include_directories(mnm-qt-lockstep-transport PUBLIC
@@ -191,6 +195,10 @@ if(BUILD_TESTING)
         ../../tests/native-mp-allmaps-lockstep-soak-test.cpp
         ../lockstep-net/lockstep_transport.cpp
         ../lockstep-net/lockstep_transport.hpp
+        ../lockstep-net/lan_discovery.cpp
+        ../lockstep-net/lan_discovery.hpp
+        ../lockstep-net/dedicated_server.cpp
+        ../lockstep-net/dedicated_server.hpp
         ../../game/simulation/pe32_lockstep.cpp)
     target_include_directories(native-mp-allmaps-lockstep-soak-test PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}"

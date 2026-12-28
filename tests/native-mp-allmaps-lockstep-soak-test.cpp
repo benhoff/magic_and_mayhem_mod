@@ -16,6 +16,7 @@
 //                2C. 4-peer 1-bit PRNG corruption negative control -> exact PE32 desync
 //                    diagnostic across all 4 real LiveSession peers.
 
+#include "dedicated_server.hpp"
 #include "lockstep_transport.hpp"
 #include "../apps/native-encounter/encounter.hpp"
 #include "../assets/scenario_script.hpp"
@@ -682,6 +683,215 @@ void subArm2RealLiveSessionTcpLockstepChaos(const fs::path& install, std::uint64
               << ms << ")\n";
 }
 
+void subArm3RealLiveSessionDedicatedHybridWan(const fs::path& install, std::uint64_t seed) {
+    const auto t0 = std::chrono::steady_clock::now();
+    const auto wizPaths = installedQuickBattleWizardPaths(install);
+    require(wizPaths.size() >= 2u, "Need at least 2 installed .wzd files for Sub-arm 3");
+
+    enc::RealmBattleRequest req;
+    req.realm = "Multiplayer";
+    req.regionId = 44u;
+    req.regionSeed = static_cast<std::uint32_t>(seed + 777u);
+    req.summonRoster = enc::allCreatureSpecies();
+    req.poolCapacity = 96u;
+    req.startingMana = 300u;
+    req.powerPointsOnly = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = false;
+    req.quickBattleNoInitialGuards = true;
+    req.quickBattleHealth = 400u;
+    req.quickBattleControlLimit = 12u;
+    req.quickBattleLives = 1u;
+    req.quickBattleGameTime = 15u;
+    req.quickBattlePlacesOfPower = 4u;
+    req.quickBattleManaSprites = 6u;
+    req.quickBattleArtefacts = 4u;
+    req.talismans = {2u, 2u, 2u};
+    req.grantIngredients = {1u, 3u, 4u, 7u};
+    req.extraSpells = {1u, 3u, 71u, 72u};
+    for (unsigned w = 0u; w < 2u; ++w) {
+        req.wizards.push_back({wizPaths[w], w, /*human=*/true, /*useAuthenticSpellbook=*/false});
+        req.wizardDisplayNames.push_back("WanPeer" + std::to_string(w + 1u));
+    }
+
+    const auto batBytes = enc::loadRealmBattleInputs(install, req);
+    const auto profile = enc::decodeInputs(batBytes);
+    auto rt = enc::runtime(profile);
+
+    net::DedicatedServerConfig dcfg;
+    dcfg.bindAddress = QHostAddress::LocalHost;
+    dcfg.port = 0;
+    dcfg.maxPlayers = 4;
+    dcfg.gameName = QStringLiteral("WAN Soak Dedicated");
+    dcfg.lanDiscoveryPort = 0; // avoid LAN port contention in test
+    dcfg.netMode = net::LockstepNetMode::Hybrid;
+    dcfg.wanImpairment.enabled = true;
+    dcfg.wanImpairment.baseLatencyMs = 35u;
+    dcfg.wanImpairment.jitterMs = 15u;
+    dcfg.wanImpairment.udpPacketLossPct = 6.0;
+    dcfg.wanImpairment.udpReorderPct = 12.0;
+    dcfg.wanImpairment.seed = static_cast<std::uint32_t>(seed ^ 0x55aa1234u);
+
+    net::QtDedicatedLobbyServer dedicated(dcfg);
+    std::string err;
+    require(dedicated.start(&err), "Sub-arm 3 dedicated start: " + err);
+    require(dedicated.isHybridUdpListening(), "Sub-arm 3 dedicated Hybrid UDP active");
+
+    game::Pe32NetworkConfig cfg;
+    cfg.messageDelayFramesNet = net::recommendedLockstepDelayFramesForRttMs(70u);
+    cfg.messageResendDelayMs = 140;
+    const unsigned simSeed = static_cast<unsigned>(seed + 9999u);
+
+    std::vector<std::unique_ptr<cs::LiveSession>> lives;
+    std::vector<std::unique_ptr<net::QtLockstepPeerClient>> clients;
+    for (int i = 0; i < 2; ++i) {
+        lives.push_back(std::make_unique<cs::LiveSession>(rt, simSeed));
+        auto c = std::make_unique<net::QtLockstepPeerClient>(
+            0u, net::LockstepNetMode::Hybrid, game::Pe32LockstepTransport::TcpIp, cfg);
+        c->setHybridUdpFallbackMs(3000u);
+        require(c->connectToHost(QHostAddress::LocalHost, dedicated.listenPort(), &err),
+                "Sub-arm 3 client connect: " + err);
+        clients.push_back(std::move(c));
+    }
+    require(waitUntil([&]() { return clients[0]->isConnected() && clients[1]->isConnected(); },
+                      5000),
+            "Sub-arm 3 both connected");
+    require(clients[0]->sendSessionSetup("WanPeer1") && clients[1]->sendSessionSetup("WanPeer2"),
+            "Sub-arm 3 setup");
+    require(waitUntil([&]() {
+                return clients[0]->peerSlot() == 1u && clients[1]->peerSlot() == 2u &&
+                       clients[0]->isUdpFastPathActive() && clients[1]->isUdpFastPathActive();
+            }, 5000),
+            "Sub-arm 3 dynamic slots + Hybrid UDP fast-path active under WAN latency");
+
+    for (auto& c : clients) {
+        c->primeInitialLookahead();
+        require(c->sendLobbyReady(), "Sub-arm 3 ready");
+    }
+    require(waitUntil([&]() {
+                return clients[0]->client().sessionStarted() &&
+                       clients[1]->client().sessionStarted();
+            }, 5000),
+            "Sub-arm 3 dedicated WAN session started");
+    require(clients[0]->sendChatMessage("Dedicated WAN Hybrid battle!"), "Sub-arm 3 chat");
+
+    const std::uint32_t kTotalFrames = 36u;
+    std::array<std::uint32_t, 2> curFrame{0u, 0u};
+    std::array<QElapsedTimer, 2> stallTimers{};
+    stallTimers[0].start();
+    stallTimers[1].start();
+
+    auto samplePrng = [](const cs::LiveSession& live) -> std::uint32_t {
+        const auto snap = game::encodeSnapshot(live.exportState());
+        return game::pe32PrngValidationWord(fnv1aBytes(snap), live.continuation().native.tick);
+    };
+
+    auto applyEv = [&](cs::LiveSession& live, const game::Pe32LockstepEvent& ev) {
+        const auto op = static_cast<game::Pe32LockstepOpcode>(ev.opcode);
+        const auto& c = live.continuation();
+        if (ev.peerSlot == 0u || !c.native.wizards) {
+            return;
+        }
+        const unsigned ownerIdx = unsigned(ev.peerSlot - 1u);
+        if (ownerIdx >= c.native.wizards->controllers.size()) {
+            return;
+        }
+        const unsigned wizSlot = c.native.wizards->controllers[ownerIdx].actor;
+        if (wizSlot >= c.world.creatures.size() || wizSlot >= c.generations.size()) {
+            return;
+        }
+        const game::Handle wizH{wizSlot, c.generations[wizSlot]};
+        if (op == game::Pe32LockstepOpcode::BattleOrderMove) {
+            const game::Point dest{ev.arg1, ev.arg2, 1};
+            try {
+                live.command(game::CreatureIntent{wizH, game::CreatureOrderKind::move, dest, {}});
+            } catch (const std::exception&) {
+            }
+        } else if (op == game::Pe32LockstepOpcode::SpellCast) {
+            game::CreatureIntent intent{wizH, game::CreatureOrderKind::cast,
+                                        game::Point{ev.arg1, ev.arg2, 1}, {}};
+            intent.spell = ev.arg0;
+            try {
+                live.command(intent);
+            } catch (const std::exception&) {
+            }
+        }
+    };
+
+    QElapsedTimer wall;
+    wall.start();
+    while (curFrame[0] < kTotalFrames || curFrame[1] < kTotalFrames) {
+        for (int i = 0; i < 2; ++i) {
+            const auto ui = static_cast<std::size_t>(i);
+            if (curFrame[ui] >= kTotalFrames) {
+                continue;
+            }
+            auto& peer = *clients[ui];
+            auto& live = *lives[ui];
+            if (peer.canAdvanceFrame(curFrame[ui])) {
+                if (curFrame[ui] == static_cast<std::uint32_t>(3 + i * 2)) {
+                    const auto& c = live.continuation();
+                    const auto wizSlot = c.native.wizards->controllers[ui].actor;
+                    const auto pos = c.world.creatures[wizSlot].ai.position;
+                    game::Pe32LockstepEvent mv;
+                    mv.opcode = static_cast<std::uint8_t>(game::Pe32LockstepOpcode::BattleOrderMove);
+                    mv.arg1 = std::max(2, pos.x + (i == 0 ? 3 : -3));
+                    mv.arg2 = std::max(2, pos.y + 2);
+                    peer.queueLocalEvent(mv);
+                } else if (curFrame[ui] == static_cast<std::uint32_t>(8 + i * 3)) {
+                    const auto& c = live.continuation();
+                    const auto wizSlot = c.native.wizards->controllers[ui].actor;
+                    const auto pos = c.world.creatures[wizSlot].ai.position;
+                    game::Pe32LockstepEvent sp;
+                    sp.opcode = static_cast<std::uint8_t>(game::Pe32LockstepOpcode::SpellCast);
+                    sp.arg0 = 1u; // summon spell
+                    sp.arg1 = std::max(2, pos.x + 2);
+                    sp.arg2 = std::max(2, pos.y + 2);
+                    peer.queueLocalEvent(sp);
+                }
+                require(peer.sendFramePacket(curFrame[ui], samplePrng(live)),
+                        "Sub-arm 3 send frame");
+                const auto rep = peer.executeFrame(curFrame[ui], [&](const game::Pe32LockstepEvent& ev) {
+                    applyEv(live, ev);
+                });
+                require(rep.status == game::Pe32FrameExecuteStatus::Executed,
+                        "Sub-arm 3 exec failed: " + rep.diagnostic);
+                (void)live.step();
+                ++curFrame[ui];
+                stallTimers[ui].restart();
+            } else {
+                peer.pollAndSendResendIfStalled(
+                    curFrame[ui], static_cast<std::uint32_t>(stallTimers[ui].elapsed()));
+            }
+        }
+        require(wall.elapsed() < 20000, "Sub-arm 3 WAN soak timed out");
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+    }
+
+    const auto snap0 = game::encodeSnapshot(lives[0]->exportState());
+    const auto snap1 = game::encodeSnapshot(lives[1]->exportState());
+    require(snap0 == snap1, "Sub-arm 3 real LiveSession WAN snapshots diverged!");
+    require(dedicated.transport().stats().droppedInjectedPackets >= 1u,
+            "Sub-arm 3 expected simulated WAN UDP drops");
+    require(dedicated.transport().host().resendReplyCount() >= 1u,
+            "Sub-arm 3 expected opcode 19 resend recovery");
+    require(waitUntil([&]() {
+                return !clients[0]->client().chatLog().empty() &&
+                       !clients[1]->client().chatLog().empty();
+            }, 2000),
+            "Sub-arm 3 TCP chat synced under WAN latency");
+
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::steady_clock::now() - t0)
+                        .count();
+    std::cout << "[Sub-arm 3] Real LiveSession Dedicated-Server Hybrid WAN soak "
+                 "(35ms+/-15ms, 6% UDP loss, 12% reorder, drops="
+              << dedicated.transport().stats().droppedInjectedPackets
+              << ", resends=" << dedicated.transport().host().resendReplyCount()
+              << ", udpTx=" << dedicated.transport().stats().udpTxPackets
+              << ") PASSED (ms=" << ms << ")\n";
+}
+
 } // namespace
 
 int main(int argc, char** argv) try {
@@ -710,6 +920,9 @@ int main(int argc, char** argv) try {
     }
     if (onlySubArm == 0 || onlySubArm == 2) {
         subArm2RealLiveSessionTcpLockstepChaos(install, seed);
+    }
+    if (onlySubArm == 0 || onlySubArm == 3) {
+        subArm3RealLiveSessionDedicatedHybridWan(install, seed);
     }
 
     const auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(
