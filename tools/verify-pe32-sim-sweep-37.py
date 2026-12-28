@@ -374,6 +374,7 @@ def evaluate_locked_extra_channels(
     compare_anim_sequences: bool = True,
     compare_sounds_2d: bool = True,
     compare_fow: bool = True,
+    require_fow_subtick_sync: bool = False,
 ) -> dict[str, Any]:
     """Compare effectPositions, animSequences, sounds2d, and FOW hashes on the AI-lock prefix [t_start+1..locked_end].
 
@@ -414,6 +415,7 @@ def evaluate_locked_extra_channels(
         compare_inventory=False,
         compare_evt=False,
         compare_fow=compare_fow,
+        require_fow_subtick_sync=require_fow_subtick_sync,
     )
     first_ep = ex_diff.get("firstEffectPosDivergence")
     first_an = ex_diff.get("firstAnimDivergence")
@@ -798,6 +800,7 @@ def process_one_region(
                 compare_anim_sequences=compare_anim_sequences,
                 compare_sounds_2d=compare_sounds_2d,
                 compare_fow=compare_fow,
+                require_fow_subtick_sync=(wine_fow_at_start is not None),
             )
             brain_res = (
                 evaluate_brain_prng(

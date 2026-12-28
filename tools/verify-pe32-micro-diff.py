@@ -2653,6 +2653,7 @@ def diff_micro_traces(
     compare_inventory: bool = False,
     compare_evt: bool = False,
     compare_fow: bool = False,
+    require_fow_subtick_sync: bool = False,
 ) -> dict:
     """Exact tick-by-tick diff pinpointing the first tick, first actor/stream, and first field divergence."""
     w_snaps = {int(s["tick"]): s for s in (wine_trace.get("simSnapshots") or [])}
@@ -3085,14 +3086,27 @@ def diff_micro_traces(
     fow_ticks_compared = 0
     w_fow_by_tick: dict[int, dict] = {}
     n_fow_by_tick: dict[int, dict] = {}
-    w_any_fx_ticks: set[int] = set()
+    # Exact Chaos.exe effects.cfg FXA entries with LightSourceDiameter > 0:
+    #   3 (Fireball/Magic Sphere, d=4), 13 (Explode, d=6), 21 (Lightning, d=10),
+    #   22 (Wizard Die, d=10), 24 (Fire ignition spawner, d=5, 12t), 36 (Meteor impact, d=4).
+    _DYNAMIC_LIGHT_EFFECT_TYPES = {3, 13, 21, 22, 24, 36}
+    w_light_fx_ticks: set[int] = set()
     if compare_fow:
         for ev in wine_trace.get("fowHashes") or []:
             w_fow_by_tick[int(ev.get("tick", 0))] = ev
         for ev in native_trace.get("fowHashes") or []:
             n_fow_by_tick[int(ev.get("tick", 0))] = ev
         for ev in wine_trace.get("effectPositions") or []:
-            w_any_fx_ticks.add(int(ev.get("tick", 0)))
+            t_ev = int(ev.get("tick", 0))
+            etype = int(ev.get("effectType", 0))
+            if etype in _DYNAMIC_LIGHT_EFFECT_TYPES:
+                w_light_fx_ticks.add(t_ev)
+            elif etype == 6 and int(ev.get("spellId", 0)) == 58:
+                # Fire THROWCAST orb landing spawns the brief 12-tick ET 24 spawner
+                # (LightSourceDiameter=5), which oracle_observer.c does not log directly.
+                for dt in range(13):
+                    w_light_fx_ticks.add(t_ev + dt)
+    fow_phase_synced = (min_tick is None) or require_fow_subtick_sync
     w_known_anim_seq: dict[tuple[int, int, int], int] = {}
 
     w_inv_events_by_tick: dict[int, list[dict]] = {}
@@ -3573,6 +3587,9 @@ def diff_micro_traces(
                     first_evt_div = div
 
         # 8. Optional per-tick FOW grid hash & per-owner visibility comparison (REC_FOW_HASH)
+        if compare_fow and tick in w_fow_by_tick and tick in n_fow_by_tick:
+            if int(w_fow_by_tick[tick].get("fowSubTick", 0)) == int(n_fow_by_tick[tick].get("fowSubTick", 0)):
+                fow_phase_synced = True
         if compare_fow and tick >= eff_delta_min and tick in w_fow_by_tick and tick in n_fow_by_tick:
             fow_ticks_compared += 1
             wf = w_fow_by_tick[tick]
@@ -3587,7 +3604,7 @@ def diff_micro_traces(
             # and verify fowLit/shroudExplored when both sweeps are in-phase.
             w_sub = int(wf.get("fowSubTick", 0))
             n_sub = int(nf.get("fowSubTick", 0))
-            sav_fow_phase_desync = (min_tick is not None and w_sub != n_sub)
+            sav_fow_phase_desync = (not fow_phase_synced) and (w_sub != n_sub)
             # Exact Chaos.exe 0x004f2a9f: once the local player wizard dies,
             # g_localPlayer (0x00644520) becomes -1 (low nibble 15 in REC_FOW_HASH)
             # and UpdateFow reveals a radius-0x21 disc around the GUI camera position,
@@ -3622,7 +3639,7 @@ def diff_micro_traces(
             # fowLit and fowHash). Always require exact fowSubTick, exact shroudHash,
             # and exact fowLit/fowHash on subTick==0 and on all non-light-fx ticks.
             has_recent_light_fx = any(
-                t in w_any_fx_ticks
+                t in w_light_fx_ticks
                 for t in range(max(1, tick - w_sub), tick + 1)
             )
             mid_sweep_light_blend = has_recent_light_fx and w_sub != 0 and w_lit >= n_lit
@@ -3634,7 +3651,7 @@ def diff_micro_traces(
                 and (
                     w_sub != n_sub
                     or (w_lit != n_lit and not mid_sweep_light_blend)
-                    or (w_fh != n_fh and not has_recent_light_fx)
+                    or (w_fh != n_fh and not mid_sweep_light_blend)
                 )
             )
             if fow_hash_mismatch:
@@ -4238,6 +4255,7 @@ def run_micro_suite(
     compare_inventory: bool = False,
     compare_evt: bool = False,
     compare_fow: bool = False,
+    require_fow_subtick_sync: bool = False,
 ) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     w_dir = wine_dir or (out_dir / "wine-micro")

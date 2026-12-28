@@ -681,11 +681,6 @@ void applySavedActorPlacementAndCommand(
   const auto dims = c.world.dimensions;
   actor.ai.active = true;
   actor.ai.position = stand;
-  if (sc.hasHome && (sc.homeX != 0 || sc.homeY != 0 || sc.homeZ != 0)) {
-    actor.ai.home = clampSavedTileToArena(config, dims, sc.homeX, sc.homeY, sc.homeZ);
-  } else {
-    actor.ai.home = stand;
-  }
   actor.destination = stand;
   if (config.coordTransform.scriptWidth <= 0 &&
       sc.chosenDestX650 >= 0 && sc.chosenDestX650 < dims.x &&
@@ -2001,12 +1996,7 @@ void restoreSavedActiveEffects(
     // same-tick stepping (child slot > parent slot) match PE32.
     const unsigned desiredMinSlot =
         curSavedIdx < 120u ? static_cast<unsigned>(curSavedIdx) : 0u;
-    cs::NativeWizardEffect *slotPtr = nullptr;
-    if (et == 56u && se.effectId < wiz.effects.size() && !wiz.effects[se.effectId].active) {
-      slotPtr = &wiz.effects[se.effectId];
-    } else {
-      slotPtr = allocEffectSlot(desiredMinSlot);
-    }
+    cs::NativeWizardEffect *slotPtr = allocEffectSlot(desiredMinSlot);
     if (!slotPtr)
       break;
     std::string dummyArmy;
@@ -2298,9 +2288,11 @@ void restoreSavedActiveEffects(
       ex.pulseInterval = 1u;
       ex.remainingTicks = 1000000u;
     } else if (et == 56u && spellId == 35u && se.aux1da == 0 && se.aux58 < 0 &&
-               se.remainingTicks > 2) {
-      const unsigned fuseRem =
-          se.remainingTicks > 0 ? static_cast<unsigned>(se.remainingTicks) : 1u;
+               se.remainingTicks > 0) {
+      // Exact Chaos.exe 0x00467eed / 0x00498f30: ungerminated Tangle Seed has
+      // heightStep (aux1da) == 0, wingDir (aux58) == -1, and fuse remainingTicks >= 1
+      // (sprouted root vines have aux1da >= 1 and wing children have aux58 >= 0).
+      const unsigned fuseRem = static_cast<unsigned>(se.remainingTicks);
       unsigned vineSrc = UINT32_MAX;
       if (se.sourceCreatureId >= 0) {
         if (const auto it = pe32IdToSlot.find(static_cast<std::uint32_t>(se.sourceCreatureId));
@@ -2493,8 +2485,8 @@ void restoreSavedActiveEffects(
               ? static_cast<unsigned>(se.aux60)
               : 0u;
       // Exact Chaos.exe 0x004908a0: Pestilence (65), Totem of Fear (91), and Lorelei (92)
-      // step rolling creature batches every tick (pulseCounter = 0), whereas Guardian (69)
-      // and Totem of Life (70) use target-gated cooldown reloads (aux1d6).
+      // step rolling creature batches every tick (pulseCounter = 0), whereas Guardian (70)
+      // and Totem of Life (69) use target-gated cooldown reloads (remainingTicks / +0x1d2).
       if (spellId == 65u || spellId == 91u || spellId == 92u) {
         ex.pulseInterval = 1u;
         ex.pulseCounter = 0u;

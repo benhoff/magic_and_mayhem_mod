@@ -423,6 +423,15 @@ struct Writer {
       }
     }
     else if constexpr(std::is_same_v<T,NativeWizardEffect>){if(version<32)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
+    else if constexpr(std::is_same_v<T,NativeExtendedEffect>){
+      std::apply([&](auto &...x){(value(x),...);},fields(v));
+      if(version>=47){
+        need(v.fireTileMeta.size()<=1024u,"native fire tile meta limit");
+        value(v.fireTileMeta);
+        need(v.fireTileBirthTicks.size()<=1024u,"native fire tile birth ticks limit");
+        value(v.fireTileBirthTicks);
+      }
+    }
     else if constexpr(std::is_same_v<T,NativeWizardPlan>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
     else if constexpr(std::is_same_v<T,NativeWizardController>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else if(version<32)std::apply([&](auto &...x){(value(x),...);},fieldsV21(v));else{std::apply([&](auto &...x){(value(x),...);},fields(v));if(version>=37)value(v.scriptedActionTimers);if(version>=38){value(v.lastCastTick);value(v.castSpellsThisTick);}}}
     else if constexpr(std::is_same_v<T,NativeOwnerReplanning>){if(version<15)std::apply([&](auto &...x){(value(x),...);},fieldsV14(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
@@ -749,6 +758,17 @@ struct Reader {
       }
     }
     else if constexpr(std::is_same_v<T,NativeWizardEffect>){if(version<32)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
+    else if constexpr(std::is_same_v<T,NativeExtendedEffect>){
+      std::apply([&](auto &...x){(value(x),...);},fields(v));
+      v.fireTileMeta.clear();
+      v.fireTileBirthTicks.clear();
+      if(version>=47){
+        value(v.fireTileMeta);
+        need(v.fireTileMeta.size()<=1024u,"native fire tile meta limit");
+        value(v.fireTileBirthTicks);
+        need(v.fireTileBirthTicks.size()<=1024u,"native fire tile birth ticks limit");
+      }
+    }
     else if constexpr(std::is_same_v<T,NativeWizardPlan>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
     else if constexpr(std::is_same_v<T,NativeWizardController>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else if(version<32)std::apply([&](auto &...x){(value(x),...);},fieldsV21(v));else{std::apply([&](auto &...x){(value(x),...);},fields(v));if(version>=37)value(v.scriptedActionTimers);else v.scriptedActionTimers={};if(version>=38){value(v.lastCastTick);value(v.castSpellsThisTick);}else{v.lastCastTick.reset();v.castSpellsThisTick.fill(0u);}}}
     else if constexpr(std::is_same_v<T,NativeOwnerReplanning>){if(version<15)std::apply([&](auto &...x){(value(x),...);},fieldsV14(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
@@ -1149,6 +1169,16 @@ game::Bytes encode(const Continuation &input, unsigned version){
       std::any_of(input.native.wizards->brain1UnitsPaid.begin(),
                   input.native.wizards->brain1UnitsPaid.end(),
                   [](int paid){return paid!=0;});
+  const bool hasV47State=
+      input.native.wizards &&
+      std::any_of(input.native.wizards->effects.begin(),
+                  input.native.wizards->effects.end(),
+                  [](const auto &e){
+                    return e.extended &&
+                           (!e.extended->fireTileMeta.empty() ||
+                            !e.extended->fireTileBirthTicks.empty());
+                  });
+  if(!version && hasV47State)version=47;
   if(!version && hasV46State)version=46;
   if(!version && hasV45State)version=45;
   if(!version && hasV44State)version=44;
@@ -1178,7 +1208,8 @@ game::Bytes encode(const Continuation &input, unsigned version){
   if(!version && driver)version=19;
   if(!version && extended)version=18;
   if(!version)version=input.native.ownerSources || (input.native.ownerPlanner && !input.native.ownerPlanner->members.empty())?17:16;
-  validate(input);need(version>=1&&version<=46,"unsupported native command write version");
+  validate(input);need(version>=1&&version<=47,"unsupported native command write version");
+  if(version<47)need(!hasV47State,"legacy command write loses v47 fire tile overflow meta/birth ticks");
   if(version<46)need(!hasV46State,"legacy command write loses v46 brain1 planning units paid");
   if(version<45)need(!hasV45State,"legacy command write loses v45 disenchant wave nodes");
   if(version<44)need(!hasV44State,"legacy command write loses v44 quick battle game timer state");
@@ -1238,7 +1269,7 @@ game::Bytes encode(const Continuation &input, unsigned version){
 }
 Continuation decode(const game::Bytes &bytes){
   need(bytes.size()>=8&&bytes.size()<=16*1024*1024&&game::Bytes(bytes.begin(),bytes.begin()+4)==game::Bytes{'C','M','D','1'},"unknown native command continuation");
-  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=46,"unsupported native command continuation version");Continuation c;r.version=version;
+  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=47,"unsupported native command continuation version");Continuation c;r.version=version;
   if(version==1)std::apply([&](auto &...x){(r.value(x),...);},fieldsV1(c));
   else if(version==2)std::apply([&](auto &...x){(r.value(x),...);},fieldsV2(c));
   else if(version==3)std::apply([&](auto &...x){(r.value(x),...);},fieldsV3(c));

@@ -477,6 +477,10 @@ void validateActiveWizardEffect(const Continuation &c, const NativeWizardState &
     const std::size_t maxTrailCells = (e.spell == 58u) ? 1024u : 128u;
     if (ex.trailCells.size() > maxTrailCells)
       failExt(e.spell == 58u ? "trailCells.size()>1024" : "trailCells.size()>128");
+    if (ex.fireTileMeta.size() > 1024u)
+      failExt("fireTileMeta.size()>1024");
+    if (ex.fireTileBirthTicks.size() > 1024u)
+      failExt("fireTileBirthTicks.size()>1024");
     for (unsigned actorId : ex.visitedActors)
       needWizard(actorId < n, "native wizard extended effect visited actor");
     for (const auto &tc : ex.trailCells)

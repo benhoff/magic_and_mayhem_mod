@@ -1,6 +1,8 @@
 #include "../apps/command-session/runtime.hpp"
 #include "../apps/native-encounter/campaign_mission.hpp"
+#include "../assets/save_world.hpp"
 
+#include <climits>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -9,6 +11,7 @@
 #include <string>
 
 namespace {
+namespace assets = mnm::assets;
 namespace cs = mnm::command_session;
 namespace enc = mnm::encounter;
 namespace fs = std::filesystem;
@@ -83,7 +86,8 @@ int main(int argc, char **argv) {
   for (int i = 0; i < 10; ++i)
     (void)session.step();
 
-  // 1. Fire cluster (spell=58) with >128 trailCells (e.g. 300) must round-trip cleanly.
+  // 1. Fire cluster (spell=58) with >128 trailCells (e.g. 300), overflow fireTileMeta,
+  //    and >2047 fireTileBirthTicks (plus UINT32_MAX cancelled sentinel) must round-trip cleanly.
   {
     auto cont = session.continuation();
     require(cont.native.wizards.has_value(), "native wizard state missing");
@@ -95,15 +99,31 @@ int main(int argc, char **argv) {
     if (ws.effects.empty())
       ws.effects.resize(1u);
     ws.effects[0] = makeExtendedEffect(58u, 777u, validCell, 300u);
+    auto &ex = *ws.effects[0].extended;
+    ex.fireTileMeta.resize(300u - 63u);
+    for (std::size_t i = 0u; i < ex.fireTileMeta.size(); ++i)
+      ex.fireTileMeta[i] = static_cast<unsigned>(0x400000u + i * 7u);
+    ex.fireTileBirthTicks.resize(300u);
+    for (std::size_t i = 0u; i < ex.fireTileBirthTicks.size(); ++i)
+      ex.fireTileBirthTicks[i] = (i == 100u) ? UINT32_MAX : static_cast<std::uint32_t>(4096u + i);
+
+    // Explicit legacy v46 write must refuse to silently drop v47 fire tile metadata.
+    requireThrowsContaining([&]() { (void)cs::encode(cont, 46u); }, "v47",
+                            "legacy v46 encode rejects fireTileMeta/fireTileBirthTicks");
 
     const auto encoded = cs::encode(cont);
     const auto decoded = cs::decode(encoded);
     require(decoded.native.wizards.has_value(), "decoded wizard state missing");
     require(!decoded.native.wizards->effects.empty(), "decoded effects empty");
     require(decoded.native.wizards->effects[0].extended.has_value(), "decoded extended missing");
-    require(decoded.native.wizards->effects[0].extended->trailCells.size() == 300u,
+    const auto &dex = *decoded.native.wizards->effects[0].extended;
+    require(dex.trailCells.size() == 300u,
             "decoded fire cluster trailCells size mismatch");
-    std::cout << "[PASS] Fire cluster (>128 trailCells) checkpoint encode/decode round-trip\n";
+    require(dex.fireTileMeta == ex.fireTileMeta,
+            "decoded fire cluster fireTileMeta mismatch");
+    require(dex.fireTileBirthTicks == ex.fireTileBirthTicks,
+            "decoded fire cluster fireTileBirthTicks mismatch");
+    std::cout << "[PASS] Fire cluster (>128 trailCells + v47 fireTileMeta/fireTileBirthTicks) round-trip\n";
   }
 
   // 2. Diagnostic validator errors report exact failing predicate + spell metadata.
@@ -123,6 +143,16 @@ int main(int argc, char **argv) {
     ws.effects[0] = makeExtendedEffect(58u, 779u, validCell, 1025u);
     requireThrowsContaining([&]() { cs::validate(cont); }, "trailCells.size()>1024",
                             "fire trailCells>1024");
+
+    ws.effects[0] = makeExtendedEffect(58u, 779u, validCell, 10u);
+    ws.effects[0].extended->fireTileMeta.assign(1025u, 1u);
+    requireThrowsContaining([&]() { cs::validate(cont); }, "fireTileMeta.size()>1024",
+                            "fireTileMeta>1024");
+
+    ws.effects[0] = makeExtendedEffect(58u, 779u, validCell, 10u);
+    ws.effects[0].extended->fireTileBirthTicks.assign(1025u, 1u);
+    requireThrowsContaining([&]() { cs::validate(cont); }, "fireTileBirthTicks.size()>1024",
+                            "fireTileBirthTicks>1024");
 
     ws.effects[0] = makeExtendedEffect(62u, 780u, validCell, 4u);
     ws.effects[0].extended->hopsRemaining = 512u;
@@ -177,6 +207,56 @@ int main(int argc, char **argv) {
             "stale fallingFireTiles were not garbage-collected on step()");
     std::cout << "[PASS] Live step() stale fallingFireTiles GC (480 -> 0)\n";
   }
+
+  // 5. ET 56 Tangle Seed .sav restore on the final 1..2 fuse ticks must keep
+  //    ungerminated seed semantics (hopsRemaining = targetCreatureId - 1,
+  //    pulseCounter = remainingTicks, appliedCount = 0) instead of falling
+  //    through to the sprouted-vine branch.
+  for (int rem : {1, 2, 50}) {
+    auto sSeed = makeSession(loaded, loadOpts.seed);
+    assets::SavedWorld sw{};
+    sw.counter = 100u;
+    assets::SavedWorldEffect se{};
+    se.effectId = 130u;
+    se.effectType = 56u;
+    se.spellId = 35;
+    se.tileX = 4;
+    se.tileY = 4;
+    se.tileZ = 1;
+    se.owner = 0; // caster army owner, NOT remaining wing hops
+    se.armyOwner212 = 0;
+    se.sourceCreatureId = -1;
+    se.targetCreatureId = 4; // chainCount = 4 => hopsRemaining = 3
+    se.aux58 = -1;           // root sentinel
+    se.aux1da = 0;           // heightStep = 0 (ungerminated)
+    se.remainingTicks = rem;
+    sw.effects.push_back(se);
+
+    const auto rep = sSeed.applyOriginalSavedWorld(sw, assets::SavedCampaignProgress{});
+    require(rep.restoredActiveEffects == 1u,
+            "ET 56 Tangle Seed (rem=" + std::to_string(rem) + ") was not restored");
+    const auto &effects = sSeed.continuation().native.wizards->effects;
+    const cs::NativeWizardEffect *found = nullptr;
+    for (const auto &ef : effects) {
+      if (ef.active && ef.spell == 35u && ef.extended) {
+        found = &ef;
+        break;
+      }
+    }
+    require(found != nullptr, "restored ET 56 Tangle Seed effect not found");
+    const auto &ex = *found->extended;
+    require(ex.appliedCount == 0u,
+            "ET 56 Tangle Seed (rem=" + std::to_string(rem) + ") appliedCount != 0");
+    require(ex.hopsRemaining == 3u,
+            "ET 56 Tangle Seed (rem=" + std::to_string(rem) + ") hopsRemaining != 3");
+    require(ex.pulseCounter == static_cast<unsigned>(rem),
+            "ET 56 Tangle Seed (rem=" + std::to_string(rem) + ") pulseCounter != rem");
+    require(ex.damage == 0,
+            "ET 56 Tangle Seed (rem=" + std::to_string(rem) + ") damage != 0");
+    require(!ex.trailCells.empty(),
+            "ET 56 Tangle Seed (rem=" + std::to_string(rem) + ") trailCells empty");
+  }
+  std::cout << "[PASS] ET 56 Tangle Seed .sav restore across fuse ticks 1, 2, and 50\n";
 
   std::cout << "ALL CHECKPOINT INVARIANT TESTS PASSED\n";
   return 0;

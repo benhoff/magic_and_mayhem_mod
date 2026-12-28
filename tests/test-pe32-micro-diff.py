@@ -349,7 +349,12 @@ def test_exact_first_tick_first_field_divergence(micro_mod):
     assert d_fw_fg["firstFowDivergence"]["field"] == "fowGrid"
     # Active dynamic-light effect in the current FOW sweep window allows mid-sweep
     # (fowSubTick != 0) fowHash/extra-lit blend when w_lit >= n_lit, while still
-    # catching w_lit < n_lit mid-sweep and any fowLit mismatch on subTick == 0.
+    # catching non-light effects mid-sweep, w_lit < n_lit mid-sweep, and any
+    # fowLit or fowHash mismatch on commit subTick == 0.
+    fw_w["effectPositions"] = [{"tick": 2, "effectType": 77, "spellId": 41, "cell": [10, 10, 4]}]
+    d_fw_nonlight = micro_mod.diff_micro_traces(fw_w, fw_n, compare_fow=True)
+    assert d_fw_nonlight["exactMatch"] is False
+    assert d_fw_nonlight["firstFowDivergence"]["field"] == "fowGrid"
     fw_w["effectPositions"] = [{"tick": 2, "effectType": 13, "spellId": 71, "cell": [10, 10, 4]}]
     assert micro_mod.diff_micro_traces(fw_w, fw_n, compare_fow=True)["exactMatch"] is True
     fw_n["fowHashes"][0]["fowLit"] = 519  # w_lit(520) >= n_lit(519) on subTick=1 -> allowed
@@ -358,13 +363,45 @@ def test_exact_first_tick_first_field_divergence(micro_mod):
     d_fw_lit = micro_mod.diff_micro_traces(fw_w, fw_n, compare_fow=True)
     assert d_fw_lit["exactMatch"] is False
     assert d_fw_lit["firstFowDivergence"]["field"] == "fowGrid"
-    # On commit subTick == 0, even w_lit > n_lit must be caught immediately.
+    # On commit subTick == 0, even with an active dynamic-light effect and matching
+    # fowLit, a fowHash mismatch MUST be caught immediately.
     fw_w["fowHashes"][0]["fowSubTick"] = 0
     fw_n["fowHashes"][0]["fowSubTick"] = 0
+    fw_n["fowHashes"][0]["fowLit"] = base_fow["fowLit"]
+    d_fw_sub0_hash = micro_mod.diff_micro_traces(fw_w, fw_n, compare_fow=True)
+    assert d_fw_sub0_hash["exactMatch"] is False
+    assert d_fw_sub0_hash["firstFowDivergence"]["field"] == "fowGrid"
     fw_n["fowHashes"][0]["fowLit"] = 519
     d_fw_sub0 = micro_mod.diff_micro_traces(fw_w, fw_n, compare_fow=True)
     assert d_fw_sub0["exactMatch"] is False
     assert d_fw_sub0["firstFowDivergence"]["field"] == "fowGrid"
+    # .sav cutover FOW phase desync: require_fow_subtick_sync catches immediate
+    # subTick mismatch; without it, once phases align on any tick, any subsequent
+    # subTick drift must be caught rather than silently skipped.
+    fw_sync_w = copy.deepcopy(wine)
+    fw_sync_n = copy.deepcopy(wine)
+    fw_sync_w["fowHashes"] = [
+        dict(base_fow, tick=2, fowSubTick=2),
+        dict(base_fow, tick=3, fowSubTick=3),
+    ]
+    fw_sync_n["fowHashes"] = [
+        dict(base_fow, tick=2, fowSubTick=5),
+        dict(base_fow, tick=3, fowSubTick=6),
+    ]
+    d_sync_strict = micro_mod.diff_micro_traces(
+        fw_sync_w, fw_sync_n, min_tick=2, compare_fow=True, require_fow_subtick_sync=True,
+    )
+    assert d_sync_strict["exactMatch"] is False
+    assert d_sync_strict["firstFowDivergence"]["field"] == "fowGrid"
+    # Unaligned .sav cutover (no require_fow_subtick_sync): aligns on tick 2, then
+    # drifts on tick 3 -> MUST catch the drift on tick 3.
+    fw_sync_n["fowHashes"][0]["fowSubTick"] = 2
+    d_sync_drift = micro_mod.diff_micro_traces(
+        fw_sync_w, fw_sync_n, min_tick=2, compare_fow=True, require_fow_subtick_sync=False,
+    )
+    assert d_sync_drift["exactMatch"] is False
+    assert d_sync_drift["firstFowDivergence"]["tick"] == 3
+    assert d_sync_drift["firstFowDivergence"]["field"] == "fowGrid"
     # Dead-player spectator camera (localPlayer == 15): skips shroudGrid/fowGrid
     # camera-disc reveal mismatch while still enforcing visByOwner.
     fw_w["fowHashes"][0]["localPlayer"] = 15
