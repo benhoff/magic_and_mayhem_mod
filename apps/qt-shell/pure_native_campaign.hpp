@@ -288,6 +288,8 @@ private:
   bool mpSelectingMap_ = false;
   bool mpGuestReady_ = false;
   std::uint32_t mpBattleSeed_ = 2026u;
+  std::int32_t mpDelayFrames_ = 3;
+  QString mpHandshakeMismatchReason_;
   bool spellboxQuickBattleMode_ = false;
   bool tutorialActive_ = false;
   bool battleWasRunningBeforeMenu_ = false;

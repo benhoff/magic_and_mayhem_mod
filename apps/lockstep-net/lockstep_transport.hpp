@@ -45,6 +45,14 @@ TcpPopStatus tryPopTcpFramedLockstepPacket(QByteArray& rxBuffer,
                                            mnm::game::Pe32LockstepPacket& outPacket,
                                            std::string* error = nullptr);
 
+inline constexpr std::size_t kMaxTcpRxBufferBytes = 16384u;
+inline constexpr std::size_t kMaxTcpConnections = 16u;
+inline constexpr std::uint32_t kDefaultHeartbeatIntervalMs = 2000u;
+inline constexpr std::uint32_t kDefaultPeerInactivityTimeoutMs = 15000u;
+
+// Computes recommended lockstep lookahead delay frames (2..10) from max peer RTT.
+std::int32_t recommendedLockstepDelayFramesForRttMs(std::uint32_t maxRttMs);
+
 struct LockstepTransportStats {
     std::uint64_t rxPackets = 0;
     std::uint64_t txPackets = 0;
@@ -77,6 +85,8 @@ public:
     // once all expected peers have connected and sent HostLobbyReady (opcode 20).
     bool expectPeerSlot(std::uint8_t peerSlot, std::string name = {});
     void setFaultConfig(const LockstepHostFaultConfig& faults);
+    void setPeerInactivityTimeoutMs(std::uint32_t timeoutMs);
+    std::uint32_t peerInactivityTimeoutMs() const { return inactivityTimeoutMs_; }
 
     bool startListening(const QHostAddress& address = QHostAddress::LocalHost,
                         std::uint16_t port = 0,
@@ -88,6 +98,10 @@ public:
     QHostAddress listenAddress() const;
 
     bool broadcastSessionControl(std::string_view text);
+    bool sendSessionControlToPeer(std::uint8_t peerSlot, std::string_view text);
+
+    std::optional<std::uint32_t> peerRttMs(std::uint8_t peerSlot) const;
+    std::uint32_t maxPeerRttMs() const;
 
     const mnm::game::Pe32LockstepHost& host() const { return host_; }
     const LockstepTransportStats& stats() const { return stats_; }
@@ -95,8 +109,11 @@ public:
 Q_SIGNALS:
     void peerEndpointBound(quint8 peerSlot);
     void peerSessionSetup(quint8 peerSlot, const QString& peerName);
+    void peerSessionControl(quint8 peerSlot, const QString& text);
     void peerLobbyReady(quint8 peerSlot, const QString& peerName);
     void peerDisconnected(quint8 peerSlot);
+    void peerTimedOut(quint8 peerSlot);
+    void peerRttUpdated(quint8 peerSlot, quint32 rttMs);
     void sessionStarted();
     void authoritativeFrameBroadcast(quint32 targetFrame);
     void resendReplySent(quint8 peerSlot, quint32 targetFrame);
@@ -108,16 +125,22 @@ private Q_SLOTS:
     void onTcpNewConnection();
     void onTcpClientReadyRead();
     void onTcpClientDisconnected();
+    void onInactivityWatchdogTick();
 
 private:
     struct UdpEndpoint {
         QHostAddress address;
         std::uint16_t port = 0;
+
+        bool operator==(const UdpEndpoint& other) const {
+            return port == other.port && address == other.address;
+        }
     };
 
     void handleIncomingPacket(const mnm::game::Pe32LockstepPacket& packet,
                               const std::optional<UdpEndpoint>& udpFrom,
                               QTcpSocket* tcpFrom);
+    void synthesizePeerDisconnect(std::uint8_t slot, bool timedOut);
     bool sendPacketToPeer(std::uint8_t peerSlot,
                           const mnm::game::Pe32LockstepPacket& packet,
                           bool isResendReply);
@@ -129,11 +152,17 @@ private:
     bool faultAlreadyDropped_ = false;
     std::set<std::pair<std::uint32_t, std::uint8_t>> droppedScheduledKeys_;
     LockstepTransportStats stats_;
+    std::uint32_t inactivityTimeoutMs_ = kDefaultPeerInactivityTimeoutMs;
+    QElapsedTimer serverClock_;
+    QTimer inactivityTimer_;
+    std::map<std::uint8_t, qint64> peerLastSeenMs_;
+    std::map<std::uint8_t, std::uint32_t> peerRttMs_;
 
     std::unique_ptr<QUdpSocket> udpSocket_;
     std::unique_ptr<QTcpServer> tcpServer_;
     std::map<std::uint8_t, UdpEndpoint> udpPeers_;
     std::map<std::uint8_t, QTcpSocket*> tcpPeers_;
+    std::map<QTcpSocket*, std::uint8_t> tcpSocketSlots_;
     std::map<QTcpSocket*, QByteArray> tcpRxBuffers_;
 };
 
@@ -160,11 +189,19 @@ public:
 
     // Lobby / session control helpers (encode & transmit over Qt6::Network).
     bool sendSessionSetup(std::string_view peerName);
+    bool sendSessionControl(std::string_view text);
     bool sendLobbyReady();
     bool sendChatMessage(std::string_view message);
     bool sendDisconnect(std::uint32_t currentFrame);
+    bool sendPing();
+
+    // Heartbeat & RTT telemetry.
+    void setHeartbeatIntervalMs(std::uint32_t intervalMs);
+    std::optional<std::uint32_t> lastRttMs() const { return lastRttMs_; }
+    std::uint32_t waitingPeerMask() const { return waitingPeerMask_; }
 
     // Lockstep frame helpers.
+    bool setDelayFrames(std::int32_t frames) { return client_.setDelayFrames(frames); }
     void primeInitialLookahead() { client_.primeInitialLookahead(); }
     bool queueLocalEvent(mnm::game::Pe32LockstepEvent event) {
         return client_.queueLocalEvent(std::move(event));
@@ -200,6 +237,8 @@ Q_SIGNALS:
     void frameBuffered(quint32 targetFrame);
     void chatReceived(const QString& formattedLine);
     void resendRequested(quint32 targetFrame);
+    void rttUpdated(quint32 rttMs);
+    void waitingOnPeersChanged(quint32 peerMask);
     void desyncDetected(const QString& diagnostic);
     void packetRejected(const QString& reason);
     void errorOccurred(const QString& reason);
@@ -211,9 +250,11 @@ private Q_SLOTS:
     void onTcpReadyRead();
     void onTcpErrorOccurred(QAbstractSocket::SocketError socketError);
     void onResendTimerTick();
+    void onHeartbeatTimerTick();
 
 private:
     void handleIncomingPacket(const mnm::game::Pe32LockstepPacket& packet);
+    void startHeartbeatIfEnabled();
 
     LockstepNetMode mode_ = LockstepNetMode::Udp;
     mnm::game::Pe32LockstepClient client_;
@@ -230,6 +271,13 @@ private:
     QTimer resendTimer_;
     QElapsedTimer stallElapsed_;
     std::optional<std::uint32_t> watchedFrame_;
+    QTimer heartbeatTimer_;
+    QElapsedTimer clientClock_;
+    std::uint32_t heartbeatIntervalMs_ = kDefaultHeartbeatIntervalMs;
+    std::uint32_t nextPingSequence_ = 1u;
+    std::map<std::uint32_t, qint64> pendingPingsMs_;
+    std::optional<std::uint32_t> lastRttMs_;
+    std::uint32_t waitingPeerMask_ = 0u;
     std::size_t lastChatCount_ = 0;
 };
 

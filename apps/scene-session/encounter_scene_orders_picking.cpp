@@ -495,9 +495,17 @@ bool EncounterScene::stopGroup(const std::vector<SceneIdentity> &members) {
   const auto &state = committed();
   const int localOwner =
       (state.world.localOwner >= 0 && state.world.localOwner < 8) ? state.world.localOwner : 0;
+  return stopGroupForOwner(members, localOwner);
+}
+
+bool EncounterScene::stopGroupForOwner(const std::vector<SceneIdentity> &members, int owner) {
+  if (members.empty() || committed().native.tick != tick_ || owner < 0 || owner >= 8)
+    return false;
+  clearDestructibleTargets(members);
+  const auto &state = committed();
   auto candidate = simulation_;
   for (auto id : members) {
-    if (!selectable(id) || state.world.creatures.at(id.slot).ai.owner != localOwner)
+    if (!selectable(id) || state.world.creatures.at(id.slot).ai.owner != owner)
       return false;
     candidate.command({{id.slot, id.generation}, game::CreatureOrderKind::clear, {}, {}});
   }

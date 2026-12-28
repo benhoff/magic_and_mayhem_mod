@@ -413,6 +413,156 @@ void testThreePeerTcpCrashAndMalformedPeerKickRecovery() {
             "host emitted peerDisconnected(3) on abrupt TCP crash");
 }
 
+void testServerHardeningAndTelemetry() {
+    // 1. recommendedLockstepDelayFramesForRttMs bounds & progression.
+    require(recommendedLockstepDelayFramesForRttMs(0u) == 2, "0ms RTT -> 2 frames");
+    require(recommendedLockstepDelayFramesForRttMs(25u) == 3, "25ms RTT -> 3 frames");
+    require(recommendedLockstepDelayFramesForRttMs(60u) == 4, "60ms RTT -> 4 frames");
+    require(recommendedLockstepDelayFramesForRttMs(150u) == 5, "150ms RTT -> 5 frames");
+    require(recommendedLockstepDelayFramesForRttMs(999u) == kPe32MaxMessageDelayFrames,
+            "high RTT clamped to max delay frames");
+
+    // 2. Large outgoing event batch (>20 events) spills cleanly across ticks without exceeding 1024B.
+    {
+        Pe32NetworkConfig cfg;
+        cfg.messageDelayFramesNet = 2;
+        Pe32LockstepClient batchClient(1u, Pe32LockstepTransport::TcpIp, cfg);
+        for (std::uint32_t u = 0u; u < 35u; ++u) {
+            Pe32LockstepEvent mv;
+            mv.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::BattleOrderMove);
+            mv.arg0 = u;
+            mv.arg1 = 10;
+            mv.arg2 = 12;
+            require(batchClient.queueLocalEvent(mv), "queue move event");
+        }
+        const auto pkt0 = batchClient.buildClientFramePacket(0u, 0x1111u);
+        const auto pkt1 = batchClient.buildClientFramePacket(1u, 0x2222u);
+        std::vector<std::uint8_t> enc0, enc1;
+        require(encodeLockstepPacket(pkt0, enc0) && enc0.size() <= kPe32LockstepFrameBufferBytes,
+                "pkt0 fits in 1024B");
+        require(encodeLockstepPacket(pkt1, enc1) && enc1.size() <= kPe32LockstepFrameBufferBytes,
+                "pkt1 fits in 1024B");
+        // 1 PRNG + 20 moves in pkt0; 1 PRNG + 15 moves in pkt1.
+        require(pkt0.events.size() == 21u, "pkt0 capped to 20 commands + 1 PRNG");
+        require(pkt1.events.size() == 16u, "pkt1 carries remaining 15 commands + 1 PRNG");
+    }
+
+    // 3. Slot-spoofing rejection, RTT ping/pong, WAIT peer mask, client SessionControl,
+    //    TCP rx buffer overflow cap, and inactivity timeout watchdog.
+    QtLockstepHostServer host(LockstepNetMode::Tcp);
+    host.expectPeerSlot(1u, "HostWiz");
+    host.expectPeerSlot(2u, "GuestWiz");
+    std::string err;
+    require(host.startListening(QHostAddress::LocalHost, 0, &err), "hardening host bind");
+
+    QString lastPeerControl;
+    quint8 lastControlSlot = 0;
+    QObject::connect(&host, &QtLockstepHostServer::peerSessionControl,
+                     [&](quint8 slot, const QString& txt) {
+                         lastControlSlot = slot;
+                         lastPeerControl = txt;
+                     });
+
+    Pe32NetworkConfig cfg;
+    cfg.messageDelayFramesNet = 2;
+    cfg.messageResendDelayMs = 60;
+    QtLockstepPeerClient p1(1u, LockstepNetMode::Tcp, Pe32LockstepTransport::TcpIp, cfg);
+    QtLockstepPeerClient p2(2u, LockstepNetMode::Tcp, Pe32LockstepTransport::TcpIp, cfg);
+    require(p1.setDelayFrames(2) && p2.setDelayFrames(2), "setDelayFrames before prime");
+    p1.setHeartbeatIntervalMs(100u);
+    p2.setHeartbeatIntervalMs(100u);
+
+    require(p1.connectToHost(QHostAddress::LocalHost, host.listenPort(), &err), "p1 connect");
+    require(p2.connectToHost(QHostAddress::LocalHost, host.listenPort(), &err), "p2 connect");
+    require(waitUntil([&]() { return p1.isConnected() && p2.isConnected(); }), "both connected");
+
+    require(p1.sendSessionSetup("HostWiz") && p2.sendSessionSetup("GuestWiz"), "setup");
+    require(waitUntil([&]() {
+                return p1.lastRttMs().has_value() && p2.lastRttMs().has_value();
+            }),
+            "RTT ping/pong populated on both peers");
+    require(p2.sendPing(), "second ping relays client RTT to host");
+    require(waitUntil([&]() { return host.peerRttMs(2u).has_value(); }),
+            "host recorded peer 2 RTT");
+
+    // Client -> Host SessionControl JSON relay + Host -> Peer targeted control.
+    QString p2ControlRx;
+    QObject::connect(&p2, &QtLockstepPeerClient::sessionControlReceived,
+                     [&](const QString& txt) { p2ControlRx = txt; });
+    require(p2.sendSessionControl("{\"k\":\"hello\",\"pv\":2}"), "p2 hello");
+    require(waitUntil([&]() { return lastControlSlot == 2u && lastPeerControl.contains("hello"); }),
+            "host received client session control");
+    require(host.sendSessionControlToPeer(2u, "{\"k\":\"ack\"}"), "host targeted control");
+    require(waitUntil([&]() { return p2ControlRx == QStringLiteral("{\"k\":\"ack\"}"); }),
+            "p2 received targeted session control");
+
+    // Slot-spoofing: Peer 2 tries to send HostClientDisconnect claiming senderSlot=1.
+    const auto rejectedBefore = host.stats().rejectedPackets;
+    Pe32LockstepPacket spoofDc;
+    spoofDc.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::HostClientDisconnect);
+    spoofDc.senderSlot = 1u;
+    require(p2.sendPacket(spoofDc), "send spoofed disconnect");
+    require(waitUntil([&]() { return host.stats().rejectedPackets > rejectedBefore; }),
+            "host rejected spoofed senderSlot from bound socket");
+    require(host.host().isPeerConnected(1u), "Peer 1 remains connected after spoof attempt");
+
+    // Unbound rogue socket trying to hijack slot 1 or disconnect slot 1 must be rejected.
+    QTcpSocket hijack;
+    hijack.connectToHost(QHostAddress::LocalHost, host.listenPort());
+    require(waitUntil([&]() { return hijack.state() == QAbstractSocket::ConnectedState; }),
+            "hijack socket connected");
+    QByteArray spoofBytes;
+    require(appendTcpFramedLockstepPacket(spoofDc, spoofBytes), "frame unbound spoof");
+    const auto rejBeforeUnbound = host.stats().rejectedPackets;
+    hijack.write(spoofBytes);
+    hijack.flush();
+    require(waitUntil([&]() { return host.stats().rejectedPackets > rejBeforeUnbound; }),
+            "host rejected unbound socket disconnect spoof");
+    require(host.host().isPeerConnected(1u), "Peer 1 still connected");
+
+    // TCP rx buffer overflow (> 16 KiB) kicks rogue socket cleanly.
+    const auto rejBeforeFlood = host.stats().rejectedPackets;
+    QByteArray flood(static_cast<qsizetype>(kMaxTcpRxBufferBytes + 64u), 'A');
+    hijack.write(flood);
+    hijack.flush();
+    require(waitUntil([&]() {
+                return host.stats().rejectedPackets > rejBeforeFlood &&
+                       hijack.state() == QAbstractSocket::UnconnectedState;
+            }),
+            "host disconnected TCP rx buffer flooder");
+
+    // Start session and test WAIT peer bitmask when Peer 2 stalls.
+    p1.primeInitialLookahead();
+    p2.primeInitialLookahead();
+    require(p1.sendLobbyReady() && p2.sendLobbyReady(), "ready");
+    require(waitUntil([&]() {
+                return host.host().sessionStarted() && p1.client().sessionStarted() &&
+                       p2.client().sessionStarted();
+            }),
+            "session started");
+
+    // Peer 1 sends frames 0, 1, 2 (targeting 2, 3, 4); Peer 2 sends nothing -> frame 2 missing Peer 2.
+    require(p1.sendFramePacket(0u, 0x10u), "p1 sends frame 0 -> target 2");
+    require(p1.pollAndSendResendIfStalled(2u, 120u), "p1 polls resend on stalled frame 2");
+    require(waitUntil([&]() { return (p1.waitingPeerMask() & (1u << 1u)) != 0u; }),
+            "p1 notified that host is waiting on Peer 2 (bit 1)");
+
+    // Peer 2 stops sending heartbeats -> host inactivity watchdog kicks Peer 2 and emits PlayerDrop(2).
+    bool p2TimedOut = false;
+    QObject::connect(&host, &QtLockstepHostServer::peerTimedOut, [&](quint8 slot) {
+        if (slot == 2u) {
+            p2TimedOut = true;
+        }
+    });
+    p2.setHeartbeatIntervalMs(0u);
+    host.setPeerInactivityTimeoutMs(220u);
+    require(waitUntil([&]() {
+                return p2TimedOut && p1.client().droppedPeers().count(2u) == 1u &&
+                       p1.canAdvanceFrame(2u);
+            }, 3000),
+            "inactivity watchdog timed out silent Peer 2 and unblocked Peer 1 frame 2");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -424,6 +574,7 @@ int main(int argc, char** argv) {
     runTwoPeerMatch(LockstepNetMode::Udp, /*dropFrame15=*/false, /*corruptPrng=*/true);
     testMalformedUdpRejection();
     testThreePeerTcpCrashAndMalformedPeerKickRecovery();
+    testServerHardeningAndTelemetry();
     std::cout << "qt-lockstep-transport-test: all checks passed\n";
     return 0;
 }

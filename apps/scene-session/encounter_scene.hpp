@@ -943,6 +943,7 @@ public:
   game::CommitResult saveMissionCheckpoint(const std::filesystem::path &path) const;
   // A rejected request leaves both the displayed frame and the World unchanged.
   void cast(SceneIdentity wizard, unsigned spell, std::optional<SceneIdentity> target = {});
+  void castForWizard(SceneIdentity wizard, unsigned spell, std::optional<SceneIdentity> target = {});
   void castAtCell(SceneIdentity wizard, unsigned spell, game::Point cell);
   void castAtCellForWizard(SceneIdentity wizard, unsigned spell, game::Point cell);
   void castAtGround(SceneIdentity wizard, unsigned spell, int x, int y);
@@ -953,6 +954,7 @@ public:
   bool setObserverOwner(std::optional<int> owner, bool centerCamera = true);
   int viewOwner(const command_session::Continuation &state) const;
   bool activateInventoryArtifact(SceneIdentity wizard, unsigned invIndex);
+  bool activateInventoryArtifactForWizard(SceneIdentity wizard, unsigned invIndex);
   void step();
   // Decoupled fixed-timestep API: advance simulation by one 20 Hz tick without
   // rendering, then render 1..N interpolated display frames at alpha in [0, 1].
@@ -1000,6 +1002,7 @@ public:
   bool requestGroupTarget(const std::vector<SceneIdentity> &, SceneIdentity target,
                           bool queued = false, bool guard = false);
   bool stopGroup(const std::vector<SceneIdentity> &);
+  bool stopGroupForOwner(const std::vector<SceneIdentity> &, int owner);
   std::optional<SceneIdentity> pickActor(int x, int y) const;
   std::optional<SceneIdentity> pickActorPe32(int x, int y) const;
   std::vector<SceneIdentity> visibleSameTypeFriendlyActors(SceneIdentity clicked) const;

@@ -256,6 +256,10 @@ void PureNativeBattleWindow::setupInputRouter() {
           [this](hud::CommanderDirective directive) {
             action([&] {
               if (directive == hud::CommanderDirective::stop) {
+                if (lockstepClient_) {
+                  queueLockstepStopOrder(members_);
+                  return;
+                }
                 const std::uint32_t cmdTick = session_->tick();
                 if (session_->stopGroup(members_)) {
                   if (replay_.isRecording()) {
@@ -464,6 +468,10 @@ void PureNativeBattleWindow::setupHudConnections() {
             }
             action([&] {
               if (directive == hud::CommanderDirective::stop) {
+                if (lockstepClient_) {
+                  queueLockstepStopOrder(members_);
+                  return;
+                }
                 const std::uint32_t cmdTick = session_->tick();
                 if (session_->stopGroup(members_)) {
                   if (replay_.isRecording()) {

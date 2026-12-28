@@ -87,6 +87,20 @@ void PureNativeBattleWindow::choose(unsigned spell) {
           itemName = QString::fromStdString(resolved);
       }
     }
+    if (lockstepClient_) {
+      mnm::game::Pe32LockstepEvent ev;
+      ev.opcode = static_cast<std::uint8_t>(mnm::game::Pe32LockstepOpcode::BattleOrderItem);
+      ev.peerSlot = lockstepClient_->peerSlot();
+      ev.arg0 = invIndex;
+      ev.arg1 = 0;
+      ev.arg2 = 3; // activateInventoryArtifact
+      ev.arg3 = 0;
+      (void)lockstepClient_->queueLocalEvent(ev);
+      feedback_ = isFood ? QStringLiteral("Eating %1...").arg(itemName)
+                         : QStringLiteral("Activating %1...").arg(itemName);
+      refreshHudOnly();
+      return;
+    }
     const std::uint32_t cmdTick = session_->tick();
     const auto beforeActSnap = lastAudioSnapshot_;
     const bool activated = session_->activateInventoryArtifact(wizard, invIndex);
@@ -572,6 +586,126 @@ void PureNativeBattleWindow::handleActorDoubleClick(const QPoint &widgetPos) {
   feedback_.clear();
 }
 
+void PureNativeBattleWindow::queueLockstepGroupOrder(
+    const std::vector<SceneIdentity> &units, hud::CommanderDirective directive,
+    std::optional<SceneIdentity> targetActor, std::optional<game::Point> groundCell,
+    std::optional<std::uint32_t> doorId, std::optional<unsigned> worldObjectId, bool queued) {
+  if (!lockstepClient_ || !session_)
+    return;
+  std::vector<SceneIdentity> friendly;
+  friendly.reserve(units.size());
+  for (const auto &sid : units) {
+    if (friendlySelectable(sid) && friendly.size() < 40u)
+      friendly.push_back(sid);
+  }
+  if (friendly.empty())
+    return;
+
+  const auto packMoveFlags = [&]() -> std::int32_t {
+    const std::int32_t formBits = static_cast<std::int32_t>(toEncounterFormation(formation_)) & 0x7;
+    const std::int32_t dirBits =
+        (static_cast<std::int32_t>(toEncounterDirective(directive)) & 0x7) << 3;
+    const std::int32_t queuedBit = queued ? (1 << 6) : 0;
+    return formBits | dirBits | queuedBit;
+  };
+
+  if (targetActor) {
+    const std::int32_t flags =
+        (queued ? 1 : 0) | (directive == hud::CommanderDirective::guard ? 2 : 0);
+    for (const auto &sid : friendly) {
+      mnm::game::Pe32LockstepEvent ev;
+      ev.opcode = static_cast<std::uint8_t>(mnm::game::Pe32LockstepOpcode::BattleOrderAttack);
+      ev.peerSlot = lockstepClient_->peerSlot();
+      ev.arg0 = sid.slot;
+      ev.arg1 = static_cast<std::int32_t>(targetActor->slot);
+      ev.arg2 = static_cast<std::int32_t>(targetActor->generation);
+      ev.arg3 = flags;
+      (void)lockstepClient_->queueLocalEvent(ev);
+    }
+    feedback_ = (directive == hud::CommanderDirective::guard)
+                    ? QStringLiteral("Guarding")
+                    : (queued ? QStringLiteral("Queued Attack") : QStringLiteral("Ordered Attack"));
+    return;
+  }
+
+  if (doorId) {
+    const std::int32_t flags = packMoveFlags();
+    for (const auto &sid : friendly) {
+      mnm::game::Pe32LockstepEvent ev;
+      ev.opcode = static_cast<std::uint8_t>(mnm::game::Pe32LockstepOpcode::BattleOrderItem);
+      ev.peerSlot = lockstepClient_->peerSlot();
+      ev.arg0 = sid.slot;
+      ev.arg1 = static_cast<std::int32_t>(*doorId);
+      ev.arg2 = 1; // interactDoor
+      ev.arg3 = flags;
+      (void)lockstepClient_->queueLocalEvent(ev);
+    }
+    feedback_ = QStringLiteral("Interacting with door");
+    return;
+  }
+
+  if (worldObjectId) {
+    const std::int32_t flags = packMoveFlags();
+    for (const auto &sid : friendly) {
+      mnm::game::Pe32LockstepEvent ev;
+      ev.opcode = static_cast<std::uint8_t>(mnm::game::Pe32LockstepOpcode::BattleOrderItem);
+      ev.peerSlot = lockstepClient_->peerSlot();
+      ev.arg0 = sid.slot;
+      ev.arg1 = static_cast<std::int32_t>(*worldObjectId);
+      ev.arg2 = 2; // attackWorldObject
+      ev.arg3 = flags;
+      (void)lockstepClient_->queueLocalEvent(ev);
+    }
+    feedback_ = QStringLiteral("Attacking object");
+    return;
+  }
+
+  if (groundCell) {
+    const std::int32_t flags = packMoveFlags();
+    for (const auto &sid : friendly) {
+      mnm::game::Pe32LockstepEvent ev;
+      ev.opcode = static_cast<std::uint8_t>(mnm::game::Pe32LockstepOpcode::BattleOrderMove);
+      ev.peerSlot = lockstepClient_->peerSlot();
+      ev.arg0 = sid.slot;
+      ev.arg1 = groundCell->x;
+      ev.arg2 = groundCell->y;
+      ev.arg3 = flags;
+      (void)lockstepClient_->queueLocalEvent(ev);
+    }
+    if (directive == hud::CommanderDirective::patrol) {
+      feedback_ = QStringLiteral("Patrol (%1, %2)").arg(groundCell->x).arg(groundCell->y);
+    } else {
+      feedback_ = QStringLiteral("%1 (%2, %3)")
+                      .arg(queued ? QStringLiteral("Queued Move") : QStringLiteral("Move"))
+                      .arg(groundCell->x)
+                      .arg(groundCell->y);
+    }
+  } else {
+    feedback_ = QStringLiteral("Order unavailable here");
+  }
+}
+
+void PureNativeBattleWindow::queueLockstepStopOrder(const std::vector<SceneIdentity> &units) {
+  if (!lockstepClient_ || !session_)
+    return;
+  std::size_t count = 0u;
+  for (const auto &sid : units) {
+    if (!friendlySelectable(sid) || count >= 40u)
+      continue;
+    mnm::game::Pe32LockstepEvent ev;
+    ev.opcode = static_cast<std::uint8_t>(mnm::game::Pe32LockstepOpcode::BattleOrderStance);
+    ev.peerSlot = lockstepClient_->peerSlot();
+    ev.arg0 = sid.slot;
+    ev.arg1 = 1; // stopGroup
+    ev.arg2 = 0;
+    ev.arg3 = 0;
+    (void)lockstepClient_->queueLocalEvent(ev);
+    ++count;
+  }
+  feedback_ = count > 0u ? QStringLiteral("Stopping selected units")
+                         : QStringLiteral("Select one of your blue units first");
+}
+
 void PureNativeBattleWindow::handleOrderClick(const QPoint &widgetPos, bool queued) {
   if (isReplayMode()) {
     feedback_ = QStringLiteral("Replay Viewer is read-only");
@@ -592,24 +726,38 @@ void PureNativeBattleWindow::handleOrderClick(const QPoint &widgetPos, bool queu
     return;
   }
   if (lockstepClient_) {
-    if (const auto groundCell = session_->pickGround(scenePos->x(), scenePos->y())) {
-      std::size_t queuedCount = 0;
-      for (const auto &sid : members_) {
-        if (!friendlySelectable(sid) || queuedCount >= 4u)
-          continue;
-        mnm::game::Pe32LockstepEvent ev;
-        ev.opcode = static_cast<std::uint8_t>(mnm::game::Pe32LockstepOpcode::BattleOrderMove);
-        ev.peerSlot = lockstepClient_->peerSlot();
-        ev.arg0 = sid.slot;
-        ev.arg1 = groundCell->x;
-        ev.arg2 = groundCell->y;
-        (void)lockstepClient_->queueLocalEvent(ev);
-        ++queuedCount;
+    std::optional<SceneIdentity> actorTarget = session_->pickActor(scenePos->x(), scenePos->y());
+    if (!actorTarget)
+      actorTarget = session_->pickActorPe32(scenePos->x(), scenePos->y());
+    if (actorTarget && session_->selectable(*actorTarget)) {
+      const int targetOwner = session_->committed().world.creatures.at(actorTarget->slot).ai.owner;
+      const bool isOwn = (targetOwner == session_->localOwner());
+      const bool validActorTarget =
+          (directive == hud::CommanderDirective::guard) ? isOwn : !isOwn;
+      if (validActorTarget) {
+        queueLockstepGroupOrder(members_, directive, actorTarget, std::nullopt, std::nullopt,
+                                std::nullopt, queued);
+        return;
       }
-      feedback_ = QStringLiteral("Lockstep Move (%1, %2)").arg(groundCell->x).arg(groundCell->y);
-    } else {
-      feedback_ = QStringLiteral("Order unavailable here");
     }
+    if (directive == hud::CommanderDirective::none) {
+      if (const auto door = session_->pickDoor(scenePos->x(), scenePos->y());
+          door && door->state != game::DoorState::destroyed) {
+        queueLockstepGroupOrder(members_, directive, std::nullopt, std::nullopt, door->id,
+                                std::nullopt, queued);
+        return;
+      }
+      if (const auto obj = session_->pickWorldObject(scenePos->x(), scenePos->y());
+          obj && obj->destructible &&
+          obj->source == scene::EncounterWorldObjectSource::worldObject) {
+        queueLockstepGroupOrder(members_, directive, std::nullopt, std::nullopt, std::nullopt,
+                                obj->id, queued);
+        return;
+      }
+    }
+    const auto groundCell = session_->pickGround(scenePos->x(), scenePos->y());
+    queueLockstepGroupOrder(members_, directive, std::nullopt, groundCell, std::nullopt,
+                            std::nullopt, queued);
     return;
   }
   const std::uint32_t cmdTick = session_->tick();
@@ -891,24 +1039,69 @@ bool PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
   if (!scenePos)
     return false;
   if (lockstepClient_) {
-    const auto groundCell = session_->pickGround(scenePos->x(), scenePos->y());
-    if (!groundCell) {
-      feedback_ = QStringLiteral("Right-click valid terrain to cast in multiplayer");
-      return false;
+    std::optional<SceneIdentity> hitActor;
+    std::optional<game::Point> groundCell;
+    if (groundSpell) {
+      if (groundAllowsActorTarget) {
+        hitActor = session_->pickActor(scenePos->x(), scenePos->y());
+        if (!hitActor)
+          hitActor = session_->pickActorPe32(scenePos->x(), scenePos->y());
+        if (hitActor && hitActor->family == game::Family::creature &&
+            hitActor->slot == status.wizard.slot) {
+          hitActor.reset();
+        }
+      }
+      if (!hitActor)
+        groundCell = session_->pickGround(scenePos->x(), scenePos->y());
+    } else {
+      hitActor = session_->pickActor(scenePos->x(), scenePos->y());
+      if (!hitActor)
+        hitActor = session_->pickActorPe32(scenePos->x(), scenePos->y());
+      if (hitActor && hitActor->family == game::Family::creature) {
+        const auto &creatures = session_->committed().world.creatures;
+        if (allowsGroundFallback && hitActor->slot < creatures.size() &&
+            creatures[hitActor->slot].ai.owner == session_->localOwner()) {
+          hitActor.reset();
+        }
+      }
+      if (!hitActor && allowsGroundFallback)
+        groundCell = session_->pickGround(scenePos->x(), scenePos->y());
     }
-    mnm::game::Pe32LockstepEvent ev;
-    ev.opcode = static_cast<std::uint8_t>(mnm::game::Pe32LockstepOpcode::SpellCast);
-    ev.peerSlot = lockstepClient_->peerSlot();
-    ev.arg0 = spell;
-    ev.arg1 = groundCell->x;
-    ev.arg2 = groundCell->y;
-    (void)lockstepClient_->queueLocalEvent(ev);
-    aiming_ = spell;
-    feedback_ = QStringLiteral("Lockstep Cast %1 (%2, %3)")
-                    .arg(QString::fromUtf8(spellName(spell)))
-                    .arg(groundCell->x)
-                    .arg(groundCell->y);
-    return true;
+
+    if (hitActor && session_->selectable(*hitActor)) {
+      mnm::game::Pe32LockstepEvent ev;
+      ev.opcode = static_cast<std::uint8_t>(mnm::game::Pe32LockstepOpcode::SpellCast);
+      ev.peerSlot = lockstepClient_->peerSlot();
+      ev.arg0 = spell;
+      ev.arg1 = static_cast<std::int32_t>(hitActor->slot);
+      ev.arg2 = static_cast<std::int32_t>(hitActor->generation);
+      ev.arg3 = 1; // actor target
+      (void)lockstepClient_->queueLocalEvent(ev);
+      aiming_ = spell;
+      feedback_ = QStringLiteral("Lockstep Cast %1 on target")
+                      .arg(QString::fromUtf8(spellName(spell)));
+      return true;
+    }
+    if (groundCell) {
+      mnm::game::Pe32LockstepEvent ev;
+      ev.opcode = static_cast<std::uint8_t>(mnm::game::Pe32LockstepOpcode::SpellCast);
+      ev.peerSlot = lockstepClient_->peerSlot();
+      ev.arg0 = spell;
+      ev.arg1 = groundCell->x;
+      ev.arg2 = groundCell->y;
+      ev.arg3 = 0; // ground cell target
+      (void)lockstepClient_->queueLocalEvent(ev);
+      aiming_ = spell;
+      feedback_ = QStringLiteral("Lockstep Cast %1 (%2, %3)")
+                      .arg(QString::fromUtf8(spellName(spell)))
+                      .arg(groundCell->x)
+                      .arg(groundCell->y);
+      return true;
+    }
+    feedback_ = groundSpell
+                    ? QStringLiteral("Right-click valid terrain to cast in multiplayer")
+                    : QStringLiteral("Right-click a valid target to cast in multiplayer");
+    return false;
   }
   const std::uint32_t cmdTick = session_->tick();
   std::optional<game::Point> groundCell;
@@ -1085,16 +1278,21 @@ void PureNativeBattleWindow::handleDirectiveClick(hud::CommanderDirective direct
     return;
   }
   if (lockstepClient_) {
-    if (const auto groundCell = session_->pickGround(scenePos->x(), scenePos->y())) {
-      mnm::game::Pe32LockstepEvent ev;
-      ev.opcode = static_cast<std::uint8_t>(mnm::game::Pe32LockstepOpcode::BattleOrderMove);
-      ev.peerSlot = lockstepClient_->peerSlot();
-      ev.arg0 = selected->slot;
-      ev.arg1 = groundCell->x;
-      ev.arg2 = groundCell->y;
-      (void)lockstepClient_->queueLocalEvent(ev);
-      feedback_ = QStringLiteral("Lockstep Move (%1, %2)").arg(groundCell->x).arg(groundCell->y);
+    if (directive == hud::CommanderDirective::guard) {
+      std::optional<SceneIdentity> target = session_->pickActor(scenePos->x(), scenePos->y());
+      if (!target)
+        target = session_->pickActorPe32(scenePos->x(), scenePos->y());
+      if (target && friendlySelectable(*target)) {
+        queueLockstepGroupOrder(members_, directive, target, std::nullopt, std::nullopt,
+                                std::nullopt, false);
+      } else {
+        feedback_ = QStringLiteral("Guard requires clicking a friendly unit");
+      }
+      return;
     }
+    const auto groundCell = session_->pickGround(scenePos->x(), scenePos->y());
+    queueLockstepGroupOrder(members_, directive, std::nullopt, groundCell, std::nullopt,
+                            std::nullopt, false);
     return;
   }
   const std::uint32_t cmdTick = session_->tick();
@@ -1188,14 +1386,9 @@ void PureNativeBattleWindow::handleMinimapOrder(hud::CellCoord cell, bool queued
     return;
   }
   if (lockstepClient_) {
-    mnm::game::Pe32LockstepEvent ev;
-    ev.opcode = static_cast<std::uint8_t>(mnm::game::Pe32LockstepOpcode::BattleOrderMove);
-    ev.peerSlot = lockstepClient_->peerSlot();
-    ev.arg0 = selected->slot;
-    ev.arg1 = cell.x;
-    ev.arg2 = cell.y;
-    (void)lockstepClient_->queueLocalEvent(ev);
-    feedback_ = QStringLiteral("Lockstep Move (%1, %2)").arg(cell.x).arg(cell.y);
+    queueLockstepGroupOrder(members_, directive, std::nullopt,
+                            game::Point{cell.x, cell.y, cell.z}, std::nullopt, std::nullopt,
+                            queued);
     return;
   }
   const std::uint32_t cmdTick = session_->tick();

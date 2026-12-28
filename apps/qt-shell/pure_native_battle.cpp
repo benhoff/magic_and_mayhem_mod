@@ -240,6 +240,22 @@ void PureNativeBattleWindow::setupViewportAndOverlays(QVBoxLayout *layout) {
       "}"));
   pausedOverlay_->hide();
 
+  networkOverlay_ = new QLabel(viewport_);
+  networkOverlay_->setObjectName(QStringLiteral("battleNetworkOverlay"));
+  networkOverlay_->setTextFormat(Qt::PlainText);
+  networkOverlay_->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+  networkOverlay_->setStyleSheet(QStringLiteral(
+      "QLabel#battleNetworkOverlay {"
+      "  background: rgba(16, 20, 28, 218);"
+      "  color: #e8dec4;"
+      "  border: 1px solid rgba(196, 164, 102, 180);"
+      "  border-radius: 4px;"
+      "  padding: 3px 9px;"
+      "  font-size: 11px;"
+      "  font-weight: 600;"
+      "}"));
+  networkOverlay_->hide();
+
   toastOverlay_ = new QLabel(viewport_);
   toastOverlay_->setObjectName(QStringLiteral("battleToastOverlay"));
   toastOverlay_->setTextFormat(Qt::PlainText);

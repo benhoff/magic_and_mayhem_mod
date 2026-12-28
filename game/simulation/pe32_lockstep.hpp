@@ -44,6 +44,7 @@ inline constexpr std::size_t kPe32PackedCastPayloadBytes = 21;     // 0x15 (+0x0
 inline constexpr std::size_t kPe32PackedCastCommandBytes = 33;     // 0x21 (0x0c header + 0x15 payload)
 inline constexpr std::uint8_t kPe32LockstepMaxOpcode = 27;
 inline constexpr std::uint8_t kPe32LockstepMaxPeers = 8;
+inline constexpr std::size_t kPe32LockstepMaxEventsPerClientFrame = 20;
 
 inline constexpr const char* kPe32LockstepPrngDesyncMessage =
     "message validation: random numbers out of synch";
@@ -260,6 +261,9 @@ public:
     bool removePeer(std::uint8_t peerSlot);
     bool isPeerConnected(std::uint8_t peerSlot) const;
     bool isPeerReady(std::uint8_t peerSlot) const;
+    std::string peerName(std::uint8_t peerSlot) const;
+    std::optional<std::uint32_t> oldestPendingFrame() const;
+    std::uint32_t missingPeerMaskForFrame(std::uint32_t frame) const;
     bool sessionStarted() const { return sessionStarted_; }
     std::size_t activePeerCount() const { return peers_.size(); }
     std::uint32_t ignoredOpcodeCount() const { return ignoredOpcodes_; }
@@ -317,6 +321,7 @@ public:
     const Pe32NetworkConfig& config() const { return config_; }
     std::int32_t delayFrames() const { return delayFrames_; }
     std::int32_t delayMs() const { return pe32LockstepDelayMs(delayFrames_); }
+    bool setDelayFrames(std::int32_t frames);
     bool sessionStarted() const { return sessionStarted_; }
     bool paused() const { return paused_; }
     bool desynced() const { return desynced_; }

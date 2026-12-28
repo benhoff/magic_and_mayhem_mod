@@ -135,6 +135,7 @@ public:
   void setPerformanceHudVisible(bool visible);
   bool isPerformanceHudVisible() const { return performanceHudVisible_; }
   QString performanceHudText() const;
+  QString networkHudText() const;
   bool creatureTitlesVisible() const { return creatureTitlesVisible_; }
   const std::vector<mnm::scene::SceneIdentity> &members() const { return members_; }
   const std::vector<mnm::shell::PureNativeScenario> &scenarios() const { return scenarios_; }
@@ -276,6 +277,18 @@ private:
   void tickPresentationFrame();
   bool advanceOneSimulationTick(bool &stopLoop);
   void applyLockstepEvent(const mnm::game::Pe32LockstepEvent &ev);
+  void applyLockstepFrameEvents(const std::vector<mnm::game::Pe32LockstepEvent> &events);
+  bool localWizardWonTimeLimit() const;
+  QString peerDisplayNameForSlot(std::uint8_t slot) const;
+  void refreshNetworkOverlay();
+  void layoutNetworkOverlay();
+  void queueLockstepGroupOrder(const std::vector<mnm::scene::SceneIdentity> &units,
+                               mnm::hud::CommanderDirective directive,
+                               std::optional<mnm::scene::SceneIdentity> targetActor,
+                               std::optional<mnm::game::Point> groundCell,
+                               std::optional<std::uint32_t> doorId,
+                               std::optional<unsigned> worldObjectId, bool queued);
+  void queueLockstepStopOrder(const std::vector<mnm::scene::SceneIdentity> &units);
   void presentFrameOnly();
   void stepSession();
   void syncScenarioControls();
@@ -458,6 +471,7 @@ private:
   QPushButton *grimoireButton_ = nullptr;
   QLabel *idleCreatureFeedback_ = nullptr;
   QLabel *pausedOverlay_ = nullptr;
+  QLabel *networkOverlay_ = nullptr;
   QLabel *toastOverlay_ = nullptr;
   bool audioQuickMuted_ = false;
   struct TrackedMatchUnit {
@@ -516,9 +530,12 @@ private:
   QElapsedTimer perfDisplayTimer_;
 
   QPointer<mnm::net::QtLockstepPeerClient> lockstepClient_;
+  std::uint32_t lockstepFrame_ = 0u;
   std::optional<std::uint32_t> lockstepLastSentFrame_;
   QElapsedTimer lockstepStallTimer_;
+  bool lockstepStalled_ = false;
   bool lockstepDesyncReported_ = false;
+  std::optional<std::uint8_t> lockstepPausedBySlot_;
 
   bool benchmarkStarted_ = false;
   bool benchmarkDone_ = false;

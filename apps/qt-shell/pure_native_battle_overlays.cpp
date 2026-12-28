@@ -1,4 +1,5 @@
 #include "pure_native_battle.hpp"
+#include "../lockstep-net/lockstep_transport.hpp"
 #include "../../game/simulation/grimoire_research.hpp"
 #include <QApplication>
 #include <QComboBox>
@@ -302,6 +303,7 @@ bool PureNativeBattleWindow::eventFilter(QObject *watched, QEvent *event) {
     layoutControlsOverlay();
     layoutIdleCreaturesOverlay();
     layoutPausedOverlay();
+    layoutNetworkOverlay();
     layoutToastOverlay();
     if (loadingOverlay_ && loadingOverlay_->isVisible()) {
       loadingOverlay_->adjustSize();
@@ -559,6 +561,97 @@ QString PureNativeBattleWindow::performanceHudText() const {
   return perfOverlay_ ? perfOverlay_->text() : QString{};
 }
 
+QString PureNativeBattleWindow::networkHudText() const {
+  return networkOverlay_ ? networkOverlay_->text() : QString{};
+}
+
+void PureNativeBattleWindow::refreshNetworkOverlay() {
+  if (!networkOverlay_ || !viewport_)
+    return;
+  if (!lockstepClient_ || options_.smokeTest || options_.benchmarkReport) {
+    networkOverlay_->hide();
+    return;
+  }
+  const QString proto =
+      lockstepClient_->mode() == mnm::net::LockstepNetMode::Tcp ? QStringLiteral("TCP")
+                                                                : QStringLiteral("UDP");
+  const QString pingStr = lockstepClient_->lastRttMs().has_value()
+                              ? QStringLiteral("%1 ms").arg(*lockstepClient_->lastRttMs())
+                              : QStringLiteral("--");
+  const int delayFrames = lockstepClient_->client().delayFrames();
+
+  if (lockstepDesyncReported_ || lockstepClient_->client().desynced()) {
+    networkOverlay_->setStyleSheet(QStringLiteral(
+        "QLabel#battleNetworkOverlay {"
+        "  background: rgba(64, 14, 14, 232);"
+        "  color: #ffd7d7;"
+        "  border: 1px solid #ff6b6b;"
+        "  border-radius: 4px;"
+        "  padding: 3px 9px;"
+        "  font-size: 11px;"
+        "  font-weight: 700;"
+        "}"));
+    networkOverlay_->setText(
+        QStringLiteral("DESYNC DETECTED  •  Ping: %1  •  Delay: %2t").arg(pingStr).arg(delayFrames));
+  } else if (lockstepStalled_) {
+    const qint64 stallMs = std::max<qint64>(0, lockstepStallTimer_.elapsed());
+    const std::uint32_t mask = lockstepClient_->waitingPeerMask();
+    QStringList waitingNames;
+    for (std::uint8_t s = 1u; s <= mnm::game::kPe32LockstepMaxPeers; ++s) {
+      if ((mask & (1u << (s - 1u))) != 0u)
+        waitingNames.push_back(peerDisplayNameForSlot(s));
+    }
+    const QString who = waitingNames.isEmpty() ? QStringLiteral("other players")
+                                               : waitingNames.join(QStringLiteral(", "));
+    if (stallMs >= 150) {
+      networkOverlay_->setStyleSheet(QStringLiteral(
+          "QLabel#battleNetworkOverlay {"
+          "  background: rgba(54, 34, 10, 232);"
+          "  color: #ffe28a;"
+          "  border: 1px solid #f0b34a;"
+          "  border-radius: 4px;"
+          "  padding: 3px 9px;"
+          "  font-size: 11px;"
+          "  font-weight: 700;"
+          "}"));
+      networkOverlay_->setText(
+          QStringLiteral("Waiting for %1 (%2s)  •  Ping: %3")
+              .arg(who)
+              .arg(QString::number(double(stallMs) / 1000.0, 'f', 1))
+              .arg(pingStr));
+    } else {
+      networkOverlay_->setText(
+          QStringLiteral("%1  •  Ping: %2  •  Delay: %3t").arg(proto, pingStr).arg(delayFrames));
+    }
+  } else {
+    networkOverlay_->setStyleSheet(QStringLiteral(
+        "QLabel#battleNetworkOverlay {"
+        "  background: rgba(16, 20, 28, 218);"
+        "  color: #e8dec4;"
+        "  border: 1px solid rgba(196, 164, 102, 180);"
+        "  border-radius: 4px;"
+        "  padding: 3px 9px;"
+        "  font-size: 11px;"
+        "  font-weight: 600;"
+        "}"));
+    networkOverlay_->setText(
+        QStringLiteral("%1  •  Ping: %2  •  Delay: %3t").arg(proto, pingStr).arg(delayFrames));
+  }
+  if (networkOverlay_->isHidden())
+    networkOverlay_->show();
+  layoutNetworkOverlay();
+  networkOverlay_->raise();
+}
+
+void PureNativeBattleWindow::layoutNetworkOverlay() {
+  if (!networkOverlay_ || !viewport_ || networkOverlay_->isHidden())
+    return;
+  const QRect image = viewport_->imageRect().toRect();
+  const QRect bounds = image.isEmpty() ? viewport_->rect() : image;
+  networkOverlay_->adjustSize();
+  networkOverlay_->move(bounds.left() + 10, bounds.top() + 10);
+}
+
 void PureNativeBattleWindow::recordPresentedFrame(double frameMs) {
   if (frameMs > 0.0 && frameMs < 10000.0) {
     perfFrameMs_[perfFrameCursor_] = frameMs;
@@ -733,10 +826,20 @@ void PureNativeBattleWindow::refreshPausedOverlay() {
       (controlsOverlay_ && controlsOverlay_->isVisible()) ||
       (loadingOverlay_ && loadingOverlay_->isVisible()) ||
       activeMissionNativeDialogue().has_value();
+  const bool lockstepPaused = lockstepClient_ && lockstepClient_->client().paused();
   const bool showPaused =
       session_ && !isReplayMode() && !options_.smokeTest && !options_.benchmarkReport &&
-      !modalOpen && !isBattleRunning() &&
+      !modalOpen && (!isBattleRunning() || lockstepPaused) &&
       lastHudSnapshot_.outcome == hud::BattleOutcome::playing;
+  if (showPaused) {
+    if (lockstepPaused && lockstepPausedBySlot_.has_value()) {
+      pausedOverlay_->setText(
+          QStringLiteral("PAUSED BY %1  •  Press Space to resume")
+              .arg(peerDisplayNameForSlot(*lockstepPausedBySlot_).toUpper()));
+    } else {
+      pausedOverlay_->setText(QStringLiteral("PAUSED  •  Press Space to resume"));
+    }
+  }
   if (pausedOverlay_->isVisible() != showPaused)
     pausedOverlay_->setVisible(showPaused);
   if (showPaused) {

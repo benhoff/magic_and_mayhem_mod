@@ -601,6 +601,35 @@ bool Pe32LockstepHost::isPeerReady(std::uint8_t peerSlot) const {
     return it != peers_.end() && it->second.ready;
 }
 
+std::string Pe32LockstepHost::peerName(std::uint8_t peerSlot) const {
+    auto it = peers_.find(peerSlot);
+    return (it != peers_.end()) ? it->second.name : std::string{};
+}
+
+std::optional<std::uint32_t> Pe32LockstepHost::oldestPendingFrame() const {
+    if (pendingByFrame_.empty()) {
+        return std::nullopt;
+    }
+    return pendingByFrame_.begin()->first;
+}
+
+std::uint32_t Pe32LockstepHost::missingPeerMaskForFrame(std::uint32_t frame) const {
+    if (peers_.empty() || authoritativeHistory_.find(frame) != authoritativeHistory_.end()) {
+        return 0u;
+    }
+    const auto pit = pendingByFrame_.find(frame);
+    std::uint32_t mask = 0u;
+    for (const auto& kv : peers_) {
+        if (kv.first == 0u || kv.first > kPe32LockstepMaxPeers) {
+            continue;
+        }
+        if (pit == pendingByFrame_.end() || pit->second.find(kv.first) == pit->second.end()) {
+            mask |= (1u << (kv.first - 1u));
+        }
+    }
+    return mask;
+}
+
 std::optional<Pe32LockstepPacket> Pe32LockstepHost::cachedAuthoritativeFrame(
     std::uint32_t frame) const {
     auto it = authoritativeHistory_.find(frame);
@@ -774,6 +803,14 @@ Pe32LockstepClient::Pe32LockstepClient(std::uint8_t peerSlot,
       config_(std::move(config)),
       delayFrames_(config_.delayFramesFor(transport)) {}
 
+bool Pe32LockstepClient::setDelayFrames(std::int32_t frames) {
+    if (!turnBuffer_.empty()) {
+        return false;
+    }
+    delayFrames_ = pe32ClampMessageDelayFrames(frames);
+    return true;
+}
+
 void Pe32LockstepClient::primeInitialLookahead() {
     for (std::int32_t f = 0; f < delayFrames_; ++f) {
         Pe32LockstepPacket emptyFrame;
@@ -830,10 +867,13 @@ Pe32LockstepPacket Pe32LockstepClient::buildClientFramePacket(
         prngEv.arg1 = static_cast<std::int32_t>(currentFrame);
         pkt.events.push_back(prngEv);
     }
-    for (const auto& ev : outgoingEvents_) {
-        pkt.events.push_back(ev);
+    const std::size_t maxBatch =
+        std::min(outgoingEvents_.size(), kPe32LockstepMaxEventsPerClientFrame);
+    for (std::size_t i = 0; i < maxBatch; ++i) {
+        pkt.events.push_back(outgoingEvents_[i]);
     }
-    outgoingEvents_.clear();
+    outgoingEvents_.erase(outgoingEvents_.begin(),
+                          outgoingEvents_.begin() + static_cast<std::ptrdiff_t>(maxBatch));
     return pkt;
 }
 

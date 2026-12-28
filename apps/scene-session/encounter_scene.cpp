@@ -1321,6 +1321,28 @@ void EncounterScene::cast(SceneIdentity wizard, unsigned spell,
   current_ = std::move(state);
 }
 
+void EncounterScene::castForWizard(SceneIdentity wizard, unsigned spell,
+                                   std::optional<SceneIdentity> target) {
+  const auto status = battle();
+  const auto simTick = mission_ ? mission_->session().tick() : simulation_.worldView().state().tick;
+  if (!status || status->result != BattleResult::playing || !selectable(wizard) ||
+      (target && !selectable(*target)) || tick_ != simTick)
+    throw std::invalid_argument("Cast requires a live wizard and current target");
+  game::CreatureIntent intent{{wizard.slot, wizard.generation}, game::CreatureOrderKind::cast, {}, {}};
+  intent.spell = spell;
+  if (target)
+    intent.target = game::Handle{target->slot, target->generation};
+  auto candidate = simulation_;
+  candidate.command(intent);
+  auto state = command_session::sharedContinuation(candidate);
+  if (!state)
+    state = std::make_shared<const command_session::Continuation>(
+        command_session::decode(candidate.world().state().systems));
+  publishState(*state);
+  simulation_ = std::move(candidate);
+  current_ = std::move(state);
+}
+
 void EncounterScene::castAtCell(SceneIdentity wizard, unsigned spell, game::Point cell) {
   const auto status = battle();
   const auto simTick = mission_ ? mission_->session().tick() : simulation_.worldView().state().tick;
@@ -1484,6 +1506,33 @@ bool EncounterScene::activateInventoryArtifact(SceneIdentity wizard, unsigned in
       publishState(after);
     }
     return ok;
+  }
+  game::CreatureIntent intent{
+      {wizard.slot, wizard.generation}, game::CreatureOrderKind::useItem, {}, {}};
+  intent.spell = invIndex;
+  try {
+    auto candidate = simulation_;
+    candidate.command(intent);
+    auto state = command_session::sharedContinuation(candidate);
+    if (!state)
+      state = std::make_shared<const command_session::Continuation>(
+          command_session::decode(candidate.world().state().systems));
+    simulation_ = std::move(candidate);
+    current_ = std::move(state);
+    updatePrintFxTracker(*current_);
+    publishState(*current_);
+    return true;
+  } catch (const std::exception &) {
+    return false;
+  }
+}
+
+bool EncounterScene::activateInventoryArtifactForWizard(SceneIdentity wizard, unsigned invIndex) {
+  const auto status = battle();
+  const auto simTick = mission_ ? mission_->session().tick() : simulation_.worldView().state().tick;
+  if (!status || status->result != BattleResult::playing || !selectable(wizard) ||
+      tick_ != simTick) {
+    return false;
   }
   game::CreatureIntent intent{
       {wizard.slot, wizard.generation}, game::CreatureOrderKind::useItem, {}, {}};
