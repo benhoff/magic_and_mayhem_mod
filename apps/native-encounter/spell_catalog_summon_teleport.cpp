@@ -872,6 +872,21 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
     // Exact Chaos.exe 0x0048ce99..0x0048cf56 (SPELL_86 Illusion): mark Creature+0x7c = 1
     // so melee/ranged disbelief checks (0x0050c123 / 0x00515a06) execute.
     at->block7c = 1u;
+    // Exact Chaos.exe 0x0048cd9b..0x0048cdce (SPELL_86 Illusion): copy Blood Lust (+0x94),
+    // Iron Skin (+0x90), Haste (+0x778), and Invisibility (+0x8c) timers from target to clone.
+    if (s.economy.originalRules && target < c.world.creatures.size() && target != slot) {
+      const auto &srcActor = c.world.creatures.at(target);
+      const auto &srcExec = c.execution.at(target);
+      const auto &srcMaint = c.maintenance.at(target);
+      auto &dstExec = c.execution.at(slot);
+      auto &dstMaint = c.maintenance.at(slot);
+      dstMaint.timer94 = srcMaint.timer94;
+      at->ai.bloodLust = (dstMaint.timer94 != 0u);
+      dstExec.mitigation90 = srcExec.mitigation90;
+      dstMaint.status778 = srcMaint.status778;
+      at->specialVision = srcActor.specialVision;
+      dstExec.dirtyValue = 1u;
+    }
   }
   at->ai.active = true;
   s.usedSummonSlots.at(slot) = nonOrdinaryClone ? 0u : 1u;

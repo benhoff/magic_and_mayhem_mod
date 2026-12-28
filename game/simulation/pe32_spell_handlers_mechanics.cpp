@@ -13,6 +13,10 @@ using namespace spell_handler_detail;
 std::uint32_t pe32Direction8FromDelta(std::int32_t dx, std::int32_t dy) {
     // Exact 0x004eacc0: atan2(float(dx), -float(dy)), wrapped to [0, 2*pi),
     // scaled by 4/pi (0x5c7138) + 0.5 (0x5c5a88), floored, masked to 0..7.
+    // Guard dx==0 && dy==0 so IEEE-754 atan2(+0.0, -0.0) == +PI does not return South (4)
+    // instead of Chaos.exe's integer-negated atan2(+0.0, +0.0) == 0 (North, 0).
+    if (dx == 0 && dy == 0)
+        return 0u;
     constexpr double kTwoPiF32 = 6.2831854820251465;      // 0x005c713c
     constexpr double kFourOverPiF32 = 1.2732394933700562; // 0x005c7138
     double angle = std::atan2(static_cast<double>(dx), -static_cast<double>(dy));

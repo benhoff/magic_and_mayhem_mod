@@ -36,6 +36,10 @@ public:
     // excluded from the current tick's Phase 23 probes, with 0x004f2dd0 force-refresh
     // deferred until after stepTick so it runs on tick t+1.
     const std::vector<unsigned> *postFowDeployedSlots = nullptr;
+    // Optional pre-Phase-24 creature positions for actors relocated by post-FOW
+    // EVT Script VM actions on the current tick (pairs of {nativeSlot, preEvtCell}).
+    const std::vector<std::pair<unsigned, command_session::model::Cell>> *preFowPositionOverrides =
+        nullptr;
   };
 
   struct StepResult {
@@ -70,7 +74,19 @@ public:
   // mid-cycle deaths and .sav slot remapping preserve exact sub-tick assignment.
   static std::vector<render::Pe32FowUnitProbe> buildProbes(
       const command_session::Continuation &c,
-      const std::vector<bool> *skipMask = nullptr) {
+      const std::vector<bool> *skipMask = nullptr,
+      const std::vector<std::pair<unsigned, command_session::model::Cell>>
+          *positionOverrides = nullptr) {
+    auto probePositionFor = [&](std::size_t ci,
+                                const command_session::model::Cell &cur) {
+      if (positionOverrides) {
+        for (const auto &kv : *positionOverrides) {
+          if (kv.first == ci)
+            return kv.second;
+        }
+      }
+      return cur;
+    };
     std::vector<render::Pe32FowUnitProbe> probes;
     if (!c.native.pe32PhaseSlots.empty()) {
       std::size_t maxSlot = c.world.creatures.size();
@@ -94,7 +110,8 @@ public:
         if (pSlot >= probes.size())
           continue;
         const bool skipThisTick = (skipMask && ci < skipMask->size() && (*skipMask)[ci]);
-        probes[pSlot] = {cr.ai.position.x, cr.ai.position.y, cr.ai.position.z,
+        const auto pos = probePositionFor(ci, cr.ai.position);
+        probes[pSlot] = {pos.x, pos.y, pos.z,
                          cr.ai.owner, cr.ai.active && !skipThisTick,
                          cr.ai.health > 0u && !skipThisTick,
                          render::kPe32FowRadiusIndex};
@@ -104,7 +121,8 @@ public:
       for (std::size_t ci = 0u; ci < c.world.creatures.size(); ++ci) {
         const auto &cr = c.world.creatures[ci];
         const bool skipThisTick = (skipMask && ci < skipMask->size() && (*skipMask)[ci]);
-        probes.push_back({cr.ai.position.x, cr.ai.position.y, cr.ai.position.z,
+        const auto pos = probePositionFor(ci, cr.ai.position);
+        probes.push_back({pos.x, pos.y, pos.z,
                           cr.ai.owner, cr.ai.active && !skipThisTick,
                           cr.ai.health > 0u && !skipThisTick,
                           render::kPe32FowRadiusIndex});
@@ -310,7 +328,7 @@ public:
     if (grid.fowSubTick() == 0 || grid.forceRefreshPending())
       out.startedFullCycle = true;
 
-    const auto probes = buildProbes(c, &skipProbeThisTick);
+    const auto probes = buildProbes(c, &skipProbeThisTick, opts.preFowPositionOverrides);
     render::Pe32VisionRelations rel;
     if (opts.spectatorPostDeath) {
       rel.localPlayer = -1;

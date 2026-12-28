@@ -60,6 +60,9 @@ public:
                 for(std::uint32_t i=0;i<cells;++i) {
                     const std::size_t off=cellsOff+std::size_t(i)*12u;
                     result.mapCells[i].tileKind=static_cast<std::uint16_t>(c.b[off] | (std::uint16_t(c.b[off+1])<<8));
+                    result.mapCells[i].effectHead=static_cast<std::uint16_t>(c.b[off+2] | (std::uint16_t(c.b[off+3])<<8));
+                    result.mapCells[i].creatureId=static_cast<std::uint16_t>(c.b[off+4] | (std::uint16_t(c.b[off+5])<<8));
+                    result.mapCells[i].objectId=static_cast<std::uint16_t>(c.b[off+6] | (std::uint16_t(c.b[off+7])<<8));
                     result.mapCells[i].links=static_cast<std::uint16_t>(c.b[off+8] | (std::uint16_t(c.b[off+9])<<8));
                     result.mapCells[i].flags=static_cast<std::uint16_t>(c.b[off+10] | (std::uint16_t(c.b[off+11])<<8));
                 }
@@ -628,6 +631,11 @@ void Reader::creature() {
         rec.previousMove16c=persistence_detail::word(c.b,s28Off+12u);
         rec.previousMoveVariant170=persistence_detail::word(c.b,s28Off+16u);
         rec.field178=persistence_detail::word(c.b,s28Off+24u);
+        rec.hasSpellList=true;
+        rec.spellCount56c=persistence_detail::word(c.b,b469Off+0u);
+        rec.selectedSpell570=persistence_detail::word(c.b,b469Off+4u);
+        rec.currentSpellIdx5e8=persistence_detail::signedWord(c.b,b469Off+124u);
+        rec.castSpell61c=persistence_detail::word(c.b,b469Off+160u);
         rec.behavior=persistence_detail::word(c.b,b469Off+128u);
         rec.prevBehavior=persistence_detail::word(c.b,b469Off+132u);
         rec.action=persistence_detail::word(c.b,b469Off+136u);
@@ -668,6 +676,7 @@ void Reader::creature() {
         rec.status744=persistence_detail::word(c.b,b469Off+384u);
         rec.status748=persistence_detail::word(c.b,b469Off+388u);
         rec.status74c=persistence_detail::word(c.b,b469Off+392u);
+        rec.marker750=persistence_detail::word(c.b,b469Off+396u);
         rec.status778=persistence_detail::word(c.b,b469Off+436u);
         rec.status77c=persistence_detail::word(c.b,b469Off+440u);
         rec.status780=persistence_detail::word(c.b,b469Off+444u);
@@ -707,6 +716,13 @@ void Reader::creature() {
         rec.routePresentB8b=persistence_detail::word(c.b,s737Off+633u);
         rec.sampleCursorB8f=persistence_detail::signedWord(c.b,s737Off+637u);
         rec.initialSampleCursorB93=persistence_detail::signedWord(c.b,s737Off+641u);
+        rec.hasHitbox=true;
+        for(std::size_t ri=0u;ri<16u;++ri) {
+            const std::size_t roff=s737Off+645u+ri*2u;
+            rec.hitboxRows[ri]=static_cast<std::uint16_t>(c.b[roff] | (std::uint16_t(c.b[roff+1u])<<8u));
+        }
+        rec.hitboxHeight=persistence_detail::signedWord(c.b,s737Off+677u);
+        rec.hitboxExtra=persistence_detail::word(c.b,s737Off+681u);
         rec.homeX=persistence_detail::signedWord(c.b,s737Off+689u);
         rec.homeY=persistence_detail::signedWord(c.b,s737Off+693u);
         rec.homeZ=persistence_detail::signedWord(c.b,s737Off+697u);
@@ -1007,6 +1023,12 @@ bool encodeSavedWorldCreature(
     std::vector<std::uint8_t> b469(469u, 0u);
     if (creature.rawB469)
         std::copy(creature.rawB469->begin(), creature.rawB469->end(), b469.begin());
+    if (creature.hasSpellList) {
+        putI32(b469, 0u, static_cast<std::int32_t>(creature.spellCount56c));
+        putI32(b469, 4u, static_cast<std::int32_t>(creature.selectedSpell570));
+        putI32(b469, 124u, creature.currentSpellIdx5e8);
+        putI32(b469, 160u, static_cast<std::int32_t>(creature.castSpell61c));
+    }
     putI32(b469, 128u, static_cast<std::int32_t>(creature.behavior));
     putI32(b469, 132u, static_cast<std::int32_t>(creature.prevBehavior));
     putI32(b469, 136u, static_cast<std::int32_t>(creature.action));
@@ -1047,6 +1069,7 @@ bool encodeSavedWorldCreature(
     putI32(b469, 384u, static_cast<std::int32_t>(creature.status744));
     putI32(b469, 388u, static_cast<std::int32_t>(creature.status748));
     putI32(b469, 392u, static_cast<std::int32_t>(creature.status74c));
+    putI32(b469, 396u, static_cast<std::int32_t>(creature.marker750));
     putI32(b469, 436u, static_cast<std::int32_t>(creature.status778));
     putI32(b469, 440u, static_cast<std::int32_t>(creature.status77c));
     putI32(b469, 444u, static_cast<std::int32_t>(creature.status780));
@@ -1155,6 +1178,15 @@ bool encodeSavedWorldCreature(
     putI32(s737, 633u, static_cast<std::int32_t>(creature.routePresentB8b));
     putI32(s737, 637u, creature.sampleCursorB8f);
     putI32(s737, 641u, creature.initialSampleCursorB93);
+    if (creature.hasHitbox) {
+        for (std::size_t ri = 0u; ri < 16u; ++ri) {
+            const std::size_t roff = 645u + ri * 2u;
+            s737[roff + 0u] = static_cast<std::uint8_t>(creature.hitboxRows[ri] & 0xffu);
+            s737[roff + 1u] = static_cast<std::uint8_t>((creature.hitboxRows[ri] >> 8u) & 0xffu);
+        }
+        putI32(s737, 677u, creature.hitboxHeight);
+        putI32(s737, 681u, static_cast<std::int32_t>(creature.hitboxExtra));
+    }
     if (creature.hasHome) {
         putI32(s737, 689u, creature.homeX);
         putI32(s737, 693u, creature.homeY);

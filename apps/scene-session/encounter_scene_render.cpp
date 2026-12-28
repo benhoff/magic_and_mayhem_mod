@@ -303,6 +303,8 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
       for (std::uint32_t s = 0; s < steps; ++s) {
         fowOpts.detectSpawnsAndTeleports = (!needInitial && s == 0u);
         fowOpts.suppressHermesFallback = hadPreFowIllum;
+        fowOpts.preFowPositionOverrides =
+            (s == 0u && mission_) ? &mission_->preFowPositionOverrides() : nullptr;
         const auto stepRes = pe32FowDriver_.step(
             *pe32LightFow_, c, fowOpts,
             (s == 0u && mission_) ? &mission_->illuminationStamps() : nullptr,

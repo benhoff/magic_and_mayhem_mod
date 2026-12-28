@@ -526,8 +526,8 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
        (s.economy.originalRules &&
         (spell == 41u || spell == 44u || spell == 46u || spell == 50u ||
          spell == 54u || spell == 60u || spell == 72u || spell == 73u ||
-         spell == 80u || spell == 82u || spell == 85u || spell == 86u ||
-         spell == 87u || spell == 90u)));
+         spell == 79u || spell == 80u || spell == 82u || spell == 85u ||
+         spell == 86u || spell == 87u || spell == 90u)));
   const bool effectiveGround = groundTargeted || groundFallbackProjectile;
   const bool hasExplicitSummonAim =
       summoning && (intent.position.x != 0 || intent.position.y != 0 || intent.position.z != 0);

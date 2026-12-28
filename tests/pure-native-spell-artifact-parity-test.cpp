@@ -15633,6 +15633,147 @@ void testRealMission37RegionParityFixes(const std::filesystem::path &install) {
   }
 }
 
+void testNativeToWineSavStressParityFixes(const std::filesystem::path &install) {
+  // 1. sav_seed_9118 (0x0048cd9b..0x0048cdce): SPELL_86 Illusion copies Blood Lust (+0x94),
+  //    Iron Skin (+0x90), Haste (+0x778), and Invisibility (+0x8c) from source target to clone.
+  {
+    auto prof = makeTestProfile(install, {10u}, {{10u, 0}, {10u, 1}}, {86u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 911801);
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[1].ai.active = false;
+      c.world.creatures[3].ai.active = false;
+      const auto w0 = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 2u, {w0.x + 2, w0.y, w0.z});
+      c.world.creatures[2].ai.visible[0] = 30;
+      c.maintenance[2].timer94 = 320u;     // Blood Lust (+0x94)
+      c.world.creatures[2].ai.bloodLust = true;
+      c.execution[2].mitigation90 = 540u;  // Iron Skin (+0x90)
+      c.maintenance[2].status778 = 410u;   // Haste (+0x778)
+      c.world.creatures[2].specialVision = 260u; // Invisibility (+0x8c)
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeActorCast(live, 0, 86, 2));
+    bool foundIllusionWithBuffs = false;
+    for (int t = 0; t < 45; ++t) {
+      live.step();
+      const auto &c = live.continuation();
+      for (unsigned s = 0u; s < c.world.creatures.size(); ++s) {
+        const auto &a = c.world.creatures[s];
+        if (s != 2u && a.ai.active && a.ai.health > 0u && a.block7c == 1u) {
+          require(c.maintenance[s].timer94 > 250u && a.ai.bloodLust,
+                  "SPELL_86 Illusion must copy Blood Lust (+0x94) from target");
+          require(c.execution[s].mitigation90 > 450u,
+                  "SPELL_86 Illusion must copy Iron Skin (+0x90) from target");
+          require(c.maintenance[s].status778 > 350u,
+                  "SPELL_86 Illusion must copy Haste (+0x778) from target");
+          require(a.specialVision > 200u,
+                  "SPELL_86 Illusion must copy Invisibility (+0x8c) from target");
+          foundIllusionWithBuffs = true;
+          break;
+        }
+      }
+      if (foundIllusionWithBuffs)
+        break;
+    }
+    require(foundIllusionWithBuffs,
+            "sav_seed_9118: SPELL_86 Illusion clone must spawn with copied 4-buff timers");
+  }
+
+  // 2. sav_seed_9125 (0x004eacc0): pe32Direction8FromDelta(0, 0) must return North (0),
+  //    never South (4) via IEEE-754 atan2(+0.0, -0.0) == +PI, so same-tile Sloth cone
+  //    points North and slows creatures north of the caster.
+  {
+    require(game::pe32Direction8FromDelta(0, 0) == 0u,
+            "sav_seed_9125: pe32Direction8FromDelta(0, 0) must return 0 (North)");
+    const auto cone = game::pe32ComputeSlothConeSetup(
+        {10, 71, 4}, {10, 71, 4}, {64, 128, 16}, true);
+    require(cone.direction == 0u && cone.forwardDir.x == 0 && cone.forwardDir.y == -1,
+            "sav_seed_9125: same-tile Sloth cone must face North (0, -1)");
+    const auto hit = game::pe32EvaluateSlothConeTarget(
+        cone.origin, cone.forwardDir, {8, 67, 4}, {64, 128, 16}, 500, 500, true);
+    require(hit.affected && hit.newStatus77c == 500u,
+            "sav_seed_9125: North-facing Sloth cone must slow targets north of origin");
+  }
+
+  // 3. sav_seed_9122 (0x0057b710): SPELL_79 Lucifer's Farewell under originalRules
+  //    admits ground-fallback cast when target creature is absent/dead, deducting mana.
+  {
+    auto prof = makeTestProfile(install, {10u}, {{10u, 1}}, {79u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 912201);
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[1].ai.active = false;
+      c.world.creatures[2].ai.active = false;
+    });
+    ensureWizardReady(live, 0);
+    const unsigned manaBefore = live.continuation().native.wizards->admission.resource.at(0);
+    const auto w0 = live.continuation().world.creatures[0].ai.position;
+    live.command(makeGroundCast(live, 0, 79, {w0.x + 1, w0.y, w0.z}));
+    live.step();
+    const unsigned manaAfter = live.continuation().native.wizards->admission.resource.at(0);
+    require(manaAfter < manaBefore,
+            "sav_seed_9122: SPELL_79 ground-fallback cast must be admitted and deduct mana");
+  }
+
+  // 4. sav_seed_9119 (0x0049cdb0 + CColorEffect 9): SPELL_55 Teleport in wiz.effects[0]
+  //    is a virtual ColorEffect slot (zero PE32 EffectManager occupancy), so a Guardian
+  //    Totem in wiz.effects[1] spawns its ET 46 bolt with 1-tick delay (flightTicks=2).
+  {
+    auto prof = makeTestProfile(install, {4u}, {{4u, 1}}, {55u, 70u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 911901);
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[1].ai.active = false;
+      const auto w0 = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 2u, {w0.x + 3, w0.y, w0.z});
+      c.world.creatures[2].ai.visible[0] = 30;
+      auto &wiz = *c.native.wizards;
+      if (wiz.effects.size() < 4u)
+        wiz.effects.resize(4u);
+      // Slot 0: virtual Teleport ColorEffect placeholder (SPELL_55).
+      auto &e0 = wiz.effects[0];
+      e0 = {};
+      e0.active = true;
+      e0.generation = 1u;
+      e0.spell = 55u;
+      cs::NativeExtendedEffect ex0{};
+      ex0.kind = cs::NativeExtendedEffectKind::targetedBuff;
+      ex0.source = 0u;
+      ex0.owner = 0u;
+      ex0.origin = w0;
+      ex0.aim = w0;
+      ex0.remainingTicks = 10u;
+      e0.extended = std::move(ex0);
+      // Slot 1: active Guardian Totem (SPELL_70) ready to fire on next tick.
+      auto &e1 = wiz.effects[1];
+      e1 = {};
+      e1.active = true;
+      e1.generation = 1u;
+      e1.spell = 70u;
+      cs::NativeExtendedEffect ex1{};
+      ex1.kind = cs::NativeExtendedEffectKind::totem;
+      ex1.source = 0u;
+      ex1.owner = 0u;
+      ex1.origin = w0;
+      ex1.aim = {w0.x + 1, w0.y, w0.z};
+      ex1.radius = 12u;
+      ex1.damage = 24;
+      ex1.pulseInterval = 1u;
+      ex1.pulseCounter = 0u;
+      ex1.remainingTicks = 200u;
+      e1.extended = std::move(ex1);
+    });
+    const unsigned hpBefore = live.continuation().world.creatures[2].ai.health;
+    live.step(); // tick 1: totem fires ET 46 into slot 2 with flightTicks=2 (delayed like slot 0 < 1)
+    require(live.continuation().world.creatures[2].ai.health == hpBefore,
+            "sav_seed_9119: Guardian bolt with SPELL_55 in lower slot must not strike on spawn tick");
+    live.step(); // tick 2: bolt impacts on next tick!
+    require(live.continuation().world.creatures[2].ai.health < hpBefore,
+            "sav_seed_9119: Guardian bolt with SPELL_55 in lower slot must strike on next tick");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -15717,7 +15858,8 @@ int main(int argc, char **argv) try {
   run("FuzzFrontier721To740Parity", testFuzzFrontier721To740Parity);
   run("FuzzFrontier741To760Parity", testFuzzFrontier741To760Parity);
   run("RealMission37RegionParityFixes", testRealMission37RegionParityFixes);
-  std::cout << "pure-native-spell-artifact-parity-test: all 71 parity suites passed\n";
+  run("NativeToWineSavStressParityFixes", testNativeToWineSavStressParityFixes);
+  std::cout << "pure-native-spell-artifact-parity-test: all 72 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

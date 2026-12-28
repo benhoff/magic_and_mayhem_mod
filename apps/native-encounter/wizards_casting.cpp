@@ -792,6 +792,14 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
     applySpellAlignmentBalance(s, actor, spell);
     increment(s.casts);
   }
+  if (s.economy.originalRules && spell == 79u && s.casts == before &&
+      target == UINT32_MAX && s.admission.resource.at(actor) < manaBefore) {
+    // Exact Chaos.exe 0x0057bdd2..0x0057c618 (SPELL_79 Lucifer's Farewell):
+    // when cast against an absent/dead target slot, CastSpell still deducts mana,
+    // plays cast sound 749, and completes ET 11 -> ET 73 without arming a target.
+    applySpellAlignmentBalance(s, actor, spell);
+    increment(s.casts);
+  }
   // Exact Chaos.exe 0x0057bf90..0x0057bf97 -> 0x0057c618: when SPELL_62 (Super Fireball)
   // fails the 0x004e1db0 parabolic throw-arc check, CastSpell exits WITHOUT refunding
   // the 50 mana deducted before the switch, after playing cast sound and starting

@@ -1757,6 +1757,7 @@ void CampaignMissionSession::advancePreStepAutoDismissDialogues() {
 }
 
 MissionStepReport CampaignMissionSession::step(game::TickInput input) {
+  preFowPositionOverrides_.clear();
   MissionStepReport report;
   lastStepPostFowDeployedSlots_.clear();
   if (pausedForDialogue()) {

@@ -119,13 +119,28 @@ bool spawnTotemBoltEffect(ZoneTickContext &ctx, unsigned effectType,
   // (kPe32BlastLeaseParentFreedParam), the bolt would recycle that lower slot and
   // execute on the next tick instead of the current tick.
   bool lowerSlotFreedByBlastLease = false;
-  if (ctx.s.economy.originalRules && freeSlot > ctx.effectSlot &&
-      hasActivePe32BlastCloud(ctx.s)) {
-    for (unsigned j = 0u; j < ctx.effectSlot && j < ctx.s.effects.size(); ++j) {
-      if (ctx.s.effects[j].active &&
-          ctx.s.effects[j].placement.parameters[kPe32BlastLeaseParentFreedParam] != 0u) {
-        lowerSlotFreedByBlastLease = true;
-        break;
+  if (ctx.s.economy.originalRules && freeSlot > ctx.effectSlot) {
+    if (hasActivePe32BlastCloud(ctx.s)) {
+      for (unsigned j = 0u; j < ctx.effectSlot && j < ctx.s.effects.size(); ++j) {
+        if (ctx.s.effects[j].active &&
+            ctx.s.effects[j].placement.parameters[kPe32BlastLeaseParentFreedParam] != 0u) {
+          lowerSlotFreedByBlastLease = true;
+          break;
+        }
+      }
+    }
+    // Exact Chaos.exe 0x0050a3af -> CColorEffect 9: Teleport (SPELL_55) runs on the
+    // wizard's ColorEffect stack and occupies zero EffectManager slots, so any lower
+    // wiz.effects slot held by SPELL_55 leaves a real PE32 EffectManager slot free
+    // below this totem, causing the spawned totem bolt to execute on the next tick.
+    if (!lowerSlotFreedByBlastLease) {
+      for (unsigned j = 0u; j < ctx.effectSlot && j < ctx.s.effects.size(); ++j) {
+        const auto &ef = ctx.s.effects[j];
+        if (ef.active && ef.spell == 55u && ef.extended &&
+            ef.extended->kind == cs::NativeExtendedEffectKind::targetedBuff) {
+          lowerSlotFreedByBlastLease = true;
+          break;
+        }
       }
     }
   }

@@ -1349,6 +1349,7 @@ int runMicroDiff(const fs::path &install,
     opts.suppressHermesFallback = suppressHermesFallback;
     opts.strictPe32ImmediateReveal = true;
     opts.postFowDeployedSlots = &mission.lastStepPostFowDeployedSlots();
+    opts.preFowPositionOverrides = &mission.preFowPositionOverrides();
     const auto res = fowDriver.step(
         *fowGrid, snapC, opts,
         &mission.illuminationStamps(), &mission.illuminationStampPreFow(),

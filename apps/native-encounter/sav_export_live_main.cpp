@@ -1,5 +1,6 @@
 #include "campaign_mission.hpp"
 #include "pe32_fow_driver.hpp"
+#include "simulation/pe32_los_raycast.hpp"
 #include "simulation/pe32_spell_parity.hpp"
 #include "../../assets/persistence.hpp"
 #include "../../assets/save_roundtrip.hpp"
@@ -391,6 +392,7 @@ int main(int argc, char **argv) {
     fowOpts.detectSpawnsAndTeleports = detectSpawns;
     fowOpts.suppressHermesFallback = suppressHermesFallback;
     fowOpts.strictPe32ImmediateReveal = true;
+    fowOpts.preFowPositionOverrides = &mission.preFowPositionOverrides();
     (void)fowDriver.step(*fowGrid, snapC, fowOpts,
                          &mission.illuminationStamps(),
                          &mission.illuminationStampPreFow(),
@@ -645,6 +647,35 @@ int main(int argc, char **argv) {
       sc.speciesId = a.ai.type;
       sc.primaryAnim = {dir8, 0u, 0u, 0u};
       sc.secondaryAnim = {0xffffffffu, 0u, 0u, 0u};
+      // Exact Chaos.exe Creature::Init (0x00506392..0x00506435 + 0x004e1200):
+      // populate 40-byte CreatureHitbox (+0xb97) so projectiles collide with
+      // newly summoned creatures, and populate creature spell list (+0x56c/+0x570/+0x5e8)
+      // so ranged-casting summons (e.g. Champion of Chaos SPELL_102, Redcap SPELL_94)
+      // fire their innate spell instead of SPELL_0.
+      const auto hb = mnm::game::Pe32CreatureHitbox::init(
+          std::max(1, int(a.height)), a.width == 2u);
+      sc.hasHitbox = true;
+      sc.hitboxRows = hb.rows;
+      sc.hitboxHeight = hb.heightTiles;
+      sc.hitboxExtra = 0u;
+      sc.hasSpellList = true;
+      sc.currentSpellIdx5e8 = -1;
+      sc.spellCount56c = 0u;
+      sc.selectedSpell570 = 0u;
+      sc.castSpell61c = 0u;
+      if (!isWizardSpecies(sc.speciesId)) {
+        const unsigned innateSpell =
+            (a.selectedSpell > 0u)
+                ? a.selectedSpell
+                : ((sc.speciesId < loaded.profile.native.types.size())
+                       ? loaded.profile.native.types[sc.speciesId].rangedSpell
+                       : 0u);
+        if (innateSpell > 0u) {
+          sc.spellCount56c = 1u;
+          sc.selectedSpell570 = innateSpell;
+          sc.castSpell61c = (a.castSpell > 0u) ? a.castSpell : innateSpell;
+        }
+      }
       sc.hasHome = true;
       sc.homeX = a.ai.home.x;
       sc.homeY = a.ai.home.y;
@@ -740,6 +771,7 @@ int main(int argc, char **argv) {
       sc.timer660 = mt.timer660;
       sc.lifespan98 = static_cast<std::int32_t>(mt.random98);
       sc.printFxWordCff = mt.lifespan;
+      sc.marker750 = mt.marker750;
       sc.suspensionDdf = mt.suspension;
       sc.earthbind110 = mt.flight110;
       sc.pestilence114 = (mt.status114 > 0u) ? 1u : 0u;
@@ -973,6 +1005,11 @@ int main(int argc, char **argv) {
       }
     }
     auto allocEffectId = [&]() -> std::optional<std::uint32_t> {
+      // Exact Chaos.exe EffectManager::Alloc: dynamic combat effects occupy slots >= 125.
+      for (std::uint32_t eid : poolEffectIds) {
+        if (eid >= 125u && usedEffectIds.insert(eid).second)
+          return eid;
+      }
       for (std::uint32_t eid : poolEffectIds) {
         if (usedEffectIds.insert(eid).second)
           return eid;
@@ -987,8 +1024,52 @@ int main(int argc, char **argv) {
         return -1;
       return (z * mapH + y) * mapW + x;
     };
+    const auto &profile = loaded.profile;
+    auto fireAnimVariantForTile = [&](std::uint16_t tileKind) -> unsigned {
+      if (tileKind == 0u || tileKind >= profile.native.terrain.size())
+        return 0u;
+      const auto &td = profile.native.terrain[tileKind];
+      unsigned maxBits = 0u;
+      for (unsigned s = 0u; s < 4u; ++s) {
+        unsigned bits = 0u;
+        for (unsigned bi = 0u; bi < 8u && s * 8u + bi < td.unknown_00.size(); ++bi) {
+          std::uint8_t v = std::to_integer<std::uint8_t>(td.unknown_00[s * 8u + bi]);
+          while (v != 0u) {
+            v &= std::uint8_t(v - 1u);
+            ++bits;
+          }
+        }
+        maxBits = std::max(maxBits, bits);
+      }
+      if (maxBits < 5u)
+        return 3u;
+      if (maxBits < 20u)
+        return 2u;
+      if (maxBits < 48u)
+        return 1u;
+      return 0u;
+    };
+    auto terrainBurnC4 = [&](std::uint16_t tileKind) -> unsigned {
+      if (tileKind == 0u || tileKind >= profile.native.terrain.size())
+        return 1u;
+      const auto &b1 = profile.native.terrain[tileKind].unknown_b1;
+      const std::uint32_t rawBurn =
+          static_cast<std::uint32_t>(std::to_integer<std::uint8_t>(b1[0x13])) |
+          (static_cast<std::uint32_t>(std::to_integer<std::uint8_t>(b1[0x14])) << 8u) |
+          (static_cast<std::uint32_t>(std::to_integer<std::uint8_t>(b1[0x15])) << 16u) |
+          (static_cast<std::uint32_t>(std::to_integer<std::uint8_t>(b1[0x16])) << 24u);
+      return rawBurn > 0u ? rawBurn : 1u;
+    };
     if (c.native.wizards) {
-      for (const auto &ef : c.native.wizards->effects) {
+      const auto &wiz = *c.native.wizards;
+      const unsigned spreadPeriod =
+          (58u < wiz.spellMeta.size() && wiz.spellMeta[58u].strength > 0)
+              ? static_cast<unsigned>(wiz.spellMeta[58u].strength)
+              : 25u;
+      const unsigned fireData1 =
+          static_cast<unsigned>(std::max<std::int32_t>(1, profile.pe32StatusTick.spell58FireData1));
+      for (unsigned efIdx = 0u; efIdx < wiz.effects.size(); ++efIdx) {
+        const auto &ef = wiz.effects[efIdx];
         if (!ef.active || !ef.extended)
           continue;
         const auto &ex = *ef.extended;
@@ -1008,9 +1089,124 @@ int main(int argc, char **argv) {
         }
         if (pe32Et == 0u)
           continue;
-        // Skip aggregated Fire/Mist wave placeholders that don't correspond to single ET 14 cells.
-        if (pe32Et == 14u && ef.placement.type != 14u && ex.radius > 1u)
-          continue;
+        if (pe32Et == 14u) {
+          // Exact Chaos.exe ET 14 (SPELL_58 Fire active ground tiles, 0x004951f8 + 0x00497e89):
+          // Export every live, non-cancelled tile in ex.trailCells (skipping un-landed BlastWave
+          // placeholders whose trailCells are empty) with exact TileDef (+0x190), remainingTicks
+          // (+0x1d2), aux1d6 (+0x1d6), aux1da (+0x1da), and attached Effects3.ani sequence/frame.
+          if (ex.hopsRemaining == 64u) {
+            for (std::size_t k = 0u; k < ex.trailCells.size(); ++k) {
+              const unsigned packedMeta =
+                  (k < ef.placement.parameters.size())
+                      ? ef.placement.parameters[k]
+                      : ((k - ef.placement.parameters.size() < ex.fireTileMeta.size())
+                             ? ex.fireTileMeta[k - ef.placement.parameters.size()]
+                             : 0u);
+              const unsigned birthTick =
+                  (k < ex.fireTileBirthTicks.size())
+                      ? ex.fireTileBirthTicks[k]
+                      : (((packedMeta & 0x7ffu) == 0x7ffu) ? UINT32_MAX : (packedMeta & 0x7ffu));
+              if (birthTick == UINT32_MAX)
+                continue;
+              const auto fc = ex.trailCells[k];
+              if (fc.x < 0 || fc.x >= mapW || fc.y < 0 || fc.y >= mapH ||
+                  fc.z < 0 || fc.z >= mapD)
+                continue;
+              const std::uint64_t fk =
+                  (std::uint64_t(efIdx & 0xffu) << 40u) |
+                  (std::uint64_t(ef.generation & 0xffffu) << 24u) |
+                  (std::uint64_t(fc.x & 0xff) << 16u) |
+                  (std::uint64_t(fc.y & 0xff) << 8u) |
+                  std::uint64_t(fc.z & 0xff);
+              std::uint16_t spawnKind = 0u;
+              if (const auto skIt = wiz.fireTileSpawnKinds.find(fk);
+                  skIt != wiz.fireTileSpawnKinds.end()) {
+                spawnKind = skIt->second;
+              } else {
+                const std::size_t cIdx = static_cast<std::size_t>(cellOrdinal(fc.x, fc.y, fc.z));
+                if (cIdx < c.native.cells.size())
+                  spawnKind = c.native.cells[cIdx].kind;
+              }
+              const unsigned savedBurnC4 = (packedMeta >> 11u) & 0x7ffu;
+              const unsigned burnC4 = savedBurnC4 != 0u ? savedBurnC4 : terrainBurnC4(spawnKind);
+              const unsigned age = (c.native.tick >= birthTick) ? (c.native.tick - birthTick) : 0u;
+              const unsigned animVar = fireAnimVariantForTile(spawnKind);
+              static constexpr std::array<unsigned, 4> kOutroFrames{7u, 5u, 7u, 6u};
+              const unsigned firstChk = (animVar == 2u) ? 27u : 28u;
+              const unsigned loopOp = (animVar == 2u) ? 28u : 29u;
+              const unsigned loopStartPc = (animVar == 2u) ? 8u : 9u;
+              const unsigned effTarget = burnC4 + 1u;
+              const unsigned breakAtEff =
+                  (effTarget <= firstChk)
+                      ? firstChk
+                      : (firstChk + ((effTarget - firstChk + 20u) / 21u) * 21u);
+              const unsigned expiryAge = breakAtEff + kOutroFrames[animVar] + 1u;
+              if (age >= expiryAge)
+                continue;
+              auto eidOpt = allocEffectId();
+              if (!eidOpt)
+                break;
+              const unsigned effAge = (age >= burnC4 + 1u) ? (age - 1u) : age;
+              unsigned pc = 2u;
+              if (effAge < firstChk) {
+                pc = 2u + effAge;
+              } else if (age <= burnC4 || effAge < breakAtEff) {
+                pc = loopStartPc + ((effAge - firstChk) % 21u);
+              } else {
+                pc = (loopOp + 2u) + (effAge - breakAtEff);
+              }
+              std::int32_t remTicks =
+                  static_cast<std::int32_t>(burnC4) - static_cast<std::int32_t>(age);
+              // Exact Chaos.exe Anim::Load (0x46538d) clears breakFlag=0; if this tile
+              // already triggered breakFlag=1 (age >= burnC4 + 1) while still inside the
+              // 21-tick animation loop (pc <= loopOp), re-arm remainingTicks=0 so Wine
+              // sets breakFlag=1 cleanly on exportTick + 1 instead of looping forever.
+              if (remTicks < 0 && pc <= loopOp)
+                remTicks = 0;
+
+              assets::SavedWorldEffect se{};
+              se.effectId = *eidOpt;
+              se.active = true;
+              se.effectType = 14u;
+              se.tileX = fc.x;
+              se.tileY = fc.y;
+              se.tileZ = fc.z;
+              se.worldX = fc.x * 32 + 16;
+              se.worldY = fc.y * 32 + 16;
+              se.worldZ = fc.z * 16;
+              se.fineX = se.worldX;
+              se.fineY = se.worldY;
+              se.fineZ = se.worldZ;
+              se.dstFineX = se.fineX;
+              se.dstFineY = se.fineY;
+              se.dstFineZ = se.fineZ;
+              if (auto sit = nativeSlotToPe32Id.find(ex.source); sit != nativeSlotToPe32Id.end())
+                se.sourceCreatureId = static_cast<std::int32_t>(sit->second);
+              if (auto tit = nativeSlotToPe32Id.find(ex.target); tit != nativeSlotToPe32Id.end())
+                se.targetCreatureId = static_cast<std::int32_t>(tit->second);
+              se.spellId = 58;
+              const int peOwner = mission.pe32OwnerForNativeOwner(static_cast<int>(ex.owner));
+              se.owner = peOwner;
+              se.armyOwner212 = peOwner;
+              se.attached = 1u;
+              se.aniResourceIdx = 3; // Effects3.ani
+              se.anim = {animVar, 0u, 0u, pc};
+              se.effectTableIdx190 =
+                  spawnKind != 0u ? static_cast<std::int32_t>(spawnKind) : -1;
+              se.mapCellOrdinal194 = cellOrdinal(fc.x, fc.y, fc.z);
+              se.linkedObjId198 = -1;
+              se.remainingTicks = remTicks;
+              se.aux1d6 = static_cast<std::int32_t>(spreadPeriod) -
+                          static_cast<std::int32_t>(effAge % (spreadPeriod + 1u));
+              se.aux1da = static_cast<std::int32_t>(fireData1) -
+                          static_cast<std::int32_t>(effAge % (fireData1 + 1u));
+              exportedEffects.push_back(std::move(se));
+            }
+            continue;
+          }
+          if (ef.placement.type != 14u && ex.radius > 1u)
+            continue;
+        }
         auto eidOpt = allocEffectId();
         if (!eidOpt)
           break;
@@ -1058,20 +1254,19 @@ int main(int argc, char **argv) {
         se.linkedObjId198 = -1;
         se.remainingTicks = static_cast<std::int32_t>(std::max<unsigned>(1u, ex.remainingTicks));
         se.aux1d6 = static_cast<std::int32_t>(ex.pulseCounter);
-        if (pe32Et == 14u && ef.placement.parameters[0] != 0u) {
-          const unsigned birthTick = ef.placement.parameters[0] & 0x7ffu;
-          const unsigned burnC4 = (ef.placement.parameters[0] >> 11u) & 0x7ffu;
-          const unsigned age = (c.native.tick >= birthTick) ? (c.native.tick - birthTick) : 0u;
-          if (burnC4 > 0u)
-            se.remainingTicks = static_cast<std::int32_t>(burnC4) - static_cast<std::int32_t>(age);
-          // Exact Chaos.exe 0x00497f00: ET 14 spreads fire (0x0048a5d9) every SPELL_58.Strength
-          // (25) ticks from birthTick when +0x1d6 (aux1d6) decrements to 0.
-          const unsigned spreadPeriod =
-              (c.native.wizards && 58u < c.native.wizards->spellMeta.size() &&
-               c.native.wizards->spellMeta[58u].strength > 0)
-                  ? static_cast<unsigned>(c.native.wizards->spellMeta[58u].strength)
-                  : 25u;
-          se.aux1d6 = static_cast<std::int32_t>(spreadPeriod - (age % spreadPeriod));
+        if (pe32Et == 14u) {
+          const std::size_t cIdx = static_cast<std::size_t>(
+              std::max(0, cellOrdinal(se.tileX, se.tileY, se.tileZ)));
+          const std::uint16_t spawnKind =
+              cIdx < c.native.cells.size() ? c.native.cells[cIdx].kind : 0u;
+          const unsigned animVar = fireAnimVariantForTile(spawnKind);
+          se.attached = 1u;
+          se.aniResourceIdx = 3;
+          se.anim = {animVar, 0u, 0u, 2u};
+          se.effectTableIdx190 =
+              spawnKind != 0u ? static_cast<std::int32_t>(spawnKind) : -1;
+          se.aux1d6 = static_cast<std::int32_t>(ex.hopsRemaining);
+          se.aux1da = static_cast<std::int32_t>(fireData1);
         }
         exportedEffects.push_back(std::move(se));
       }
@@ -1079,22 +1274,41 @@ int main(int argc, char **argv) {
   }
 
   // Sync map cells if dimensions match: preserve terrain edits (craters, collapsed
-  // bridges, opened doors, Gooey Blob flags) while stripping stale transient occupancy
-  // bits (0x0003) and re-stamping exact living creature footprints at exported tiles.
+  // bridges, opened doors, Gooey Blob flags) while restoring solid-terrain bit 0x0001,
+  // clearing stale spatial links (+0x02/+0x04/+0x06), and re-stamping exact living
+  // creature footprints (origin 0x0001, non-origin 0x0002, creatureId) and objects.
   std::vector<assets::SavedWorldMapCell> exportedCells;
   std::size_t modifiedCellsCount = 0u;
   if (c.native.cells.size() == savedWorld.mapCells.size() && !savedWorld.mapCells.empty()) {
     exportedCells = savedWorld.mapCells;
+    std::unordered_set<std::uint16_t> liveEffectIds;
+    if (exportEffects) {
+      for (const auto &se : exportedEffects)
+        liveEffectIds.insert(static_cast<std::uint16_t>(se.effectId));
+    }
     for (std::size_t i = 0u; i < exportedCells.size(); ++i) {
       const std::uint16_t nk = static_cast<std::uint16_t>(c.native.cells[i].kind);
       const std::uint16_t nl = static_cast<std::uint16_t>(c.native.cells[i].links);
-      const std::uint16_t nf = static_cast<std::uint16_t>(c.native.cells[i].flags & ~0x0003u);
+      std::uint16_t nf = static_cast<std::uint16_t>(c.native.cells[i].flags & ~0x0003u);
+      // Exact Chaos.exe MapCell+0x0a: solid terrain tiles (classification_94 == 16)
+      // carry 0x0001u alongside creature occupancy bits.
+      if (nk != 0u && nk < loaded.profile.native.terrain.size() &&
+          loaded.profile.native.terrain[nk].classification_94 == 16) {
+        nf |= 0x0001u;
+      }
       if (exportedCells[i].tileKind != nk ||
-          (exportedCells[i].flags & ~0x0003u) != nf)
+          (exportedCells[i].flags & ~0x0003u) != (nf & ~0x0003u))
         ++modifiedCellsCount;
       exportedCells[i].tileKind = nk;
       exportedCells[i].links = nl;
       exportedCells[i].flags = nf;
+      exportedCells[i].creatureId = 0xffffu;
+      if (exportObjects)
+        exportedCells[i].objectId = 0xffffu;
+      if (exportEffects && exportedCells[i].effectHead != 0xffffu &&
+          liveEffectIds.find(exportedCells[i].effectHead) == liveEffectIds.end()) {
+        exportedCells[i].effectHead = 0xffffu;
+      }
     }
     const int mapW = std::max(1, c.world.dimensions.x);
     const int mapH = std::max(1, c.world.dimensions.y);
@@ -1103,7 +1317,10 @@ int main(int argc, char **argv) {
       const auto &a = c.world.creatures[slot];
       if (!a.ai.active || a.ai.health == 0u)
         continue;
-      const std::uint16_t occBit = (a.ai.flying != 0) ? 0x0002u : 0x0001u;
+      const auto peIt = nativeSlotToPe32Id.find(slot);
+      if (peIt == nativeSlotToPe32Id.end())
+        continue;
+      const std::uint16_t pe32Cid = static_cast<std::uint16_t>(peIt->second);
       const int span = std::max(1, int(a.width));
       const int h = std::max(1, int(a.height));
       for (int dz = 0; dz < h; ++dz) {
@@ -1119,10 +1336,29 @@ int main(int argc, char **argv) {
                  static_cast<std::size_t>(wy)) *
                     static_cast<std::size_t>(mapW) +
                 static_cast<std::size_t>(wx);
-            if (idx < exportedCells.size())
-              exportedCells[idx].flags |= occBit;
+            if (idx < exportedCells.size()) {
+              exportedCells[idx].creatureId = pe32Cid;
+              exportedCells[idx].flags |=
+                  (dx == 0 && dy == 0 && dz == 0) ? 0x0001u : 0x0002u;
+            }
           }
         }
+      }
+    }
+    if (exportObjects) {
+      for (const auto &obj : exportedObjects) {
+        if (!obj.active)
+          continue;
+        if (obj.tileX < 0 || obj.tileX >= mapW || obj.tileY < 0 || obj.tileY >= mapH ||
+            obj.tileZ < 0 || obj.tileZ >= mapD)
+          continue;
+        const std::size_t idx =
+            (static_cast<std::size_t>(obj.tileZ) * static_cast<std::size_t>(mapH) +
+             static_cast<std::size_t>(obj.tileY)) *
+                static_cast<std::size_t>(mapW) +
+            static_cast<std::size_t>(obj.tileX);
+        if (idx < exportedCells.size())
+          exportedCells[idx].objectId = static_cast<std::uint16_t>(obj.objectId);
       }
     }
   }

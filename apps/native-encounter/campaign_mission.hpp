@@ -383,6 +383,9 @@ public:
   const std::vector<unsigned> &lastStepPostFowDeployedSlots() const {
     return lastStepPostFowDeployedSlots_;
   }
+  const std::vector<std::pair<unsigned, cs::model::Cell>> &preFowPositionOverrides() const {
+    return preFowPositionOverrides_;
+  }
   const std::vector<CampaignMissionCheckpoint::SavedBlastSparkle> &savedBlastSparkles() const {
     return savedBlastSparkles_;
   }
@@ -695,6 +698,7 @@ private:
   bool hasCustomEventAreas_ = false;
   std::vector<cs::model::Cell> illuminationStamps_;
   std::vector<bool> illuminationStampPreFow_;
+  std::vector<std::pair<unsigned, cs::model::Cell>> preFowPositionOverrides_;
   bool recordingPreFowIllumination_ = false;
   std::vector<unsigned> lastStepPostFowDeployedSlots_;
   std::vector<CampaignMissionCheckpoint::SavedBlastSparkle> savedBlastSparkles_;

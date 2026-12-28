@@ -622,9 +622,10 @@ void restoreSavedCreatureStatuses(cs::Continuation &c, unsigned chosenSlot,
     maint.timer660 = sc.timer660;
     // Exact Chaos.exe Creature::UpdateStatusAndTimers:
     //   esi+0x98 (lifespan98) -> random98 (0x00509eb3..0x00509ec9 per-tick R250 draw on raised units)
-    //   esi+0xcff (printFxWordCff) -> Illusion lifespan (0x0050a198, decremented by -5/tick)
+    //   esi+0xcff (printFxWordCff) -> Bury/Illusion lifespan (0x0050a198, paired with +0x750 marker750)
     maint.random98 = static_cast<unsigned>(sc.lifespan98);
     maint.lifespan = sc.printFxWordCff;
+    maint.marker750 = sc.marker750;
     maint.suspension = sc.suspensionDdf;
     maint.flight110 = std::min(sc.earthbind110, 65535u);
     // Exact Chaos.exe Creature+0x114 is boolean 1 when infected; Native uses 2u
@@ -2607,37 +2608,64 @@ void restoreSavedActiveEffects(
       ex.hopsRemaining = 64u;
       ex.radius = 1u;
       unsigned burnC4 = 1u;
-      if (cell.x >= 0 && cell.x < dims.x && cell.y >= 0 && cell.y < dims.y &&
-          cell.z >= 0 && cell.z < dims.z) {
+      std::uint16_t spawnKind = 0u;
+      if (se.effectTableIdx190 > 0 &&
+          static_cast<std::size_t>(se.effectTableIdx190) < profile.native.terrain.size()) {
+        spawnKind = static_cast<std::uint16_t>(se.effectTableIdx190);
+      } else if (cell.x >= 0 && cell.x < dims.x && cell.y >= 0 && cell.y < dims.y &&
+                 cell.z >= 0 && cell.z < dims.z) {
         const std::size_t cIdx =
             (static_cast<std::size_t>(cell.z) * static_cast<std::size_t>(dims.y) +
              static_cast<std::size_t>(cell.y)) *
                 static_cast<std::size_t>(dims.x) +
             static_cast<std::size_t>(cell.x);
-        if (cIdx < c.native.cells.size()) {
-          const unsigned kind = c.native.cells[cIdx].kind;
-          if (kind < profile.native.terrain.size()) {
-            const auto &b1 = profile.native.terrain[kind].unknown_b1;
-            const std::uint32_t rawBurn =
-                static_cast<std::uint32_t>(std::to_integer<std::uint8_t>(b1[0x13])) |
-                (static_cast<std::uint32_t>(std::to_integer<std::uint8_t>(b1[0x14])) << 8u) |
-                (static_cast<std::uint32_t>(std::to_integer<std::uint8_t>(b1[0x15])) << 16u) |
-                (static_cast<std::uint32_t>(std::to_integer<std::uint8_t>(b1[0x16])) << 24u);
-            if (rawBurn > 0u)
-              burnC4 = rawBurn;
-          }
-        }
+        if (cIdx < c.native.cells.size())
+          spawnKind = c.native.cells[cIdx].kind;
+      }
+      if (spawnKind != 0u && spawnKind < profile.native.terrain.size()) {
+        const auto &b1 = profile.native.terrain[spawnKind].unknown_b1;
+        const std::uint32_t rawBurn =
+            static_cast<std::uint32_t>(std::to_integer<std::uint8_t>(b1[0x13])) |
+            (static_cast<std::uint32_t>(std::to_integer<std::uint8_t>(b1[0x14])) << 8u) |
+            (static_cast<std::uint32_t>(std::to_integer<std::uint8_t>(b1[0x15])) << 16u) |
+            (static_cast<std::uint32_t>(std::to_integer<std::uint8_t>(b1[0x16])) << 24u);
+        if (rawBurn > 0u)
+          burnC4 = rawBurn;
       }
       const unsigned savTick = savedWorld.counter;
       const unsigned remPos = se.remainingTicks >= 0 ? static_cast<unsigned>(se.remainingTicks) : 0u;
-      const unsigned ageSoFar =
+      unsigned ageSoFar =
           se.remainingTicks >= 0
               ? (burnC4 >= remPos ? (burnC4 - remPos) : 0u)
               : (burnC4 + static_cast<unsigned>(-se.remainingTicks));
+      unsigned effectiveBurnC4 = burnC4;
+      // Native->Wine export synthesizes remainingTicks == 0 for post-break tiles still
+      // inside the Effects3.ani loop (working around Chaos.exe Anim::Load 0x46538d
+      // clearing breakFlag=0). Reconstruct effective age from anim.frameIndex so
+      // both Wine and Native share the exact same break tick, spread tick, and expiry tick.
+      if (se.remainingTicks == 0 && se.attached != 0u && se.anim.present() &&
+          se.anim.frameIndex > 2u) {
+        const unsigned loopOp = (se.anim.animId == 2u) ? 28u : 29u;
+        if (se.anim.frameIndex <= loopOp && burnC4 < se.anim.frameIndex - 2u) {
+          const unsigned effAge = se.anim.frameIndex - 2u;
+          ageSoFar = effAge;
+          effectiveBurnC4 = effAge;
+        }
+      }
       const unsigned birthTick = savTick >= ageSoFar ? (savTick - ageSoFar) : 0u;
       ef.placement.parameters[0] =
-          (birthTick & 0x7ffu) | ((std::min(burnC4, 0x7ffu) & 0x7ffu) << 11u);
+          (birthTick & 0x7ffu) | ((std::min(effectiveBurnC4, 0x7ffu) & 0x7ffu) << 11u);
       ex.fireTileBirthTicks = {birthTick};
+      if (spawnKind != 0u) {
+        const unsigned efSlotIdx = static_cast<unsigned>(slotPtr - wiz.effects.data());
+        const std::uint64_t fk =
+            (std::uint64_t(efSlotIdx & 0xffu) << 40u) |
+            (std::uint64_t(ef.generation & 0xffffu) << 24u) |
+            (std::uint64_t(cell.x & 0xff) << 16u) |
+            (std::uint64_t(cell.y & 0xff) << 8u) |
+            std::uint64_t(cell.z & 0xff);
+        wiz.fireTileSpawnKinds[fk] = spawnKind;
+      }
     } else if (et == 2u && (spellId == 71u || spellId == 62u || spellId == 89u)) {
       // Exact Chaos.exe ET 2 in-flight Fireball / Super Fireball (0x00488a00..0x00488b51):
       // restore live fine position, exact 3D Bresenham trajectory (+0x128..+0x15f),

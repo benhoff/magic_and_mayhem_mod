@@ -988,9 +988,30 @@ void CampaignMissionSession::spawnHermesForDialogue(const game::ScenarioDialogue
     if (!targetArena)
       return;
     cs::NativeCreatureGeometry geom(c, profile_.native);
-    chosenSlot = allocateHermesPoolSlot(c, profile_, findActor("Hermes"));
+    // Exact Chaos.exe Phase 23 -> Phase 24 ordering (0x004f27d0 before 0x0046b90b):
+    // capture an already-living Hermes's pre-relocation cell BEFORE
+    // allocateHermesPoolSlot clears its active/health fields, so Phase 23
+    // UpdateFow stamps Hermes at its pre-Phase-24 cell before Phase 24 moves it
+    // and stamps the immediate dialogue reveal.
+    const MissionActorBinding *existingHermes = findActor("Hermes");
+    std::optional<std::pair<unsigned, cs::model::Cell>> prevLivingHermes;
+    if (!recordingPreFowIllumination_ && existingHermes &&
+        existingHermes->slot < c.world.creatures.size() &&
+        isLiving(c.world.creatures[existingHermes->slot])) {
+      prevLivingHermes = {existingHermes->slot,
+                          c.world.creatures[existingHermes->slot].ai.position};
+    }
+    chosenSlot = allocateHermesPoolSlot(c, profile_, existingHermes);
     if (chosenSlot == UINT32_MAX)
       return;
+    if (prevLivingHermes && prevLivingHermes->first == chosenSlot) {
+      const bool alreadyRecorded = std::any_of(
+          preFowPositionOverrides_.begin(), preFowPositionOverrides_.end(),
+          [chosenSlot](const auto &kv) { return kv.first == chosenSlot; });
+      if (!alreadyRecorded) {
+        preFowPositionOverrides_.push_back(*prevLivingHermes);
+      }
+    }
     chosenGen = chosenSlot < c.generations.size() ? c.generations[chosenSlot] : 1u;
     const auto stand = initializeHermesActorAndStand(c, chosenSlot, hermesSp, *targetArena);
     if (!stand) {

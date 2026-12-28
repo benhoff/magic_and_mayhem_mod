@@ -93,7 +93,7 @@ struct SavedWorldCreature {
     std::uint32_t invisibility8c=0u; // esi+0x8c (preOff+112): Invisibility timer
     std::uint32_t mitigation90=0u; // esi+0x90 (preOff+116): Iron Skin timer
     std::uint32_t bloodLust94=0u; // esi+0x94 (preOff+120): Blood Lust timer
-    std::int32_t lifespan98=0; // esi+0x98 (preOff+124): lifespan / timer98
+    std::int32_t lifespan98=0; // esi+0x98 (preOff+124): random98 (nonzero draws 1 main PRNG/tick at 0x00509ec4)
     std::int32_t suspension9c=0; // esi+0x9c (preOff+128): stun absorptionTimer (action 14)
     std::uint32_t modeA0=0u; // esi+0xa0 (preOff+132): Petrified(1)/Paralysed(2) mode
     std::uint32_t fallStartZA4=0u; // esi+0xa4 (preOff+136): fall start Z height (landingKind)
@@ -151,6 +151,7 @@ struct SavedWorldCreature {
     std::uint32_t status744=0u; // esi+0x744 (b469+384): on-fire burn timer
     std::uint32_t status748=0u; // esi+0x748 (b469+388): burn damage per tick
     std::uint32_t status74c=0u; // esi+0x74c (b469+392): burn owner slot
+    std::uint32_t marker750=0u; // esi+0x750 (b469+396): Bury/lifespan sink activation marker
     std::uint32_t status778=0u; // esi+0x778 (b469+436): Haste timer
     std::uint32_t status77c=0u; // esi+0x77c (b469+440): Sloth timer
     std::uint32_t status780=0u; // esi+0x780 (b469+444): Lure/Fear timer
@@ -204,7 +205,7 @@ struct SavedWorldCreature {
     std::vector<std::uint32_t> printFxStack; // esi+0xbfb..0xc72 (<=30 active PrintFX IDs, top = back())
     std::vector<std::uint32_t> colorLutStack; // esi+0xc77..0xcee (<=30 active ColorLUT IDs)
     std::uint32_t colorLutPalette=0u;     // esi+0xcfb
-    std::int32_t printFxWordCff=0;        // esi+0xcff (trailing word after creature-word-lists)
+    std::int32_t printFxWordCff=0;        // esi+0xcff (Bury/Illusion lifespan countdown, decremented by 5/tick at 0x0050a198)
     std::int32_t regionDestX=0,regionDestY=0,regionDestZ=0; // esi+0xdd3..0xddb (tail129Off+0..8): regional path destination
     std::int32_t suspensionDdf=0; // esi+0xddf (tail129Off+12): negative fire/suspension counter
     std::uint32_t blockDE3=0u; // esi+0xde3 (tail129Off+16)
@@ -231,6 +232,15 @@ struct SavedWorldCreature {
     std::uint32_t field128=0u; // esi+0x128 (s48Off+44)
     std::uint32_t field168=0u; // esi+0x168 (s28Off+8)
     std::uint32_t field178=0u; // esi+0x178 (s28Off+24)
+    bool hasSpellList=false;
+    std::uint32_t spellCount56c=0u; // esi+0x56c (b469+0): creature spell count (0..30)
+    std::uint32_t selectedSpell570=0u; // esi+0x570 (b469+4): creature spellList[0] (ranged spell ID)
+    std::int32_t currentSpellIdx5e8=-1; // esi+0x5e8 (b469+124): active creature spell index (-1 = none)
+    std::uint32_t castSpell61c=0u; // esi+0x61c (b469+160): active cast spell ID
+    bool hasHitbox=false;
+    std::array<std::uint16_t,16> hitboxRows{}; // esi+0xb97..0xbb6 (s737+645..676): 16x16 quarter-tile hitbox mask
+    std::int32_t hitboxHeight=0; // esi+0xbb7 (s737+677): hitbox height in tiles (0x004e1200)
+    std::uint32_t hitboxExtra=0u; // esi+0xbbb (s737+681): trailing word of 40-byte hitbox struct
     std::uint32_t field8e9=0u; // esi+0x8e9 (s56Off+40)
     std::uint32_t field8f1=0u; // esi+0x8f1 (s56Off+48)
     std::uint32_t field8f5=0u; // esi+0x8f5 (s56Off+52)
@@ -245,9 +255,12 @@ struct SavedWorldCreature {
 };
 // Compact per-cell map snapshot extracted from Map::Save (0x00501a60, stride 12).
 struct SavedWorldMapCell {
-    std::uint16_t tileKind=0; // +0x00 tile ID (0 = air/opened door)
-    std::uint16_t links=0;    // +0x08 cell flags8 / navigation link bits
-    std::uint16_t flags=0;    // +0x0a cell flags10 (0x4000=solid, 0x0080=unlocked door, 0x0100=locked door)
+    std::uint16_t tileKind=0;         // +0x00 tile ID (0 = air/opened door)
+    std::uint16_t effectHead=0xffffu; // +0x02 EffectManager head slot index (0xffff = empty)
+    std::uint16_t creatureId=0xffffu; // +0x04 CreatureManager slot index (0xffff = empty)
+    std::uint16_t objectId=0xffffu;   // +0x06 ObjectManager slot index (0xffff = empty)
+    std::uint16_t links=0;            // +0x08 cell flags8 / navigation link bits
+    std::uint16_t flags=0;            // +0x0a cell flags10 (0x0001=solid/origin-occ, 0x0002=extra-occ, 0x4000=solid, 0x0080/0x0100=door)
 };
 // Semantic PE32 active effect extracted from EffectManager::Save (0x0049d990 / 0x0049aa90).
 // Portal effects carry effectType == 62 (0x3e, standard exit portal) or 65 (0x41, character-capture portal).

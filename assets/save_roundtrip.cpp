@@ -51,7 +51,8 @@ PersistenceResult<WorldReencodeResult> applySavedWorldLivePatch(
             putU32(base, counterOff, *patch.worldTick);
         }
 
-        // 2. Optional map cells (tileKind @ +0, links @ +8, flags @ +10 in 12-byte stride).
+        // 2. Optional map cells (all 6 u16 fields in 12-byte MapCell stride:
+        //    +0 tileKind, +2 effectHead, +4 creatureId, +6 objectId, +8 links, +10 flags).
         if (patch.mapCells && !patch.mapCells->empty()) {
             const auto* cellsBlk = findBlock(world, "cells");
             if (!cellsBlk)
@@ -62,6 +63,9 @@ PersistenceResult<WorldReencodeResult> applySavedWorldLivePatch(
             for (std::size_t i = 0u; i < patch.mapCells->size(); ++i) {
                 const std::size_t off = cellsBlk->offset + i * 12u;
                 putU16(base, off + 0u, (*patch.mapCells)[i].tileKind);
+                putU16(base, off + 2u, (*patch.mapCells)[i].effectHead);
+                putU16(base, off + 4u, (*patch.mapCells)[i].creatureId);
+                putU16(base, off + 6u, (*patch.mapCells)[i].objectId);
                 putU16(base, off + 8u, (*patch.mapCells)[i].links);
                 putU16(base, off + 10u, (*patch.mapCells)[i].flags);
             }

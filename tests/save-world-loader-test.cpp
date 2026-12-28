@@ -956,6 +956,90 @@ int main(int argc, char** argv) try {
               decObj.dataA == 30 && decObj.charges == 1 && decObj.anim == obj.anim);
     }
 
+    // Native->Wine .sav stress regression:
+    //  (a) SavedWorldCreature round-trips marker750 (+0x750), creature spell list
+    //      (+0x56c/+0x570/+0x5e8/+0x61c), and 40-byte CreatureHitbox (+0xb97).
+    //  (b) applySavedWorldLivePatch writes all 6 u16 MapCell fields (+0x00 tileKind,
+    //      +0x02 effectHead, +0x04 creatureId, +0x06 objectId, +0x08 links, +0x0a flags).
+    {
+        SavedWorldCreature sc{};
+        sc.creatureId = 7u;
+        sc.active = true;
+        sc.speciesId = 23u; // Champion of Chaos
+        sc.health = 355;
+        sc.maxHealth = 355;
+        sc.owner = 0;
+        sc.marker750 = 1u;
+        sc.printFxWordCff = 45; // Bury/Illusion lifespan (+0xcff)
+        sc.lifespan98 = 0;      // random98 (+0x98) must remain independent of lifespan
+        sc.hasSpellList = true;
+        sc.spellCount56c = 1u;
+        sc.selectedSpell570 = 102u;
+        sc.currentSpellIdx5e8 = -1;
+        sc.castSpell61c = 102u;
+        sc.hasHitbox = true;
+        sc.hitboxRows = {0x1800u, 0x3C00u, 0x7E00u, 0xFF00u,
+                         0xFF00u, 0x7E00u, 0x3C00u, 0x1800u,
+                         0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
+        sc.hitboxHeight = 3;
+        sc.hitboxExtra = 0x12345678u;
+        Bytes buf;
+        check(encodeSavedWorldCreature(sc, [&](const void* data, std::size_t n) {
+            const auto* p = static_cast<const std::uint8_t*>(data);
+            buf.insert(buf.end(), p, p + n);
+            return true;
+        }));
+        const auto rt = decodeSavedWorldCreature(buf);
+        check(std::holds_alternative<SavedWorldCreature>(rt));
+        const auto& dec = std::get<SavedWorldCreature>(rt);
+        check(dec.marker750 == 1u && dec.printFxWordCff == 45 && dec.lifespan98 == 0 &&
+              dec.hasSpellList && dec.spellCount56c == 1u &&
+              dec.selectedSpell570 == 102u && dec.currentSpellIdx5e8 == -1 &&
+              dec.castSpell61c == 102u && dec.hasHitbox &&
+              dec.hitboxRows == sc.hitboxRows && dec.hitboxHeight == 3 &&
+              dec.hitboxExtra == 0x12345678u);
+
+        // MapCell spatial links (+0x02/+0x04/+0x06) + flags10 (+0x0a) live patch round-trip.
+        Bytes b = emptyWorld();
+        const std::size_t mapHdr = 256u + 16u + 4u + 4u;
+        replaceWord(b, mapHdr + 0x04u, 2u); // width
+        replaceWord(b, mapHdr + 0x08u, 1u); // height
+        replaceWord(b, mapHdr + 0x0cu, 1u); // depth
+        replaceWord(b, mapHdr + 0x14u, 2u); // cells
+        b.insert(b.begin() + static_cast<std::ptrdiff_t>(mapHdr + 0x4cu), 24u, 0u);
+        const auto decW = decodeWorldState(b);
+        check(std::holds_alternative<SavedWorld>(decW));
+        const auto& sw = std::get<SavedWorld>(decW);
+        check(sw.mapCells.size() == 2u);
+        std::vector<SavedWorldMapCell> patchedCells = sw.mapCells;
+        patchedCells[0].tileKind = 12u;
+        patchedCells[0].effectHead = 125u;
+        patchedCells[0].creatureId = 3u;
+        patchedCells[0].objectId = 7u;
+        patchedCells[0].links = 0x0080u;
+        patchedCells[0].flags = 0x4001u;
+        patchedCells[1].tileKind = 0u;
+        patchedCells[1].effectHead = 0xffffu;
+        patchedCells[1].creatureId = 0xffffu;
+        patchedCells[1].objectId = 0xffffu;
+        patchedCells[1].links = 0u;
+        patchedCells[1].flags = 0x0002u;
+        SavedWorldLivePatch patch{};
+        patch.mapCells = &patchedCells;
+        const auto reenc = applySavedWorldLivePatch(sw, patch);
+        check(std::holds_alternative<WorldReencodeResult>(reenc));
+        const auto decAfter = decodeWorldState(std::get<WorldReencodeResult>(reenc).worldTail);
+        check(std::holds_alternative<SavedWorld>(decAfter));
+        const auto& sw2 = std::get<SavedWorld>(decAfter);
+        check(sw2.mapCells.size() == 2u &&
+              sw2.mapCells[0].tileKind == 12u && sw2.mapCells[0].effectHead == 125u &&
+              sw2.mapCells[0].creatureId == 3u && sw2.mapCells[0].objectId == 7u &&
+              sw2.mapCells[0].links == 0x0080u && sw2.mapCells[0].flags == 0x4001u &&
+              sw2.mapCells[1].tileKind == 0u && sw2.mapCells[1].effectHead == 0xffffu &&
+              sw2.mapCells[1].creatureId == 0xffffu && sw2.mapCells[1].objectId == 0xffffu &&
+              sw2.mapCells[1].flags == 0x0002u);
+    }
+
     std::cout<<"world ownership, ranges, truncation, budgets and envelope checks passed\n";
     return 0;
 } catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}
