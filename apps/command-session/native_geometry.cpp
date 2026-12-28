@@ -180,8 +180,21 @@ bool NativeCreatureGeometry::terrainMove(const model::AutonomousCreature &a,mode
 int NativeCreatureGeometry::height(model::Cell p,unsigned width){
 
   if(width!=2){const auto kind=state_.native.cells.at(index(state_,p)).kind;return kind?profile_.terrain.at(kind).classification_94:0;}
-  const auto d=state_.world.dimensions;std::array<std::uint16_t,4> kinds{};unsigned cursor=0;
-  for(int y=0;y<2;++y)for(int x=0;x<2;++x){auto q=p;q.x=(q.x+x)%d.x;q.y=(q.y+y)%d.y;kinds[cursor++]=state_.native.cells.at(index(state_,q)).kind;}
+  const auto d=state_.world.dimensions;std::array<std::uint16_t,4> kinds{};
+  if(state_.native.wizards&&state_.native.wizards->economy.originalRules){
+    // Exact Chaos.exe 0x004f3260 (Map::GetLargeFootprintHeight): reads raw
+    // Cell* offsets {0, +1, +width, +width+1} linearly without toroidal wrap
+    // (on y == d.y - 1, +width reads row 0 of z+1 which is air -> height 0).
+    const std::size_t base=index(state_,p);
+    const std::size_t n=state_.native.cells.size();
+    const std::size_t row=std::size_t(d.x);
+    const std::size_t offs[4]={0u,1u,row,row+1u};
+    for(unsigned k=0u;k<4u;++k)
+      kinds[k]=(base+offs[k]<n)?state_.native.cells[base+offs[k]].kind:0u;
+  }else{
+    unsigned cursor=0;
+    for(int y=0;y<2;++y)for(int x=0;x<2;++x){auto q=p;q.x=(q.x+x)%d.x;q.y=(q.y+y)%d.y;kinds[cursor++]=state_.native.cells.at(index(state_,q)).kind;}
+  }
   return reconstruction::large_footprint_height(kinds,[this](auto kind){return profile_.terrain.at(kind).classification_94;});
 }
 bool NativeCreatureGeometry::line(const model::AutonomousCreature &a,model::Cell from,model::Cell to){

@@ -176,29 +176,45 @@ ScenarioInterfaceCommandResult ScenarioRunner::handleInterfaceCommand(
     if (!parsedCmd.has_value() || *parsedCmd == simulation::Pe32EvtInterfaceCommand::Null)
         return result;
 
-    // 1. Exact Chaos.exe 0x0056c079..0x0056c169: auto-complete active (state==1)
-    //    tutorial DIALOGUE matching TutorialCommand and per-command 0x0056c188 arg gate.
-    if (pendingDialogueSlot_ && *pendingDialogueSlot_ < script_.events.size()) {
-        const std::size_t dlgSlot = *pendingDialogueSlot_;
-        const auto& ev = script_.events[dlgSlot];
-        if (ev.valid && !slots_[dlgSlot].completed &&
-            ev.type == assets::ScenarioEventType::dialogue && ev.conditions.tutorialCommand) {
-            const auto expectedCmd =
-                simulation::pe32EvtParseInterfaceCommand(*ev.conditions.tutorialCommand);
-            if (expectedCmd.has_value() && *expectedCmd == *parsedCmd) {
-                const std::int32_t expectedSpell = ev.conditions.tutorialSpell.value_or(-1);
-                const std::int32_t expectedSelected = ev.conditions.tutorialSelected.value_or(-1);
-                const std::int32_t arg1 =
-                    spellId.value_or(world.selectedTutorialSpell.value_or(-1));
-                const std::int32_t arg2 =
-                    creatureType.value_or(world.selectedCreatureType.value_or(-1));
-                if (simulation::pe32EvtInterfaceCommandArgMatches(
-                        *parsedCmd, expectedSpell, expectedSelected, arg1, arg2)) {
-                    result.dismissedDialogueEventId = ev.id;
-                    (void)acknowledgeDialogue(ev.id);
-                }
-            }
+    // 1. Exact Chaos.exe 0x0056c079..0x0056c169: scan all valid state==1
+    //    (activeDialogue OR prePauseRemaining >= 0) tutorial DIALOGUE events
+    //    matching TutorialCommand and per-command 0x0056c188 arg gate.
+    const std::int32_t arg1 =
+        spellId.value_or(world.selectedTutorialSpell.value_or(-1));
+    const std::int32_t arg2 =
+        creatureType.value_or(world.selectedCreatureType.value_or(-1));
+    for (std::size_t i = 0; i < script_.events.size(); ++i) {
+        const auto& ev = script_.events[i];
+        auto& slot = slots_[i];
+        if (!ev.valid || slot.completed ||
+            ev.type != assets::ScenarioEventType::dialogue || !ev.conditions.tutorialCommand)
+            continue;
+        const bool isActiveOrPrePause =
+            slot.activeDialogue || slot.prePauseRemaining >= 0 ||
+            (pendingDialogueSlot_ && *pendingDialogueSlot_ == i);
+        if (!isActiveOrPrePause)
+            continue;
+        const auto expectedCmd =
+            simulation::pe32EvtParseInterfaceCommand(*ev.conditions.tutorialCommand);
+        if (!expectedCmd.has_value() || *expectedCmd != *parsedCmd)
+            continue;
+        const std::int32_t expectedSpell = ev.conditions.tutorialSpell.value_or(-1);
+        const std::int32_t expectedSelected = ev.conditions.tutorialSelected.value_or(-1);
+        if (!simulation::pe32EvtInterfaceCommandArgMatches(
+                *parsedCmd, expectedSpell, expectedSelected, arg1, arg2))
+            continue;
+        if (pendingDialogueSlot_ && *pendingDialogueSlot_ == i) {
+            result.dismissedDialogueEventId = ev.id;
+            (void)acknowledgeDialogue(ev.id);
+        } else {
+            // PrePause tutorial dialogue (state==1, prePauseRemaining >= 0):
+            // 0x0056c118 sets state = 2 directly without firing dialogue/Hermes.
+            slot.prePauseRemaining = -1;
+            slot.activeDialogue = false;
+            slot.completed = true;
+            recomputeTutorialWatch();
         }
+        break;
     }
 
     // 2. Exact Chaos.exe 0x0056c169..0x0056c185 -> 0x00564e90(9, 0, -1, cmd, arg1, arg2):

@@ -39,22 +39,61 @@ void scheduleCreatures(AutonomousWorld &w, CreatureScheduler &p,
                        const SchedulerServices &s) {
   p.budget = env.suppressRoutes ? 0 : 53;
   bool wrapped = false, yielded = false;
-  while (!wrapped && p.budget > 0) {
-    auto &a = w.creatures.at(unsigned(p.cursor));
-    if (a.ai.active && a.ai.health) {
-      yielded = s.route(unsigned(p.cursor), p);
-      if (!yielded && p.continuation)
-        p.continuation = false;
-      if (p.continuation)
+  if (s.phaseSlotIndex && !w.creatures.empty()) {
+    // Exact Chaos.exe 0x0052a780 (CreatureManager::Update): route scheduling
+    // advances its cursor in PE32 CreatureManager pool-slot order so .sav slot
+    // compaction (wizards placed before non-wizards) never reorders who gets
+    // route budget on a given tick.
+    std::vector<std::pair<unsigned, unsigned>> order;
+    order.reserve(w.creatures.size());
+    for (unsigned i = 0; i < w.creatures.size(); ++i)
+      order.emplace_back(s.phaseSlotIndex(i), i);
+    std::sort(order.begin(), order.end());
+    std::size_t ordIdx = 0;
+    for (std::size_t k = 0; k < order.size(); ++k) {
+      if (order[k].second == unsigned(p.cursor)) {
+        ordIdx = k;
+        break;
+      }
+    }
+    while (!wrapped && p.budget > 0) {
+      const unsigned slot = order[ordIdx].second;
+      p.cursor = int(slot);
+      auto &a = w.creatures.at(slot);
+      if (a.ai.active && a.ai.health) {
+        yielded = s.route(slot, p);
+        if (!yielded && p.continuation)
+          p.continuation = false;
+        if (p.continuation)
+          break;
+      }
+      ++ordIdx;
+      if (ordIdx >= order.size()) {
+        ordIdx = 0;
+        wrapped = true;
+      }
+      p.cursor = int(order[ordIdx].second);
+      if (yielded)
         break;
     }
-    ++p.cursor;
-    if (p.cursor >= int(w.creatures.size())) {
-      p.cursor = 0;
-      wrapped = true;
+  } else {
+    while (!wrapped && p.budget > 0) {
+      auto &a = w.creatures.at(unsigned(p.cursor));
+      if (a.ai.active && a.ai.health) {
+        yielded = s.route(unsigned(p.cursor), p);
+        if (!yielded && p.continuation)
+          p.continuation = false;
+        if (p.continuation)
+          break;
+      }
+      ++p.cursor;
+      if (p.cursor >= int(w.creatures.size())) {
+        p.cursor = 0;
+        wrapped = true;
+      }
+      if (yielded)
+        break;
     }
-    if (yielded)
-      break;
   }
   for (unsigned i = 0; i < w.creatures.size(); ++i) {
     auto &a = w.creatures[i];

@@ -1357,18 +1357,46 @@ int runMicroDiff(const fs::path &install,
     }
     if (fowGrid->fowSubTick() == 0 || fowGrid->forceRefreshPending())
       fowStartedFullCycle = true;
-    // Chaos.exe 0x004f27d0 (UpdateFow) iterates fixed creature pool slots with
-    // fowCursor_ (0x006e8d9c), skipping inactive/dead slots in place without
-    // compacting the array so mid-cycle deaths never shift later slots past fowCursor_.
+    // Chaos.exe 0x004f27d0 (UpdateFow) iterates fixed CreatureManager pool slots
+    // (pe32PhaseSlots) with fowCursor_ (0x006e8d9c), skipping inactive/dead slots
+    // in place without compacting so mid-cycle deaths and .sav slot remapping
+    // never alter which unit is stamped on each sub-tick 0..7.
     std::vector<mnm::render::Pe32FowUnitProbe> probes;
-    probes.reserve(snapC.world.creatures.size());
-    for (std::size_t ci = 0u; ci < snapC.world.creatures.size(); ++ci) {
-      const auto &cr = snapC.world.creatures[ci];
-      const bool skipThisTick = skipNewlySpawnedHermes[ci];
-      probes.push_back({cr.ai.position.x, cr.ai.position.y, cr.ai.position.z,
-                        cr.ai.owner, cr.ai.active && !skipThisTick,
-                        cr.ai.health > 0u && !skipThisTick,
-                        mnm::render::kPe32FowRadiusIndex});
+    if (!snapC.native.pe32PhaseSlots.empty()) {
+      std::size_t maxSlot = snapC.world.creatures.size();
+      for (std::size_t ci = 0u;
+           ci < snapC.world.creatures.size() && ci < snapC.native.pe32PhaseSlots.size(); ++ci) {
+        const unsigned pSlot = snapC.native.pe32PhaseSlots[ci];
+        if (pSlot != UINT32_MAX && std::size_t(pSlot) + 1u > maxSlot)
+          maxSlot = std::size_t(pSlot) + 1u;
+      }
+      probes.assign(maxSlot, mnm::render::Pe32FowUnitProbe{
+                                 0, 0, 0, -1, false, false, mnm::render::kPe32FowRadiusIndex});
+      for (std::size_t ci = 0u; ci < snapC.world.creatures.size(); ++ci) {
+        const auto &cr = snapC.world.creatures[ci];
+        const unsigned pSlot =
+            (ci < snapC.native.pe32PhaseSlots.size() &&
+             snapC.native.pe32PhaseSlots[ci] != UINT32_MAX)
+                ? snapC.native.pe32PhaseSlots[ci]
+                : static_cast<unsigned>(ci);
+        if (pSlot >= probes.size())
+          continue;
+        const bool skipThisTick = skipNewlySpawnedHermes[ci];
+        probes[pSlot] = {cr.ai.position.x, cr.ai.position.y, cr.ai.position.z,
+                         cr.ai.owner, cr.ai.active && !skipThisTick,
+                         cr.ai.health > 0u && !skipThisTick,
+                         mnm::render::kPe32FowRadiusIndex};
+      }
+    } else {
+      probes.reserve(snapC.world.creatures.size());
+      for (std::size_t ci = 0u; ci < snapC.world.creatures.size(); ++ci) {
+        const auto &cr = snapC.world.creatures[ci];
+        const bool skipThisTick = skipNewlySpawnedHermes[ci];
+        probes.push_back({cr.ai.position.x, cr.ai.position.y, cr.ai.position.z,
+                          cr.ai.owner, cr.ai.active && !skipThisTick,
+                          cr.ai.health > 0u && !skipThisTick,
+                          mnm::render::kPe32FowRadiusIndex});
+      }
     }
     mnm::render::Pe32VisionRelations rel;
     rel.localPlayer = localOwner;
@@ -1408,7 +1436,13 @@ int runMicroDiff(const fs::path &install,
     std::uint32_t fowHash = 0u;
     int fowSubTick = 0;
     if (fowGrid && fowGridSteppedOrLoaded) {
-      shroudHash = fnv1a32FowGrid(fowGrid->shroudGrid(), shroudExplored);
+      // On mid-cycle .sav cutovers (fowSubTickOverride > 0), .sav omits the
+      // in-flight fowRemaining_/fowCursor_ state until the next subTick==0 sweep
+      // starts (fowStartedFullCycle); suppress shroudHash during those 1..7
+      // partial-cycle ticks just like fowHash is gated by fowSnapshotValid.
+      if (fowStartedFullCycle) {
+        shroudHash = fnv1a32FowGrid(fowGrid->shroudGrid(), shroudExplored);
+      }
       if (fowSnapshotValid) {
         bool hasActiveLightEffect = false;
         if (snapC.native.wizards) {

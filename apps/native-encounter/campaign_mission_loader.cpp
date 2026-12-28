@@ -1062,6 +1062,10 @@ void restoreSavedActorsRuntimeState(
                        seg.route[cursor].position.x == actor.ai.position.x &&
                        seg.route[cursor].position.y == actor.ai.position.y &&
                        seg.route[cursor].position.z != actor.ai.position.z;
+          if (slot < c.native.initialization.size()) {
+            c.native.initialization[slot].vertical =
+                segValid ? seg.route[cursor].remainder[1] : 0;
+          }
           if (actor.ai.type < nativeProfile.types.size()) {
             const auto ovIt = c.native.actorMotionOverrides.find(slot);
             const auto &td8 =

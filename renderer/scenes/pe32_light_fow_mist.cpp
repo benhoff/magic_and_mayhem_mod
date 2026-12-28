@@ -443,6 +443,7 @@ void Pe32LightFowGrid::stampPe32ImmediateFowReveal(int cx, int cy, int cz, int r
         return;
     }
     stampFowAt(cx, cy, cz, radiusIndex);
+    fowSnapshot_ = fowScratch_;
     displayGrid_ = fowScratch_;
 }
 
