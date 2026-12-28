@@ -421,7 +421,7 @@ void EncounterScene::trackExtendedEffectAndProjectileVisuals(
         // Magic Mist (SPELL_77): spawn expanding billowing golden [ANI_28] cloud wave
         // during the 18-tick warmup before 0x005340b0 populates twinkling white stars.
         spawnMagicMistCloudWave(game::Point{ex.aim.x, ex.aim.y, ex.aim.z},
-                                state.world.dimensions);
+                                state, ex.source);
         explodedNow = true;
       } else if (ef.spell == 34u && prevIt != trackedExtendedEffects_.end() &&
                  ex.appliedCount > prevIt->second.appliedCount) {

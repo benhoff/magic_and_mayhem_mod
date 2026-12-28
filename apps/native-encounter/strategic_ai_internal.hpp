@@ -519,7 +519,11 @@ struct WizardTacticalContext {
                        const std::vector<game::Pe32AiCreatureMetrics> &threats) const;
   double applySpellCastCostAndPrior(double initialScore, double initialWeight,
                                     unsigned spellId, unsigned castRange) const;
-  static float biased(double pe32Score, int prefPct) {
+  float biased(double pe32Score, int prefPct) const {
+    // Exact Chaos.exe 0x0040edb0: personality preference bias applies only to
+    // Brain-0 strategic tasks (Kinds 6..14), never to Brain-1 spell evaluations.
+    if (s.economy.originalRules)
+      return float(pe32Score);
     return float(game::pe32AiApplyPersonalityBias(pe32Score, prefPct));
   }
 };

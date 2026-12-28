@@ -856,7 +856,8 @@ class EncounterScene {
                                const command_session::Continuation &state,
                                std::uint32_t sourceSlot = UINT32_MAX);
   void spawnMagicMistCloudWave(game::Point aimCell,
-                               const command_session::model::Extent &dims);
+                               const command_session::Continuation &state,
+                               std::uint32_t sourceSlot = UINT32_MAX);
   void spawnFloatingNumberEffect(game::Point cell, int value,
                                  const command_session::Continuation &state);
   void advanceTransientEffects(std::uint32_t dt);

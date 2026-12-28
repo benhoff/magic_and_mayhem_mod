@@ -35,7 +35,7 @@ void evaluateWizardSurvivalSpells(WizardTacticalContext &ctx, unsigned cureMag) 
       // Emergency self-save (<50% HP) must not be suppressed below neutral defense preference.
       const int pref = criticalSelf ? std::max(ctx.defPref, 100) : ctx.defPref;
       ctx.consider(41u, v.actor, wizard.ai.position,
-                   WizardTacticalContext::biased(ev.finalScore, pref));
+                   ctx.biased(ev.finalScore, pref));
     }
   }
 
@@ -104,7 +104,7 @@ void evaluateWizardSurvivalSpells(WizardTacticalContext &ctx, unsigned cureMag) 
                 ? std::max(ctx.evadePref, 145)
                 : std::max(ctx.evadePref, 100);
         ctx.consider(55u, v.actor, *tpDest,
-                     WizardTacticalContext::biased(ev.finalScore, tpPref));
+                     ctx.biased(ev.finalScore, tpPref));
       }
     }
   }
@@ -147,7 +147,7 @@ void evaluateWizardHealingAndDisenchant(WizardTacticalContext &ctx,
         const auto ev = game::pe32AiScoreCure(ci, ctx.aiSlots);
         if (ev.admissible)
           ctx.consider(41u, aid, a.ai.position,
-                       WizardTacticalContext::biased(ev.finalScore, ctx.defPref),
+                       ctx.biased(ev.finalScore, ctx.defPref),
                        st.travelTicks, st.stand);
       }
     }
@@ -233,9 +233,7 @@ void evaluateWizardHealingAndDisenchant(WizardTacticalContext &ctx,
       const auto ev = game::pe32AiScoreTotemEffect(ti, ctx.aiSlots);
       if (ev.admissible)
         ctx.consider(69u, v.actor, pos,
-                     s.economy.originalRules
-                         ? float(ev.finalScore)
-                         : WizardTacticalContext::biased(ev.finalScore, ctx.defPref),
+                     ctx.biased(ev.finalScore, ctx.defPref),
                      st.travelTicks, st.stand);
     };
     bool evaluatedCluster = false;
@@ -361,7 +359,7 @@ void evaluateWizardHealingAndDisenchant(WizardTacticalContext &ctx,
       const auto ev = game::pe32AiScoreTerrainSpell(false, ai, ctx.aiSlots);
       if (ev.admissible)
         ctx.consider(43u, targetSlot, aim,
-                     WizardTacticalContext::biased(ev.finalScore, ctx.defPref),
+                     ctx.biased(ev.finalScore, ctx.defPref),
                      st.travelTicks, st.stand);
     };
     for (const auto &ef : s.effects) {
@@ -457,7 +455,7 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
             ctx.aiSlots);
         if (ev.admissible)
           ctx.consider(74u, aid, a.ai.position,
-                       WizardTacticalContext::biased(ev.finalScore, ctx.defPref),
+                       ctx.biased(ev.finalScore, ctx.defPref),
                        st.travelTicks, st.stand);
       }
     }
@@ -477,7 +475,7 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
           const bool woundedTarget = a.ai.health * 3u < a.ai.maximumHealth * 2u;
           const int invisPref = woundedTarget ? ctx.evadePref : ctx.wEvade;
           ctx.consider(85u, aid, a.ai.position,
-                       WizardTacticalContext::biased(ev.finalScore, invisPref),
+                       ctx.biased(ev.finalScore, invisPref),
                        st.travelTicks, st.stand);
         }
       }
@@ -496,7 +494,7 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
             ctx.aiSlots);
         if (ev.admissible)
           ctx.consider(42u, aid, a.ai.position,
-                       WizardTacticalContext::biased(ev.finalScore, ctx.offPref),
+                       ctx.biased(ev.finalScore, ctx.offPref),
                        st.travelTicks, st.stand);
       }
     }
@@ -531,9 +529,7 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
         const auto ev = game::pe32AiScoreHaste(hi, ctx.aiSlots);
         if (ev.admissible)
           ctx.consider(82u, aid, a.ai.position,
-                       s.economy.originalRules
-                           ? float(ev.finalScore)
-                           : WizardTacticalContext::biased(ev.finalScore, ctx.defPref),
+                       ctx.biased(ev.finalScore, ctx.defPref),
                        0, wizard.ai.position);
       }
     }
@@ -556,9 +552,7 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
             ctx.aiSlots);
         if (ev.admissible)
           ctx.consider(83u, aid, a.ai.position,
-                       s.economy.originalRules
-                           ? float(ev.finalScore)
-                           : WizardTacticalContext::biased(ev.finalScore, ctx.offPref),
+                       ctx.biased(ev.finalScore, ctx.offPref),
                        st.travelTicks, st.stand);
       }
     }
@@ -590,34 +584,37 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
             ctx.aiSlots);
         if (ev.admissible)
           ctx.consider(78u, aid, a.ai.position,
-                       s.economy.originalRules
-                           ? float(ev.finalScore)
-                           : WizardTacticalContext::biased(ev.finalScore, ctx.defPref),
+                       ctx.biased(ev.finalScore, ctx.defPref),
                        st.travelTicks, st.stand);
       }
     }
 
     // Exact Chaos.exe 0x00450970 (TaskKind48 Ornithopter 84):
+    // iterates strictly owned allies (0x0040f951: a.owner == caster.owner),
     // excludes existing overlay (0x51fef0 != 0), +0x78c, already-flying (+0x104 / canFly),
     // species 22 (Spying Eye), stationary non-caster (behavior != 2 && aid != caster),
-    // and blocked overhead tile (x, y, z+1).
+    // and blocked overhead tile (x, y, z+1). Even when enemies are absent,
+    // 0x00450dba -> 0x00450e25 still calls AiScoreSpellCast(0x54) (with self seed
+    // {0.5, 2.0} for caster or {0.0, 0.0} for a moving ally).
     const bool alreadyFlying84 =
         a.flag104 != 0u || a.ai.flying != 0u ||
         (a.ai.type < ctx.profile.native.types.size() &&
          ctx.profile.native.types[a.ai.type].canFly);
-    if (!ctx.enemies.empty() && ctx.readyNow(84) && overlayMode == 0u &&
+    if (a.ai.owner == ctx.owner && ctx.readyNow(84) && overlayMode == 0u &&
         am.status78c == 0u && !alreadyFlying84 && a.ai.type != 22u &&
         (a.ai.behavior == 2u || aid == v.actor) &&
         hasClearOverheadCell(c, a) && !hasPendingTargetedSpell(s, 84, aid)) {
-      if (const auto st = ctx.resolveSpellStand(84u, aid, a.ai.position, false, true, 0u, 50);
-          st.found) {
+      if (!s.economy.originalRules && ctx.enemies.empty()) {
+        ctx.brainCostUnits += 1;
+      } else if (const auto st = ctx.resolveSpellStand(84u, aid, a.ai.position, false, true, 0u, 50);
+                 st.found) {
         const auto ev = game::pe32AiScoreOrnithopter(
             makeAllyBuffInput(84u, cellChebyshev(st.stand, a.ai.position),
                               st.travelTicks, allyAreaAllies, allyAreaEnemies),
             ctx.aiSlots);
         if (ev.admissible)
           ctx.consider(84u, aid, a.ai.position,
-                       WizardTacticalContext::biased(ev.finalScore, ctx.defPref),
+                       ctx.biased(ev.finalScore, ctx.defPref),
                        st.travelTicks, st.stand);
       }
     }
@@ -758,7 +755,7 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
       const auto ev = game::pe32AiScoreGroupHaste(ghi, ctx.aiSlots);
       if (ev.admissible) {
         ctx.consider(82u, bestGroupTarget, bestGroupPos,
-                     WizardTacticalContext::biased(ev.finalScore, ctx.defPref),
+                     ctx.biased(ev.finalScore, ctx.defPref),
                      multiWait, wizard.ai.position);
       }
     }
@@ -822,7 +819,7 @@ void evaluateWizardSacrificeSpells(WizardTacticalContext &ctx) {
         const auto ev = game::pe32AiScoreLucifersFarewell(li, ctx.aiSlots);
         if (ev.admissible)
           ctx.consider(sacSpell, aid, a.ai.position,
-                       WizardTacticalContext::biased(ev.finalScore, ctx.offPref),
+                       ctx.biased(ev.finalScore, ctx.offPref),
                        st.travelTicks, st.stand);
       }
     }

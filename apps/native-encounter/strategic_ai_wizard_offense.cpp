@@ -74,7 +74,7 @@ void evaluateEnemyControlDebuffs(WizardTacticalContext &ctx, unsigned eid) {
       const auto ev = game::pe32AiScoreSubversion(di, ctx.aiSlots);
       if (ev.admissible)
         ctx.consider(54u, eid, e.ai.position,
-                     WizardTacticalContext::biased(ev.finalScore, ctx.offPref),
+                     ctx.biased(ev.finalScore, ctx.offPref),
                      st.travelTicks, st.stand);
     }
   }
@@ -98,7 +98,7 @@ void evaluateEnemyControlDebuffs(WizardTacticalContext &ctx, unsigned eid) {
       const auto ev = game::pe32AiScoreGorgonStare(di, ctx.aiSlots);
       if (ev.admissible)
         ctx.consider(46u, eid, e.ai.position,
-                     WizardTacticalContext::biased(ev.finalScore, ctx.offPref),
+                     ctx.biased(ev.finalScore, ctx.offPref),
                      st.travelTicks, st.stand);
     }
   }
@@ -122,7 +122,7 @@ void evaluateEnemyControlDebuffs(WizardTacticalContext &ctx, unsigned eid) {
       const auto ev = game::pe32AiScoreEarthbind(di, ctx.aiSlots);
       if (ev.admissible)
         ctx.consider(44u, eid, e.ai.position,
-                     WizardTacticalContext::biased(ev.finalScore, ctx.offPref),
+                     ctx.biased(ev.finalScore, ctx.offPref),
                      st.travelTicks, st.stand);
     }
   }
@@ -154,7 +154,7 @@ void evaluateEnemyControlDebuffs(WizardTacticalContext &ctx, unsigned eid) {
       const auto ev = game::pe32AiScoreLevitate(di, ctx.aiSlots);
       if (ev.admissible)
         ctx.consider(80u, eid, e.ai.position,
-                     WizardTacticalContext::biased(ev.finalScore, ctx.offPref),
+                     ctx.biased(ev.finalScore, ctx.offPref),
                      st.travelTicks, st.stand);
     }
   }
@@ -184,7 +184,7 @@ void evaluateEnemyControlDebuffs(WizardTacticalContext &ctx, unsigned eid) {
       const auto ev = game::pe32AiScoreLure(di, ctx.aiSlots);
       if (ev.admissible)
         ctx.consider(50u, eid, e.ai.position,
-                     WizardTacticalContext::biased(ev.finalScore, ctx.offPref),
+                     ctx.biased(ev.finalScore, ctx.offPref),
                      st.travelTicks, st.stand);
     }
   }
@@ -268,7 +268,7 @@ void evaluateEnemyLightningSpells(WizardTacticalContext &ctx, unsigned eid) {
       const auto ev = game::pe32AiScoreChainLightning(bi, ctx.aiSlots);
       if (ev.admissible)
         ctx.consider(87u, eid, e.ai.position,
-                     WizardTacticalContext::biased(ev.finalScore, ctx.offPref),
+                     ctx.biased(ev.finalScore, ctx.offPref),
                      st.travelTicks, st.stand);
     }
   }
@@ -301,7 +301,7 @@ void evaluateEnemyLightningSpells(WizardTacticalContext &ctx, unsigned eid) {
     const auto ev = game::pe32AiScoreLightning(bi, ctx.aiSlots);
     if (ev.admissible)
       ctx.consider(72u, eid, e.ai.position,
-                   WizardTacticalContext::biased(ev.finalScore, ctx.offPref));
+                   ctx.biased(ev.finalScore, ctx.offPref));
   }
 }
 
@@ -349,7 +349,7 @@ void evaluateEnemyProjectiles(WizardTacticalContext &ctx, unsigned eid) {
       const auto ev = game::pe32AiScoreFireball(bi, ctx.aiSlots);
       if (ev.admissible)
         ctx.consider(71u, eid, e.ai.position,
-                     WizardTacticalContext::biased(ev.finalScore, ctx.offPref),
+                     ctx.biased(ev.finalScore, ctx.offPref),
                      st.travelTicks, st.stand);
     } else if (projSpell == 73u) {
       game::Pe32AiBoltInput bi;
@@ -365,7 +365,7 @@ void evaluateEnemyProjectiles(WizardTacticalContext &ctx, unsigned eid) {
       const auto ev = game::pe32AiScoreMagicSphere(bi, ctx.aiSlots);
       if (ev.admissible)
         ctx.consider(73u, eid, e.ai.position,
-                     WizardTacticalContext::biased(ev.finalScore, ctx.offPref),
+                     ctx.biased(ev.finalScore, ctx.offPref),
                      st.travelTicks, st.stand);
     } else {
       // Super Fireball (62 / 89, owner_campaign_fire_spells.cpp + 0x0049f6e0/0x0049f7e0
@@ -435,7 +435,7 @@ void evaluateEnemyProjectiles(WizardTacticalContext &ctx, unsigned eid) {
       const auto ev = game::pe32AiScoreSuperFireball(ai, ctx.aiSlots);
       if (ev.admissible)
         ctx.consider(projSpell, eid, e.ai.position,
-                     WizardTacticalContext::biased(ev.finalScore, ctx.offPref),
+                     ctx.biased(ev.finalScore, ctx.offPref),
                      st.travelTicks, st.stand);
     }
   }
@@ -672,7 +672,7 @@ void evaluateEnemyAreaAndTerrainSpells(WizardTacticalContext &ctx, unsigned eid)
     }
     if (ev.admissible)
       ctx.consider(aoeSpell, eid, aoeAim,
-                   WizardTacticalContext::biased(ev.finalScore, ctx.offPref),
+                   ctx.biased(ev.finalScore, ctx.offPref),
                    st.travelTicks, st.stand);
   }
 }
@@ -799,7 +799,7 @@ void evaluateSpatialEntanglingSpells(
       const auto ev = game::pe32AiScoreEntangling(ai, ctx.aiSlots);
       if (ev.admissible)
         ctx.consider(entSpell, targetActor, spellAim,
-                     WizardTacticalContext::biased(ev.finalScore, ctx.offPref),
+                     ctx.biased(ev.finalScore, ctx.offPref),
                      st.travelTicks, st.stand);
     }
   }
@@ -878,7 +878,7 @@ void evaluateSpatialSlothSpell(WizardTacticalContext &ctx) {
     const auto ev = game::pe32AiScoreSloth(ai, ctx.aiSlots);
     if (ev.admissible)
       ctx.consider(68u, eid, e.ai.position,
-                   WizardTacticalContext::biased(ev.finalScore, ctx.offPref),
+                   ctx.biased(ev.finalScore, ctx.offPref),
                    st.travelTicks, st.stand);
   }
 }
@@ -953,7 +953,7 @@ void evaluateSpatialOffensiveTotems(
       const auto ev = game::pe32AiScoreTotemEffect(ti, ctx.aiSlots);
       if (ev.admissible)
         ctx.consider(totemSpell, v.actor, placeCell,
-                     WizardTacticalContext::biased(ev.finalScore, ctx.defPref),
+                     ctx.biased(ev.finalScore, ctx.defPref),
                      st.travelTicks, st.stand);
     }
   }
@@ -995,7 +995,7 @@ void evaluateHostileTotemFallback(WizardTacticalContext &ctx) {
           ctx.aiSlots);
       if (ev.admissible)
         ctx.consider(72u, v.actor, tPos,
-                     WizardTacticalContext::biased(ev.finalScore, ctx.offPref));
+                     ctx.biased(ev.finalScore, ctx.offPref));
     }
     for (unsigned sfSpell : {89u, 62u}) {
       if (!ctx.readyNow(sfSpell))
@@ -1037,7 +1037,7 @@ void evaluateHostileTotemFallback(WizardTacticalContext &ctx) {
       const auto ev = game::pe32AiScoreSuperFireball(ai, ctx.aiSlots);
       if (ev.admissible)
         ctx.consider(sfSpell, v.actor, tPos,
-                     WizardTacticalContext::biased(ev.finalScore, ctx.offPref),
+                     ctx.biased(ev.finalScore, ctx.offPref),
                      st.travelTicks, st.stand);
     }
   }
@@ -1141,7 +1141,7 @@ void evaluateSpatialBombardmentSpells(
       const auto ev = game::pe32AiScoreBombardment(aoeSpell == 34u, ai, ctx.aiSlots);
       if (ev.admissible)
         ctx.consider(aoeSpell, targetSlot, aoeAim,
-                     WizardTacticalContext::biased(ev.finalScore, ctx.offPref),
+                     ctx.biased(ev.finalScore, ctx.offPref),
                      0, wizard.ai.position);
     };
 

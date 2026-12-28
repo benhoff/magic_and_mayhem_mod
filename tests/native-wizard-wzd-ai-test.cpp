@@ -353,6 +353,9 @@ void testPersonalityWeightDifferentiation(const std::filesystem::path &installRo
           std::clamp(w1pos.x + 3, 1, c.world.dimensions.x - 2), w1pos.y, w1pos.z};
       // Exact Chaos.exe 0x0045b70a: Invisibility (85) admits moving actors (behavior == 2).
       c.world.creatures[1].ai.behavior = 2u;
+      // Native personality-biased Brain-1 mode (!originalRules); under Chaos.exe
+      // originalRules, 0x0040edb0 personality bias applies only to Brain-0 tasks 6..14.
+      c.native.wizards->economy.originalRules = false;
       // Ensure wizard 1 knows ONLY Fireball(71), Iron Skin(74), and Invisibility(85).
       auto &ctrl = c.native.wizards->controllers[1];
       ctrl.learned.fill(false);
@@ -1018,9 +1021,12 @@ void testBossDefensiveCastingAndExponentialTaskReplacement(
     require(planStationary.has_value() && planStationary->spell == 41u,
             "Stationary wounded Mordred heals with Cure (41) instead of blind Teleport");
 
-    // When Mordred has an active move/retreat order (behavior == 2, distance > 4) and
-    // doesn't need emergency Cure, PE32 Teleport gate selects Teleport (55) to destination!
+    // Under native tactical personality mode (!originalRules), retreating Mordred
+    // (behavior == 2, distance > 4) at 75% HP selects Teleport (55) to destination;
+    // under authentic originalRules (0x004511a0), Teleport (55) is admitted when
+    // moving (dist > 4) and rejected when stationary without synthetic tpPref bias.
     live.mutate([](cs::Continuation &c) {
+      c.native.wizards->economy.originalRules = false;
       auto &m = c.world.creatures[1];
       m.ai.health = (m.ai.maximumHealth * 75u) / 100u;
       m.ai.behavior = 2;
@@ -1037,6 +1043,28 @@ void testBossDefensiveCastingAndExponentialTaskReplacement(
           std::to_string(planRetreating ? int(planRetreating->spell) : -1) +
           " score=" + std::to_string(planRetreating ? planRetreating->score : -9.0f) + ")");
     }
+    live.mutate([](cs::Continuation &c) {
+      c.native.wizards->economy.originalRules = true;
+      auto &ctrl = c.native.wizards->controllers[1];
+      ctrl.learned.fill(false);
+      ctrl.learned[55u] = true;
+      c.world.creatures[2].ai.target = 1;
+    });
+    const auto planOrigTp = selectFullWizardTacticalPlan(
+        live.continuation(), p, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(planOrigTp.has_value() && planOrigTp->spell == 55u,
+            "0x004511a0: moving Mordred under originalRules admits Teleport (55)");
+    live.mutate([](cs::Continuation &c) {
+      c.world.creatures[1].ai.behavior = 0u;
+    });
+    const auto planOrigStatTp = selectFullWizardTacticalPlan(
+        live.continuation(), p, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(!planOrigStatTp.has_value(),
+            "0x004511a0: stationary Mordred under originalRules rejects Teleport (55)");
   }
 
   // 3. Verify mid-task strategic order replacement via replaceOwnerTask (passive low-score
@@ -5111,6 +5139,129 @@ void testVisualParityFinal3AiRegressionChecks(
         [](unsigned, unsigned) { return true; });
     require(!plan.has_value(),
             "Bury (spell 38) must not target living non-undead hostiles");
+  }
+
+  // 4. Exact Chaos.exe 0x0040edb0: under originalRules, ALL Brain-1 spell evaluations
+  //    (support & offense: Blood Lust 42, Ornithopter 84, Group Haste 82, Fireball 71,
+  //    Lightning 72) bypass WZD personality bias uniformly (0 vs 100 vs 150 gives identical
+  //    raw scores), and Ornithopter (84) evaluates even when no enemies are visible (0x00450970).
+  {
+    const auto zeroWait = [](unsigned, unsigned, unsigned) { return 0; };
+    const auto clearLos = [](unsigned, unsigned) { return true; };
+
+    // 4a. Empty-enemy Ornithopter (84): admitted under originalRules (self seed 0.5, w=2.0),
+    //     skipped outside originalRules when enemies are absent.
+    {
+      auto evalOrn = [&](bool origRules, int defWeight) {
+        auto live = createLive(profile, 5105u);
+        live.mutate([&](cs::Continuation &c) {
+          auto &ws = *c.native.wizards;
+          ws.economy.originalRules = origRules;
+          auto &ctrl = ws.controllers[1];
+          ctrl.learned.fill(false);
+          ctrl.learned[84u] = true; // Ornithopter
+          ctrl.maximumMana = 250u;
+          ws.admission.resource[1] = 250u * 256u;
+          ctrl.spellbook.protectWizard = defWeight;
+          ctrl.spellbook.cautiousAttack = defWeight;
+          auto &w1 = c.world.creatures[1];
+          // Guarantee clear overhead cell (x, y, z+1) for 0x00450ac1.
+          const auto dims = c.world.dimensions;
+          const int az = std::min(dims.z - 1, w1.ai.position.z + 1);
+          const std::size_t idx =
+              (std::size_t(az) * std::size_t(dims.y) + std::size_t(w1.ai.position.y)) *
+                  std::size_t(dims.x) +
+              std::size_t(w1.ai.position.x);
+          if (idx < c.native.cells.size()) {
+            c.native.cells[idx].kind = 0u;
+            c.native.cells[idx].occupant = 0xffffu;
+          }
+          for (auto &a : c.world.creatures) {
+            if (a.ai.owner != 1)
+              a.ai.visible[1] = 0;
+          }
+        });
+        const auto &c = live.continuation();
+        return selectFullWizardTacticalPlan(
+            c, profile, c.native.wizards->controllers[1], zeroWait, clearLos);
+      };
+      const auto origZero = evalOrn(true, 0);
+      const auto orig150 = evalOrn(true, 150);
+      const auto nonOrig = evalOrn(false, 100);
+      require(origZero.has_value() && origZero->spell == 84u && origZero->target == 1u,
+              "0x00450970: empty-enemy Ornithopter (84) must evaluate under originalRules even with defPref=0");
+      require(orig150.has_value() && orig150->spell == 84u &&
+                  std::fabs(origZero->score - orig150->score) < 1e-6f,
+              "0x0040edb0: Ornithopter (84) score under originalRules must be independent of defPref");
+      require(!nonOrig.has_value(),
+              "Non-originalRules Ornithopter (84) skips empty-enemy evaluation");
+    }
+
+    // 4b. Support & Offense Brain-1 bias-invariance under originalRules:
+    //     Blood Lust (42), Group Haste (82), Fireball (71), and Lightning (72) must return
+    //     identical scores at WZD weights = 0 vs 150 under originalRules.
+    auto evalSpellWithWeights = [&](unsigned spellId, int weight) {
+      auto live = createLive(profile, 5106u + spellId);
+      live.mutate([&](cs::Continuation &c) {
+        auto &ws = *c.native.wizards;
+        ws.economy.originalRules = true;
+        auto &ctrl = ws.controllers[1];
+        ctrl.learned.fill(false);
+        ctrl.learned[spellId] = true;
+        ctrl.maximumMana = 250u;
+        ws.admission.resource[1] = 250u * 256u;
+        ctrl.spellbook.aggressiveAttack = weight;
+        ctrl.spellbook.cautiousAttack = weight;
+        ctrl.spellbook.protectWizard = weight;
+        ctrl.spellbook.evadeDetection = weight;
+        ctrl.spellbook.retreat = weight;
+        const auto dims = c.world.dimensions;
+        auto &w1 = c.world.creatures[1];
+        const int maxX = std::max(4, dims.x - 4);
+        auto &e2 = c.world.creatures[2];
+        e2.ai.position = {std::clamp(w1.ai.position.x + 4, 2, maxX),
+                          w1.ai.position.y, w1.ai.position.z};
+        e2.ai.visible[1] = 30;
+        c.world.creatures[0].ai.visible[1] = 0;
+        // Clear sky above enemy 2 for Lightning (72).
+        for (int z = e2.ai.position.z + int(std::max(1u, e2.height)); z < dims.z; ++z) {
+          const std::size_t idx =
+              (std::size_t(z) * std::size_t(dims.y) + std::size_t(e2.ai.position.y)) *
+                  std::size_t(dims.x) +
+              std::size_t(e2.ai.position.x);
+          if (idx < c.native.cells.size()) {
+            c.native.cells[idx].kind = 0u;
+            c.native.cells[idx].occupant = 0xffffu;
+          }
+        }
+        // Moving ally (slot 3) near wizard for Group Haste (82) and Blood Lust (42).
+        auto &g3 = c.world.creatures[3];
+        g3.ai.position = {std::clamp(w1.ai.position.x + 1, 2, maxX),
+                          w1.ai.position.y, w1.ai.position.z};
+        g3.ai.behavior = 2u;
+        const int farX = (w1.ai.position.x >= dims.x / 2) ? 2 : (dims.x - 3);
+        g3.destination = {farX, w1.ai.position.y, w1.ai.position.z};
+        if (spellId == 82u) {
+          // Isolate Group Haste (82) by keeping wizard stationary while ally 3 moves far.
+          w1.ai.behavior = 1u;
+          w1.destination = w1.ai.position;
+        }
+      });
+      const auto &c = live.continuation();
+      return selectFullWizardTacticalPlan(
+          c, profile, c.native.wizards->controllers[1], zeroWait, clearLos);
+    };
+    for (unsigned sp : {42u, 71u, 72u, 82u}) {
+      const auto p0 = evalSpellWithWeights(sp, 0);
+      const auto p100 = evalSpellWithWeights(sp, 100);
+      const auto p150 = evalSpellWithWeights(sp, 150);
+      require(p0.has_value() && p0->spell == sp &&
+                  p100.has_value() && p100->spell == sp &&
+                  p150.has_value() && p150->spell == sp &&
+                  std::fabs(p0->score - p100->score) < 1e-6f &&
+                  std::fabs(p0->score - p150->score) < 1e-6f,
+              "0x0040edb0: Brain-1 support/offense spells must bypass WZD personality bias under originalRules");
+    }
   }
 }
 

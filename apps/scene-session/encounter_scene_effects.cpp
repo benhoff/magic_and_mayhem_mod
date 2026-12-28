@@ -10,6 +10,22 @@
 #include <unordered_map>
 
 namespace mnm::scene {
+namespace {
+
+// Exact Chaos.exe 0x004eac10 (approxDist3D): sorts (|a|, |b|, |c|) into
+// hi >= mid >= lo and returns 2*hi + mid + lo.
+int pe32ApproxDist3D(int a, int b, int c) noexcept {
+  a = std::abs(a);
+  b = std::abs(b);
+  c = std::abs(c);
+  if (a < b) std::swap(a, b);
+  if (b < c) std::swap(b, c);
+  if (a < b) std::swap(a, b);
+  return a * 2 + b + c;
+}
+
+} // namespace
+
 void EncounterScene::syncActivePrintFxBindings() {
   bindings_.activePrintFxSteps.clear();
   if (!bindings_.enableStatusPrintFx || activePrintFx_.empty())
@@ -193,9 +209,19 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
         // Exact Chaos.exe Effect::Render (0x004f9331): ET 44/45 stores tile-corner
         // fine coords (tileX*32, tileY*32, tileZ*16) and projects relative to
         // visit->anchorY (session_compose_entities.cpp subtracts 16px for ET 45).
-        eff.fine = {std::clamp(eff.cell.x * 32, 0, maxFx),
-                    std::clamp(eff.cell.y * 32, 0, maxFy),
-                    std::clamp(eff.cell.z * 16, 0, maxFz)};
+        // Normalize legacy pre-fix +16 center-offset checkpoints back to tile-corner.
+        const bool hasSavedFine = (sp.fine.x != 0 || sp.fine.y != 0 || sp.fine.z != 0);
+        const bool legacyCentered =
+            hasSavedFine &&
+            sp.fine.x == eff.cell.x * 32 + 16 &&
+            sp.fine.y == eff.cell.y * 32 + 16;
+        eff.fine = hasSavedFine
+            ? game::Point{std::clamp(legacyCentered ? eff.cell.x * 32 : sp.fine.x, 0, maxFx),
+                          std::clamp(legacyCentered ? eff.cell.y * 32 : sp.fine.y, 0, maxFy),
+                          std::clamp(sp.fine.z, 0, maxFz)}
+            : game::Point{std::clamp(eff.cell.x * 32, 0, maxFx),
+                          std::clamp(eff.cell.y * 32, 0, maxFy),
+                          std::clamp(eff.cell.z * 16, 0, maxFz)};
         eff.ageTicks = 0u;
         eff.maxTicks = 32u;
         eff.delayTicks = sp.delayTicks;
@@ -882,17 +908,6 @@ void EncounterScene::spawnBurySparkleCurtain(
     return rem < 0 ? rem + span : rem;
   };
   constexpr std::size_t kPe32BlastDynamicPoolCap = 1875u; // 0x0049d010: 2000 - 0x7d (125)
-  // Exact Chaos.exe 0x004eac10 (approxDist3D): sorts (|a|, |b|, |c|) into
-  // hi >= mid >= lo and returns 2*hi + mid + lo.
-  auto pe32ApproxDist3D = [](int a, int b, int c) {
-    a = std::abs(a);
-    b = std::abs(b);
-    c = std::abs(c);
-    if (a < b) std::swap(a, b);
-    if (b < c) std::swap(b, c);
-    if (a < b) std::swap(a, b);
-    return a * 2 + b + c;
-  };
   std::size_t spawned = 0u;
   const auto emitSparkle = [&](int cx, int cy, int cz, int adx, int ady, int adz) {
     const int dist = pe32ApproxDist3D(adx, ady, adz);
@@ -1017,16 +1032,6 @@ void EncounterScene::spawnFireBlastWaveCloud(
     return rem < 0 ? rem + span : rem;
   };
   constexpr std::size_t kPe32BlastDynamicPoolCap = 1875u;
-  // Exact Chaos.exe 0x004eac10 (approxDist3D): 2*hi + mid + lo.
-  auto pe32ApproxDist3D = [](int a, int b, int c) {
-    a = std::abs(a);
-    b = std::abs(b);
-    c = std::abs(c);
-    if (a < b) std::swap(a, b);
-    if (b < c) std::swap(b, c);
-    if (a < b) std::swap(a, b);
-    return a * 2 + b + c;
-  };
   std::size_t spawned = 0u;
   const auto emitCloud = [&](int cx, int cy, int cz, int adx, int ady, int adz) {
     const int dist = pe32ApproxDist3D(adx, ady, adz);
@@ -1090,18 +1095,27 @@ void EncounterScene::spawnFireBlastWaveCloud(
 
 void EncounterScene::spawnMagicMistCloudWave(
     game::Point aimCell,
-    const command_session::model::Extent &dims) {
-  // Exact Chaos.exe Magic Mist (SPELL_77, 0x0048d679 -> 0x0049f5c0(center, 40, 5)
-  // -> ET 0x2c -> ET 0x2d): during the 18-tick warmup before MagicMist::Add (0x005340b0)
-  // populates the white 4-point star field, spawns an expanding wave of billowing golden
-  // [ANI_28] (EFFECTS5 seq 63, SpritePrinter = TRANSPARENT, LightSourceAffected = False)
-  // clouds across the BlastWave footprint.
+    const command_session::Continuation &state,
+    std::uint32_t sourceSlot) {
+  // Exact Chaos.exe Magic Mist (SPELL_77, 0x0048d679 -> 0x0049f5c0(center, 40, 5,
+  // ignoreResistance=true) -> 0x004a02e0 -> ET 0x2c -> ET 0x2d): during the warmup
+  // before MagicMist::Add (0x005340b0) populates the white 4-point star field, spawns
+  // a staggered 3D BlastWave cloud of billowing golden [ANI_28] (EFFECTS5 seq 63,
+  // SpritePrinter = TRANSPARENT, LightSourceAffected = False) sprites in MSVC offset
+  // order with exact 0x004a0455 + 0x004986f5 delay (approxDist3D >> 1) + 2.
+  const auto dims = state.world.dimensions;
   constexpr std::uint32_t kMagicMistAniOrdinal = 28u;
   if (kMagicMistAniOrdinal >= effectAniRecipes_.size() ||
       effectAniRecipes_[kMagicMistAniOrdinal].records.empty() ||
       dims.x <= 0 || dims.y <= 0 || dims.z <= 0) {
     return;
   }
+  int initPower = 40;
+  if (state.native.wizards && 77u < state.native.wizards->spellMeta.size() &&
+      state.native.wizards->spellMeta[77u].damage > 0) {
+    initPower = state.native.wizards->spellMeta[77u].damage;
+  }
+  constexpr int kMagicMistFalloff = 5;
   const int spanFx = dims.x * 32;
   const int spanFy = dims.y * 32;
   const int maxFz = std::max(0, dims.z * 16 - 1);
@@ -1109,39 +1123,64 @@ void EncounterScene::spawnMagicMistCloudWave(
     int rem = v % span;
     return rem < 0 ? rem + span : rem;
   };
-  const int cz = std::clamp(aimCell.z, 0, dims.z - 1);
-  constexpr int kRadius = 5;
-  for (int dy = -kRadius; dy <= kRadius; ++dy) {
-    for (int dx = -kRadius; dx <= kRadius; ++dx) {
-      const int distSq = dx * dx + dy * dy;
-      if (distSq > 29)
+  constexpr std::size_t kPe32BlastDynamicPoolCap = 1875u;
+  std::size_t spawned = 0u;
+  const auto emitMist = [&](int cx, int cy, int cz, int adx, int ady, int adz) {
+    const int dist = pe32ApproxDist3D(adx, ady, adz);
+    ActiveTransientEffect eff;
+    eff.slotId = nextTransientEffectSlot_++;
+    eff.generation = 1u;
+    eff.effectType = 45u; // PE32 Effect 0x2d ([FXA_45] LightSourceAffected = False, Diameter = 0)
+    eff.aniOrdinal = kMagicMistAniOrdinal;
+    eff.fine = {
+        wrapAxis(cx * 32, spanFx),
+        wrapAxis(cy * 32, spanFy),
+        std::clamp(cz * 16, 0, maxFz)};
+    eff.cell = {cx, cy, cz};
+    eff.ageTicks = 0u;
+    eff.maxTicks = 24u;
+    // Exact Chaos.exe 0x004a0455 + 0x004986f5 (ET 44 -> ET 45): waits remainingTicks + 1 ticks.
+    eff.delayTicks = static_cast<std::uint32_t>((dist >> 1) + 2);
+    eff.sourceSlot = sourceSlot;
+    eff.emitLight = false;
+    eff.lightColor = render::Rgb8{255, 210, 88};
+    eff.controller.emplace(effectAniRecipes_[kMagicMistAniOrdinal].records);
+    transientEffects_.push_back(std::move(eff));
+    ++spawned;
+  };
+
+  if (encounterProfile_) {
+    const auto bw = encounter::propagateNativeBlastWave(
+        state, *encounterProfile_, {aimCell.x, aimCell.y, aimCell.z},
+        std::max(1, initPower), kMagicMistFalloff, /*ignoreResistance=*/true);
+    const bool wrap = encounterProfile_->navigationSeal.empty();
+    for (const auto &off : game::pe32BlastOrderMsvcOffsets()) {
+      if (spawned >= kPe32BlastDynamicPoolCap || transientEffects_.size() >= 4096u)
+        break;
+      if (bw.atOffset(off.x, off.y, off.z) <= 0)
         continue;
-      const int cx = wrapAxis(aimCell.x + dx, dims.x);
-      const int cy = wrapAxis(aimCell.y + dy, dims.y);
-      const int dist = int(std::lround(std::sqrt(double(distSq))));
-      ActiveTransientEffect eff;
-      eff.slotId = nextTransientEffectSlot_++;
-      eff.generation = 1u;
-      eff.effectType = 45u; // PE32 Effect 0x2d ([FXA_45] LightSourceAffected = False, Diameter = 0)
-      eff.aniOrdinal = kMagicMistAniOrdinal;
-      eff.fine = {
-          wrapAxis(cx * 32, spanFx),
-          wrapAxis(cy * 32, spanFy),
-          std::clamp(cz * 16, 0, maxFz)};
-      eff.cell = {cx, cy, cz};
-      eff.ageTicks = 0u;
-      eff.maxTicks = 17u;
-      eff.delayTicks = static_cast<std::uint32_t>(dist / 2);
-      eff.emitLight = false;
-      eff.lightColor = render::Rgb8{255, 210, 88};
-      eff.controller.emplace(effectAniRecipes_[kMagicMistAniOrdinal].records);
-      if (eff.delayTicks == 0u) {
-        eff.controller->start(false);
-        (void)eff.controller->tick();
+      const int cz = aimCell.z + off.z;
+      if (cz < 0 || cz >= dims.z)
+        continue;
+      const int cy = wrap ? wrapAxis(aimCell.y + off.y, dims.y) : (aimCell.y + off.y);
+      const int cx = wrap ? wrapAxis(aimCell.x + off.x, dims.x) : (aimCell.x + off.x);
+      if (cx < 0 || cx >= dims.x || cy < 0 || cy >= dims.y)
+        continue;
+      emitMist(cx, cy, cz, std::abs(off.x), std::abs(off.y), std::abs(off.z) >> 1);
+    }
+  } else {
+    const int cz = std::clamp(aimCell.z, 0, dims.z - 1);
+    constexpr int kRadius = 5;
+    for (int dy = -kRadius; dy <= kRadius && spawned < kPe32BlastDynamicPoolCap; ++dy) {
+      for (int dx = -kRadius; dx <= kRadius && spawned < kPe32BlastDynamicPoolCap; ++dx) {
+        if (dx * dx + dy * dy > 29)
+          continue;
+        if (transientEffects_.size() >= 4096u)
+          return;
+        emitMist(wrapAxis(aimCell.x + dx, dims.x),
+                 wrapAxis(aimCell.y + dy, dims.y),
+                 cz, std::abs(dx), std::abs(dy), 0);
       }
-      transientEffects_.push_back(std::move(eff));
-      if (transientEffects_.size() >= 384u)
-        return;
     }
   }
 }

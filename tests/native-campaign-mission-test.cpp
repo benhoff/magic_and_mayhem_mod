@@ -6991,15 +6991,15 @@ void testSavedWorldTripleCheckRegressionFixes(const std::filesystem::path &insta
     require(session2.savedBlastSparkles().size() == 2u &&
                 session2.savedBlastSparkles()[0].delayTicks == 1u &&
                 session2.savedBlastSparkles()[0].startFrame == 0u &&
-                session2.savedBlastSparkles()[0].fine.x == 12 * 32 + 16 &&
-                session2.savedBlastSparkles()[0].fine.y == 14 * 32 + 16 &&
+                session2.savedBlastSparkles()[0].fine.x == 12 * 32 &&
+                session2.savedBlastSparkles()[0].fine.y == 14 * 32 &&
                 session2.savedBlastSparkles()[0].fine.z == 3 * 16 &&
                 session2.savedBlastSparkles()[1].delayTicks == 0u &&
                 session2.savedBlastSparkles()[1].startFrame == 5u &&
-                session2.savedBlastSparkles()[1].fine.x == 13 * 32 + 16 &&
-                session2.savedBlastSparkles()[1].fine.y == 15 * 32 + 16 &&
+                session2.savedBlastSparkles()[1].fine.x == 13 * 32 &&
+                session2.savedBlastSparkles()[1].fine.y == 15 * 32 &&
                 session2.savedBlastSparkles()[1].fine.z == 3 * 16,
-            "applyOriginalSavedWorld must restore ET 44/45 Bury sparkles with rem+1 delay and tile-center fine coords");
+            "applyOriginalSavedWorld must restore ET 44/45 Bury sparkles with rem+1 delay and tile-corner fine coords");
     require(session2.continuation().native.wizards.has_value() &&
                 session2.continuation().native.wizards->holyWaterNodes.size() == 2u &&
                 session2.continuation().native.wizards->holyWaterNodes[0].fireTick == sw2.counter + 18u &&

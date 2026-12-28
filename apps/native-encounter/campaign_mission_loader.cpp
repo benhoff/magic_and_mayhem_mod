@@ -1516,14 +1516,15 @@ void restoreSavedActiveEffects(
           (et == 44u || se.anim.frameIndex < 24u)) {
         CampaignMissionCheckpoint::SavedBlastSparkle sp;
         sp.cell = {bCell.x, bCell.y, bCell.z};
-        // Exact Chaos.exe Effect::Render: ET 44/45 stores tile-corner fine coords
-        // (tileX*32, tileY*32, tileZ*16) and renders centered in the tile (+16, +16, +0).
+        // Exact Chaos.exe Effect::Render (0x004f9331..0x004f936e): ET 44/45 stores
+        // tile-corner fine coords (tileX*32, tileY*32, tileZ*16) and projects relative
+        // to visit->anchorY (session_compose_entities.cpp subtracts 16px for ET 45).
         const int baseFx = (se.fineX != 0) ? se.fineX : (bCell.x * 32);
         const int baseFy = (se.fineY != 0) ? se.fineY : (bCell.y * 32);
         const int baseFz = (se.fineZ != 0) ? se.fineZ : (bCell.z * 16);
         sp.fine = {
-            static_cast<int>(wrapSub(baseFx + 16, spanFx)),
-            static_cast<int>(wrapSub(baseFy + 16, spanFy)),
+            static_cast<int>(wrapSub(baseFx, spanFx)),
+            static_cast<int>(wrapSub(baseFy, spanFy)),
             std::clamp(baseFz, 0, maxFz)};
         // Exact Chaos.exe 0x004970e0 case 0x2c: decrements remainingTicks and transitions
         // to ET 45 (Anim::Start) when old remainingTicks < 1, so rem=0 starts on savTick+1
