@@ -128,6 +128,8 @@ public:
     bool broadcastSessionControl(std::string_view text);
     bool sendSessionControlToPeer(std::uint8_t peerSlot, std::string_view text);
     bool sendSessionControlToSpectator(std::uint8_t spectatorId, std::string_view text);
+    void setPeerTeam(std::uint8_t peerSlot, std::int8_t team);
+    void clearPeerTeams();
     std::size_t spectatorCount() const { return spectatorSockets_.size(); }
 
     std::optional<std::uint32_t> peerRttMs(std::uint8_t peerSlot) const;
@@ -215,6 +217,7 @@ private:
     QTimer inactivityTimer_;
     std::map<std::uint8_t, qint64> peerLastSeenMs_;
     std::map<std::uint8_t, std::uint32_t> peerRttMs_;
+    std::map<std::uint8_t, std::int8_t> peerTeams_;
     std::map<std::uint8_t, std::string> peerUdpTokens_;
     std::map<std::uint8_t, bool> peerUdpReady_;
 
@@ -276,6 +279,8 @@ public:
     bool sendSessionControl(std::string_view text);
     bool sendLobbyReady();
     bool sendChatMessage(std::string_view message);
+    bool sendTeamChatMessage(std::string_view message);
+    bool sendAlliedMinimapPing(std::int32_t x, std::int32_t y, std::int32_t z = 0);
     bool sendDisconnect(std::uint32_t currentFrame);
     bool sendPing();
 

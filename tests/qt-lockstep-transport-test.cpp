@@ -2308,6 +2308,154 @@ void testNatRelayRoomCodeMatch() {
               << " 2P lockstep + chat over TCP relay, byte-identical state\n";
 }
 
+void testTeamChatIsolationAndAlliedMinimapPings() {
+    DedicatedServerConfig dcfg;
+    dcfg.bindAddress = QHostAddress::LocalHost;
+    dcfg.port = 0;
+    dcfg.maxPlayers = 4u;
+    dcfg.teamMode = 1; // Two Teams: Slots 1 & 3 = Team 1, Slots 2 & 4 = Team 2
+    dcfg.gameName = QStringLiteral("2v2 Team Comms Arena");
+    dcfg.lanDiscoveryPort = 0;
+    dcfg.netMode = LockstepNetMode::Hybrid;
+
+    QtDedicatedLobbyServer server(dcfg);
+    std::string err;
+    require(server.start(&err), "team comms server start: " + err);
+
+    Pe32NetworkConfig cfg;
+    cfg.messageDelayFramesNet = 2;
+    cfg.messageResendDelayMs = 100;
+
+    std::vector<std::unique_ptr<QtLockstepPeerClient>> peers;
+    std::vector<TestPeerSim> sims;
+    std::array<QStringList, 4> peerChats;
+    for (int i = 0; i < 4; ++i) {
+        auto p = std::make_unique<QtLockstepPeerClient>(
+            0u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+        QObject::connect(p.get(), &QtLockstepPeerClient::chatReceived,
+                         [&, i](const QString& line) {
+                             peerChats[static_cast<std::size_t>(i)].push_back(line);
+                         });
+        require(p->connectToHost(QHostAddress::LocalHost, server.listenPort(), &err),
+                "team comms connect");
+        peers.push_back(std::move(p));
+        sims.emplace_back();
+    }
+    require(waitUntil([&]() {
+                for (const auto& p : peers) {
+                    if (!p->isConnected()) {
+                        return false;
+                    }
+                }
+                return true;
+            }),
+            "4 peers connected for 2v2");
+    for (int i = 0; i < 4; ++i) {
+        require(peers[static_cast<std::size_t>(i)]->sendSessionSetup("P" + std::to_string(i + 1)),
+                "2v2 setup");
+    }
+    require(waitUntil([&]() {
+                for (int i = 0; i < 4; ++i) {
+                    if (peers[static_cast<std::size_t>(i)]->peerSlot() !=
+                        static_cast<std::uint8_t>(i + 1)) {
+                        return false;
+                    }
+                }
+                return true;
+            }),
+            "2v2 slots 1..4 assigned");
+
+    // Team 1 (P1 + P3) sends team chat -> P2 & P4 MUST NOT receive it!
+    require(peers[0]->sendTeamChatMessage("flank north"), "P1 team chat");
+    require(waitUntil([&]() {
+                return peerChats[0].join("\n").contains("[Allies] [P1]: flank north") &&
+                       peerChats[2].join("\n").contains("[Allies] [P1]: flank north");
+            }, 2000),
+            "Team 1 (P1 & P3) received Team 1 chat");
+    // Team 2 (P2 + P4) sends team chat -> P1 & P3 MUST NOT receive it!
+    require(peers[1]->sendTeamChatMessage("defend west"), "P2 team chat");
+    require(waitUntil([&]() {
+                return peerChats[1].join("\n").contains("[Allies] [P2]: defend west") &&
+                       peerChats[3].join("\n").contains("[Allies] [P2]: defend west");
+            }, 2000),
+            "Team 2 (P2 & P4) received Team 2 chat");
+    // Normal All chat reaches all 4 peers!
+    require(peers[0]->sendChatMessage("gl hf"), "P1 all chat");
+    require(waitUntil([&]() {
+                for (int i = 0; i < 4; ++i) {
+                    if (!peerChats[static_cast<std::size_t>(i)].join("\n").contains("[P1]: gl hf")) {
+                        return false;
+                    }
+                }
+                return true;
+            }, 2000),
+            "All 4 peers received All chat");
+    require(!peerChats[1].join("\n").contains("flank north") &&
+                !peerChats[3].join("\n").contains("flank north"),
+            "Team 2 never saw Team 1 private chat");
+    require(!peerChats[0].join("\n").contains("defend west") &&
+                !peerChats[2].join("\n").contains("defend west"),
+            "Team 1 never saw Team 2 private chat");
+
+    // Start match and test synchronized Allied Minimap Ping (BattleOrderSpecial arg0=1).
+    for (auto& p : peers) {
+        p->primeInitialLookahead();
+        require(p->sendLobbyReady(), "2v2 ready");
+    }
+    require(waitUntil([&]() {
+                for (const auto& p : peers) {
+                    if (!p->client().sessionStarted()) {
+                        return false;
+                    }
+                }
+                return true;
+            }),
+            "2v2 session started");
+
+    std::array<bool, 4> sawPingEvent{false, false, false, false};
+    for (std::uint32_t f = 0; f < 10u; ++f) {
+        for (int i = 0; i < 4; ++i) {
+            auto& p = *peers[static_cast<std::size_t>(i)];
+            if (f == 3u && i == 0) {
+                require(p.sendAlliedMinimapPing(14, 22, 0), "P1 sendAlliedMinimapPing");
+            }
+            require(p.sendFramePacket(f, sims[static_cast<std::size_t>(i)].samplePrng()),
+                    "2v2 send");
+        }
+        require(waitUntil([&]() {
+                    for (const auto& p : peers) {
+                        if (!p->canAdvanceFrame(f)) {
+                            return false;
+                        }
+                    }
+                    return true;
+                }),
+                "2v2 frame buffered");
+        for (int i = 0; i < 4; ++i) {
+            const auto rep = peers[static_cast<std::size_t>(i)]->executeFrame(
+                f, [&](const Pe32LockstepEvent& ev) {
+                    if (ev.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::BattleOrderSpecial) &&
+                        ev.peerSlot == 1u && ev.arg0 == 1u && ev.arg1 == 14 && ev.arg2 == 22) {
+                        sawPingEvent[static_cast<std::size_t>(i)] = true;
+                    }
+                    sims[static_cast<std::size_t>(i)].applyEvent(ev);
+                });
+            require(rep.status == Pe32FrameExecuteStatus::Executed, "2v2 exec");
+            (void)sims[static_cast<std::size_t>(i)].world.step();
+            sims[static_cast<std::size_t>(i)].advanceRng();
+        }
+    }
+    for (int i = 0; i < 4; ++i) {
+        require(sawPingEvent[static_cast<std::size_t>(i)], "all peers executed BattleOrderSpecial ping");
+    }
+    const Bytes refSnap = encodeSnapshot(sims[0].world.state());
+    for (int i = 1; i < 4; ++i) {
+        require(encodeSnapshot(sims[static_cast<std::size_t>(i)].world.state()) == refSnap,
+                "allied ping preserved byte-identical world state");
+    }
+    std::cout << "  [Team Chat & Pings] PASS: 2v2 private team chat isolation + synchronized minimap pings\n";
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2330,6 +2478,7 @@ int main(int argc, char** argv) {
     testLiveSpectatorDropInAndReadOnly();
     testNatPortMapperMockUpnpAndNatPmp();
     testNatRelayRoomCodeMatch();
+    testTeamChatIsolationAndAlliedMinimapPings();
     std::cout << "qt-lockstep-transport-test: all checks passed\n";
     return 0;
 }

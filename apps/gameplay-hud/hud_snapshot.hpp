@@ -62,7 +62,8 @@ enum class MinimapPingKind : std::uint8_t {
   order = 0,
   attackAlert = 1,
   placeOfPowerAlert = 2,
-  info = 3
+  info = 3,
+  allyAlert = 4
 };
 
 struct HudMinimapPing {

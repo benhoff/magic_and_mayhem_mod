@@ -157,6 +157,13 @@ void PureNativeBattleWindow::keyPressEvent(QKeyEvent *event) {
         return;
       }
     }
+    if (event->modifiers() == Qt::ShiftModifier &&
+        (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) &&
+        lockstepClient_ && !textInputFocused) {
+      event->accept();
+      openMultiplayerChatInput(/*teamOnly=*/true);
+      return;
+    }
     if (event->modifiers() == Qt::NoModifier) {
       if (isReplayMode() && !textInputFocused) {
         switch (event->key()) {
@@ -336,6 +343,12 @@ bool PureNativeBattleWindow::eventFilter(QObject *watched, QEvent *event) {
     if (keyEvent->key() == Qt::Key_Escape) {
       keyEvent->accept();
       closeMultiplayerChatInput();
+      return true;
+    }
+    if (keyEvent->key() == Qt::Key_Tab && !lockstepSpectatorMode_) {
+      keyEvent->accept();
+      mpChatTeamMode_ = !mpChatTeamMode_;
+      refreshMultiplayerChatInputStyle();
       return true;
     }
   }
@@ -597,9 +610,41 @@ QString PureNativeBattleWindow::multiplayerChatLogText() const {
   return mpChatLogOverlay_ ? mpChatLogOverlay_->text() : QString{};
 }
 
-void PureNativeBattleWindow::openMultiplayerChatInput() {
+void PureNativeBattleWindow::refreshMultiplayerChatInputStyle() {
+  if (!mpChatInput_)
+    return;
+  const bool team = mpChatTeamMode_ && !lockstepSpectatorMode_;
+  mpChatInput_->setPlaceholderText(
+      team ? QStringLiteral("[Allies] Team chat (Tab=All, Enter=send, Esc=cancel)...")
+           : (lockstepSpectatorMode_
+                  ? QStringLiteral("Say (Enter to send, Esc to cancel)...")
+                  : QStringLiteral("Say to All (Tab=Allies, /t for team, Enter=send, Esc=cancel)...")));
+  mpChatInput_->setStyleSheet(
+      team ? QStringLiteral(
+                 "QLineEdit#battleMpChatInput {"
+                 "  background: rgba(12, 26, 28, 240);"
+                 "  color: #d6fff6;"
+                 "  border: 1px solid #4af5d0;"
+                 "  border-radius: 4px;"
+                 "  padding: 4px 8px;"
+                 "  font-size: 12px;"
+                 "}")
+           : QStringLiteral(
+                 "QLineEdit#battleMpChatInput {"
+                 "  background: rgba(20, 16, 12, 236);"
+                 "  color: #fff5d6;"
+                 "  border: 1px solid #d4b16a;"
+                 "  border-radius: 4px;"
+                 "  padding: 4px 8px;"
+                 "  font-size: 12px;"
+                 "}"));
+}
+
+void PureNativeBattleWindow::openMultiplayerChatInput(bool teamOnly) {
   if (!lockstepClient_ || !mpChatInput_ || !viewport_)
     return;
+  mpChatTeamMode_ = teamOnly && !lockstepSpectatorMode_;
+  refreshMultiplayerChatInputStyle();
   mpChatInput_->clear();
   mpChatInput_->show();
   if (mpChatLogOverlay_ && !mpChatLines_.isEmpty())
@@ -608,6 +653,59 @@ void PureNativeBattleWindow::openMultiplayerChatInput() {
   mpChatInput_->raise();
   mpChatInput_->setFocus(Qt::ShortcutFocusReason);
   syncRouterSuspension();
+}
+
+bool PureNativeBattleWindow::sendMultiplayerChatLine(const QString &rawText, bool teamOnly) {
+  if (!lockstepClient_ || !lockstepClient_->isConnected())
+    return false;
+  QString text = rawText.trimmed();
+  if (text.isEmpty())
+    return false;
+  bool useTeam = teamOnly && !lockstepSpectatorMode_;
+  if (!lockstepSpectatorMode_) {
+    if (text.startsWith(QStringLiteral("/team "), Qt::CaseInsensitive)) {
+      useTeam = true;
+      text = text.mid(6).trimmed();
+    } else if (text.startsWith(QStringLiteral("/t "), Qt::CaseInsensitive) ||
+               text.startsWith(QStringLiteral("/a "), Qt::CaseInsensitive)) {
+      useTeam = true;
+      text = text.mid(3).trimmed();
+    } else if (text.startsWith(QStringLiteral("/all "), Qt::CaseInsensitive)) {
+      useTeam = false;
+      text = text.mid(5).trimmed();
+    }
+  }
+  if (text.isEmpty())
+    return false;
+  return useTeam ? lockstepClient_->sendTeamChatMessage(text.toStdString())
+                 : lockstepClient_->sendChatMessage(text.toStdString());
+}
+
+bool PureNativeBattleWindow::sendMultiplayerAlliedPing(mnm::hud::CellCoord cell) {
+  if (!session_)
+    return false;
+  if (!lockstepClient_) {
+    if (hud_ && hud_->minimap()) {
+      hud_->minimap()->addPing(cell, hud::MinimapPingKind::allyAlert, 2800u);
+    }
+    return true;
+  }
+  if (lockstepSpectatorMode_) {
+    feedback_ = QStringLiteral("Spectator mode is read-only");
+    refreshHudOnly();
+    return false;
+  }
+  if (lockstepAwaitingSnapshot_ || lockstepCatchUpTargetFrame_.has_value())
+    return false;
+  if (mpLastPingTimer_.isValid() && mpLastPingTimer_.elapsed() < 500)
+    return false;
+  mpLastPingTimer_.restart();
+  if (lockstepClient_->sendAlliedMinimapPing(cell.x, cell.y, cell.z)) {
+    feedback_ = QStringLiteral("Pinged allies at (%1, %2)").arg(cell.x).arg(cell.y);
+    refreshHudOnly();
+    return true;
+  }
+  return false;
 }
 
 void PureNativeBattleWindow::closeMultiplayerChatInput() {

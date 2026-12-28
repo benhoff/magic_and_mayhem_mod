@@ -693,8 +693,16 @@ bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
                 });
                 connect(mpHostLobby_, &MultiplayerLobbyWidget::chatRequested, this,
                         [this](const QString &text) {
-                          if (mpPeerClient_ && mpPeerClient_->isConnected())
-                            mpPeerClient_->sendChatMessage(text.toStdString());
+                          if (!mpPeerClient_ || !mpPeerClient_->isConnected())
+                            return;
+                          const QString trimmed = text.trimmed();
+                          if (trimmed.startsWith(QStringLiteral("/team "), Qt::CaseInsensitive)) {
+                            mpPeerClient_->sendTeamChatMessage(trimmed.mid(6).trimmed().toStdString());
+                          } else if (trimmed.startsWith(QStringLiteral("/t "), Qt::CaseInsensitive)) {
+                            mpPeerClient_->sendTeamChatMessage(trimmed.mid(3).trimmed().toStdString());
+                          } else {
+                            mpPeerClient_->sendChatMessage(trimmed.toStdString());
+                          }
                         });
                 connect(mpHostLobby_, &MultiplayerLobbyWidget::playerChangeRequested, this,
                         [this](int slot) {
@@ -1280,8 +1288,16 @@ void PureNativeCampaignWindow::startMultiplayerJoinConnection(const QString &gue
     });
     connect(mpJoinLobby_, &MultiplayerLobbyWidget::chatRequested, this,
             [this](const QString &text) {
-              if (mpPeerClient_ && mpPeerClient_->isConnected())
-                mpPeerClient_->sendChatMessage(text.toStdString());
+              if (!mpPeerClient_ || !mpPeerClient_->isConnected())
+                return;
+              const QString trimmed = text.trimmed();
+              if (trimmed.startsWith(QStringLiteral("/team "), Qt::CaseInsensitive)) {
+                mpPeerClient_->sendTeamChatMessage(trimmed.mid(6).trimmed().toStdString());
+              } else if (trimmed.startsWith(QStringLiteral("/t "), Qt::CaseInsensitive)) {
+                mpPeerClient_->sendTeamChatMessage(trimmed.mid(3).trimmed().toStdString());
+              } else {
+                mpPeerClient_->sendChatMessage(trimmed.toStdString());
+              }
             });
     connect(mpJoinLobby_, &MultiplayerLobbyWidget::playerChangeRequested, this,
             [this](int slot) {
@@ -1665,6 +1681,13 @@ void PureNativeCampaignWindow::broadcastMultiplayerLobbyState(const QString &kin
   if (!mpHostServer_ || !mpHostLobby_)
     return;
   const auto lobby = mpHostLobby_->lobby();
+  for (int i = 0; i < MultiplayerLobbyWidget::kMaxPlayers; ++i) {
+    const std::int8_t team =
+        (mpTeamMode_ == mnm::shell::QuickBattleTeamMode::TwoTeams && lobby.players[i].active)
+            ? static_cast<std::int8_t>(mpSlotTeams_[std::size_t(i)] % 2)
+            : static_cast<std::int8_t>(-1);
+    mpHostServer_->setPeerTeam(static_cast<std::uint8_t>(i + 1), team);
+  }
   mpDelayFrames_ = mnm::net::recommendedLockstepDelayFramesForRttMs(mpHostServer_->maxPeerRttMs());
   const QString mapChecksum = computeMultiplayerMapChecksum(
       lobby.mapId, quickBattleMaps_, options_.assetsRoot, nativeOptions_.sp1Balance);

@@ -434,6 +434,10 @@ void PureNativeBattleWindow::setupHudConnections() {
           [this](hud::CellCoord cell, bool queued) {
             action([&] { handleMinimapOrder(cell, queued); });
           });
+  connect(hud_, &hud::GameplayHudWidget::minimapPingRequested, this,
+          [this](hud::CellCoord cell) {
+            action([&] { (void)sendMultiplayerAlliedPing(cell); });
+          });
   connect(hud_, &hud::GameplayHudWidget::spellCastRequested, this,
           [this](unsigned spellId) { action([&] { choose(spellId); }); });
   connect(hud_, &hud::GameplayHudWidget::spellInspectRequested, this,

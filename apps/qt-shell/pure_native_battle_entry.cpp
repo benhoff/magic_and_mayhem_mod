@@ -258,6 +258,32 @@ void cycleEmbeddedPureNativeBattlePerspectiveForTests(QWidget *battleWidget) {
     w->cycleReplayPerspective();
 }
 
+std::size_t embeddedPureNativeBattleMinimapPingCount(const QWidget *battleWidget) {
+  const auto *w = qobject_cast<const PureNativeBattleWindow *>(battleWidget);
+  return (w && w->hud().minimap()) ? w->hud().minimap()->activePingCount() : 0u;
+}
+
+bool triggerEmbeddedPureNativeBattleAllyPingForTests(QWidget *battleWidget, int x, int y, int z) {
+  auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget);
+  return w && w->sendMultiplayerAlliedPing({x, y, z});
+}
+
+bool sendEmbeddedPureNativeBattleChatForTests(QWidget *battleWidget, const QString &text,
+                                              bool teamOnly) {
+  auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget);
+  return w && w->sendMultiplayerChatLine(text, teamOnly);
+}
+
+std::size_t embeddedPureNativeBattleRecordedReplayInputCount(const QWidget *battleWidget) {
+  const auto *w = qobject_cast<const PureNativeBattleWindow *>(battleWidget);
+  return w ? w->recordedReplayInputCount() : 0u;
+}
+
+bool isEmbeddedPureNativeBattleReplayFinalHashVerified(const QWidget *battleWidget) {
+  const auto *w = qobject_cast<const PureNativeBattleWindow *>(battleWidget);
+  return w && w->isReplayFinalHashVerified();
+}
+
 bool acknowledgeEmbeddedPureNativeBattleDialogueForTests(QWidget *battleWidget) {
   auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget);
   return w && w->acknowledgeActiveMissionDialogue();

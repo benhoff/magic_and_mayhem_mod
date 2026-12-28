@@ -289,9 +289,10 @@ void PureNativeBattleWindow::setupViewportAndOverlays(QVBoxLayout *layout) {
   mpChatInput_->hide();
   connect(mpChatInput_, &QLineEdit::returnPressed, this, [this] {
     const QString text = mpChatInput_->text().trimmed();
+    const bool teamMode = mpChatTeamMode_;
     closeMultiplayerChatInput();
-    if (!text.isEmpty() && lockstepClient_ && lockstepClient_->isConnected()) {
-      (void)lockstepClient_->sendChatMessage(text.toStdString());
+    if (!text.isEmpty()) {
+      (void)sendMultiplayerChatLine(text, teamMode);
     }
   });
 

@@ -41,6 +41,7 @@ public:
 Q_SIGNALS:
   void cameraMoveToCellRequested(mnm::hud::CellCoord cell);
   void minimapOrderRequested(mnm::hud::CellCoord cell, bool queued);
+  void minimapPingRequested(mnm::hud::CellCoord cell);
   void spellCastRequested(unsigned spellId);
   void spellInspectRequested(unsigned spellId);
   void targetingCancelled();

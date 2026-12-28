@@ -164,8 +164,8 @@ void validateBattleReplay(const BattleReplay& replay, const ReplayLimits& limits
     validatePrintableString(h.scenarioId, limits.maxStringLength, "scenarioId");
     validatePrintableString(h.mode, limits.maxStringLength, "mode");
     validatePrintableString(h.recordedUtc, limits.maxStringLength, "recordedUtc");
-    if (h.playerCount < 1u || h.playerCount > 4u)
-        throw std::invalid_argument("Replay playerCount must be in 1..4");
+    if (h.playerCount < 1u || h.playerCount > 8u)
+        throw std::invalid_argument("Replay playerCount must be in 1..8");
     if (h.tickRateHz == 0u || h.tickRateHz > 240u)
         throw std::invalid_argument("Replay tickRateHz must be in 1..240");
     if (h.initialSnapshot.size() > limits.maxSnapshotBytes)

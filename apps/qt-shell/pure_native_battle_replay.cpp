@@ -192,6 +192,10 @@ game::Bytes encodeReplayCommand(const BattleReplayCommand &cmd) {
     appendU8(out, cmd.queued ? 1u : 0u);
     break;
   }
+  case BattleReplayCommandKind::setWizardAiControl:
+    appendU8(out, cmd.aiOwner);
+    appendU8(out, cmd.aiControlled ? 1u : 0u);
+    break;
   default:
     throw std::invalid_argument("Unknown replay command kind");
   }
@@ -209,7 +213,7 @@ BattleReplayCommand decodeReplayCommand(const game::Bytes &bytes) {
     throw std::invalid_argument("Unsupported replay command version");
   const std::uint8_t rawKind = r.readU8();
   if (rawKind < static_cast<std::uint8_t>(BattleReplayCommandKind::castSpell) ||
-      rawKind > static_cast<std::uint8_t>(BattleReplayCommandKind::attackWorldObject)) {
+      rawKind > static_cast<std::uint8_t>(BattleReplayCommandKind::setWizardAiControl)) {
     throw std::invalid_argument("Invalid replay command kind");
   }
 
@@ -339,6 +343,16 @@ BattleReplayCommand decodeReplayCommand(const game::Bytes &bytes) {
     cmd.queued = (flags & 1u) != 0u;
     break;
   }
+  case BattleReplayCommandKind::setWizardAiControl: {
+    cmd.aiOwner = r.readU8();
+    if (cmd.aiOwner >= 8u)
+      throw std::invalid_argument("Invalid setWizardAiControl owner index");
+    const std::uint8_t flag = r.readU8();
+    if (flag > 1u)
+      throw std::invalid_argument("Invalid setWizardAiControl flag");
+    cmd.aiControlled = (flag == 1u);
+    break;
+  }
   }
   if (r.pos != bytes.size())
     throw std::invalid_argument("Trailing bytes in replay command payload");
@@ -349,10 +363,10 @@ bool applyReplayCommand(scene::EncounterScene &scene, const BattleReplayCommand 
   try {
     switch (cmd.kind) {
     case BattleReplayCommandKind::castSpell:
-      scene.cast(cmd.wizard, cmd.spellId, cmd.target);
+      scene.castForWizard(cmd.wizard, cmd.spellId, cmd.target);
       return true;
     case BattleReplayCommandKind::castAtCell:
-      scene.castAtCell(cmd.wizard, cmd.spellId, cmd.cell);
+      scene.castAtCellForWizard(cmd.wizard, cmd.spellId, cmd.cell);
       return true;
     case BattleReplayCommandKind::moveGroup: {
       const auto dir = cmd.patrol ? encounter::Directive::patrol : encounter::Directive::automatic;
@@ -365,8 +379,16 @@ bool applyReplayCommand(scene::EncounterScene &scene, const BattleReplayCommand 
       if (!cmd.target)
         return false;
       return scene.requestGroupTarget(cmd.members, *cmd.target, cmd.queued, cmd.guard);
-    case BattleReplayCommandKind::stopGroup:
+    case BattleReplayCommandKind::stopGroup: {
+      if (!cmd.members.empty()) {
+        const auto &creatures = scene.committed().world.creatures;
+        const unsigned firstSlot = cmd.members.front().slot;
+        if (firstSlot < creatures.size()) {
+          return scene.stopGroupForOwner(cmd.members, creatures[firstSlot].ai.owner);
+        }
+      }
       return scene.stopGroup(cmd.members);
+    }
     case BattleReplayCommandKind::ackDialogue:
       return scene.acknowledgeMissionDialogueAndChain(cmd.dialogueEventId, cmd.skipDialogueChain)
           .has_value();
@@ -390,7 +412,7 @@ bool applyReplayCommand(scene::EncounterScene &scene, const BattleReplayCommand 
       return true;
     }
     case BattleReplayCommandKind::activateArtifact:
-      return scene.activateInventoryArtifact(cmd.wizard, cmd.spellId);
+      return scene.activateInventoryArtifactForWizard(cmd.wizard, cmd.spellId);
     case BattleReplayCommandKind::interactDoor:
       return scene
           .requestGroupInteractDoor(cmd.members, cmd.doorId, cmd.formation, cmd.queued)
@@ -399,6 +421,8 @@ bool applyReplayCommand(scene::EncounterScene &scene, const BattleReplayCommand 
       return scene
           .requestGroupAttackWorldObject(cmd.members, cmd.worldObjectId, cmd.formation, cmd.queued)
           .has_value();
+    case BattleReplayCommandKind::setWizardAiControl:
+      return scene.setWizardAiControlled(cmd.aiOwner, cmd.aiControlled);
     }
   } catch (const std::invalid_argument &) {
     return false;
@@ -511,7 +535,7 @@ void BattleReplayController::beginRecording(const scene::EncounterScene &scene,
   hdr.scenarioId = scenarioId.empty() ? std::string("Celtic/Plains") : std::move(scenarioId);
   hdr.mode = modeName.empty() ? std::string("realm") : std::move(modeName);
   hdr.seed = seed;
-  hdr.playerCount = std::clamp<std::uint8_t>(playerCount, 1u, 4u);
+  hdr.playerCount = std::clamp<std::uint8_t>(playerCount, 1u, 8u);
   hdr.tickRateHz = 20u;
   hdr.recordedUtc = currentReplayUtcTimestamp();
   hdr.initialSnapshot = std::move(snap0);

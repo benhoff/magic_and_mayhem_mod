@@ -217,6 +217,12 @@ std::uint32_t embeddedPureNativeBattleTick(const QWidget *battleWidget);
 QString embeddedPureNativeBattleNetworkHudText(const QWidget *battleWidget);
 QString embeddedPureNativeBattleChatLogText(const QWidget *battleWidget);
 void cycleEmbeddedPureNativeBattlePerspectiveForTests(QWidget *battleWidget);
+std::size_t embeddedPureNativeBattleMinimapPingCount(const QWidget *battleWidget);
+bool triggerEmbeddedPureNativeBattleAllyPingForTests(QWidget *battleWidget, int x, int y, int z);
+bool sendEmbeddedPureNativeBattleChatForTests(QWidget *battleWidget, const QString &text,
+                                              bool teamOnly);
+std::size_t embeddedPureNativeBattleRecordedReplayInputCount(const QWidget *battleWidget);
+bool isEmbeddedPureNativeBattleReplayFinalHashVerified(const QWidget *battleWidget);
 bool acknowledgeEmbeddedPureNativeBattleDialogueForTests(QWidget *battleWidget);
 void triggerEmbeddedPureNativeBattleSpellForTests(QWidget *battleWidget, unsigned spellId);
 void toggleEmbeddedPureNativeBattleRoofRemovalForTests(QWidget *battleWidget);

@@ -29,6 +29,7 @@ enum class BattleReplayCommandKind : std::uint8_t {
   activateArtifact = 8,
   interactDoor = 9,
   attackWorldObject = 10,
+  setWizardAiControl = 11,
 };
 
 struct BattleReplayCommand {
@@ -51,6 +52,8 @@ struct BattleReplayCommand {
   std::string interfaceCommand;
   std::uint32_t doorId = 0;
   std::uint32_t worldObjectId = 0;
+  std::uint8_t aiOwner = 0;
+  bool aiControlled = false;
 };
 
 // Versioned little-endian wire codec ("RCMD" v1) for camera/pixel-independent replay commands.

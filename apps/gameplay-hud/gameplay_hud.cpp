@@ -98,6 +98,8 @@ GameplayHudWidget::GameplayHudWidget(QWidget *viewport, QWidget *parent)
           &GameplayHudWidget::cameraMoveToCellRequested);
   connect(minimap_, &MinimapWidget::minimapOrderRequested, this,
           &GameplayHudWidget::minimapOrderRequested);
+  connect(minimap_, &MinimapWidget::minimapPingRequested, this,
+          &GameplayHudWidget::minimapPingRequested);
 
   connect(wizardSpellBar_, &WizardSpellBar::spellRequested, this,
           &GameplayHudWidget::spellCastRequested);

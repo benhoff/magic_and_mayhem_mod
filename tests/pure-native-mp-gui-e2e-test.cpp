@@ -122,7 +122,7 @@ int main(int argc, char **argv) {
     require(hostPort != 0u, "host listening on ephemeral port");
     require(waitUntil([&]() { return !host.multiplayerRelayRoomCode().isEmpty(); }, 4000),
             "host received NAT relay room code in GUI");
-    std::cout << "  [1/8] Host lobby open on port " << hostPort
+    std::cout << "  [1/9] Host lobby open on port " << hostPort
               << " with relay room code " << host.multiplayerRelayRoomCode().toStdString() << "\n";
 
     // 2. Guest opens Join -> Browse LAN -> discovers Host's game -> selects it -> submits Join.
@@ -171,7 +171,7 @@ int main(int argc, char **argv) {
               },
               5000),
             "Host & Guest lobbies synced both players");
-    std::cout << "  [2/8] Guest discovered Host via LAN browser and joined Slot 2\n";
+    std::cout << "  [2/9] Guest discovered Host via LAN browser and joined Slot 2\n";
 
     // 3. Live debounced rule slider + team mode + team toggle + chat sync.
     auto *manaSlider =
@@ -211,7 +211,7 @@ int main(int argc, char **argv) {
               },
               4000),
             "Lobby chat synced from Host to Guest");
-    std::cout << "  [3/8] Live lobby sliders, Team badges, and chat synced\n";
+    std::cout << "  [3/9] Live lobby sliders, Team badges, and chat synced\n";
 
     // 4. Multiplayer Spellbox round-trip on Host and Guest.
     require(host.openMultiplayerSpellbox(&err), "host openMultiplayerSpellbox");
@@ -222,7 +222,7 @@ int main(int argc, char **argv) {
     mustFind<QPushButton>(guest.spellboxWidget(), "spellboxOK")->click();
     require(guest.currentScreen() == PureNativeCampaignWindow::Screen::MultiplayerLobby,
             "guest returned from Spellbox to Lobby");
-    std::cout << "  [4/8] Host & Guest Spellbox loadout round-trip complete\n";
+    std::cout << "  [4/9] Host & Guest Spellbox loadout round-trip complete\n";
 
     // 5. Guest Ready badge -> Host Start -> Both enter Battle and step lockstep ticks!
     mustFind<QPushButton>(guest.multiplayerJoinLobbyWidget(), "multiplayerLobbyStart")->click();
@@ -282,7 +282,7 @@ int main(int argc, char **argv) {
                      embeddedPureNativeBattleTick(guest.battleWindow()) >= 12u;
             }),
             "Host & Guest advanced 12 synchronized lockstep battle ticks");
-    std::cout << "  [5/8] Real 2P GUI battle synced to tick "
+    std::cout << "  [5/9] Real 2P GUI battle synced to tick "
               << embeddedPureNativeBattleTick(host.battleWindow()) << " (mana=180)\n";
 
     // 6. Window C drops in mid-battle as Live Spectator via Join bar's Spectate button!
@@ -313,14 +313,43 @@ int main(int argc, char **argv) {
             }),
             "Spectator downloaded live EncounterScene snapshot and synced to tick 22");
     cycleEmbeddedPureNativeBattlePerspectiveForTests(spectator.battleWindow());
-    std::cout << "  [6/8] Live Spectator dropped in mid-match, synced to tick "
-              << embeddedPureNativeBattleTick(spectator.battleWindow()) << "\n";
+
+    // 6b. Team Chat isolation + Allied Minimap Ping (Host is Team 1, Guest is Team 2, Spectator watches all).
+    require(sendEmbeddedPureNativeBattleChatForTests(
+                host.battleWindow(), QStringLiteral("T1 secret rally"), /*teamOnly=*/true),
+            "Host sent team chat");
+    require(triggerEmbeddedPureNativeBattleAllyPingForTests(host.battleWindow(), 12, 18, 0),
+            "Host triggered allied minimap ping");
+    require(pumpLockstepUntil([&]() {
+              return embeddedPureNativeBattleTick(host.battleWindow()) >= 27u &&
+                     embeddedPureNativeBattleTick(guest.battleWindow()) >= 27u &&
+                     embeddedPureNativeBattleTick(spectator.battleWindow()) >= 27u &&
+                     embeddedPureNativeBattleChatLogText(host.battleWindow())
+                         .contains(QStringLiteral("[Allies] [AliceHost]: T1 secret rally")) &&
+                     embeddedPureNativeBattleChatLogText(host.battleWindow())
+                         .contains(QStringLiteral("signaled (12, 18)")) &&
+                     embeddedPureNativeBattleChatLogText(spectator.battleWindow())
+                         .contains(QStringLiteral("[Team 1] [AliceHost]: T1 secret rally")) &&
+                     embeddedPureNativeBattleChatLogText(spectator.battleWindow())
+                         .contains(QStringLiteral("[Team Ping] AliceHost signaled (12, 18)"));
+            }),
+            "Host & Spectator received Team 1 chat and allied minimap ping");
+    require(embeddedPureNativeBattleMinimapPingCount(host.battleWindow()) >= 1u &&
+                embeddedPureNativeBattleMinimapPingCount(spectator.battleWindow()) >= 1u,
+            "Host & Spectator minimaps display active ally ping beacon");
+    require(!embeddedPureNativeBattleChatLogText(guest.battleWindow())
+                 .contains(QStringLiteral("T1 secret rally")) &&
+                !embeddedPureNativeBattleChatLogText(guest.battleWindow())
+                     .contains(QStringLiteral("signaled (12, 18)")) &&
+                embeddedPureNativeBattleMinimapPingCount(guest.battleWindow()) == 0u,
+            "Enemy Team 2 (Guest) received neither Team 1 chat nor Team 1 minimap ping");
+    std::cout << "  [6/9] Live Spectator + Team Chat isolation + Allied Minimap Ping verified\n";
 
     // 7. Guest disconnects mid-battle -> Host AI takes over -> Guest reconnects & reclaims wizard!
     require(guest.openQuickBattleMenu(&err), "guest left battle (disconnect)");
     require(pumpLockstepUntil([&]() {
-              return embeddedPureNativeBattleTick(host.battleWindow()) >= 28u &&
-                     embeddedPureNativeBattleTick(spectator.battleWindow()) >= 28u &&
+              return embeddedPureNativeBattleTick(host.battleWindow()) >= 34u &&
+                     embeddedPureNativeBattleTick(spectator.battleWindow()) >= 34u &&
                      embeddedPureNativeBattleChatLogText(host.battleWindow())
                          .contains(QStringLiteral("AI has taken control"));
             }),
@@ -341,17 +370,26 @@ int main(int argc, char **argv) {
     initializeEmbeddedPureNativeBattleForTests(guest.battleWindow());
 
     require(pumpLockstepUntil([&]() {
-              return embeddedPureNativeBattleTick(host.battleWindow()) >= 36u &&
-                     embeddedPureNativeBattleTick(guest.battleWindow()) >= 36u &&
-                     embeddedPureNativeBattleTick(spectator.battleWindow()) >= 36u &&
+              return embeddedPureNativeBattleTick(host.battleWindow()) >= 42u &&
+                     embeddedPureNativeBattleTick(guest.battleWindow()) >= 42u &&
+                     embeddedPureNativeBattleTick(spectator.battleWindow()) >= 42u &&
                      embeddedPureNativeBattleChatLogText(host.battleWindow())
                          .contains(QStringLiteral("reclaimed control from AI"));
             }),
-            "Guest caught up via compressed snapshot, reclaimed wizard from AI, and synced to tick 36");
-    std::cout << "  [7/8] Guest disconnected (AI takeover) and reconnected/reclaimed at tick "
+            "Guest caught up via compressed snapshot, reclaimed wizard from AI, and synced to tick 42");
+    std::cout << "  [7/9] Guest disconnected (AI takeover) and reconnected/reclaimed at tick "
               << embeddedPureNativeBattleTick(guest.battleWindow()) << "\n";
 
-    // 8. Finish battle -> QuickBattleResult scoreboard -> Rematch back to Multiplayer Lobby!
+    // 8. Save recorded multiplayer replay -> Finish battle -> Scoreboard -> Rematch Lobby!
+    const std::filesystem::path mpReplayPath =
+        std::filesystem::path(hostSaveDir.path().toStdString()) / "mp-e2e-match.mnr";
+    const std::size_t recordedInputs =
+        embeddedPureNativeBattleRecordedReplayInputCount(host.battleWindow());
+    require(recordedInputs >= 2u,
+            "Host multiplayer replay recorded AI takeover & reclaim lockstep commands");
+    require(saveEmbeddedPureNativeBattleReplay(host.battleWindow(), mpReplayPath),
+            "Host saved multiplayer replay file");
+
     const std::uint32_t endTick = embeddedPureNativeBattleTick(host.battleWindow());
     host.finishActiveBattle(true, endTick);
     guest.finishActiveBattle(false, endTick);
@@ -367,8 +405,25 @@ int main(int argc, char **argv) {
               },
               4000),
             "Guest automatically returned to MultiplayerLobby on Host rematch");
-    std::cout << "  [8/8] Battle finished -> Scoreboard -> Rematch lobby verified!\n";
-    std::cout << "pure-native-mp-gui-e2e-test: ALL 8 END-TO-END GUI STAGES PASSED\n";
+    std::cout << "  [8/9] Battle finished -> Scoreboard -> Rematch lobby verified!\n";
+
+    // 9. Deterministic Multiplayer Replay Playback & Final State Hash Verification!
+    require(host.watchReplay(mpReplayPath, &err),
+            "Host opened saved multiplayer replay: " + err.toStdString());
+    require(host.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
+                host.battleWindow() != nullptr,
+            "Host entered Battle Replay Viewer");
+    initializeEmbeddedPureNativeBattleForTests(host.battleWindow());
+    require(isEmbeddedPureNativeBattleReplayMode(host.battleWindow()),
+            "Multiplayer replay opened in Replay Viewer mode");
+    require(seekEmbeddedPureNativeBattleReplay(host.battleWindow(), endTick),
+            "Multiplayer replay fast-forwarded to finalTick");
+    require(isEmbeddedPureNativeBattleReplayFinalHashVerified(host.battleWindow()),
+            "Multiplayer replay final state hash verified byte-identical!");
+    std::cout << "  [9/9] Multiplayer replay playback (" << recordedInputs
+              << " recorded lockstep cmds, " << endTick
+              << " ticks) verified byte-identical final hash!\n";
+    std::cout << "pure-native-mp-gui-e2e-test: ALL 9 END-TO-END GUI STAGES PASSED\n";
     return 0;
   } catch (const std::exception &e) {
     std::cerr << e.what() << "\n";

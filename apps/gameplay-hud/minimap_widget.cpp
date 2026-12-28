@@ -36,7 +36,7 @@ MinimapWidget::MinimapWidget(QWidget *parent) : QWidget(parent) {
   setMouseTracking(true);
   setMinimumSize(116, 116);
   setToolTip(QStringLiteral(
-      "Left-click or drag to pan camera • Right-click to order selected units (Shift queues)"));
+      "Left-click or drag to pan camera • Right-click to order selected units (Shift queues) • Alt-click to ping allies"));
   pingClock_.start();
   pingTimer_ = new QTimer(this);
   pingTimer_->setInterval(40);
@@ -480,12 +480,14 @@ void MinimapWidget::paintEvent(QPaintEvent *) {
       const double progress =
           double(nowMs - ping.createdMs) / double(std::max<std::uint32_t>(1u, ping.durationMs));
       const QColor baseColor =
-          ping.kind == MinimapPingKind::attackAlert       ? QColor(255, 76, 68)
+          ping.kind == MinimapPingKind::attackAlert         ? QColor(255, 76, 68)
           : ping.kind == MinimapPingKind::placeOfPowerAlert ? QColor(255, 214, 88)
+          : ping.kind == MinimapPingKind::allyAlert         ? QColor(74, 245, 208)
           : ping.kind == MinimapPingKind::order             ? QColor(92, 224, 255)
                                                             : QColor(240, 226, 182);
       const int waves = (ping.kind == MinimapPingKind::attackAlert ||
-                         ping.kind == MinimapPingKind::placeOfPowerAlert)
+                         ping.kind == MinimapPingKind::placeOfPowerAlert ||
+                         ping.kind == MinimapPingKind::allyAlert)
                             ? 2
                             : 1;
       for (int w = 0; w < waves; ++w) {
@@ -499,7 +501,11 @@ void MinimapWidget::paintEvent(QPaintEvent *) {
         const double radius = 3.0 + phase * maxRadius;
         QColor ringColor = baseColor;
         ringColor.setAlpha(alpha);
-        painter.setPen(QPen(ringColor, ping.kind == MinimapPingKind::attackAlert ? 2.0 : 1.6));
+        painter.setPen(QPen(ringColor,
+                            (ping.kind == MinimapPingKind::attackAlert ||
+                             ping.kind == MinimapPingKind::allyAlert)
+                                ? 2.0
+                                : 1.6));
         painter.setBrush(Qt::NoBrush);
         if (ping.kind == MinimapPingKind::placeOfPowerAlert) {
           const QPolygonF diamond{{pt->x(), pt->y() - radius},
@@ -510,6 +516,13 @@ void MinimapWidget::paintEvent(QPaintEvent *) {
         } else {
           painter.drawEllipse(*pt, radius, radius);
         }
+      }
+      if (ping.kind == MinimapPingKind::allyAlert) {
+        QColor crossColor = baseColor;
+        crossColor.setAlpha(std::clamp(int(std::lround((1.0 - progress) * 235.0)), 0, 255));
+        painter.setPen(QPen(crossColor, 1.6));
+        painter.drawLine(QPointF(pt->x() - 6.0, pt->y()), QPointF(pt->x() + 6.0, pt->y()));
+        painter.drawLine(QPointF(pt->x(), pt->y() - 6.0), QPointF(pt->x(), pt->y() + 6.0));
       }
       // Center beacon dot while active.
       QColor dotColor = baseColor;
@@ -536,6 +549,12 @@ void MinimapWidget::mousePressEvent(QMouseEvent *event) {
   const auto cell = widgetToCell(event->position());
   if (!cell) {
     QWidget::mousePressEvent(event);
+    return;
+  }
+  if ((event->button() == Qt::LeftButton || event->button() == Qt::RightButton) &&
+      event->modifiers().testFlag(Qt::AltModifier)) {
+    Q_EMIT minimapPingRequested(*cell);
+    event->accept();
     return;
   }
   if (event->button() == Qt::LeftButton) {

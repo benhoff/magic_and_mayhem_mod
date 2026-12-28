@@ -140,8 +140,12 @@ public:
   QString performanceHudText() const;
   QString networkHudText() const;
   QString multiplayerChatLogText() const;
-  void openMultiplayerChatInput();
+  void openMultiplayerChatInput(bool teamOnly = false);
+  bool sendMultiplayerChatLine(const QString &rawText, bool teamOnly = false);
+  bool sendMultiplayerAlliedPing(mnm::hud::CellCoord cell);
   void appendMultiplayerChatLine(const QString &line);
+  std::size_t recordedReplayInputCount() const { return replay_.recordedInputCount(); }
+  bool isReplayFinalHashVerified() const { return replay_.finalHashVerified(); }
   bool creatureTitlesVisible() const { return creatureTitlesVisible_; }
   const std::vector<mnm::scene::SceneIdentity> &members() const { return members_; }
   const std::vector<mnm::shell::PureNativeScenario> &scenarios() const { return scenarios_; }
@@ -295,6 +299,7 @@ private:
   void refreshNetworkOverlay();
   void layoutNetworkOverlay();
   void layoutMultiplayerChatUi();
+  void refreshMultiplayerChatInputStyle();
   void closeMultiplayerChatInput();
   std::optional<std::filesystem::path> writeLockstepDesyncDiagnosticDump(
       std::uint32_t frame, const std::string &diagnostic) const;
@@ -492,6 +497,8 @@ private:
   QLabel *mpChatLogOverlay_ = nullptr;
   QLineEdit *mpChatInput_ = nullptr;
   QStringList mpChatLines_;
+  bool mpChatTeamMode_ = false;
+  QElapsedTimer mpLastPingTimer_;
   QLabel *toastOverlay_ = nullptr;
   bool audioQuickMuted_ = false;
   struct TrackedMatchUnit {

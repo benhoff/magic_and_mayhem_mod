@@ -312,6 +312,13 @@ void QtDedicatedLobbyServer::broadcastLobbyState(const QString& kind) {
     if (!server_.isListening()) {
         return;
     }
+    for (int i = 0; i < kDedicatedLobbyMaxSlots; ++i) {
+        const auto& sl = slots_[static_cast<std::size_t>(i)];
+        const std::int8_t team =
+            (config_.teamMode == 1 && sl.active) ? static_cast<std::int8_t>(sl.team % 2)
+                                                 : static_cast<std::int8_t>(-1);
+        server_.setPeerTeam(static_cast<std::uint8_t>(i + 1), team);
+    }
     delayFrames_ = recommendedLockstepDelayFramesForRttMs(server_.maxPeerRttMs());
     const QByteArray compact = buildLobbyStateJson(kind, /*rejoin=*/false);
     (void)server_.broadcastSessionControl(

@@ -82,12 +82,13 @@ QJsonObject summarizeSeries(std::vector<double> values) {
 } // namespace
 
 void PureNativeBattleWindow::beginReplayRecording() {
-  if (!session_)
+  if (!session_ || lockstepAwaitingSnapshot_)
     return;
   const auto status = session_->battle();
   std::string scenarioId;
   std::string modeName;
   std::map<std::string, std::string> meta;
+  std::uint8_t playerCount = 1u;
   if (const auto m = session_->missionStatus()) {
     scenarioId = m->realm + "/Region" + std::to_string(m->regionId);
     modeName = "mission";
@@ -97,13 +98,16 @@ void PureNativeBattleWindow::beginReplayRecording() {
     meta["region_name"] = m->regionName;
   } else if (status && !status->realmLabel.empty()) {
     scenarioId = status->realmLabel;
-    modeName = status->spellbookEnabled ? "spellbook" : "realm";
+    modeName = lockstepClient_ ? "multiplayer" : (status->spellbookEnabled ? "spellbook" : "realm");
   } else {
     scenarioId = "Celtic/Plains";
-    modeName = nativeBattleModeName(mode_).toStdString();
+    modeName = lockstepClient_ ? "multiplayer" : nativeBattleModeName(mode_).toStdString();
+  }
+  if (lockstepClient_ && status && !status->wizards.empty()) {
+    playerCount = static_cast<std::uint8_t>(std::clamp<std::size_t>(status->wizards.size(), 1u, 8u));
   }
   const std::uint32_t seed = session_->committed().seed;
-  replay_.beginRecording(*session_, std::move(scenarioId), std::move(modeName), seed, 1u,
+  replay_.beginRecording(*session_, std::move(scenarioId), std::move(modeName), seed, playerCount,
                          std::move(meta));
 }
 

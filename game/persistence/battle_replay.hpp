@@ -36,7 +36,7 @@ struct ReplayHeader {
     std::string scenarioId;   // e.g. "Celtic/Forest/CFsec01" or "Multiplayer/MP01"
     std::string mode;         // e.g. "realm", "spellbook", "mission", "multiplayer"
     std::uint32_t seed = 0;
-    std::uint8_t playerCount = 1; // 1..4
+    std::uint8_t playerCount = 1; // 1..8
     std::uint16_t tickRateHz = 20;
     std::string recordedUtc;      // Optional ISO-8601 UTC timestamp
     Bytes initialSnapshot;        // Optional MNMBAT01 / MNMMIS01 / world snapshot at tick 0

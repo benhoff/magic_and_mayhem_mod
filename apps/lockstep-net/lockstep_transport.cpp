@@ -118,6 +118,21 @@ void QtLockstepHostServer::setDynamicSlotRange(std::uint8_t minSlot, std::uint8_
     }
 }
 
+void QtLockstepHostServer::setPeerTeam(std::uint8_t peerSlot, std::int8_t team) {
+    if (peerSlot < 1u || peerSlot > kPe32LockstepMaxPeers) {
+        return;
+    }
+    if (team < 0) {
+        peerTeams_.erase(peerSlot);
+    } else {
+        peerTeams_[peerSlot] = team;
+    }
+}
+
+void QtLockstepHostServer::clearPeerTeams() {
+    peerTeams_.clear();
+}
+
 bool QtLockstepHostServer::kickPeer(std::uint8_t peerSlot, std::string_view reason) {
     if (peerSlot < 1u || peerSlot > kPe32LockstepMaxPeers) {
         return false;
@@ -344,6 +359,7 @@ void QtLockstepHostServer::stop() {
     udpPeers_.clear();
     peerLastSeenMs_.clear();
     peerRttMs_.clear();
+    peerTeams_.clear();
     peerUdpTokens_.clear();
     peerUdpReady_.clear();
     if (tcpServer_) {
@@ -1227,6 +1243,48 @@ void QtLockstepHostServer::handleIncomingPacket(const Pe32LockstepPacket& packet
         return;
     }
 
+    // Intercept team-only chat (HostChatBroadcast with targetFrame == 1u):
+    // deliver strictly to peers on the sender's team (+ live spectators), never enemy teams.
+    if (effectivePacket.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::HostChatBroadcast) &&
+        effectivePacket.targetFrame == 1u) {
+        if (!host_.isPeerConnected(effectivePacket.senderSlot)) {
+            return;
+        }
+        const auto teamIt = peerTeams_.find(effectivePacket.senderSlot);
+        if (teamIt != peerTeams_.end() && teamIt->second >= 0) {
+            const std::int8_t senderTeam = teamIt->second;
+            const std::string senderName = host_.peerName(effectivePacket.senderSlot);
+            Pe32LockstepPacket teamChat;
+            teamChat.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientChatMessage);
+            teamChat.senderSlot = 0;
+            teamChat.targetFrame = 1u;
+            teamChat.text = "[Allies] " + pe32FormatChatLine(senderName, effectivePacket.text);
+            for (const auto& [slot, team] : peerTeams_) {
+                if (team == senderTeam && host_.isPeerConnected(slot)) {
+                    (void)sendPacketToPeer(slot, teamChat, /*isResendReply=*/false);
+                }
+            }
+            if (!liveSpectatorIds_.empty()) {
+                Pe32LockstepPacket specChat = teamChat;
+                specChat.text = "[Team " + std::to_string(int(senderTeam) + 1) + "] " +
+                                pe32FormatChatLine(senderName, effectivePacket.text);
+                const std::vector<std::uint8_t> specIds(liveSpectatorIds_.begin(),
+                                                        liveSpectatorIds_.end());
+                for (std::uint8_t specId : specIds) {
+                    if (const auto spIt = spectatorSockets_.find(specId);
+                        spIt != spectatorSockets_.end() && spIt->second) {
+                        (void)sendTcpPacketToSocket(
+                            spIt->second,
+                            static_cast<std::uint8_t>(kSpectatorSnapshotFlag | specId), specChat);
+                    }
+                }
+            }
+            return;
+        }
+        // FFA / no team assigned: fall through cleanly to standard All chat.
+        effectivePacket.targetFrame = 0u;
+    }
+
     const bool wasStarted = host_.sessionStarted();
     std::vector<Pe32LockstepPacket> outPackets;
     if (!host_.ingestClientPacket(effectivePacket, outPackets)) {
@@ -1815,8 +1873,35 @@ bool QtLockstepPeerClient::sendChatMessage(std::string_view message) {
     Pe32LockstepPacket pkt;
     pkt.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::HostChatBroadcast);
     pkt.senderSlot = client_.peerSlot();
+    pkt.targetFrame = 0u;
     pkt.text = std::string(message);
     return sendPacket(pkt);
+}
+
+bool QtLockstepPeerClient::sendTeamChatMessage(std::string_view message) {
+    if (isSpectator()) {
+        return false;
+    }
+    Pe32LockstepPacket pkt;
+    pkt.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::HostChatBroadcast);
+    pkt.senderSlot = client_.peerSlot();
+    pkt.targetFrame = 1u;
+    pkt.text = std::string(message);
+    return sendPacket(pkt);
+}
+
+bool QtLockstepPeerClient::sendAlliedMinimapPing(std::int32_t x, std::int32_t y, std::int32_t z) {
+    if (isSpectator() || client_.peerSlot() == 0u) {
+        return false;
+    }
+    Pe32LockstepEvent ev;
+    ev.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::BattleOrderSpecial);
+    ev.peerSlot = client_.peerSlot();
+    ev.arg0 = 1u; // Allied minimap ping
+    ev.arg1 = x;
+    ev.arg2 = y;
+    ev.arg3 = z;
+    return queueLocalEvent(ev);
 }
 
 bool QtLockstepPeerClient::sendDisconnect(std::uint32_t currentFrame) {

@@ -100,6 +100,18 @@ void PureNativeBattleWindow::applyLockstepFrameEvents(
     }
   };
 
+  const std::uint32_t cmdTick = session_->tick();
+  const auto recordMpReplayCmd = [&](const mnm::shell::BattleReplayCommand &cmd,
+                                     unsigned ownerIndex) {
+    if (!replay_.isRecording())
+      return;
+    const auto &cur = session_->committed();
+    const auto wizCount = cur.native.wizards ? cur.native.wizards->controllers.size() : 1u;
+    const std::uint8_t safeSlot = static_cast<std::uint8_t>(
+        std::min<std::size_t>(ownerIndex, wizCount > 0 ? wizCount - 1u : 0u));
+    replay_.recordCommand(cmdTick, cmd, safeSlot);
+  };
+
   for (std::size_t i = 0u; i < events.size();) {
     const auto &ev = events[i];
     const auto op = static_cast<mnm::game::Pe32LockstepOpcode>(ev.opcode);
@@ -112,6 +124,13 @@ void PureNativeBattleWindow::applyLockstepFrameEvents(
         bool reclaimed = false;
         if (slot >= 1u) {
           reclaimed = session_->setWizardAiControlled(unsigned(slot - 1u), false);
+          if (reclaimed && replay_.isRecording()) {
+            mnm::shell::BattleReplayCommand rc;
+            rc.kind = mnm::shell::BattleReplayCommandKind::setWizardAiControl;
+            rc.aiOwner = static_cast<std::uint8_t>(slot - 1u);
+            rc.aiControlled = false;
+            recordMpReplayCmd(rc, unsigned(slot - 1u));
+          }
           if (!lockstepSpectatorMode_ && int(slot - 1u) == options_.localOwner &&
               session_->localOwner() != options_.localOwner) {
             (void)session_->setLocalOwner(options_.localOwner);
@@ -130,6 +149,13 @@ void PureNativeBattleWindow::applyLockstepFrameEvents(
         bool tookOver = false;
         if (slot >= 1u) {
           tookOver = session_->setWizardAiControlled(unsigned(slot - 1u), true);
+          if (tookOver && replay_.isRecording()) {
+            mnm::shell::BattleReplayCommand rc;
+            rc.kind = mnm::shell::BattleReplayCommandKind::setWizardAiControl;
+            rc.aiOwner = static_cast<std::uint8_t>(slot - 1u);
+            rc.aiControlled = true;
+            recordMpReplayCmd(rc, unsigned(slot - 1u));
+          }
         }
         const QString msg =
             tookOver
@@ -165,6 +191,36 @@ void PureNativeBattleWindow::applyLockstepFrameEvents(
     const unsigned ownerIdx = unsigned(ev.peerSlot - 1u);
     if (ownerIdx >= c.native.wizards->controllers.size()) {
       ++i;
+      continue;
+    }
+    if (op == mnm::game::Pe32LockstepOpcode::BattleOrderSpecial && ev.arg0 == 1u) {
+      ++i;
+      const int localOwner = session_->localOwner();
+      const bool allied =
+          (int(ownerIdx) == localOwner) ||
+          (ownerIdx < 8u && localOwner >= 0 && localOwner < 8 &&
+           c.world.relation[ownerIdx][unsigned(localOwner)] != 0);
+      if (allied || lockstepSpectatorMode_) {
+        if (hud_ && hud_->minimap()) {
+          hud_->minimap()->addPing({ev.arg1, ev.arg2, ev.arg3},
+                                   hud::MinimapPingKind::allyAlert, 3500u);
+        }
+        if (audio_) {
+          audio_->play(mnm::shell::BattleAudioCue::orderClick, -650);
+        }
+        const QString sender = peerDisplayNameForSlot(ev.peerSlot);
+        const QString line =
+            lockstepSpectatorMode_
+                ? QStringLiteral("[Team Ping] %1 signaled (%2, %3)")
+                      .arg(sender)
+                      .arg(ev.arg1)
+                      .arg(ev.arg2)
+                : QStringLiteral("[Allies] %1 signaled (%2, %3)")
+                      .arg(sender)
+                      .arg(ev.arg1)
+                      .arg(ev.arg2);
+        appendMultiplayerChatLine(line);
+      }
       continue;
     }
     const unsigned wizSlot = c.native.wizards->controllers[ownerIdx].actor;
@@ -207,7 +263,18 @@ void PureNativeBattleWindow::applyLockstepFrameEvents(
         const auto formation = unpackFormation(ev.arg3);
         const auto directive = unpackDirective(ev.arg3);
         const bool queued = ((ev.arg3 >> 6) & 1) != 0;
-        (void)session_->requestGroupAtCell(units, *stand, formation, directive, queued);
+        const auto ordered =
+            session_->requestGroupAtCell(units, *stand, formation, directive, queued);
+        if (ordered && replay_.isRecording()) {
+          mnm::shell::BattleReplayCommand rc;
+          rc.kind = mnm::shell::BattleReplayCommandKind::moveGroup;
+          rc.members = units;
+          rc.cell = *ordered;
+          rc.formation = formation;
+          rc.queued = queued;
+          rc.patrol = (directive == encounter::Directive::patrol);
+          recordMpReplayCmd(rc, ownerIdx);
+        }
       }
     } else if (op == mnm::game::Pe32LockstepOpcode::BattleOrderAttack) {
       std::size_t j = i;
@@ -223,7 +290,16 @@ void PureNativeBattleWindow::applyLockstepFrameEvents(
         if (session_->selectable(target)) {
           const bool queued = (ev.arg3 & 1) != 0;
           const bool guard = (ev.arg3 & 2) != 0;
-          (void)session_->requestGroupTarget(units, target, queued, guard);
+          if (session_->requestGroupTarget(units, target, queued, guard) &&
+              replay_.isRecording()) {
+            mnm::shell::BattleReplayCommand rc;
+            rc.kind = mnm::shell::BattleReplayCommandKind::targetGroup;
+            rc.members = units;
+            rc.target = target;
+            rc.queued = queued;
+            rc.guard = guard;
+            recordMpReplayCmd(rc, ownerIdx);
+          }
         }
       }
     } else if (op == mnm::game::Pe32LockstepOpcode::BattleOrderStance) {
@@ -231,12 +307,24 @@ void PureNativeBattleWindow::applyLockstepFrameEvents(
       const auto units = collectOwnedUnits(j, /*fallbackToWizard=*/false);
       i = j;
       if (ev.arg1 == 1 && !units.empty()) {
-        (void)session_->stopGroupForOwner(units, int(ownerIdx));
+        if (session_->stopGroupForOwner(units, int(ownerIdx)) && replay_.isRecording()) {
+          mnm::shell::BattleReplayCommand rc;
+          rc.kind = mnm::shell::BattleReplayCommandKind::stopGroup;
+          rc.members = units;
+          recordMpReplayCmd(rc, ownerIdx);
+        }
       }
     } else if (op == mnm::game::Pe32LockstepOpcode::BattleOrderItem) {
       if (ev.arg2 == 3) {
-        if (session_->selectable(wizId))
-          (void)session_->activateInventoryArtifactForWizard(wizId, ev.arg0);
+        if (session_->selectable(wizId) &&
+            session_->activateInventoryArtifactForWizard(wizId, ev.arg0) &&
+            replay_.isRecording()) {
+          mnm::shell::BattleReplayCommand rc;
+          rc.kind = mnm::shell::BattleReplayCommandKind::activateArtifact;
+          rc.wizard = wizId;
+          rc.spellId = ev.arg0;
+          recordMpReplayCmd(rc, ownerIdx);
+        }
         ++i;
       } else {
         std::size_t j = i;
@@ -246,11 +334,29 @@ void PureNativeBattleWindow::applyLockstepFrameEvents(
           const auto formation = unpackFormation(ev.arg3);
           const bool queued = ((ev.arg3 >> 6) & 1) != 0;
           if (ev.arg2 == 1) {
-            (void)session_->requestGroupInteractDoor(units, static_cast<std::uint32_t>(ev.arg1),
-                                                     formation, queued);
+            if (session_->requestGroupInteractDoor(units, static_cast<std::uint32_t>(ev.arg1),
+                                                   formation, queued) &&
+                replay_.isRecording()) {
+              mnm::shell::BattleReplayCommand rc;
+              rc.kind = mnm::shell::BattleReplayCommandKind::interactDoor;
+              rc.members = units;
+              rc.doorId = static_cast<std::uint32_t>(ev.arg1);
+              rc.formation = formation;
+              rc.queued = queued;
+              recordMpReplayCmd(rc, ownerIdx);
+            }
           } else if (ev.arg2 == 2) {
-            (void)session_->requestGroupAttackWorldObject(units, static_cast<unsigned>(ev.arg1),
-                                                          formation, queued);
+            if (session_->requestGroupAttackWorldObject(units, static_cast<unsigned>(ev.arg1),
+                                                        formation, queued) &&
+                replay_.isRecording()) {
+              mnm::shell::BattleReplayCommand rc;
+              rc.kind = mnm::shell::BattleReplayCommandKind::attackWorldObject;
+              rc.members = units;
+              rc.worldObjectId = static_cast<std::uint32_t>(ev.arg1);
+              rc.formation = formation;
+              rc.queued = queued;
+              recordMpReplayCmd(rc, ownerIdx);
+            }
           }
         }
       }
@@ -267,13 +373,31 @@ void PureNativeBattleWindow::applyLockstepFrameEvents(
             const std::uint32_t tgtGen =
                 ev.arg2 > 0 ? static_cast<std::uint32_t>(ev.arg2) : c.generations[tgtSlot];
             const SceneIdentity target{game::Family::creature, tgtSlot, tgtGen};
-            if (session_->selectable(target))
+            if (session_->selectable(target)) {
               session_->castForWizard(wizId, ev.arg0, target);
+              if (replay_.isRecording()) {
+                mnm::shell::BattleReplayCommand rc;
+                rc.kind = mnm::shell::BattleReplayCommandKind::castSpell;
+                rc.wizard = wizId;
+                rc.spellId = ev.arg0;
+                rc.target = target;
+                recordMpReplayCmd(rc, ownerIdx);
+              }
+            }
           }
         } else {
           const auto stand = session_->resolveStandAtColumn(ev.arg1, ev.arg2);
-          if (stand)
+          if (stand) {
             session_->castAtCellForWizard(wizId, ev.arg0, *stand);
+            if (replay_.isRecording()) {
+              mnm::shell::BattleReplayCommand rc;
+              rc.kind = mnm::shell::BattleReplayCommandKind::castAtCell;
+              rc.wizard = wizId;
+              rc.spellId = ev.arg0;
+              rc.cell = *stand;
+              recordMpReplayCmd(rc, ownerIdx);
+            }
+          }
         }
       } catch (const std::exception &) {
         // Ignore stale/insufficient-mana casts queued before an intervening state change.
