@@ -1,4 +1,5 @@
 #include "campaign_mission_internal.hpp"
+#include "pe32_dual_owner_brain.hpp"
 #include "../../game/simulation/pe32_spell_ai_spatial.hpp"
 #include "../../game/simulation/pe32_terrain_placement_intel.hpp"
 #include "../command-session/native_facing.hpp"
@@ -763,7 +764,9 @@ void CampaignMissionSession::advancePendingInteractions(std::uint32_t simTick) {
         ++it;
       }
     }
-    (void)runner_.resetOrphanActiveCommands(liveEventIds);
+    if (!profile_.pe32DualOwnerBrain) {
+      (void)runner_.resetOrphanActiveCommands(liveEventIds);
+    }
   }
   if (pendingInteractions_.empty())
     return;

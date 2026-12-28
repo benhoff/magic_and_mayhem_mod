@@ -19,12 +19,14 @@
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 namespace mnm::encounter {
+struct Pe32DualOwnerBrain;
 namespace cs = command_session;
 
 struct LoadedSpecies {
@@ -142,6 +144,9 @@ struct Profile {
   // firing 0x00496165 (sound 1022 / Effect 55 / wizard delivery). Native fixes
   // courier delivery by default; oracle parity opts in via this flag.
   bool strictPe32EmptyCourierPickupAni = false;
+  // Opt-in exact Chaos.exe dual OwnerBrain (Brain 0 + Brain 1) lockstep engine.
+  // Default null preserves existing native scheduling and CMD1 codec contracts.
+  std::shared_ptr<Pe32DualOwnerBrain> pe32DualOwnerBrain;
   std::array<game::Pe32SpeciesRankThresholds, 28> pe32SpeciesRankThresholds{};
   std::vector<game::Pe32WizardStats> wizardPe32ScaledStats;
   std::vector<std::int32_t> wizardDifficultyModifiers;

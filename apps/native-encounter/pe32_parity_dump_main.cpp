@@ -17,6 +17,7 @@
 #include "../../renderer/scenes/pe32_light_fow_mist.hpp"
 #include "pe32_fow_driver.hpp"
 #include "campaign_mission.hpp"
+#include "pe32_dual_owner_brain.hpp"
 #include "species.hpp"
 #include <algorithm>
 #include <cctype>
@@ -835,6 +836,8 @@ int runMicroDiff(const fs::path &install,
                  const std::optional<unsigned> &savBaseTickOpt,
                  int fowSubTickOverride,
                  bool savContinuousCommands,
+                 bool pe32OwnerBrainLockstep,
+                 bool pe32OwnerBrainTrace,
                  const fs::path &outPath) {
   std::vector<ScriptCmd> cmds;
   if (!commandsPath.empty())
@@ -900,6 +903,11 @@ int runMicroDiff(const fs::path &install,
   loaded.profile.strictPe32Effigy84SlotLeak = true;
   loaded.profile.strictPe32KingDeathSuccession = true;
   loaded.profile.strictPe32EmptyCourierPickupAni = true;
+  if (pe32OwnerBrainLockstep) {
+    loaded.profile.pe32DualOwnerBrain =
+        std::make_shared<enc::Pe32DualOwnerBrain>();
+    loaded.profile.pe32DualOwnerBrain->traceEnabled = pe32OwnerBrainTrace;
+  }
   if (loaded.profile.pe32StatusTick.mrRecoveryDelay >
       mnm::game::simulation::kPe32MrRecoveryDelayMax) {
     loaded.profile.pe32StatusTick.mrRecoveryDelay =
@@ -5268,6 +5276,8 @@ int main(int argc, char **argv) try {
   fs::path outPath;
   int fowSubTickOverride = -1;
   bool savContinuousCommands = false;
+  bool pe32OwnerBrainLockstep = false;
+  bool pe32OwnerBrainTrace = false;
 
   for (int i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
@@ -5335,6 +5345,10 @@ int main(int argc, char **argv) try {
       fowSubTickOverride = std::stoi(argv[++i]);
     } else if (arg == "--sav-continuous-commands") {
       savContinuousCommands = true;
+    } else if (arg == "--pe32-ownerbrain-lockstep") {
+      pe32OwnerBrainLockstep = true;
+    } else if (arg == "--pe32-ownerbrain-trace") {
+      pe32OwnerBrainTrace = true;
     } else if (arg == "--realm" && i + 1 < argc) {
       realm = argv[++i];
       explicitRealm = realm;
@@ -5411,7 +5425,8 @@ int main(int argc, char **argv) try {
   return runMicroDiff(install, realm, regionId, difficulty, seed, ticks, commandDelayTicks,
                       stopOnOutcome, respectTutorialDialogue, scriptOverride, playerWzdOverride,
                       commandsPath, savPath, savBaseTick, fowSubTickOverride,
-                      savContinuousCommands, outPath);
+                      savContinuousCommands, pe32OwnerBrainLockstep, pe32OwnerBrainTrace,
+                      outPath);
 } catch (const std::exception &ex) {
   std::cerr << "native-pe32-parity-dump error: " << ex.what() << "\n";
   return 1;

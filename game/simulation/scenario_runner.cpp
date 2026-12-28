@@ -454,6 +454,69 @@ std::vector<ScenarioAction> ScenarioRunner::pollBrainCommandEvents(
     return emitted;
 }
 
+std::vector<std::size_t> ScenarioRunner::readyBrainCommandEventIndices(
+    const ScenarioWorldView& world,
+    std::string_view actorName) const {
+    std::vector<std::size_t> out;
+    const std::string low = asciiLower(trim(actorName));
+    if (low.empty())
+        return out;
+    const std::uint64_t nextTick = elapsedTicks_ + 1u;
+    for (std::size_t i = 0; i < script_.events.size(); ++i) {
+        const auto& ev = script_.events[i];
+        const auto& slot = slots_[i];
+        if (slot.completed || slot.activeCommand || !ev.valid ||
+            ev.type != assets::ScenarioEventType::command)
+            continue;
+        // Exact Chaos.exe 0x00565180 + 0x005654e0 (Kind 5 EVT scan):
+        // admits any valid COMMAND event with state == 0 (ignores PostPause countdown).
+        if (slot.prePauseRemaining >= 0)
+            continue;
+        if (!ev.command.commandCharacter ||
+            asciiLower(trim(*ev.command.commandCharacter)) != low)
+            continue;
+        // Exact Chaos.exe 0x0055bb94 retail parser quirk:
+        // Event::DependentLocation is char[32] (+0xbc..+0xdc) immediately followed
+        // by DWORD NotAtLocation (+0xdc). A 32-char name (e.g. Celtic_R8 EVENT_163
+        // "CP70 Percivals starting position") has its NUL overwritten by 0x01 when
+        // NotAtLocation=True, so 0x56b790 never matches and NotAtLocation stays true.
+        if (ev.conditions.dependentLocation &&
+            ev.conditions.dependentLocation->size() >= 32u &&
+            ev.conditions.notAtLocation.value_or(false)) {
+            assets::ScenarioEvent patched = ev;
+            patched.conditions.dependentLocation.reset();
+            patched.conditions.notAtLocation.reset();
+            const auto match = evaluateConditions(patched, world, /*bypassCommandCadence=*/true, nextTick);
+            if (!match.satisfied)
+                continue;
+            out.push_back(i);
+            continue;
+        }
+        const auto match = evaluateConditions(ev, world, /*bypassCommandCadence=*/true, nextTick);
+        if (!match.satisfied)
+            continue;
+        out.push_back(i);
+    }
+    return out;
+}
+
+std::optional<ScenarioAction> ScenarioRunner::activateBrainCommandEvent(
+    std::size_t eventIndex,
+    const ScenarioWorldView& world) {
+    if (eventIndex >= script_.events.size())
+        return std::nullopt;
+    const auto& ev = script_.events[eventIndex];
+    auto& slot = slots_[eventIndex];
+    if (slot.completed || slot.activeCommand || !ev.valid ||
+        ev.type != assets::ScenarioEventType::command)
+        return std::nullopt;
+    const std::uint64_t nextTick = elapsedTicks_ + 1u;
+    const auto match = evaluateConditions(ev, world, /*bypassCommandCadence=*/true, nextTick);
+    auto act = fireEvent(eventIndex, ev, world, match.activeActor);
+    act.tick = nextTick;
+    return act;
+}
+
 std::vector<ScenarioAction> ScenarioRunner::advanceAutoDismissDialogues(
     const ScenarioWorldView& world) {
     std::vector<ScenarioAction> emitted;

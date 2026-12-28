@@ -189,6 +189,55 @@
         "evt": true,
         "brainPrng": false
       }
+    },
+    {
+      "id": "celtic_r8_seg0_sav_ownerbrain_lockstep",
+      "description": "Celtic R8 .sav restore + exact Pe32DualOwnerBrain lockstep — 100/100 EXACT simulation + 100% bit-exact 0x006a29d8 Brain PRNG",
+      "mode": "sav_segment",
+      "realm": "Celtic",
+      "regionId": 8,
+      "difficulty": 1,
+      "seed": 18,
+      "pe32OwnerbrainLockstep": true,
+      "savFile": "saves/celtic_r8_ms_0.sav",
+      "savBaseTick": 25,
+      "tickStart": 25,
+      "tickEnd": 125,
+      "commandDelayTicks": 2,
+      "commands": [
+        "reseed 25 18",
+        "move 37 0 26 47 4",
+        "cast 49 1 0 -1 -1 -1 -1 78 10 3",
+        "attack 57 33 22",
+        "attack 61 33 22",
+        "attack 65 33 22",
+        "attack 69 33 22",
+        "cast 73 1 0 -1 -1 -1 -1 80 11 3",
+        "attack 73 33 22",
+        "attack 77 33 22",
+        "move 81 34 50 49 6",
+        "cast 97 1 0 -1 -1 -1 -1 81 11 3",
+        "cast 121 1 0 -1 -1 -1 -1 84 13 2"
+      ],
+      "wineTraceZst": "traces/celtic_r8_seg0_sav_wine.json.zst",
+      "expectedStatus": "EXACT",
+      "minLockedTicks": 100,
+      "channels": {
+        "prng": true,
+        "fine": true,
+        "statusTimers": true,
+        "worldSummary": true,
+        "spellSounds": false,
+        "sounds3d": false,
+        "sounds2d": true,
+        "effects": true,
+        "effectPositions": true,
+        "animSequences": true,
+        "worldDeltas": true,
+        "inventory": true,
+        "evt": true,
+        "brainPrng": true
+      }
     }
   ]
 }

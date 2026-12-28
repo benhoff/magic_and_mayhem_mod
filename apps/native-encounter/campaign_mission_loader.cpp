@@ -1,4 +1,5 @@
 #include "campaign_mission_internal.hpp"
+#include "pe32_dual_owner_brain.hpp"
 #include "encounter_projectiles.hpp"
 #include "region_stitch.hpp"
 #include "species.hpp"
@@ -3934,6 +3935,8 @@ void CampaignMissionSession::restoreSavedDoorStates(
       c.native.wizards->pe32Brain1Bootstrap = true;
     }
     cs::updateNativeWorldPlannerSources(c);
+    if (profile_.pe32DualOwnerBrain)
+      profile_.pe32DualOwnerBrain->resetFromContinuation(c, true);
   });
 
   // Restore exact PE32 Map+0x7dc persistent 3D explored FOW shroud grid
@@ -4763,6 +4766,8 @@ CampaignMissionSession::applyOriginalSavedWorld(
       c.native.wizards->pe32Brain1Bootstrap = true;
     }
     cs::updateNativeWorldPlannerSources(c);
+    if (profile_.pe32DualOwnerBrain)
+      profile_.pe32DualOwnerBrain->resetFromContinuation(c, true);
   });
 
   if (!newBindings.empty()) {

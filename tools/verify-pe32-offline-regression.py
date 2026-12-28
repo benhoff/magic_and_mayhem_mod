@@ -52,6 +52,7 @@ def resolve_dump_binary(explicit: Path | None) -> Path:
     main_repo = oracle_v4.find_main_repo()
     candidates = [
         REPO / "working/build/native-encounter/native-pe32-parity-dump",
+        REPO / "working/build/encounter/native-pe32-parity-dump",
         REPO / "working/build/sim-sweep-37/native-pe32-parity-dump",
         main_repo / "working/build/native-encounter/native-pe32-parity-dump",
     ]
@@ -141,6 +142,11 @@ def evaluate_offline_case_traces(
             first_div = extra_res["firstDivergence"]
             locked_ticks = max(0, int(first_div["tick"]) - t_start - 1)
 
+        require_brain_prng = bool(ch.get("brainPrng", False))
+        brain_ok = (not require_brain_prng) or (
+            brain_res["firstBrainPrngDivergence"] is None
+            and int(brain_res["wineBrainPrngDraws"]) > 0
+        )
         allowed_statuses = (
             {"EXACT"} if expected_status == "EXACT" else {"EXACT", "AI_DRIFT_ONLY"}
         )
@@ -148,6 +154,7 @@ def evaluate_offline_case_traces(
             actual_status in allowed_statuses
             and locked_ticks >= min_locked
             and bool(extra_res["passed"])
+            and brain_ok
             and int(sim_diff.get("ticksCompared", 0)) >= max(1, seg_len)
         )
         return {
@@ -275,6 +282,7 @@ def run_offline_case(
         command_script=cmd_script,
         sav_path=sav_path,
         sav_base_tick=sav_base_tick,
+        pe32_ownerbrain_lockstep=bool(case.get("pe32OwnerbrainLockstep", False)),
     )
     res = evaluate_offline_case_traces(
         case,

@@ -1,4 +1,5 @@
 #include "wizards_internal.hpp"
+#include "pe32_dual_owner_brain.hpp"
 #include "spell_catalog.hpp"
 #include "strategic_ai.hpp"
 #include "../../reconstruction/creature-ai/owner_campaign_summon.hpp"
@@ -600,6 +601,28 @@ void WizardFrame::executeMixedWizard(unsigned serial, int &budget) {
 
 void WizardFrame::runMixed() {
   brain1UnitsLeft = 7;
+  if (profile.pe32DualOwnerBrain) {
+    Pe32DualBrainCastCallbacks cb;
+    cb.wait = [&](unsigned actor, unsigned spell, unsigned count) {
+      return wait(actor, spell, count);
+    };
+    cb.prepare = [&](unsigned actor, unsigned spell, unsigned target) {
+      return prepare(actor, spell, target);
+    };
+    cb.useMana = [&](unsigned actor) { useMana(actor); };
+    cb.clearShot = [&](unsigned source, unsigned target) {
+      return clearShot(source, target);
+    };
+    cb.spellCost = [&](unsigned spell) {
+      return spell < costs.size() ? costs[spell] : 0u;
+    };
+    cb.castSpell = [&](unsigned caster, unsigned spell, unsigned target,
+                       m::Cell aim, std::optional<m::Cell> fineAim) {
+      castSpell(caster, spell, target, aim, fineAim);
+    };
+    profile.pe32DualOwnerBrain->step(c, profile, commands, fx, &cb);
+    return;
+  }
   if (c.native.ownerSources) {
     cs::NativeWizardSourceServices wizard{
         [&] { cleanupMixedWizards(); },

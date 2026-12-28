@@ -62,6 +62,14 @@ public:
         const std::function<bool(std::string_view)>& isActorIdle,
         const std::function<bool(const assets::ScenarioEvent&)>& isEventAllowed = {});
 
+    // Per-actor query & commit hooks for Pe32DualOwnerBrain Kind 5 (0x00440a50):
+    std::vector<std::size_t> readyBrainCommandEventIndices(
+        const ScenarioWorldView& world,
+        std::string_view actorName) const;
+    std::optional<ScenarioAction> activateBrainCommandEvent(
+        std::size_t eventIndex,
+        const ScenarioWorldView& world);
+
     // Exact Chaos.exe oracle_observer.c g_auto_dismiss_dialogue timing:
     // advances auto-dismiss SpeechBox timers and immediately completes chained
     // zero-PrePause dialogues BEFORE Brain TaskKind 5 polls COMMAND events so

@@ -1905,6 +1905,7 @@ def run_native_micro_diff(
     sav_base_tick: int | None = None,
     fow_subtick: int | None = None,
     sav_continuous_commands: bool = False,
+    pe32_ownerbrain_lockstep: bool = False,
 ) -> dict:
     bin_path = resolve_native_dump_binary(dump_bin)
     media = resolve_media_dir(clean_dir, "game-clean")
@@ -1944,5 +1945,7 @@ def run_native_micro_diff(
             cmd.extend(["--fow-subtick", str(int(fow_subtick))])
         if sav_continuous_commands:
             cmd.append("--sav-continuous-commands")
+        if pe32_ownerbrain_lockstep:
+            cmd.append("--pe32-ownerbrain-lockstep")
         subprocess.run(cmd, check=True)
         return json.loads(out_json.read_text())

@@ -67,6 +67,11 @@ void inspectRoute(CampaignKind11Task &task, CampaignTaskId actor, int start, int
   const auto heuristic = [&](NodeId id) {
     return regionHeuristic(s.regionPosition(int(id)), destination, s.common.dimensions);
   };
+  if (!task.resetRoute &&
+      (route.records.count(NodeId(start)) == 0u ||
+       route.records.at(NodeId(start)).priority != 0)) {
+    task.resetRoute = true;
+  }
   if (task.resetRoute) {
     task.resetRoute = false;
     route.open.clear();
@@ -121,7 +126,10 @@ void accumulateRoute(CampaignKind11Task &task, CampaignTaskId id, int start, con
   task.destinationRisk = signedWord(std::uint32_t(task.destinationRisk) + std::uint32_t(world.risk(id, task.region)));
   std::vector<int> earlier;
   for (auto node = NodeId(task.region); node != NodeId(start);) {
-    node = route.records.at(node).predecessor;
+    const auto next = route.records.at(node).predecessor;
+    if (next == node || route.records.count(next) == 0u)
+      break;
+    node = next;
     earlier.push_back(int(node));
     if (earlier.size() >= route.records.size())
       throw std::logic_error("campaign kind 11 predecessor chain");

@@ -1,4 +1,5 @@
 #include "campaign_mission_internal.hpp"
+#include "pe32_dual_owner_brain.hpp"
 #include "spell_catalog.hpp"
 #include "../../game/simulation/pe32_terrain_placement_intel.hpp"
 #include "../command-session/native_geometry.hpp"
@@ -1800,6 +1801,7 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
       preStepAutoDismissActions_.clear();
     }
     preStepAutoDismissConsumed_ = false;
+    if (!profile_.pe32DualOwnerBrain) {
     const auto preWorld = buildWorldView();
     const auto &preCont = session_.continuation();
     const auto prePollSlots = runner_.snapshot().slots;
@@ -2006,6 +2008,7 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
       preCommandActions.insert(preCommandActions.end(), brainCmds.begin(),
                                brainCmds.end());
     }
+    } // !profile_.pe32DualOwnerBrain
   }
 
   // Exact Chaos.exe Phase 11 (0x0046b5a2..0x0046b5e3 BrainManager::Update ->
@@ -2121,11 +2124,263 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
                                    trigDlgs.end());
     });
   }
+  Pe32DualBrainCommandBridge cmdBridge;
+  std::vector<game::ScenarioAction> brainCommandActions;
+  std::optional<game::ScenarioWorldView> preBrainWorld;
+  if (profile_.pe32DualOwnerBrain) {
+    preBrainWorld = buildWorldView();
+    auto actorNameForSlot = [&](unsigned slot) -> std::string {
+      for (const auto &b : actors_) {
+        if (!b.exited && b.slot == slot)
+          return b.name;
+      }
+      return {};
+    };
+    cmdBridge.canInteract = [&](unsigned actorSlot) -> bool {
+      const std::string name = actorNameForSlot(actorSlot);
+      if (name.empty())
+        return false;
+      return runner_.hasPendingCommandForCharacter(name);
+    };
+    cmdBridge.nextCandidate = [&](const cs::Continuation &curC,
+                                  unsigned actorSlot, int, int &budget,
+                                  const auto &search, std::size_t &cursor,
+                                  cs::model::CampaignCandidateProbe &probe,
+                                  int &cap)
+        -> std::optional<Pe32DualBrainCommandCandidate> {
+      const std::string name = actorNameForSlot(actorSlot);
+      if (name.empty() || budget < 0 || !preBrainWorld)
+        return std::nullopt;
+      if (actorSlot >= curC.world.creatures.size())
+        return std::nullopt;
+      const auto &cr = curC.world.creatures[actorSlot];
+      if (!isLiving(cr) || cr.region < 0)
+        return std::nullopt;
+      const auto ready = runner_.readyBrainCommandEventIndices(*preBrainWorld, name);
+      const bool canFly =
+          (cr.ai.type < profile_.native.types.size() &&
+           profile_.native.types[cr.ai.type].canFly) ||
+          cr.flag104 != 0u || cr.ai.flying != 0u;
+      const auto dims = curC.world.dimensions;
+      auto nearestRegion = [&](const cs::model::Cell &pos) -> int {
+        int best = -1;
+        int bestDist = std::numeric_limits<int>::max();
+        for (std::size_t r = 0u; r < curC.native.regions.size(); ++r) {
+          int dx = std::abs(pos.x - curC.native.regions[r].position.x);
+          int dy = std::abs(pos.y - curC.native.regions[r].position.y);
+          if (dims.x > 0)
+            dx = std::min(dx, dims.x - dx);
+          if (dims.y > 0)
+            dy = std::min(dy, dims.y - dy);
+          const int dz = pos.z - curC.native.regions[r].position.z;
+          const int d = dx * dx + dy * dy + dz * dz;
+          if (d < bestDist) {
+            bestDist = d;
+            best = int(r);
+          }
+        }
+        return best;
+      };
+      for (; cursor < ready.size(); ++cursor) {
+        const std::size_t evIdx = ready[cursor];
+        const auto &ev = runner_.script().events[evIdx];
+        const bool interruptible = ev.dialogue.interrupt.value_or(true);
+        if (!interruptible) {
+          if (cr.ai.engaged != 0u || cr.ai.incoming != 0u ||
+              cr.ai.readiness != 0u || cr.ai.recent > 0u) {
+            continue;
+          }
+        }
+        std::optional<cs::model::Cell> goal;
+        if (ev.command.destinationType) {
+          const std::string dt = asciiLower(trim(*ev.command.destinationType));
+          if (dt == "location" && ev.command.destinationLocation &&
+              !ev.command.destinationLocation->empty()) {
+            if (const auto center =
+                    runner_.areas().centerOf(*ev.command.destinationLocation)) {
+              const cs::model::Cell arenaGoal =
+                  config_.coordTransform.toArena(*center, dims.z);
+              cs::NativeCreatureGeometry geom(
+                  const_cast<cs::Continuation &>(curC), profile_.native);
+              if (arenaGoal.x >= 0 && arenaGoal.x < dims.x &&
+                  arenaGoal.y >= 0 && arenaGoal.y < dims.y &&
+                  arenaGoal.z >= 0 && arenaGoal.z < dims.z &&
+                  geom.legal(cr, arenaGoal) &&
+                  (canFly || geom.ground(cr, arenaGoal))) {
+                goal = arenaGoal;
+              } else {
+                if (!canFly && arenaGoal.x >= 0 && arenaGoal.x < dims.x &&
+                    arenaGoal.y >= 0 && arenaGoal.y < dims.y) {
+                  for (int tz = std::min(arenaGoal.z - 1, dims.z - 1); tz >= 0; --tz) {
+                    const cs::model::Cell dropCell{arenaGoal.x, arenaGoal.y, tz};
+                    if (geom.legal(cr, dropCell) && geom.ground(cr, dropCell)) {
+                      goal = dropCell;
+                      break;
+                    }
+                  }
+                }
+                if (!goal) {
+                  const auto stand =
+                      findLegalStandNear(curC, cr, arenaGoal, canFly);
+                  goal = stand ? *stand : arenaGoal;
+                }
+              }
+            }
+          } else if (dt == "character" && ev.command.destinationCharacter &&
+                     !ev.command.destinationCharacter->empty()) {
+            if (const auto *tgt = findActor(*ev.command.destinationCharacter);
+                tgt && !tgt->exited && tgt->slot < curC.world.creatures.size() &&
+                isLiving(curC.world.creatures[tgt->slot])) {
+              const auto &tcr = curC.world.creatures[tgt->slot];
+              const auto stand =
+                  findLegalStandNear(curC, cr, tcr.ai.position, canFly);
+              goal = stand ? *stand : tcr.ai.position;
+            }
+          } else if (dt == "artefact" && ev.command.commandArtefact.has_value()) {
+            const std::uint32_t wantType =
+                static_cast<std::uint32_t>(*ev.command.commandArtefact);
+            for (const auto &obj : curC.native.worldObjects) {
+              if (obj.active && obj.objectType == wantType) {
+                goal = obj.position;
+                break;
+              }
+            }
+          }
+        }
+        if (!goal)
+          continue;
+        const int destReg = nearestRegion(*goal);
+        if (destReg < 0)
+          continue;
+        const bool resetSearch = !probe.started;
+        if (resetSearch)
+          probe.remaining = cap;
+        const int grant = std::min(budget, probe.remaining);
+        constexpr double kScale = 0x1.99999ap-3;
+        const int expansions = int(grant / kScale);
+        const auto path =
+            search(actorSlot, cr.region, destReg, expansions, resetSearch, probe.search);
+        const int refund =
+            path.unspent > 0 ? int(std::max(1.0, path.unspent * kScale))
+                             : path.unspent;
+        probe.remaining = probe.remaining - grant + refund;
+        budget = budget - grant + refund;
+        probe.started = true;
+        if (budget <= 0)
+          return std::nullopt;
+        probe = {};
+        if (!path.reached || path.unspent <= 0) {
+          cap = 100;
+          continue;
+        }
+        const int spd = std::max(
+            1, cs::nativeOwnerPlannerActor(curC, profile_.native, actorSlot).speed);
+        const int travel =
+            int((((std::uint32_t(path.cost) >> 2) * 9u) << 7) / unsigned(spd));
+        Pe32DualBrainCommandCandidate cand;
+        cand.eventIndex = evIdx;
+        cand.eventId = ev.id;
+        cand.actorSlot = actorSlot;
+        cand.destination = *goal;
+        cand.duration = travel + 75;
+        const int rating = ev.command.rating.value_or(100);
+        cand.score = rating > 0 ? std::clamp(float(rating) / 100.0f, -1.0f, 1.0f) : 0.0f;
+        cand.prePause = std::max(0, ev.prePause.value_or(0));
+        cand.postPause = std::max(0, ev.postPause.value_or(0));
+        ++cursor;
+        cap = 150;
+        return cand;
+      }
+      return std::nullopt;
+    };
+    cmdBridge.installCommand = [&](const Pe32DualBrainCommandCandidate &cand,
+                                   int, cs::Continuation &mut,
+                                   cs::model::OwnedCreatureCommands &commands) -> int {
+      if (preBrainWorld) {
+        if (auto act = runner_.activateBrainCommandEvent(cand.eventIndex, *preBrainWorld)) {
+          brainCommandActions.push_back(std::move(*act));
+        }
+      }
+      if (cand.actorSlot < mut.world.creatures.size() &&
+          isLiving(mut.world.creatures[cand.actorSlot])) {
+        auto &a = mut.world.creatures[cand.actorSlot];
+        if (cand.prePause > 0)
+          commands.reset(a);
+        else
+          commands.move(a, cand.destination);
+      }
+      const int delay = cand.prePause + cand.postPause;
+      return std::max(1, cand.duration + 50 + delay);
+    };
+    cmdBridge.executeCommand = [&](const Pe32DualBrainCommandCandidate &cand,
+                                   int tick, int &delay, int &lastTick,
+                                   cs::Continuation &mut,
+                                   cs::model::OwnedCreatureCommands &commands) -> bool {
+      if (cand.actorSlot >= mut.world.creatures.size() ||
+          !isLiving(mut.world.creatures[cand.actorSlot])) {
+        return false;
+      }
+      auto &a = mut.world.creatures[cand.actorSlot];
+      const int elapsed = (lastTick == -1) ? 1 : std::max(1, tick - lastTick);
+      lastTick = tick;
+      if (delay < 0) {
+        delay += elapsed;
+        if (delay >= 0) {
+          delay = 0;
+          commands.move(a, cand.destination);
+        }
+        return true;
+      }
+      if (delay > 0) {
+        delay -= elapsed;
+        if (delay <= 0) {
+          delay = 0;
+          (void)runner_.completeActiveCommand(cand.eventId);
+          return false;
+        }
+        return true;
+      }
+      const bool arrived =
+          (a.ai.position == cand.destination && a.ai.action != 2u) ||
+          (a.ai.behavior == 1u && a.ai.action != 2u &&
+           cs::model::creatureDistance(a.ai.position, cand.destination,
+                                       mut.world.dimensions) < 6);
+      if (arrived) {
+        // Exact Chaos.exe 0x00441ce3 -> 0x00564d60 (owner_campaign_interaction.cpp:310):
+        // completeActiveCommand transitions state 1->0 and arms PostPause;
+        // set task.delay = postPause + 1 and keep task alive while event is not finished.
+        delay = cand.postPause + 1;
+        (void)runner_.completeActiveCommand(cand.eventId);
+        return !runner_.isCompleted(cand.eventId);
+      }
+      // Exact owner_campaign_interaction.cpp:120..129 (continueMoving):
+      // skip re-issuing move whenever queued destination already matches or actor
+      // is movement-locked (transformed, block723, or autonomous retreat behavior 11).
+      if ((tick % 20) == 0 && !(a.destination == cand.destination) &&
+          a.block7c == 0u && a.block723 == 0u && a.ai.behavior != 11u) {
+        commands.move(a, cand.destination);
+      }
+      return true;
+    };
+    cmdBridge.expireCommand = [&](const Pe32DualBrainCommandCandidate &cand) {
+      (void)runner_.abortActiveCommand(cand.eventId);
+    };
+    profile_.pe32DualOwnerBrain->commandBridge = &cmdBridge;
+  }
   try {
     report.simulationEvents = session_.step(input);
   } catch (...) {
+    if (profile_.pe32DualOwnerBrain)
+      profile_.pe32DualOwnerBrain->commandBridge = nullptr;
     session_.setPostMaintainHook({});
     throw;
+  }
+  if (profile_.pe32DualOwnerBrain)
+    profile_.pe32DualOwnerBrain->commandBridge = nullptr;
+  if (!brainCommandActions.empty()) {
+    preCommandActions.insert(preCommandActions.end(),
+                             brainCommandActions.begin(),
+                             brainCommandActions.end());
   }
   session_.setPostMaintainHook({});
   syncItemsAndPortals();
@@ -2140,6 +2395,20 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
 
   // 3. Phase 24 EVT Script VM (0x0046b90b..0x0046b915): runs LAST in simulation core,
   //    immediately after creatures, spells, world objects/doors, victory check, and FOW.
+  if (profile_.pe32DualOwnerBrain) {
+    // Exact Chaos.exe 0x00564bbf..0x00564c77 (EventManager::Update): reset orphan
+    // active COMMAND events AFTER Phase 11 BrainManager::Update so .sav-restored
+    // state==1 COMMAND events (e.g. Celtic_R8 EVENT_163 at t=26) transition 1->0
+    // on tick 26 instead of being re-polled during tick 26's Brain 0 pass.
+    std::set<std::uint32_t> liveEventIds;
+    for (std::uint32_t evId : profile_.pe32DualOwnerBrain->activeCommandEventIds())
+      liveEventIds.insert(evId);
+    for (const auto &pi : pendingInteractions_) {
+      if (pi.eventId != 0u)
+        liveEventIds.insert(pi.eventId);
+    }
+    (void)runner_.resetOrphanActiveCommands(liveEventIds);
+  }
   const auto worldView = buildWorldView();
   report.scenarioActions = runner_.step(worldView);
   if (!report.scenarioActions.empty()) {
@@ -2163,6 +2432,8 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
   //    12-phase staggered visibility scan runs once per tick after creatures,
   //    spells, and Phase 24 EVT Script VM.
   session_.mutate([&](cs::Continuation &cont) {
+    if (profile_.pe32DualOwnerBrain)
+      profile_.pe32DualOwnerBrain->syncAdmissions(cont);
     cs::updateNativeOwnerVisibility(cont, profile_.native);
     if (cont.native.ownerVisibility && cont.native.wizards &&
         cont.native.wizards->economy.originalRules) {

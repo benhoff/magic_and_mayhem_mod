@@ -528,6 +528,7 @@ def process_one_region(
     fail_on_extra_channels: bool = True,
     compare_brain_prng: bool = True,
     fail_on_brain_prng: bool = False,
+    pe32_ownerbrain_lockstep: bool = False,
 ) -> dict[str, Any]:
     t0 = time.monotonic()
     rk = region_key(realm, region_id)
@@ -763,6 +764,7 @@ def process_one_region(
                 sav_base_tick=t_start,
                 fow_subtick=wine_fow_at_start,
                 sav_continuous_commands=(seg_idx > 0),
+                pe32_ownerbrain_lockstep=pe32_ownerbrain_lockstep,
             )
             sim_diff = micro_diff.diff_micro_traces(
                 wine_seg,
@@ -1106,6 +1108,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-fail-on-extra-channels", dest="fail_on_extra_channels", action="store_false", default=True, help="Report locked-prefix extra-channel divergences without failing segments")
     ap.add_argument("--no-compare-brain-prng", dest="compare_brain_prng", action="store_false", default=True, help="Disable OwnerBrain AI PRNG (0x006a29d8) diagnostic diffing")
     ap.add_argument("--fail-on-brain-prng", action="store_true", default=False, help="Treat OwnerBrain AI PRNG (0x006a29d8) divergences as SIM_FAIL")
+    ap.add_argument("--pe32-ownerbrain-lockstep", action="store_true", default=False, help="Enable exact PE32 dual-OwnerBrain tick-for-tick lockstep mode")
     ap.add_argument("--bot-bin", type=Path, default=None)
     ap.add_argument("--dump-bin", type=Path, default=None)
     args = ap.parse_args(argv)
@@ -1225,6 +1228,7 @@ def main(argv: list[str] | None = None) -> int:
                     fail_on_extra_channels=args.fail_on_extra_channels,
                     compare_brain_prng=args.compare_brain_prng,
                     fail_on_brain_prng=args.fail_on_brain_prng,
+                    pe32_ownerbrain_lockstep=args.pe32_ownerbrain_lockstep,
                 ): (realm, rid)
                 for realm, rid in batch
             }
