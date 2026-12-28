@@ -266,8 +266,11 @@ void enableRegionalDanger(Profile &p) {
   for (const auto &a : p.initial.world.creatures)
     if (inputs.commander.at(unsigned(a.ai.owner)) < 0) {
       inputs.commander.at(unsigned(a.ai.owner)) = int(a.ai.slot);
+      // Exact Chaos.exe 0x0041a1d4 & 0x0041d2fb: human armies (Army+0x04 != 0)
+      // do not run Brain-1 regional danger / deduction passes.
       inputs.enabled.at(unsigned(a.ai.owner)) =
-          p.initial.world.ownerEligible.at(unsigned(a.ai.owner));
+          p.initial.world.ownerEligible.at(unsigned(a.ai.owner)) &&
+          !p.initial.world.human.at(unsigned(a.ai.owner));
     }
   for (unsigned i = 0; i < 8; ++i)
     inputs.shared[i][i] = 1;

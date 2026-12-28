@@ -24,8 +24,11 @@ void refreshMixedSourceStorage(Continuation &c) {
       sources.controllers.at(unsigned(owner)) = wizSlot;
       if (c.native.regionalDanger) {
         c.native.regionalDanger->inputs.commander.at(unsigned(owner)) = wizSlot;
+        // Exact Chaos.exe 0x0041a1d4 & 0x0041d2fb: skip regional danger & deduction
+        // updates for human-controlled armies (Army+0x04 != 0).
         c.native.regionalDanger->inputs.enabled.at(unsigned(owner)) =
-            (wizSlot >= 0) && c.world.ownerEligible.at(unsigned(owner));
+            (wizSlot >= 0) && c.world.ownerEligible.at(unsigned(owner)) &&
+            !c.world.human.at(unsigned(owner));
       }
     }
   }

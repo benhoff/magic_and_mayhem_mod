@@ -45,6 +45,8 @@ encounter::Profile makeProfile(
     prof.initial.native.wizards->economy.manaGenerationPercent = 0;
     prof.initial.native.wizards->economy.manaRecovery = 0;
   }
+  prof.pe32ManaSystemRules.manaGeneration = 0;
+  prof.pe32ManaSystemRules.manaRecovery = 0;
   return prof;
 }
 
@@ -245,11 +247,11 @@ void testRegionalDangerAndStartupGraphFinalization(const std::filesystem::path &
       ef.extended = ex;
       efs[idx] = ef;
     };
-    makeZone(0, 65u, 1u, 10, 6u);  // 0x41 Pestilence -> danger[2] +10
-    makeZone(1, 69u, 0u, 0, 8u);   // 0x45 Totem of Life (allied 0) -> deduction[3] +30
-    makeZone(2, 70u, 1u, 0, 8u);   // 0x46 Guardian (hostile to 0) -> danger[4] +20
-    makeZone(3, 91u, 1u, 0, 8u);   // 0x5b Totem of Fear (hostile to 0) -> danger[5] +5
-    makeZone(4, 92u, 1u, 0, 8u);   // 0x5c Lorelei (hostile to 0) -> danger[6] +20
+    makeZone(0, 65u, 0u, 10, 6u);  // 0x41 Pestilence (hostile to AI 1) -> danger[1][2] +10
+    makeZone(1, 69u, 1u, 0, 8u);   // 0x45 Totem of Life (allied to AI 1) -> deduction[1][3] +30
+    makeZone(2, 70u, 0u, 0, 8u);   // 0x46 Guardian (hostile to AI 1) -> danger[1][4] +20
+    makeZone(3, 91u, 0u, 0, 8u);   // 0x5b Totem of Fear (hostile to AI 1) -> danger[1][5] +5
+    makeZone(4, 92u, 0u, 0, 8u);   // 0x5c Lorelei (hostile to AI 1) -> danger[1][6] +20
     makeZone(5, 75u, 1u, 0, 6u);   // Tornado hazard -> dangerBase +10
     makeZone(6, 34u, 1u, 80, 6u);  // Meteor Shower hazard -> dangerBase +8
   });
@@ -260,6 +262,8 @@ void testRegionalDangerAndStartupGraphFinalization(const std::filesystem::path &
   const auto &c = live.continuation();
   require(c.native.regionalDanger.has_value(), "expected regionalDanger");
   const auto &in = c.native.regionalDanger->inputs;
+  require(!in.enabled.at(0) && in.enabled.at(1),
+          "Chaos.exe 0x0041a1d4/0x0041d2fb: human owner 0 must skip regional danger while AI owner 1 runs it");
   require(in.actors.at(0).resource == 250u * 256u,
           "GAP-512B-24 (0x00529fd9): observe() must sync actor.resource from wizard mana");
   require(in.effects.size() == 5u && in.hazards.size() == 2u,
@@ -267,11 +271,15 @@ void testRegionalDangerAndStartupGraphFinalization(const std::filesystem::path &
   const auto &r0 = c.native.regions.at(0);
   require(r0.dangerBase >= 18u,
           "GAP-512B-24 (0x00420e20): hazards must accumulate into region.dangerBase");
-  require(r0.danger[0][2] >= 10u && r0.danger[0][4] >= 20u &&
-              r0.danger[0][5] >= 5u && r0.danger[0][6] >= 20u,
-          "GAP-512B-24 (0x0041f6a0): hostile spell effects must populate danger[owner][2,4,5,6]");
-  require(r0.deductedDanger[0][3] >= 30u,
-          "GAP-512B-24 (0x004202e0): allied spell 0x45 must populate deductedDanger[owner][3]");
+  for (unsigned ch = 0; ch < 7u; ++ch) {
+    require(r0.danger[0][ch] == 0u && r0.deductedDanger[0][ch] == 0u,
+            "Chaos.exe 0x0041a1d4/0x0041d2fb: human owner 0 must have zero danger/deduction");
+  }
+  require(r0.danger[1][2] >= 10u && r0.danger[1][4] >= 20u &&
+              r0.danger[1][5] >= 5u && r0.danger[1][6] >= 20u,
+          "GAP-512B-24 (0x0041f6a0): hostile spell effects must populate danger[aiOwner][2,4,5,6]");
+  require(r0.deductedDanger[1][3] >= 30u,
+          "GAP-512B-24 (0x004202e0): allied spell 0x45 must populate deductedDanger[aiOwner][3]");
 }
 
 // 3. GAP-512B-22 (0x00522ad0 PeriodicTerrain cloud query) + GAP-512B-44 (0x005244f0 live Valuation).

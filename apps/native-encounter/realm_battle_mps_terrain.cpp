@@ -570,8 +570,9 @@ void selectFallbackKind6PowerPoints(const DecodedRealmBattleInputs &d,
   summary.powerPoints = std::move(selected);
 }
 
-void projectMapNavigationAndMaintenance(const DecodedRealmBattleInputs &d, Profile &p) {
-  auto map = scene::projectFullMapNavigation(d.sourceMap, d.catalog, d.sealBorder);
+void projectMapNavigationAndMaintenance(const DecodedRealmBattleInputs &d,
+                                        scene::MapNavigation &map,
+                                        Profile &p) {
   p.navigationSeal = std::move(map.navigationSeal);
   p.projectedObjects = map.projectedObjects;
   p.projectedReferences = map.projectedReferences;
@@ -625,11 +626,11 @@ void projectMapNavigationAndMaintenance(const DecodedRealmBattleInputs &d, Profi
   p.melee.stunThreshold = firstSp.stun[d.roster.front()];
 
   auto &c = p.initial;
-  c.world.dimensions = {int(map.geometry.width), int(map.geometry.height),
-                        int(map.geometry.layers)};
-  c.native.cells.resize(map.geometry.cells.size());
+  c.world.dimensions = {int(d.sourceMap.width), int(d.sourceMap.height),
+                        int(d.sourceMap.layers)};
+  c.native.cells.resize(d.sourceMap.cells.size());
   for (std::size_t i = 0; i < c.native.cells.size(); ++i) {
-    const auto &v = map.geometry.cells[i];
+    const auto &v = d.sourceMap.cells[i];
     c.native.cells[i] = {v.definition, 0xffff, v.flags10, v.flags8};
   }
 }
@@ -637,7 +638,13 @@ void projectMapNavigationAndMaintenance(const DecodedRealmBattleInputs &d, Profi
 } // namespace
 
 void buildMpsSummaryAndProjectMap(DecodedRealmBattleInputs &d, Profile &p) {
-  // MPS placement summary + authentic PE32 Place of Power terrain stamping (0x4ecc80).
+  // Exact Chaos.exe Map::GenerateRegion order (0x004ee9dc -> 0x004eea1f -> 0x004eea38):
+  // 1. Project terrain geometry and cull enclosed underground surfaces (0x4ecf20) FIRST.
+  // 2. Deploy artifacts and Places of Power (0x4f06b0 -> 0x4ecc80) onto the prepared map
+  //    so stamped class-16 PoP centers are never subsequently culled to 0x4000 void.
+  auto map = scene::projectFullMapNavigation(d.sourceMap, d.catalog, d.sealBorder);
+  d.sourceMap = std::move(map.geometry);
+
   d.hasAuthoredPlayerStart = false;
   d.authoredPlayerStart = {};
   d.enemyWizardAnchors.clear();
@@ -662,10 +669,24 @@ void buildMpsSummaryAndProjectMap(DecodedRealmBattleInputs &d, Profile &p) {
   const auto selectedPoPs = selectPowerPointsFromMps(d, collected, mapRng, collected.summary);
   selectWizardStartAnchorsFromMps(d, collected, mapRng, collected.summary);
   stampPowerPointsOntoSourceMap(d, selectedPoPs, collected.summary);
+  if (d.sealBorder) {
+    for (unsigned z = 0u; z < d.sourceMap.layers; ++z) {
+      for (unsigned y = 0u; y < d.sourceMap.height; ++y) {
+        for (unsigned x = 0u; x < d.sourceMap.width; ++x) {
+          if (x == 0u || y == 0u || x + 1u == d.sourceMap.width ||
+              y + 1u == d.sourceMap.height) {
+            const std::size_t idx =
+                (std::size_t(z) * d.sourceMap.height + y) * d.sourceMap.width + x;
+            d.sourceMap.cells[idx].flags10 |= 0x4000u;
+          }
+        }
+      }
+    }
+  }
   selectFallbackKind6PowerPoints(d, collected.fallbackKind6PoPs, collected.summary);
   p.mps = std::move(collected.summary);
 
-  projectMapNavigationAndMaintenance(d, p);
+  projectMapNavigationAndMaintenance(d, map, p);
 }
 
 } // namespace mnm::encounter::detail
