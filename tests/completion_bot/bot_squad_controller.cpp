@@ -68,7 +68,8 @@ SquadAssessment assessSquadAndBoss(const enc::CampaignMissionSession &session,
   }
   out.bossRegenDetected = (state.squadFocusRegenCount >= 1u);
 
-  if (!policy.enableSquadRallyBurst || !out.focusIsCuringWizard)
+  if (!policy.enableSquadRallyBurst || policy.strictBossHoardFloor ||
+      !out.focusIsCuringWizard || state.startedZeroManaArmy)
     return out;
 
   const auto &boss = c.world.creatures[out.focusTargetSlot];

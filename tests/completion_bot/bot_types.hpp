@@ -160,6 +160,7 @@ struct BotPolicy {
 
   // Playguide tactical capabilities (opt-in on search arms; Arm 0 baseline keeps all false)
   bool enableBossHoardBurst = false;         // Hoard mana >= 70% then unload zero-delay burst + sprites on curing bosses
+  bool strictBossHoardFloor = false;         // Enforce true >= 500-mp hoard gate before marching on high-HP Medieval bosses
   bool enablePlayguideControlSpells = false; // Use Disenchant(43)/Tangle(35)/Unsummon(60)/Wraith(13)/Totems(69,91)
   bool enablePreAggroStaging = false;        // Stage mana & squad before triggering hostility-flipping artifacts/bosses
   bool enableTacticalArtifacts = false;      // Activate usable combat/summon/CC mission artifacts in inventory

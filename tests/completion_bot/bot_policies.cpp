@@ -97,6 +97,7 @@ std::vector<BotPolicy> makeSearchArms(const BotPolicy &base) {
       p.preferFarthestSafePoP = true;
       p.selfCureUrgentPct = 68u;
       p.flyToRechargePoP = true;
+      p.enableStaticTerrainBfsFallback = true;
       p.maxRechargeTicks = 1500u;
       arms.push_back(std::move(p));
     }
@@ -221,6 +222,29 @@ std::vector<BotPolicy> makeSearchArms(const BotPolicy &base) {
       p.skipImmuneBossCasts = true;
       p.flyToRechargePoP = true;
       p.maxRechargeTicks = 2400u;
+      arms.push_back(std::move(p));
+    }
+    // Arm 11: Strict Heavy-Hoard Boss Burst (520+ mp gate + multi-PoP Brownies + safe escort hold; Med_R10/R14)
+    {
+      BotPolicy p = base;
+      p.armName = "fresh-playguide-heavy-hoard";
+      p.enableBossHoardBurst = true;
+      p.strictBossHoardFloor = true;
+      p.enablePlayguideControlSpells = true;
+      p.enableTacticalArtifacts = true;
+      p.enableFriendlyFireGuard = true;
+      p.enableStuckCellBlacklist = true;
+      p.enableTerrainUnlockGraph = true;
+      p.enableStaticTerrainBfsFallback = true;
+      p.enableRoofAwareFlight = true;
+      p.popSniperClearHarasser = true;
+      p.breakPoPBlockerDeadlock = true;
+      p.escortCureManaReserve = 60u;
+      p.prioritizeEscortHealing = true;
+      p.preferFarthestSafePoP = false;
+      p.skipImmuneBossCasts = true;
+      p.flyToRechargePoP = true;
+      p.maxRechargeTicks = 4000u;
       arms.push_back(std::move(p));
     }
     return arms;
