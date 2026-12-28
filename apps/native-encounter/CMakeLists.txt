@@ -156,6 +156,11 @@ add_executable(native-pe32-parity-dump
   ../../renderer/scenes/pe32_light_fow_mist.cpp)
 target_link_libraries(native-pe32-parity-dump PRIVATE mnm-native-encounter mnm-save-library)
 target_compile_options(native-pe32-parity-dump PRIVATE -Wall -Wextra -Werror -pedantic -ffunction-sections -fdata-sections)
+add_executable(native-pe32-fow-driver-test
+  ../../tests/native-pe32-fow-driver-test.cpp
+  ../../renderer/scenes/pe32_light_fow_mist.cpp)
+target_link_libraries(native-pe32-fow-driver-test PRIVATE mnm-native-encounter)
+target_compile_options(native-pe32-fow-driver-test PRIVATE -Wall -Wextra -Werror -pedantic -ffunction-sections -fdata-sections)
 set(MNM_ENCOUNTER_INSTALL "" CACHE PATH "Installation for bounded encounter test")
 if(MNM_ENCOUNTER_INSTALL)
   enable_testing()

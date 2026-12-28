@@ -1429,6 +1429,7 @@ bool EncounterScene::setObserverOwner(std::optional<int> owner, bool centerCamer
     exploredVisibility_.clear();
     currentVisibility_.clear();
     pe32LightFow_.reset();
+    pe32FowDriver_.reset();
     pe32LightSeeded_ = false;
     pe32SavedShroudApplied_ = false;
     cachedPublishedLight_.reset();
@@ -1909,9 +1910,7 @@ bool EncounterScene::restoreReplaySnapshotInPlace(const game::Bytes &snapshotByt
   currentVisibility_.clear();
   pe32LightSeeded_ = false;
   pe32SavedShroudApplied_ = false;
-  lastPe32ObsPointSig_ = 0u;
-  lastPe32HermesActive_ = false;
-  lastPlayerLightCell_.reset();
+  pe32FowDriver_.reset();
   const auto &c = committed();
   tick_ = c.native.tick;
   preparedTick_ = tick_;

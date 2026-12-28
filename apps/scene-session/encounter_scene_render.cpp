@@ -95,6 +95,7 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
   if (dialogueFocus_.active && dialogueFocus_.illuminate) {
     revealDisk(dialogueFocus_.speakerCell.x, dialogueFocus_.speakerCell.y, 7);
   }
+  const std::size_t pe32StampStart = consumedIlluminationStamps_;
   std::vector<command_session::model::Cell> newIlluminationStamps;
   if (mission_ && consumedIlluminationStamps_ < mission_->illuminationStamps().size()) {
     const auto &allStamps = mission_->illuminationStamps();
@@ -110,11 +111,13 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
   }
 
   // Exact PE32 5-buffer 3D octant FOW (8-tick amortised) & dynamic lighting (2-tick
-  // saturating additive) compositor (0x004f27a0 / 0x004f27d0 / 0x004f2ad0).
+  // saturating additive) compositor (0x004f27a0 / 0x004f27d0 / 0x004f2ad0), driven
+  // through the shared Pe32FowDriver used by pe32_parity_dump_main.cpp.
   if (d.z > 0 && pe32LightConfig_.fowAndLightsEnabled) {
     if (!pe32LightFow_ || pe32LightFow_->width() != d.x ||
         pe32LightFow_->height() != d.y || pe32LightFow_->depth() != d.z) {
       pe32LightFow_.emplace(d.x, d.y, d.z, pe32LightConfig_);
+      pe32FowDriver_.reset();
       pe32LightSeeded_ = false;
       pe32SavedShroudApplied_ = false;
     }
@@ -148,88 +151,13 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
           ++visibilityRevision_;
       }
     }
-    bool forceTeleportRefresh = false;
-    // Exact Chaos.exe 0x00567065..0x00567ca2: when a dialogue sets Illuminate = True
-    // (adding an allied observation point) or spawns Hermes (species 27, owner 0),
-    // immediately force a full FOW stamp so shroudGrid_ and displayGrid_ light up on
-    // that tick instead of waiting up to two 8-tick amortised cycles.
-    std::uint64_t obsPointSig = 14695981039346656037ull;
-    for (const auto &op : c.native.observationPoints) {
-      if (!isAlliedToLocal(op.owner) || (!op.permanent && op.remaining == 0))
-        continue;
-      obsPointSig ^= static_cast<std::uint64_t>(op.position.x + 1) * 1099511628211ull;
-      obsPointSig ^= static_cast<std::uint64_t>(op.position.y + 17) * 0x9e3779b97f4a7c15ull;
-      obsPointSig ^= static_cast<std::uint64_t>(op.position.z + 31) * 0xbf58476d1ce4e5b9ull;
-    }
-    if (obsPointSig != lastPe32ObsPointSig_) {
-      if (pe32LightSeeded_ && obsPointSig != 14695981039346656037ull)
-        forceTeleportRefresh = true;
-      lastPe32ObsPointSig_ = obsPointSig;
-    }
-    bool hermesActiveNow = false;
-    for (const auto &cr : c.world.creatures) {
-      if (cr.ai.active && cr.ai.health > 0 && cr.ai.type == 27u && isAlliedToLocal(cr.ai.owner)) {
-        hermesActiveNow = true;
-        break;
-      }
-    }
-    if (hermesActiveNow && !lastPe32HermesActive_ && pe32LightSeeded_)
-      forceTeleportRefresh = true;
-    lastPe32HermesActive_ = hermesActiveNow;
-    std::optional<game::Point> curPlayerCell;
-    const unsigned localWizSlot =
-        (c.native.wizards && localIdx < c.native.wizards->controllers.size())
-            ? c.native.wizards->controllers[localIdx].actor
-            : 0u;
-    if (localWizSlot < c.world.creatures.size() && c.world.creatures[localWizSlot].ai.active &&
-        c.world.creatures[localWizSlot].ai.health > 0) {
-      const auto &p0 = c.world.creatures[localWizSlot].ai.position;
-      curPlayerCell = game::Point{p0.x, p0.y, p0.z};
-      if (lastPlayerLightCell_) {
-        auto wrappedAbs = [](int a, int b, int span) {
-          int delta = std::abs(a - b);
-          return span > 0 ? std::min(delta, span - delta) : delta;
-        };
-        const int jump = std::max(wrappedAbs(p0.x, lastPlayerLightCell_->x, d.x),
-                                  wrappedAbs(p0.y, lastPlayerLightCell_->y, d.y));
-        if (jump > 3)
-          forceTeleportRefresh = true;
-      }
-      if (!forceTeleportRefresh && pe32LightVisibility_.size() == area &&
-          p0.x >= 0 && p0.x < d.x && p0.y >= 0 && p0.y < d.y &&
-          pe32LightVisibility_[std::size_t(p0.y) * std::size_t(d.x) + std::size_t(p0.x)] == 0u) {
-        forceTeleportRefresh = true;
-      }
-    }
     const std::uint32_t lightDt =
         c.native.tick > lastPe32LightTick_
             ? std::min<std::uint32_t>(c.native.tick - lastPe32LightTick_, 8u)
             : 0u;
-    if (needInitial || forceTeleportRefresh || lightDt > 0u || !newIlluminationStamps.empty()) {
+    if (needInitial || lightDt > 0u || !newIlluminationStamps.empty()) {
       lastPe32LightTick_ = c.native.tick;
       pe32LightSeeded_ = true;
-      lastPlayerLightCell_ = curPlayerCell;
-      std::vector<render::Pe32FowUnitProbe> probes;
-      probes.reserve(c.world.creatures.size() + c.native.observationPoints.size());
-      for (unsigned i = 0; i < c.world.creatures.size(); ++i) {
-        const auto &a = c.world.creatures[i].ai;
-        // Exact 0x004f27d0 -> 0x004f2140(x, y, z, 0x21): preserve fixed slot indices
-        // (active/alive flags checked inside Pe32LightFowGrid) so mid-cycle deaths do
-        // not shift later slots past fowCursor_.
-        probes.push_back({a.position.x, a.position.y, a.position.z, a.owner,
-                          a.active, a.health > 0u, render::kPe32FowRadiusIndex});
-      }
-      for (const auto &op : c.native.observationPoints) {
-        if (!op.permanent && op.remaining == 0)
-          continue;
-        probes.push_back({op.position.x, op.position.y, op.position.z, op.owner,
-                          true, true, render::kPe32FowRadiusIndex});
-      }
-      if (dialogueFocus_.active && dialogueFocus_.illuminate) {
-        probes.push_back({dialogueFocus_.speakerCell.x, dialogueFocus_.speakerCell.y,
-                          dialogueFocus_.speakerCell.z, 0, true, true,
-                          render::kPe32FowRadiusIndex});
-      }
 
       auto resolvePe32LightRadiusIndex = [&](std::uint32_t fxaType) -> int {
         if (fxaType == 0u)
@@ -341,28 +269,49 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
       // so occupied Places of Power do not emit dynamic terrain light (prevents
       // shrouded/unexplored PoPs from remaining illuminated through FOW).
 
-      render::Pe32VisionRelations rel;
-      if (spectatorPostDeath) {
-        rel.localPlayer = -1;
-        if (scene_) {
-          rel.spectatorCameraX = int(scene_->camera().column);
-          rel.spectatorCameraY = int(scene_->camera().row);
-        }
-      } else {
-        rel.localPlayer = localOwner;
-        rel.alliedSharedVision = [&](int owner, int local) {
-          return local == localOwner && isAlliedToLocal(owner);
-        };
+      encounter::Pe32FowDriver::StepOptions fowOpts{};
+      fowOpts.localOwner = localOwner;
+      fowOpts.spectatorPostDeath = spectatorPostDeath;
+      if (spectatorPostDeath && scene_) {
+        fowOpts.spectatorCameraX = int(scene_->camera().column);
+        fowOpts.spectatorCameraY = int(scene_->camera().row);
       }
-      if (needInitial || forceTeleportRefresh)
+      fowOpts.strictPe32ImmediateReveal = false;
+      fowOpts.dynamicLights = &dynLights;
+
+      bool hadPreFowIllum = false;
+      std::size_t pe32StampCursor = pe32StampStart;
+      if (mission_ && !newIlluminationStamps.empty()) {
+        hadPreFowIllum = encounter::Pe32FowDriver::applyPreFowIlluminationStamps(
+            *pe32LightFow_, mission_->illuminationStamps(), mission_->illuminationStampPreFow(),
+            pe32StampCursor, /*strictPe32ImmediateReveal=*/false);
+      }
+      if (needInitial) {
+        pe32FowDriver_.seed(c, localOwner, spectatorPostDeath);
         pe32LightFow_->requestForceRefresh();
-      const std::uint32_t steps =
-          (needInitial || forceTeleportRefresh) ? std::max<std::uint32_t>(1u, lightDt) : lightDt;
-      bool anyCommit = needInitial || forceTeleportRefresh;
-      for (std::uint32_t s = 0; s < steps; ++s) {
-        const auto rep = pe32LightFow_->stepTick(probes, rel, dynLights);
-        if (rep.fowCommitted || rep.lightsCommitted)
+      }
+      const std::uint32_t steps = needInitial ? std::max<std::uint32_t>(1u, lightDt) : lightDt;
+      bool anyCommit = needInitial || hadPreFowIllum;
+      if (steps == 0u && mission_ && !newIlluminationStamps.empty()) {
+        if (encounter::Pe32FowDriver::applyPostFowIlluminationStamps(
+                *pe32LightFow_, mission_->illuminationStamps(),
+                mission_->illuminationStampPreFow(), pe32StampCursor,
+                /*strictPe32ImmediateReveal=*/false)) {
           anyCommit = true;
+        }
+      }
+      for (std::uint32_t s = 0; s < steps; ++s) {
+        fowOpts.detectSpawnsAndTeleports = (!needInitial && s == 0u);
+        fowOpts.suppressHermesFallback = hadPreFowIllum;
+        const auto stepRes = pe32FowDriver_.step(
+            *pe32LightFow_, c, fowOpts,
+            (s == 0u && mission_) ? &mission_->illuminationStamps() : nullptr,
+            (s == 0u && mission_) ? &mission_->illuminationStampPreFow() : nullptr,
+            (s == 0u && mission_) ? &pe32StampCursor : nullptr);
+        if (stepRes.report.fowCommitted || stepRes.report.lightsCommitted ||
+            stepRes.appliedImmediateReveal || stepRes.triggeredForceRefresh) {
+          anyCommit = true;
+        }
       }
       if (appliedSavedShroudNow && mission_ && mission_->savedWorldCounter() > 0u) {
         // Align the 8-tick amortised FOW commit cycle with retail Chaos.exe's
@@ -370,11 +319,6 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
         pe32LightFow_->setFowSubTick(static_cast<int>(
             (mission_->savedWorldCounter() + c.native.tick) %
             static_cast<std::uint32_t>(render::kPe32FowAmortizedTicks)));
-      }
-      for (const auto &sc : newIlluminationStamps) {
-        pe32LightFow_->stampImmediateFowReveal(
-            sc.x, sc.y, sc.z, render::kPe32FowRadiusIndex);
-        anyCommit = true;
       }
       if (anyCommit || pe32LightVisibility_.size() != area) {
         auto exported = pe32LightFow_->exportFowOverlayVisibilityU8();

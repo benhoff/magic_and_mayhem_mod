@@ -15,6 +15,7 @@
 #include "../command-session/native_owner_sources.hpp"
 #include "../../game/simulation/pe32_sound_tables.hpp"
 #include "../../renderer/scenes/pe32_light_fow_mist.hpp"
+#include "pe32_fow_driver.hpp"
 #include "campaign_mission.hpp"
 #include "species.hpp"
 #include <algorithm>
@@ -1215,68 +1216,17 @@ int runMicroDiff(const fs::path &install,
   };
 
   // Exact PE32 5-buffer 3D toroidal FOW compositor (0x004f27a0) + per-owner tactical
-  // creature visibility counts for headless ORACLE_REC_FOW_HASH parity diffing.
-  auto ownerSharesFowVision = [](const cs::Continuation &snapC, int owner, int local) -> bool {
-    if (owner < 0 || owner >= 8 || local < 0 || local >= 8)
-      return false;
-    if (owner == local)
-      return true;
-    if (snapC.world.relation[unsigned(owner)][unsigned(local)] == 0)
-      return false;
-    if (snapC.native.ownerVisibility)
-      return snapC.native.ownerVisibility->sharing[unsigned(owner)][unsigned(local)];
-    return true;
-  };
-  auto buildFowProbes = [](const cs::Continuation &snapC,
-                           const std::vector<bool> *skipMask)
-      -> std::vector<mnm::render::Pe32FowUnitProbe> {
-    std::vector<mnm::render::Pe32FowUnitProbe> probes;
-    if (!snapC.native.pe32PhaseSlots.empty()) {
-      std::size_t maxSlot = snapC.world.creatures.size();
-      for (std::size_t ci = 0u;
-           ci < snapC.world.creatures.size() && ci < snapC.native.pe32PhaseSlots.size(); ++ci) {
-        const unsigned pSlot = snapC.native.pe32PhaseSlots[ci];
-        if (pSlot != UINT32_MAX && std::size_t(pSlot) + 1u > maxSlot)
-          maxSlot = std::size_t(pSlot) + 1u;
-      }
-      probes.assign(maxSlot, mnm::render::Pe32FowUnitProbe{
-                                 0, 0, 0, -1, false, false, mnm::render::kPe32FowRadiusIndex});
-      for (std::size_t ci = 0u; ci < snapC.world.creatures.size(); ++ci) {
-        const auto &cr = snapC.world.creatures[ci];
-        if (!cr.ai.active)
-          continue;
-        const unsigned pSlot =
-            (ci < snapC.native.pe32PhaseSlots.size() &&
-             snapC.native.pe32PhaseSlots[ci] != UINT32_MAX)
-                ? snapC.native.pe32PhaseSlots[ci]
-                : static_cast<unsigned>(ci);
-        if (pSlot >= probes.size())
-          continue;
-        const bool skipThisTick = (skipMask && ci < skipMask->size() && (*skipMask)[ci]);
-        probes[pSlot] = {cr.ai.position.x, cr.ai.position.y, cr.ai.position.z,
-                         cr.ai.owner, cr.ai.active && !skipThisTick,
-                         cr.ai.health > 0u && !skipThisTick,
-                         mnm::render::kPe32FowRadiusIndex};
-      }
-    } else {
-      probes.reserve(snapC.world.creatures.size());
-      for (std::size_t ci = 0u; ci < snapC.world.creatures.size(); ++ci) {
-        const auto &cr = snapC.world.creatures[ci];
-        const bool skipThisTick = (skipMask && ci < skipMask->size() && (*skipMask)[ci]);
-        probes.push_back({cr.ai.position.x, cr.ai.position.y, cr.ai.position.z,
-                          cr.ai.owner, cr.ai.active && !skipThisTick,
-                          cr.ai.health > 0u && !skipThisTick,
-                          mnm::render::kPe32FowRadiusIndex});
-      }
-    }
-    return probes;
-  };
+  // creature visibility counts for headless ORACLE_REC_FOW_HASH parity diffing, driven
+  // through the shared Pe32FowDriver also used by EncounterScene.
   std::optional<mnm::render::Pe32LightFowGrid> fowGrid;
+  enc::Pe32FowDriver fowDriver;
   bool fowSnapshotValid = true;
   bool fowStartedFullCycle = true;
   {
     const auto &initC = mission.continuation();
     const auto dims = initC.world.dimensions;
+    const int localOwner =
+        (initC.world.localOwner >= 0 && initC.world.localOwner < 8) ? initC.world.localOwner : 0;
     if (dims.x > 0 && dims.y > 0 && dims.z > 0) {
       fowGrid.emplace(dims.x, dims.y, dims.z, mnm::render::Pe32LightConfig::retailDefaults());
       const auto &savedShroud = mission.savedFowShroudGrid();
@@ -1289,15 +1239,8 @@ int runMicroDiff(const fs::path &install,
           // align sub-tick phase AND fast-forward fowRemaining_/fowCursor_ via the
           // exact 0x004f291b batch recurrence so ticks subTick..7 stamp the exact
           // remaining units into shroudGrid_ without losing moved-unit footprints.
-          const int localOwner =
-              (initC.world.localOwner >= 0 && initC.world.localOwner < 8) ? initC.world.localOwner : 0;
-          mnm::render::Pe32VisionRelations initRel;
-          initRel.localPlayer = localOwner;
-          initRel.alliedSharedVision = [&](int owner, int local) -> bool {
-            return ownerSharesFowVision(initC, owner, local);
-          };
-          const auto initProbes = buildFowProbes(initC, nullptr);
-          fowGrid->alignMidCycleCursor(fowSubTickOverride, initProbes, initRel);
+          enc::Pe32FowDriver::alignMidCycleFromSavedShroud(*fowGrid, fowSubTickOverride, initC,
+                                                           localOwner);
           fowSnapshotValid = false;
           fowStartedFullCycle = (fowGrid->fowSubTick() == 0);
         } else if (mission.savedWorldCounter() > 0u) {
@@ -1307,27 +1250,7 @@ int runMicroDiff(const fs::path &install,
         }
       }
     }
-  }
-  std::vector<bool> prevFowProbesAlive;
-  std::vector<bool> prevFowAnyAlive;
-  std::vector<cs::model::Cell> prevFowProbePos;
-  {
-    const auto &initC = mission.continuation();
-    const int localOwner =
-        (initC.world.localOwner >= 0 && initC.world.localOwner < 8) ? initC.world.localOwner : 0;
-    prevFowProbesAlive.assign(initC.world.creatures.size(), false);
-    prevFowAnyAlive.assign(initC.world.creatures.size(), false);
-    prevFowProbePos.assign(initC.world.creatures.size(), cs::model::Cell{0, 0, 0});
-    for (std::size_t s = 0u; s < initC.world.creatures.size(); ++s) {
-      const auto &cr = initC.world.creatures[s];
-      if (cr.ai.active && cr.ai.health > 0u) {
-        prevFowAnyAlive[s] = true;
-        if (ownerSharesFowVision(initC, cr.ai.owner, localOwner)) {
-          prevFowProbesAlive[s] = true;
-          prevFowProbePos[s] = cr.ai.position;
-        }
-      }
-    }
+    fowDriver.seed(initC, localOwner, /*spectatorPostDeath=*/false);
   }
   std::size_t consumedFowStamps = mission.illuminationStamps().size();
   auto fnv1a32FowGrid = [](const std::vector<std::int8_t> &grid, std::uint32_t &outLit) -> std::uint32_t {
@@ -1350,97 +1273,19 @@ int runMicroDiff(const fs::path &install,
       return;
     const int localOwner =
         (snapC.world.localOwner >= 0 && snapC.world.localOwner < 8) ? snapC.world.localOwner : 0;
-    std::vector<cs::model::Cell> hermesImmediateReveals;
-    std::vector<bool> skipNewlySpawnedHermes(snapC.world.creatures.size(), false);
-    if (detectSpawns) {
-      if (prevFowProbesAlive.size() < snapC.world.creatures.size()) {
-        prevFowProbesAlive.resize(snapC.world.creatures.size(), false);
-        prevFowAnyAlive.resize(snapC.world.creatures.size(), false);
-        prevFowProbePos.resize(snapC.world.creatures.size(), cs::model::Cell{0, 0, 0});
-      }
-      for (std::size_t s = 0u; s < snapC.world.creatures.size(); ++s) {
-        const auto &cr = snapC.world.creatures[s];
-        const bool anyAliveNow = (cr.ai.active && cr.ai.health > 0u);
-        const bool nowAlive =
-            (anyAliveNow && ownerSharesFowVision(snapC, cr.ai.owner, localOwner));
-        if (nowAlive && !prevFowProbesAlive[s]) {
-          // Chaos.exe 0x004f2dd0: newly summoned/deployed local/allied combat units
-          // request an immediate full FOW refresh (resetting fowSubTick -> 0), whereas
-          // Hermes/story NPCs (species 27) spawn via 0x00567630 without triggering
-          // 0x004f2dd0 or entering the current tick's UpdateFow pass (any DIALOGUE
-          // illumination is applied via mission.illuminationStamps() / fallback reveal).
-          // Owner conversion of an already-living enemy (e.g. SPELL_85 Subversion
-          // 0x0051ec40) does NOT call 0x004f2dd0; it enters UpdateFow naturally on its
-          // next round-robin sub-tick.
-          if (cr.ai.type == 27u) {
-            skipNewlySpawnedHermes[s] = true;
-            hermesImmediateReveals.push_back(cr.ai.position);
-          } else if (!prevFowAnyAlive[s]) {
-            fowGrid->requestForceRefresh();
-          }
-        } else if (nowAlive && prevFowProbesAlive[s] && cr.ai.type == 27u) {
-          // Dialogue EVT relocation/teleport of Hermes (species 27) also stamps an
-          // immediate FOW reveal at the new site without resetting fowSubTick.
-          const auto &prevPos = prevFowProbePos[s];
-          const int jump = std::max({std::abs(cr.ai.position.x - prevPos.x),
-                                     std::abs(cr.ai.position.y - prevPos.y),
-                                     std::abs(cr.ai.position.z - prevPos.z)});
-          if (jump > 2) {
-            hermesImmediateReveals.push_back(cr.ai.position);
-          }
-        } else if (nowAlive && prevFowProbesAlive[s] &&
-                   cr.ai.behavior != 15u && cr.ai.behavior != 16u) {
-          // Exact Chaos.exe 0x0051ea96: Event 9 Teleport landing (> 1 tile jump)
-          // triggers g_fowForceImmediate = 1.
-          const auto &prevPos = prevFowProbePos[s];
-          const auto dimsF = snapC.world.dimensions;
-          int dx = std::abs(cr.ai.position.x - prevPos.x);
-          int dy = std::abs(cr.ai.position.y - prevPos.y);
-          if (dimsF.x > 0 && dx > dimsF.x / 2)
-            dx = dimsF.x - dx;
-          if (dimsF.y > 0 && dy > dimsF.y / 2)
-            dy = dimsF.y - dy;
-          if (dx > 1 || dy > 1) {
-            fowGrid->requestForceRefresh();
-          }
-        }
-        prevFowProbesAlive[s] = nowAlive;
-        prevFowAnyAlive[s] = anyAliveNow;
-        if (nowAlive)
-          prevFowProbePos[s] = cr.ai.position;
-      }
-    }
-    if (fowGrid->fowSubTick() == 0 || fowGrid->forceRefreshPending())
+    enc::Pe32FowDriver::StepOptions opts{};
+    opts.localOwner = localOwner;
+    opts.detectSpawnsAndTeleports = detectSpawns;
+    opts.suppressHermesFallback = suppressHermesFallback;
+    opts.strictPe32ImmediateReveal = true;
+    const auto res = fowDriver.step(
+        *fowGrid, snapC, opts,
+        &mission.illuminationStamps(), &mission.illuminationStampPreFow(),
+        &consumedFowStamps);
+    if (res.startedFullCycle)
       fowStartedFullCycle = true;
-    // Chaos.exe 0x004f27d0 (UpdateFow) iterates fixed CreatureManager pool slots
-    // (pe32PhaseSlots) with fowCursor_ (0x006e8d9c), skipping inactive/dead slots
-    // in place without compacting so mid-cycle deaths and .sav slot remapping
-    // never alter which unit is stamped on each sub-tick 0..7.
-    const auto probes = buildFowProbes(snapC, &skipNewlySpawnedHermes);
-    mnm::render::Pe32VisionRelations rel;
-    rel.localPlayer = localOwner;
-    rel.alliedSharedVision = [&](int owner, int local) -> bool {
-      return ownerSharesFowVision(snapC, owner, local);
-    };
-    const auto rep = fowGrid->stepTick(probes, rel, {});
-    if (rep.fowCommitted && fowStartedFullCycle)
+    if (res.report.fowCommitted && fowStartedFullCycle)
       fowSnapshotValid = true;
-    const auto &stamps = mission.illuminationStamps();
-    const auto &preFowFlags = mission.illuminationStampPreFow();
-    bool hadExplicitIllum = false;
-    for (std::size_t si = consumedFowStamps; si < stamps.size(); ++si) {
-      if (si < preFowFlags.size() && preFowFlags[si])
-        continue;
-      const auto &sc = stamps[si];
-      fowGrid->stampPe32ImmediateFowReveal(sc.x, sc.y, sc.z, mnm::render::kPe32FowRadiusIndex);
-      hadExplicitIllum = true;
-    }
-    consumedFowStamps = stamps.size();
-    if (!hadExplicitIllum && !suppressHermesFallback) {
-      for (const auto &hc : hermesImmediateReveals) {
-        fowGrid->stampPe32ImmediateFowReveal(hc.x, hc.y, hc.z, mnm::render::kPe32FowRadiusIndex);
-      }
-    }
   };
   bool fowGridSteppedOrLoaded = !mission.savedFowShroudGrid().empty();
   // Exact Chaos.exe 0x0046b8f7 (map-load initial FOW pass): on fresh starts
@@ -2688,30 +2533,18 @@ int runMicroDiff(const fs::path &install,
     emitSimSnapshot(afterC);
     bool hadPreFowIllum = false;
     if (fowGrid) {
-      const auto &stamps = mission.illuminationStamps();
-      const auto &preFowFlags = mission.illuminationStampPreFow();
-      for (std::size_t si = consumedFowStamps; si < stamps.size(); ++si) {
-        if (si < preFowFlags.size() && preFowFlags[si]) {
-          const auto &sc = stamps[si];
-          fowGrid->stampPe32ImmediateFowReveal(sc.x, sc.y, sc.z, mnm::render::kPe32FowRadiusIndex);
-          hadPreFowIllum = true;
-        }
-      }
+      hadPreFowIllum = enc::Pe32FowDriver::applyPreFowIlluminationStamps(
+          *fowGrid, mission.illuminationStamps(), mission.illuminationStampPreFow(),
+          consumedFowStamps, /*strictPe32ImmediateReveal=*/true);
     }
     if (savImportReport.has_value() || afterC.native.tick > 1u) {
       stepFowGridFor(afterC, /*detectSpawns=*/true,
                      /*suppressHermesFallback=*/hadPreFowIllum || dialogueFiredThisTick);
       fowGridSteppedOrLoaded = true;
     } else if (fowGrid) {
-      const auto &stamps = mission.illuminationStamps();
-      const auto &preFowFlags = mission.illuminationStampPreFow();
-      for (std::size_t si = consumedFowStamps; si < stamps.size(); ++si) {
-        if (si < preFowFlags.size() && preFowFlags[si])
-          continue;
-        const auto &sc = stamps[si];
-        fowGrid->stampPe32ImmediateFowReveal(sc.x, sc.y, sc.z, mnm::render::kPe32FowRadiusIndex);
-      }
-      consumedFowStamps = stamps.size();
+      (void)enc::Pe32FowDriver::applyPostFowIlluminationStamps(
+          *fowGrid, mission.illuminationStamps(), mission.illuminationStampPreFow(),
+          consumedFowStamps, /*strictPe32ImmediateReveal=*/true);
     }
     emitFowHash(afterC, /*stepAfter=*/false);
     if (stopOnOutcome && mission.outcome() != enc::MissionOutcome::inProgress) {

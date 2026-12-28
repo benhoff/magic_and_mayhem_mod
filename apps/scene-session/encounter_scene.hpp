@@ -3,6 +3,7 @@
 #include "encounter_vfx_fow.hpp"
 #include "session.hpp"
 #include "../native-encounter/campaign_mission.hpp"
+#include "../native-encounter/pe32_fow_driver.hpp"
 #include "../native-encounter/commander.hpp"
 #include "../../game/persistence/snapshot.hpp"
 #include "../../game/simulation/creature_rules_session.hpp"
@@ -501,6 +502,7 @@ class EncounterScene {
   std::uint32_t pe32ParticleRng_ = 0x13572468u;
   render::Pe32LightConfig pe32LightConfig_{};
   std::optional<render::Pe32LightFowGrid> pe32LightFow_;
+  encounter::Pe32FowDriver pe32FowDriver_;
   std::optional<render::Pe32MagicMistGrid> pe32MagicMist_;
   render::Pe32AnimatedTileScheduler pe32AnimatedTiles_{};
   render::Pe32PowerPointTimers pe32PowerPointTimers_{};
@@ -511,11 +513,8 @@ class EncounterScene {
   std::uint32_t lastPe32LightTick_ = 0u;
   bool pe32LightSeeded_ = false;
   bool pe32SavedShroudApplied_ = false;
-  std::uint64_t lastPe32ObsPointSig_ = 0u;
-  bool lastPe32HermesActive_ = false;
   std::size_t consumedIlluminationStamps_ = 0u;
   std::optional<std::array<double, 3>> terrainTintOverride_;
-  std::optional<game::Point> lastPlayerLightCell_;
   struct TrackedActorVisual {
     bool active = false;
     unsigned health = 0;
