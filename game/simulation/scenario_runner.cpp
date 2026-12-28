@@ -400,6 +400,13 @@ std::vector<ScenarioAction> ScenarioRunner::pollBrainCommandEvents(
             config_.deferCommandCompletion && !repeatable &&
             ev.prePause.value_or(0) > 0 && !ev.completeIds.empty();
         if (chainedPrePause) {
+            // Exact Chaos.exe 0x00440a50..0x004413dc -> 0x00441702: TaskKind5::ConsiderCandidate
+            // checks destination reachability / Guard / Interrupt (isEventAllowed) BEFORE
+            // TaskKind5::Init arms PrePause and calls Creature::Reset (e.g. Celtic_R5 EVENT_59
+            // where Percival is unreachable from Cornelius). Note TaskKind5::Init can still
+            // interrupt a non-idle actor (0x00441719 Creature::Reset), so isActorIdle is not gated.
+            if (isEventAllowed && !isEventAllowed(ev))
+                continue;
             const auto match = evaluateConditions(ev, world, /*bypassCommandCadence=*/true, nextTick);
             if (!match.satisfied)
                 continue;
@@ -422,7 +429,7 @@ std::vector<ScenarioAction> ScenarioRunner::pollBrainCommandEvents(
             ((!config_.deferCommandCompletion && (nextTick % 20u) != 0u) ||
              ev.prePause.value_or(0) > 0))
             continue;
-        if (ev.command.destinationType &&
+        if (!isEventAllowed && ev.command.destinationType &&
             equalsIgnoreCase(*ev.command.destinationType, "LOCATION") &&
             ev.command.destinationLocation && !ev.command.destinationLocation->empty() &&
             !ev.conditions.notAtLocation.value_or(false)) {

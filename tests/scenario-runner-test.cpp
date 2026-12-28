@@ -1605,6 +1605,56 @@ void testEvtTrapsDiplomacyDiffParityFixes() {
         require(runner.actionsExecuted(1) == 1u && runner.actionsExecuted(2) == 0u,
                 "bare repeating LOCATION DEPLOYMENT without directive must stay suppressed while alive");
     }
+
+    // 8. Chained PrePause > 0 COMMAND event (Chaos.exe 0x00440a50..0x004413dc -> 0x00441702,
+    //    Celtic_R5 EVENT_59 Percival -> Cornelius): TaskKind5::ConsiderCandidate must gate
+    //    on isActorIdle AND isEventAllowed (reachability/guard/interrupt checks) BEFORE
+    //    TaskKind5::Init arms PrePause.
+    {
+        ScenarioScript script;
+        ScenarioEvent prereq;
+        prereq.id = 48;
+        prereq.valid = true;
+        prereq.type = ScenarioEventType::flag;
+        prereq.numberOfActions = 1;
+        prereq.flag.setFlag = 1;
+        script.events.push_back(prereq);
+
+        ScenarioEvent cmd;
+        cmd.id = 59;
+        cmd.valid = true;
+        cmd.type = ScenarioEventType::command;
+        cmd.numberOfActions = 1;
+        cmd.prePause = 50;
+        cmd.completeIds = {48};
+        cmd.command.commandCharacter = "Percival";
+        cmd.command.destinationType = "CHARACTER";
+        cmd.command.destinationCharacter = "Cornelius";
+        script.events.push_back(cmd);
+
+        ScenarioRunnerConfig cfg;
+        cfg.deferCommandCompletion = true;
+        ScenarioRunner runner(script, {}, {}, cfg);
+        ScenarioWorldView world;
+        (void)runner.step(world); // completes EVENT_48
+        require(runner.isCompleted(48), "prereq EVENT_48 must complete on tick 1");
+
+        // Blocked by isEventAllowed == false (e.g. unreachable destination) -> must NOT arm PrePause.
+        (void)runner.pollBrainCommandEvents(
+            world,
+            [](std::string_view) { return true; },
+            [](const ScenarioEvent&) { return false; });
+        require(runner.snapshot().slots.at(1).prePauseRemaining < 0,
+                "chained PrePause COMMAND must not arm when isEventAllowed rejects it");
+
+        // Allowed (even if non-idle, since 0x00441719 calls Creature::Reset) -> arms PrePause (50 -> 49).
+        (void)runner.pollBrainCommandEvents(
+            world,
+            [](std::string_view) { return false; },
+            [](const ScenarioEvent&) { return true; });
+        require(runner.snapshot().slots.at(1).prePauseRemaining == 49,
+                "chained PrePause COMMAND must arm once isEventAllowed passes");
+    }
 }
 
 } // namespace

@@ -589,6 +589,7 @@ private:
   void capturePlayerPortalEntry();
   void advancePortalEntryAnimations();
   void advancePendingInteractions(std::uint32_t simTick);
+  void completeCommandWithTaskPostPause(std::uint32_t eventId);
   bool executeInteractionAction(const MissionPendingInteraction &pi);
   void updateMissionOutcome();
   std::vector<game::DoorActorProbe> buildDoorActorProbes() const;
@@ -651,6 +652,7 @@ private:
   std::vector<MissionDialogueRecord> dialogues_;
   std::vector<MissionPendingInteraction> pendingInteractions_;
   std::set<std::uint32_t> preservedContinuousCommandEventIds_;
+  std::map<std::uint32_t, std::uint32_t> commandPostPauseResumeTick_;
   std::uint32_t activeStepTick_ = 0u;
   std::vector<MissionRewardNotice> rewardHistory_;
   std::vector<game::DoorEvent> doorEventHistory_;

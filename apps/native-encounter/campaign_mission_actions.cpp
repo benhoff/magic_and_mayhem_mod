@@ -508,6 +508,7 @@ bool CampaignMissionSession::executeInteractionAction(
 
 void CampaignMissionSession::preserveRestoredActiveCommands() {
   preservedContinuousCommandEventIds_.clear();
+  commandPostPauseResumeTick_.clear();
   const auto snap = runner_.snapshot();
   const auto &events = runner_.script().events;
   const auto &cont = session_.continuation();
@@ -558,7 +559,108 @@ void CampaignMissionSession::preserveRestoredActiveCommands() {
       pendingInteractions_.push_back(std::move(pi));
       continue;
     }
+    // Exact Chaos.exe 0x00441886..0x00441e60 (TaskKind5::Update): reconstruct
+    // active Brain TaskKind 5 tracking for DestinationType=LOCATION COMMAND
+    // events saved in state == 1 (e.g. Medieval_R13 EVENT_33 Kay, EVENT_48..51
+    // Manticores 2..5) so both exact arrival (0x00441886) and 20-tick offCourse
+    // MoveTo re-issue after friendly displacement (0x00441dbc..0x00441e60) run.
+    if (runner_.config().deferCommandCompletion && dtUpper == "LOCATION" &&
+        !hasSpecialAction && ev.command.destinationLocation &&
+        !ev.command.destinationLocation->empty()) {
+      if (const auto center =
+              runner_.areas().centerOf(*ev.command.destinationLocation)) {
+        const auto &cr = cont.world.creatures[actor->slot];
+        const auto dims = cont.world.dimensions;
+        const cs::model::Cell loc =
+            config_.coordTransform.toArena(*center, dims.z);
+        cs::model::Cell dest = loc;
+        const bool savedDestInBounds =
+            cr.destination.x >= 0 && cr.destination.x < dims.x &&
+            cr.destination.y >= 0 && cr.destination.y < dims.y &&
+            cr.destination.z >= 0 && cr.destination.z < dims.z;
+        if (cr.ai.behavior == 2u && !(cr.destination == cr.ai.position) &&
+            savedDestInBounds &&
+            (cs::model::creatureDistance(cr.destination, loc, dims) <= 6 ||
+             runner_.areas().contains(
+                 *ev.command.destinationLocation,
+                 config_.coordTransform.toScript(cr.destination),
+                 /*strictZ=*/false))) {
+          dest = cr.destination;
+        } else {
+          const bool canFly = cr.ai.flying != 0;
+          cs::NativeCreatureGeometry geom(
+              const_cast<cs::Continuation &>(cont), profile_.native);
+          const bool exactWalkable =
+              geom.legal(cr, loc) && (canFly || geom.ground(cr, loc));
+          if (!exactWalkable) {
+            std::optional<cs::model::Cell> resolved;
+            if (!canFly) {
+              for (int tz = loc.z - 1; tz >= 0; --tz) {
+                const cs::model::Cell dropCell{loc.x, loc.y, tz};
+                if (geom.legal(cr, dropCell) && geom.ground(cr, dropCell)) {
+                  resolved = dropCell;
+                  break;
+                }
+              }
+            }
+            if (!resolved) {
+              if (auto near = findLegalStandNear(cont, cr, loc, canFly);
+                  near && std::abs(near->z - loc.z) <= 2) {
+                resolved = *near;
+              }
+            }
+            if (resolved)
+              dest = *resolved;
+          }
+        }
+        // If the actor is already stationary at the saved destination while the
+        // COMMAND event is still state == 1 in .sav (e.g. Medieval_R11 EVENT_2
+        // Dragulya), do not trigger an immediate tick+1 stoppedAtDest completion;
+        // preserve it in preservedContinuousCommandEventIds_ instead.
+        if (cr.ai.position == dest && cr.ai.motion == 0u) {
+          preservedContinuousCommandEventIds_.insert(ev.id);
+          continue;
+        }
+        MissionPendingInteraction pi;
+        pi.eventId = ev.id;
+        pi.actorName = actor->name;
+        pi.actionKind = MissionInteractionActionKind::moveOnly;
+        pi.destination = dest;
+        pi.hasDestination = true;
+        pi.arrivalRange = 6;
+        pi.remainingTicks = 4000;
+        pi.ticksElapsed = 2;
+        pendingInteractions_.erase(
+            std::remove_if(pendingInteractions_.begin(), pendingInteractions_.end(),
+                           [&](const MissionPendingInteraction &existing) {
+                             return eqIgnoreCase(existing.actorName, actor->name);
+                           }),
+            pendingInteractions_.end());
+        pendingInteractions_.push_back(std::move(pi));
+        continue;
+      }
+    }
     preservedContinuousCommandEventIds_.insert(ev.id);
+  }
+}
+
+void CampaignMissionSession::completeCommandWithTaskPostPause(std::uint32_t eventId) {
+  if (eventId == 0u)
+    return;
+  if (!runner_.completeActiveCommand(eventId))
+    return;
+  // Exact Chaos.exe 0x00441c9f..0x00441ce8 -> 0x00441810..0x0044186f:
+  // TaskKind5::Update sets task+0x18a = initPostPause and calls CompleteEvent
+  // (state = 0). The task then decrements task+0x18a over ticks T+1..T+PostPause,
+  // exits on T+PostPause, and Brain 0 evaluates + commits the next TaskKind5 on
+  // T+PostPause+1 -> T+PostPause+2 (e.g. Medieval_R13 EVENT_33 PostPause=25 -> +27).
+  for (const auto &ev : runner_.script().events) {
+    if (ev.id == eventId && ev.type == assets::ScenarioEventType::command &&
+        ev.numberOfActions.value_or(1) < 0 && ev.postPause.value_or(0) > 0) {
+      commandPostPauseResumeTick_[eventId] =
+          activeStepTick_ + static_cast<std::uint32_t>(*ev.postPause) + 2u;
+      break;
+    }
   }
 }
 
@@ -607,7 +709,7 @@ void CampaignMissionSession::advancePendingInteractions(std::uint32_t simTick) {
         }
         // Exact Chaos.exe 0x004418c3..0x00441d3c: check periodic (worldTick % 20 == 0)
         // arrival completion for preserved continuous COMMAND events restored from .sav.
-        const std::uint32_t pTick = cont.native.tick;
+        const std::uint32_t pTick = simTick;
         if ((pTick % 20u) == 0u) {
           const auto &a = cont.world.creatures[actor->slot];
           const auto dims = cont.world.dimensions;
@@ -652,7 +754,7 @@ void CampaignMissionSession::advancePendingInteractions(std::uint32_t simTick) {
                 }
               });
             }
-            runner_.completeActiveCommand(evId);
+            completeCommandWithTaskPostPause(evId);
             it = preservedContinuousCommandEventIds_.erase(it);
             continue;
           }
@@ -845,7 +947,7 @@ void CampaignMissionSession::advancePendingInteractions(std::uint32_t simTick) {
       if (pi.actionKind != MissionInteractionActionKind::moveOnly)
         (void)executeInteractionAction(pi);
       if (pi.eventId != 0u)
-        runner_.completeActiveCommand(pi.eventId);
+        completeCommandWithTaskPostPause(pi.eventId);
       continue;
     }
 
@@ -855,10 +957,12 @@ void CampaignMissionSession::advancePendingInteractions(std::uint32_t simTick) {
           cs::model::creatureDistance(pi.destination, goalCell, dims) >= 10;
       // Exact Chaos.exe 0x00441dbc..0x00441e60 (TaskKind5::Update non-idle branch):
       // on the 20-tick periodic cadence, if creature->destination (+0x96b..+0x973)
-      // diverged from task->dest (e.g. autonomous AI redirected the actor before
-      // arrival), re-issue MoveTo unless the actor is stunned or actively casting.
+      // diverged from task->dest (e.g. autonomous AI or friendly displacement
+      // redirected the actor before arrival), re-issue MoveTo unless the actor is
+      // stunned, actively casting, or flagged dirty932 (+0x932 != 0).
       const bool canReissueMove =
-          a.ai.behavior != 8u && a.ai.action != 8u && a.ai.action != 9u;
+          a.ai.behavior != 8u && a.ai.action != 8u && a.ai.action != 9u &&
+          a.ai.dirty932 == 0u;
       const bool offCourse =
           pi.actionKind == MissionInteractionActionKind::moveOnly &&
           pi.hasDestination && canReissueMove &&
@@ -874,14 +978,10 @@ void CampaignMissionSession::advancePendingInteractions(std::uint32_t simTick) {
                : (a.ai.motion == 0u && (a.ai.behavior != 2u || a.cooldown == 0u)));
       if (targetMoved || stalled || offCourse) {
         const auto stand =
-            (pi.eventId == 0u && pi.actionKind == MissionInteractionActionKind::moveOnly &&
+            (pi.actionKind == MissionInteractionActionKind::moveOnly &&
              pi.hasDestination)
-                ? std::optional<cs::model::Cell>(pi.destination)
-                : ((!pi.targetActorName.empty() &&
-                    pi.actionKind == MissionInteractionActionKind::moveOnly &&
-                    pi.eventId != 0u)
-                       ? std::optional<cs::model::Cell>(goalCell)
-                       : findLegalStandNear(cont, a, goalCell, a.ai.flying != 0));
+                ? std::optional<cs::model::Cell>(goalCell)
+                : findLegalStandNear(cont, a, goalCell, a.ai.flying != 0);
         if (stand) {
           pi.destination = *stand;
           pi.hasDestination = true;
@@ -1287,6 +1387,20 @@ bool CampaignMissionSession::applyMoveCommand(
       return false;
     ++stats_.commandsIssued;
     if (eventId != 0u && runner_.config().deferCommandCompletion) {
+      // Exact Chaos.exe 0x00441669 -> 0x00441886 -> 0x00441c9f -> 0x00441ce3:
+      // when TaskKind5::Init issues MoveTo on a LOCATION destination the actor
+      // is already stationary on (e.g. Medieval_R13 EVENT_33 Kay after PostPause),
+      // same-tick TaskKind5::Update immediately completes the event (state 0 -> 1 -> 0)
+      // and arms task+0x18a = initPostPause.
+      const auto &afterMoveC = session_.continuation();
+      if (destTypeUpper == "LOCATION" &&
+          actor->slot < afterMoveC.world.creatures.size()) {
+        const auto &aNow = afterMoveC.world.creatures[actor->slot];
+        if (aNow.ai.position == *stand && aNow.ai.motion == 0u) {
+          completeCommandWithTaskPostPause(eventId);
+          return true;
+        }
+      }
       MissionPendingInteraction pi;
       pi.eventId = eventId;
       pi.actorName = actor->name;

@@ -1817,6 +1817,13 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
         [&](const assets::ScenarioEvent &ev) -> bool {
           if (!ev.command.commandCharacter || ev.command.commandCharacter->empty())
             return false;
+          bool postPauseJustElapsed = false;
+          if (const auto ppIt = commandPostPauseResumeTick_.find(ev.id);
+              ppIt != commandPostPauseResumeTick_.end()) {
+            if (activeStepTick_ < ppIt->second)
+              return false;
+            postPauseJustElapsed = true;
+          }
           const auto *rec = findActor(*ev.command.commandCharacter);
           if (!rec || rec->exited || rec->slot >= preCont.world.creatures.size())
             return false;
@@ -1872,7 +1879,8 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
                   findLegalStandNear(preCont, cr, arenaGoal, canFly);
               if (!stand)
                 return false;
-              if (!ev.conditions.notAtLocation.value_or(false)) {
+              if (!ev.conditions.notAtLocation.value_or(false) &&
+                  !postPauseJustElapsed) {
                 if (*stand == cr.ai.position ||
                     runner_.areas().contains(
                         *ev.command.destinationLocation,

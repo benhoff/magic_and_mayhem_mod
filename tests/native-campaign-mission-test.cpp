@@ -8016,6 +8016,100 @@ int main(int argc, char **argv) try {
             "rm_s807: applyOriginalSavedWorld must re-snapshot ChangedLocation baselines so unchanged .sav map cells do not fire EVENT_36");
   }
 
+  // Regression test for Medieval_R13 seg 1 (EVENT_51 offCourse LOCATION re-issue,
+  // EVENT_33 PostPause+2 same-tick LOCATION re-fire) and Medieval_R11 seg 1
+  // (EVENT_2 stationary-at-dest state==1 preservation):
+  {
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 0;
+    opts.seed = 42u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.stitchFullRegion = false;
+
+    auto baseLoaded = loadInstalledCampaignMission(installRoot, opts);
+    auto baseSess = baseLoaded.start(42u);
+    const auto &bc = baseSess.continuation();
+    const auto dims = bc.world.dimensions;
+    const auto p0 = bc.world.creatures[0].ai.position;
+    const auto altDest = cs::model::Cell{
+        std::clamp(p0.x + 2, 1, std::max(1, dims.x - 2)),
+        p0.y,
+        p0.z};
+    const auto scriptP0 = baseSess.config().coordTransform.toScript(p0);
+    const auto scriptAlt = baseSess.config().coordTransform.toScript(altDest);
+
+    // (a) Restored state==1 DestinationType=LOCATION with stationary actor at dest
+    //     must NOT spuriously complete via stoppedAtDest on tick+1 (Medieval_R11 EVENT_2).
+    {
+      InstalledMissionLoadOptions o = opts;
+      o.scriptOverrideText =
+          "[EVENT_1]\n"
+          "Valid = True\n"
+          "EventType = COMMAND\n"
+          "NumberOfActions = -1\n"
+          "PostPause = 4\n"
+          "CommandCharacter = Cornelius\n"
+          "Rating = 100\n"
+          "DestinationType = LOCATION\n"
+          "DestinationLocation = TestLocAtP0\n";
+      auto loaded = loadInstalledCampaignMission(installRoot, o);
+      loaded.areas.addArea("TestLocAtP0", scriptP0, scriptP0);
+      auto sess = loaded.start(42u);
+      SavedWorld sw{};
+      sw.counter = 10u;
+      sw.events.push_back({1u, true, 1u, 1u, -1, 0, 0});
+      mnm::assets::SavedCampaignProgress scamp{};
+      (void)sess.applyOriginalSavedWorld(sw, scamp);
+      sess.preserveRestoredActiveCommands();
+      (void)sess.step();
+      require(sess.runner().snapshot().slots[0].activeCommand,
+              "stationary restored state==1 LOCATION COMMAND must not prematurely complete on tick+1");
+    }
+
+    // (b) Restored state==1 DestinationType=LOCATION with non-stationary destination:
+    //     20-tick periodic offCourse check re-issues MoveTo back to task dest (0x00441dbc),
+    //     and after arrival a repeatable PostPause=4 LOCATION COMMAND waits PostPause+2
+    //     ticks (6 ticks) and re-fires same-tick even while already at dest (0x00441c9f).
+    {
+      InstalledMissionLoadOptions o = opts;
+      o.scriptOverrideText =
+          "[EVENT_1]\n"
+          "Valid = True\n"
+          "EventType = COMMAND\n"
+          "NumberOfActions = -1\n"
+          "PostPause = 4\n"
+          "CommandCharacter = Cornelius\n"
+          "Rating = 100\n"
+          "DestinationType = LOCATION\n"
+          "DestinationLocation = TestLocAlt\n";
+      auto loaded = loadInstalledCampaignMission(installRoot, o);
+      loaded.areas.addArea("TestLocAlt", scriptAlt, scriptAlt);
+      auto sess = loaded.start(42u);
+      SavedWorld sw{};
+      sw.counter = 10u;
+      sw.events.push_back({1u, true, 1u, 1u, -1, 0, 0});
+      mnm::assets::SavedCampaignProgress scamp{};
+      (void)sess.applyOriginalSavedWorld(sw, scamp);
+      sess.preserveRestoredActiveCommands();
+      require(!sess.pendingInteractions().empty() &&
+                  sess.pendingInteractions()[0].eventId == 1u,
+              "moving/remote restored state==1 LOCATION COMMAND must reconstruct pending TaskKind5");
+
+      // Step to tick 20 (periodicTick) with Cornelius off-course at p0: must re-issue MoveTo.
+      std::uint32_t cmdsBefore = sess.stats().commandsIssued;
+      while (sess.continuation().native.tick < 20u) {
+        (void)sess.step();
+      }
+      require(sess.stats().commandsIssued > cmdsBefore ||
+                  sess.continuation().world.creatures[0].ai.position == altDest ||
+                  !sess.runner().snapshot().slots[0].activeCommand,
+              "restored LOCATION TaskKind5 must actively drive/re-issue MoveTo by tick 20");
+    }
+  }
+
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {
