@@ -890,6 +890,7 @@ def scan_oracle_v4_file(raw_path: Path) -> dict[str, Any]:
     save_events: list[dict[str, Any]] = []
     world_tick_counts: dict[int, int] = {}
     player_item_history: list[dict[str, Any]] = []
+    mission_milestone_history: list[dict[str, Any]] = []
     max_tick = 0
     victory = False
     defeat = False
@@ -979,6 +980,17 @@ def scan_oracle_v4_file(raw_path: Path) -> dict[str, Any]:
                     elif defeat_tick is not None:
                         defeat_tick = None
                     total_experience = _i32(b)
+                    mission_milestone_history.append({
+                        "tick": tick,
+                        "victory": v_now,
+                        "portalActive": ((a >> 8) & 0xFF) != 0,
+                        "defeat": d_now,
+                        "totalExperience": total_experience,
+                        "expCount": c_val,
+                        "playerInvCount": d,
+                        "portalCount": e,
+                        "lastExpItemGained": _i32(f),
+                    })
             cur_off += usable
 
     outcome = "victory" if victory else ("defeat" if defeat else "inProgress")
@@ -996,6 +1008,7 @@ def scan_oracle_v4_file(raw_path: Path) -> dict[str, Any]:
         "saveEvents": save_events,
         "worldTickCounts": world_tick_counts,
         "playerItemHistory": player_item_history,
+        "missionMilestoneHistory": mission_milestone_history,
         "tickIndex": tick_index,
     }
 
@@ -1007,6 +1020,7 @@ def decode_oracle_v4_window(
     max_tick: int,
     tick_index: list[tuple[int, int]] | None = None,
     player_item_history: list[dict[str, Any]] | None = None,
+    mission_milestone_history: list[dict[str, Any]] | None = None,
 ) -> dict:
     """Decode only records in [min_tick, max_tick] from an uncompressed MNMORCL1 file.
 
@@ -1063,6 +1077,17 @@ def decode_oracle_v4_window(
                 for slot_idx, ev in sorted(carried.items())
             ]
             decoded["playerItems"] = baseline_events + decoded["playerItems"]
+    if mission_milestone_history:
+        last_pre: dict[str, Any] | None = None
+        for m in mission_milestone_history:
+            if int(m["tick"]) < min_tick:
+                last_pre = m
+            else:
+                break
+        if last_pre is not None:
+            existing = decoded.get("missionMilestones") or []
+            if not existing or int(existing[0].get("tick", min_tick)) > int(last_pre["tick"]):
+                decoded["missionMilestones"] = [dict(last_pre)] + list(existing)
     return decoded
 
 
@@ -1645,18 +1670,22 @@ def run_wine_pe32_headless(
                 have_init = (not init_dump) or have_init_hdr
                 if auto_dismiss_dialogue and not outcome_reached:
                     now = time.monotonic()
-                    need_dismiss = (latest_speech_active and not latest_speech_closing) or (
-                        max_t > 0 and (now - last_tick_advance_wall) >= 3.0
+                    # MnmOracle.dll (MNM_ORACLE_AUTO_DISMISS_DIALOGUE=1) already invokes
+                    # Chaos.exe SpeechBox::Advance (0x00574980) deterministically on the
+                    # exact frame a speech card opens. Only use XTest mouse-click fallback
+                    # if ticks have actually stalled (>= 3.0s), and NEVER press Return
+                    # (scancode 0x1c -> 0x0046c47f), which sets ScriptManager+0x24
+                    # (0x006f3a94 = 1) and skips remaining chained dialogues without
+                    # running ExecuteDialogue / StampFowCircle / Hermes spawn.
+                    stalled_wall = max_t > 0 and (now - last_tick_advance_wall) >= 3.0
+                    need_dismiss = stalled_wall and (
+                        (latest_speech_active and not latest_speech_closing) or stalled_wall
                     )
-                    if need_dismiss and (now - last_dismiss_wall) >= 0.25:
-                        # Cycle across Chaos.exe speech card hitboxes (center ScrollType 0,
-                        # bottom ScrollType 4/6, upper Hermes banner) + Return/Space keys.
+                    if need_dismiss and (now - last_dismiss_wall) >= 0.5:
                         dismiss_pts = ((400, 300), (400, 440), (400, 230), (400, 500), (400, 180))
                         px, py = dismiss_pts[dismiss_attempt % len(dismiss_pts)]
                         dismiss_attempt += 1
                         click_xy(px, py)
-                        press_key(0xff0d)  # Return
-                        press_key(0x0020)  # Space
                         last_dismiss_wall = now
                 all_captures_done = (
                     not expected_capture_tags

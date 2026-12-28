@@ -620,6 +620,67 @@ def test_classify_species0_rival_wizard_drift() -> None:
     )
 
 
+def test_mission_milestone_history_window_carryover(micro_mod) -> None:
+    import struct
+
+    oracle_v4 = load_mod("pe32_oracle_v4_test", "tools/pe32_oracle_v4.py")
+    # Build a synthetic MNMORCL1 v4 binary with:
+    #   - pre-window milestone at t=540 (totalExperience=10)
+    #   - in-window world tick at t=1025 and t=1525
+    #   - in-window milestone at t=1525 (totalExperience=20)
+    with tempfile.TemporaryDirectory() as td:
+        raw_path = Path(td) / "oracle.bin"
+        hdr = b"MNMORCL1" + struct.pack("<II", 4, 32)
+        recs = [
+            # REC_WORLD_TICK (1) at t=540
+            struct.pack("<8I", oracle_v4.REC_WORLD_TICK, 540, 1, 0, 0, 0, 0, 0),
+            # REC_MISSION_MILESTONE (14) at t=540: b = totalExperience = 10
+            struct.pack("<8I", oracle_v4.REC_MISSION_MILESTONE, 540, 0, 10, 1, 0, 0, 0),
+            # REC_WORLD_TICK (1) at t=1025
+            struct.pack("<8I", oracle_v4.REC_WORLD_TICK, 1025, 2, 0, 0, 0, 0, 0),
+            # REC_WORLD_TICK (1) at t=1525
+            struct.pack("<8I", oracle_v4.REC_WORLD_TICK, 1525, 3, 0, 0, 0, 0, 0),
+            # REC_MISSION_MILESTONE (14) at t=1525: b = totalExperience = 20
+            struct.pack("<8I", oracle_v4.REC_MISSION_MILESTONE, 1525, 0, 20, 2, 0, 0, 0),
+        ]
+        raw_path.write_bytes(hdr + b"".join(recs))
+
+        scan = oracle_v4.scan_oracle_v4_file(raw_path)
+        assert len(scan["missionMilestoneHistory"]) == 2, (
+            f"expected 2 milestones in scan history, got {scan['missionMilestoneHistory']}"
+        )
+        win = oracle_v4.decode_oracle_v4_window(
+            raw_path,
+            min_tick=1025,
+            max_tick=1525,
+            tick_index=scan["tickIndex"],
+            mission_milestone_history=scan["missionMilestoneHistory"],
+        )
+        ms = win["missionMilestones"]
+        assert len(ms) == 2 and ms[0]["tick"] == 540 and ms[0]["totalExperience"] == 10, (
+            f"expected pre-window milestone (t=540, xp=10) carried into window, got {ms}"
+        )
+        assert ms[1]["tick"] == 1525 and ms[1]["totalExperience"] == 20, (
+            f"expected in-window milestone (t=1525, xp=20), got {ms}"
+        )
+
+        # Verify diff_micro_traces subtracts carried pre-window XP (20 - 10 == 10).
+        native_trace = {
+            "simSnapshots": [{"tick": 1025, "creatures": []}, {"tick": 1525, "creatures": []}],
+            "prngDraws": [],
+            "missionMilestones": [{"tick": 1525, "totalExperience": 10}],
+            "totalExperience": 10,
+            "evtTransitions": [],
+        }
+        win["simSnapshots"] = [{"tick": 1025, "creatures": []}, {"tick": 1525, "creatures": []}]
+        diff = micro_mod.diff_micro_traces(
+            win, native_trace, max_ticks=1525, min_tick=1025, delta_min_tick=1026
+        )
+        assert diff["exactMatch"] is True, (
+            f"expected exact XP delta match (20 - 10 == 10), got {diff['firstDivergence']}"
+        )
+
+
 def main() -> int:
     sweep_mod = load_mod("verify_sim_sweep_37", "tools/verify-pe32-sim-sweep-37.py")
     micro_mod = load_mod("verify_micro_diff", "tools/verify-pe32-micro-diff.py")
@@ -627,10 +688,11 @@ def main() -> int:
     test_cli_signature_and_leaderboard(sweep_mod)
     test_grade_segment_command_acceptance(sweep_mod)
     test_classify_species0_rival_wizard_drift()
+    test_mission_milestone_history_window_carryover(micro_mod)
     print(
         "test-pe32-sim-sweep-37: PASS (locked-prefix effectPositions/animSequences/sounds2d, "
         "rival-AI drift isolation, per-channel toggles, command-acceptance grading, "
-        "CLI flags & leaderboard reporting)"
+        "milestone XP carry-over, CLI flags & leaderboard reporting)"
     )
     return 0
 

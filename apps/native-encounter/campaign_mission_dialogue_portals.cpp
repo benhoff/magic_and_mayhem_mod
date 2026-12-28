@@ -766,6 +766,13 @@ std::optional<cs::model::Cell> CampaignMissionSession::initializeHermesActorAndS
     }
   }
   resetCombatSlot(c, chosenSlot, hermesSp.maximumHealth);
+  // Exact Chaos.exe 0x00567630: despawned Hermes is destroyed and recreated fresh,
+  // so reusing existing->slot must also clear stale cooldown/route/segment state.
+  actor.cooldown = 0;
+  actor.routePhase = 0;
+  actor.routeMode = 0;
+  if (chosenSlot < c.actions.segments.size())
+    c.actions.segments[chosenSlot] = {};
   if (chosenSlot < c.native.animation.size())
     c.native.animation[chosenSlot] = {};
   if (chosenSlot < c.actions.motion.size())

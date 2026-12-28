@@ -12956,6 +12956,47 @@ void testSavContinueAllDifficultyParity(const std::filesystem::path &install) {
     require(cAfter.world.creatures[moverSlot].destination == cs::model::Cell{0, 0, 0} &&
                 cAfter.native.route.destination == cs::model::Cell{0, 0, 0},
             "applyOriginalSavedWorld must preserve raw z==0 route destination on 1:1 stitched maps");
+
+    // Wave 10: actively dying corpse (health==0, action==19, corpseA==0, corpseB==0) must
+    // still reserve map-cell occupancy on .sav restore (Chaos.exe 0x004930d0), while a
+    // settled corpse (corpseA!=0) must leave its tile unoccupied.
+    mnm::assets::SavedWorld swCorpse = sw;
+    swCorpse.schedulerRouteBudget = 0;
+    mnm::assets::SavedWorldCreature dyingCorpse{};
+    dyingCorpse.active = true;
+    dyingCorpse.creatureId = 6u;
+    dyingCorpse.speciesId = 1u;
+    dyingCorpse.owner = 0;
+    dyingCorpse.health = 0;
+    dyingCorpse.maxHealth = 50;
+    dyingCorpse.tileX = basePos.x + 2;
+    dyingCorpse.tileY = basePos.y;
+    dyingCorpse.tileZ = basePos.z;
+    dyingCorpse.behavior = 5u;
+    dyingCorpse.action = 19u;
+    dyingCorpse.corpseState = {0u, 0u, 0u};
+    swCorpse.creatures.push_back(dyingCorpse);
+
+    mnm::assets::SavedWorldCreature settledCorpse = dyingCorpse;
+    settledCorpse.creatureId = 7u;
+    settledCorpse.tileX = basePos.x + 3;
+    settledCorpse.action = 3u;
+    settledCorpse.corpseState = {1u, 0u, 0u};
+    swCorpse.creatures.push_back(settledCorpse);
+
+    (void)sess.applyOriginalSavedWorld(swCorpse, scamp);
+    const auto &cCorpse = sess.continuation();
+    const auto dimsC = cCorpse.world.dimensions;
+    auto occAt = [&](int x, int y, int z) -> std::uint16_t {
+      const int nx = ((x % dimsC.x) + dimsC.x) % dimsC.x;
+      const int ny = ((y % dimsC.y) + dimsC.y) % dimsC.y;
+      return cCorpse.native.cells.at(
+          static_cast<std::size_t>((z * dimsC.y + ny) * dimsC.x + nx)).occupant;
+    };
+    require(occAt(basePos.x + 2, basePos.y, basePos.z) != 0xffffu,
+            "actively dying corpse (action==19, corpseA==0, corpseB==0) must reserve map occupancy on .sav restore");
+    require(occAt(basePos.x + 3, basePos.y, basePos.z) == 0xffffu,
+            "settled corpse (corpseA!=0) must NOT reserve map occupancy on .sav restore");
   }
 
   // (f) Celtic_R9 segmented .sav parity:

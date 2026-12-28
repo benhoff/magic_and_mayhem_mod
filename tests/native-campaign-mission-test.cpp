@@ -4666,6 +4666,8 @@ void testPe32CfgGuardRegressionsA(const std::filesystem::path &installRoot) {
               const auto &hm = hc.maintenance.at(hb->slot);
               require(ha.ai.active && ha.ai.behavior == 2u && hm.status8cd == 200,
                       "Respawned departing Hermes must issue Move (beh=2) with status8cd=200");
+              require(ha.cooldown == 0 && ha.routeMode == 0u,
+                      "Respawned Hermes reusing existing slot must clear stale cooldown/routeMode");
               sawRespawnDepart = true;
             }
             require(hlMission.acknowledgeDialogue(pd->eventId),
@@ -4677,6 +4679,12 @@ void testPe32CfgGuardRegressionsA(const std::filesystem::path &installRoot) {
             const auto &hm = hc.maintenance.at(firstHermesSlot);
             require(!ha.ai.active && ha.ai.health == 0u && hm.status8cd == 0,
                     "Waiting Hermes must despawn cleanly after status8cd=200 + PRINTFX_8 fade-out");
+            // Seed stale cooldown/routeMode on the despawned slot to verify respawn clears them.
+            const_cast<mnm::command_session::LiveSession &>(hlMission.session())
+                .mutate([&](mnm::command_session::Continuation &mc) {
+                  mc.world.creatures.at(firstHermesSlot).cooldown = 7;
+                  mc.world.creatures.at(firstHermesSlot).routeMode = 1u;
+                });
             sawTimedDespawn = true;
           }
         }

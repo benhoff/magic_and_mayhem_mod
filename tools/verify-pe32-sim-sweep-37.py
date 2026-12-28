@@ -672,6 +672,7 @@ def process_one_region(
         wt_counts: dict[int, int] = scan["worldTickCounts"]
         tick_index: list[tuple[int, int]] = scan["tickIndex"]
         player_item_history: list[dict[str, Any]] = scan["playerItemHistory"]
+        mission_milestone_history: list[dict[str, Any]] = scan.get("missionMilestoneHistory") or []
         wine_max_tick = int(scan["maxTick"])
         cap_end_tick = min(wine_max_tick, base_tick + run_ticks)
 
@@ -727,6 +728,7 @@ def process_one_region(
                 max_tick=t_end,
                 tick_index=tick_index,
                 player_item_history=player_item_history,
+                mission_milestone_history=mission_milestone_history,
             )
             seg_native_tape = build_segment_native_tape(
                 tape_raw_text, wt_counts, t_start, sd["reseedVal"]

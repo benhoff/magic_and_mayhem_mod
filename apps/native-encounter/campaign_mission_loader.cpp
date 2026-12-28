@@ -3222,6 +3222,31 @@ void CampaignMissionSession::restoreSavedCreatures(
         geom.snap(actor, targetCell);
       actor.ai.behavior = sc.behavior != 0u ? sc.behavior : 5u;
       actor.ai.action = sc.action != 0u ? sc.action : 19u;
+      // Exact Chaos.exe 0x004930d0 + death_behavior.cpp: actively dying creatures
+      // still playing action 19 (before corpseA/corpseB are set on transition to
+      // lying corpse action 3) retain map-cell occupancy and can intercept in-flight
+      // projectiles (e.g. Celtic_R5 seg 9 ET 4 hitting dying Brownie at [57,47,6]).
+      if (actor.ai.action == 19u && !actor.ai.corpseA && !actor.ai.corpseB) {
+        const int span = std::max(1, int(actor.width));
+        const int h = std::max(1, int(actor.height));
+        bool footprintFree = (actor.ai.position.x >= 0 && actor.ai.position.x < dims.x &&
+                              actor.ai.position.y >= 0 && actor.ai.position.y < dims.y &&
+                              actor.ai.position.z >= 0 && actor.ai.position.z + h <= dims.z);
+        for (int dz = 0; dz < h && footprintFree; ++dz) {
+          for (int dy = 0; dy < span && footprintFree; ++dy) {
+            const int wy = (actor.ai.position.y + dy) % dims.y;
+            for (int dx = 0; dx < span && footprintFree; ++dx) {
+              const int wx = (actor.ai.position.x + dx) % dims.x;
+              const auto &cell = c.native.cells[static_cast<std::size_t>(
+                  ((actor.ai.position.z + dz) * dims.y + wy) * dims.x + wx)];
+              if (cell.occupant != 0xffffu && cell.occupant != actor.ai.slot + 1u)
+                footprintFree = false;
+            }
+          }
+        }
+        if (footprintFree)
+          geom.reserve(actor, actor.ai.position, true);
+      }
       if (chosenSlot < c.actions.motion.size()) {
         c.actions.motion[chosenSlot].direction =
             (sc.direction608 < 8u) ? (sc.direction608 & 7u) : savedFacingToDir8(sc.facing);
@@ -4293,7 +4318,14 @@ CampaignMissionSession::applyOriginalSavedWorld(
                         r::creature_descriptor(obj, expandCtx.token, unknown, expandCtx.target),
                         expandCtx.neighbors, out);
                   }};
-              int prewarmBudget = priorSpent;
+              // Exact Chaos.exe 0x004ec76a + 0x0052a78f: each 53-step tick slice
+              // breaks on remaining_budget == 0 without popping the final expanded
+              // node. A continuation that spent priorSpent across numSlices =
+              // ceil(priorSpent / 53) ticks (first slice 1..53, each later tick 53)
+              // has popped priorSpent - numSlices nodes; a single prewarm call pops
+              // prewarmBudget - 1 nodes, so subtract (numSlices - 1).
+              const int numSlices = (priorSpent + 52) / 53;
+              int prewarmBudget = priorSpent - (numSlices - 1);
               r::route_search(context, object, savedWorld.schedulerRouteMode, targetCoord,
                               prewarmBudget, search, searchWorld);
               if (prewarmBudget <= 0 && search.initialized && context.unknown_route_flag == 0) {
