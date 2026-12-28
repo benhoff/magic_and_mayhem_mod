@@ -735,10 +735,18 @@ game::ScenarioInterfaceCommandResult CampaignMissionSession::dispatchInterfaceCo
     }
   }
   if (!res.triggeredActions.empty()) {
-    session_.batchMutate([&]() {
-      for (const auto &act : res.triggeredActions)
-        applyAction(act);
-    });
+    const bool prevPreFow = recordingPreFowIllumination_;
+    recordingPreFowIllumination_ = true;
+    try {
+      session_.batchMutate([&]() {
+        for (const auto &act : res.triggeredActions)
+          applyAction(act);
+      });
+    } catch (...) {
+      recordingPreFowIllumination_ = prevPreFow;
+      throw;
+    }
+    recordingPreFowIllumination_ = prevPreFow;
     syncItemsAndPortals();
     updateMissionOutcome();
   }
@@ -1749,10 +1757,18 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
     if (runner_.config().autoDialogueDismissDelayTicks > 0u) {
       auto preDialogues = runner_.advanceAutoDismissDialogues(preWorld);
       if (!preDialogues.empty()) {
-        session_.batchMutate([&]() {
-          for (const auto &act : preDialogues)
-            applyAction(act);
-        });
+        const bool prevPreFow = recordingPreFowIllumination_;
+        recordingPreFowIllumination_ = true;
+        try {
+          session_.batchMutate([&]() {
+            for (const auto &act : preDialogues)
+              applyAction(act);
+          });
+        } catch (...) {
+          recordingPreFowIllumination_ = prevPreFow;
+          throw;
+        }
+        recordingPreFowIllumination_ = prevPreFow;
         preCommandActions.insert(preCommandActions.end(), preDialogues.begin(),
                                  preDialogues.end());
       }
@@ -1968,7 +1984,53 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
   }
 
   // 1. Advance live native simulation (Phases 1..19 & Phase 23 post-creature/spell FOW).
-  report.simulationEvents = session_.step(input);
+  //    Hook mid-tick TriggerLocation DIALOGUE events (Chaos.exe 0x005121c0 -> 0x00564e90(1))
+  //    right after creature movement and before scheduleCreatures so Hermes departures
+  //    (e.g. Celtic_R9 EVENT_31 at t=710) compute their route and start flying on the same tick.
+  std::vector<game::ScenarioAction> midTickTriggerActions;
+  if (session_.tick() >= 1u || runner_.elapsedTicks() >= 1u) {
+    session_.setPostMaintainHook([&]() {
+      const auto midWorld = buildWorldView();
+      auto trigDlgs = runner_.pollTriggerLocationDialogues(midWorld);
+      if (trigDlgs.empty())
+        return;
+      const auto *hermesBefore = findActor("Hermes");
+      const bool hermesWasAlive =
+          hermesBefore && !hermesBefore->exited &&
+          hermesBefore->slot < session_.continuation().world.creatures.size() &&
+          isLiving(session_.continuation().world.creatures[hermesBefore->slot]);
+      const bool prevPreFow = recordingPreFowIllumination_;
+      recordingPreFowIllumination_ = true;
+      try {
+        for (const auto &act : trigDlgs)
+          applyAction(act);
+      } catch (...) {
+        recordingPreFowIllumination_ = prevPreFow;
+        throw;
+      }
+      recordingPreFowIllumination_ = prevPreFow;
+      if (!hermesWasAlive) {
+        if (const auto *hermesAfter = findActor("Hermes");
+            hermesAfter && !hermesAfter->exited) {
+          session_.mutate([&](cs::Continuation &mut) {
+            if (hermesAfter->slot < mut.maintenance.size() &&
+                mut.maintenance[hermesAfter->slot].status8cd > 1) {
+              --mut.maintenance[hermesAfter->slot].status8cd;
+            }
+          });
+        }
+      }
+      midTickTriggerActions.insert(midTickTriggerActions.end(), trigDlgs.begin(),
+                                   trigDlgs.end());
+    });
+  }
+  try {
+    report.simulationEvents = session_.step(input);
+  } catch (...) {
+    session_.setPostMaintainHook({});
+    throw;
+  }
+  session_.setPostMaintainHook({});
   syncItemsAndPortals();
 
   // 2. Phase 19 world-object doors & pre-script victory/defeat evaluation (0x0046b86d..0x0046b87f),
@@ -1988,6 +2050,11 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
       for (const auto &act : report.scenarioActions)
         applyAction(act);
     });
+  }
+  if (!midTickTriggerActions.empty()) {
+    report.scenarioActions.insert(report.scenarioActions.begin(),
+                                  midTickTriggerActions.begin(),
+                                  midTickTriggerActions.end());
   }
   if (!preCommandActions.empty()) {
     report.scenarioActions.insert(report.scenarioActions.begin(),

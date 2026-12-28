@@ -293,6 +293,41 @@ void Pe32LightFowGrid::loadShroudGrid(const std::vector<std::int8_t>& shroud) {
     forceRefresh_ = true;
 }
 
+void Pe32LightFowGrid::alignMidCycleCursor(int subTick,
+                                           const std::vector<Pe32FowUnitProbe>& units,
+                                           const Pe32VisionRelations& vision) {
+    const int sTarget =
+        ((subTick % kPe32FowAmortizedTicks) + kPe32FowAmortizedTicks) % kPe32FowAmortizedTicks;
+    fowSubTick_ = sTarget;
+    forceRefresh_ = false;
+    fowScratch_ = shroudGrid_;
+    fowRemaining_ = 0;
+    fowCursor_ = 0;
+    if (sTarget == 0 || vision.localPlayer < 0) {
+        return;
+    }
+    int rem = 0;
+    for (const auto& u : units) {
+        if (unitSharesVision(u, vision)) {
+            ++rem;
+        }
+    }
+    std::size_t cursor = 0;
+    for (int s = 0; s < sTarget && rem > 0; ++s) {
+        const int batch = pe32AmortizedBatchSize(rem, s, kPe32FowAmortizedTicks);
+        int skipped = 0;
+        while (cursor < units.size() && skipped < batch) {
+            if (unitSharesVision(units[cursor], vision)) {
+                ++skipped;
+                --rem;
+            }
+            ++cursor;
+        }
+    }
+    fowRemaining_ = rem;
+    fowCursor_ = cursor;
+}
+
 int Pe32LightFowGrid::wrapCoord(int coord, int limit) const {
     int rem = coord % limit;
     if (rem < 0) {

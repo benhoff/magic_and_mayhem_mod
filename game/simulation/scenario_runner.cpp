@@ -452,6 +452,40 @@ std::vector<ScenarioAction> ScenarioRunner::advanceAutoDismissDialogues(
     return emitted;
 }
 
+std::vector<ScenarioAction> ScenarioRunner::pollTriggerLocationDialogues(
+    const ScenarioWorldView& world) {
+    std::vector<ScenarioAction> emitted;
+    if (pendingDialogueSlot_)
+        return emitted;
+    const std::uint64_t nextTick = elapsedTicks_ + 1u;
+    for (std::size_t i = 0; i < script_.events.size(); ++i) {
+        if (emitted.size() >= config_.maxActionsPerTick)
+            break;
+        const auto& ev = script_.events[i];
+        auto& slot = slots_[i];
+        if (slot.completed || slot.activeCommand || slot.activeDialogue ||
+            slot.dialogueDismissRemaining > 0 || !ev.valid)
+            continue;
+        if (slot.postPauseRemaining > 0 || slot.prePauseRemaining >= 0)
+            continue;
+        if (ev.type != assets::ScenarioEventType::dialogue)
+            continue;
+        if (!ev.conditions.triggerLocation || ev.conditions.triggerLocation->empty())
+            continue;
+        if (ev.prePause.value_or(0) > 0)
+            continue;
+        const auto match = evaluateConditions(ev, world, false, nextTick);
+        if (!match.satisfied)
+            continue;
+        auto act = fireEvent(i, ev, world, match.activeActor);
+        act.tick = nextTick;
+        emitted.push_back(std::move(act));
+        if (pendingDialogueSlot_)
+            break;
+    }
+    return emitted;
+}
+
 std::vector<ScenarioAction> ScenarioRunner::step(const ScenarioWorldView& world) {
     ++elapsedTicks_;
     std::vector<ScenarioAction> emitted;

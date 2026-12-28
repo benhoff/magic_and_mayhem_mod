@@ -95,7 +95,23 @@ void scheduleCreatures(AutonomousWorld &w, CreatureScheduler &p,
         break;
     }
   }
-  for (unsigned i = 0; i < w.creatures.size(); ++i) {
+  std::vector<unsigned> phaseOrder;
+  phaseOrder.reserve(w.creatures.size());
+  if (s.phaseSlotIndex && !w.creatures.empty()) {
+    std::vector<std::pair<unsigned, unsigned>> keyed;
+    keyed.reserve(w.creatures.size());
+    for (unsigned i = 0; i < w.creatures.size(); ++i)
+      keyed.emplace_back(s.phaseSlotIndex(i), i);
+    std::sort(keyed.begin(), keyed.end());
+    for (const auto &kv : keyed)
+      phaseOrder.push_back(kv.second);
+  } else {
+    for (unsigned i = 0; i < w.creatures.size(); ++i)
+      phaseOrder.push_back(i);
+  }
+  for (const unsigned i : phaseOrder) {
+    if (i >= w.creatures.size())
+      continue;
     auto &a = w.creatures[i];
     if (!a.ai.active || !a.ai.health)
       continue;

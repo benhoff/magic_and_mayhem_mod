@@ -229,6 +229,73 @@ def test_evaluate_locked_extra_channels(sweep_mod, micro_mod) -> None:
     )
     assert res_zero["checkedTicks"] == 0 and res_zero["passed"] is True
 
+    # 8. Wave 8: Rival-AI-wizard walk-start anticipation anim (0x005115c2, seq in 0..7)
+    #    at first_div_t - 1 is excluded only when d2 is AI_DRIFT_ONLY and the actor matches
+    #    the rival AI wizard diverging at first_div_t. Non-walk-start or non-rival-AI must FAIL.
+    ai_w = copy.deepcopy(base_w)
+    ai_n = copy.deepcopy(base_n)
+    for snap in ai_w["simSnapshots"]:
+        snap["creatures"] = [
+            {"slot": 0, "owner": 0, "species": 0, "hp": 200},
+            {"slot": 14, "owner": 2, "species": 25, "hp": 300},
+        ]
+        snap["wizards"] = [
+            {"slot": 0, "owner": 0, "species": 0},
+            {"slot": 14, "owner": 2, "species": 25},
+        ]
+    for snap in ai_n["simSnapshots"]:
+        snap["creatures"] = [
+            {"slot": 0, "owner": 0, "species": 0, "hp": 200},
+            {"slot": 1, "owner": 2, "species": 25, "hp": 300},
+        ]
+    ai_w["animSequences"] = [
+        {"tick": 29, "ownerKind": 1, "fieldOff": 176, "slot": 14, "seq": 3, "callerVa": "0x005115c2"}
+    ]
+    ai_n["animSequences"] = [
+        {"tick": 29, "ownerKind": 1, "fieldOff": 176, "slot": 1, "seq": 48}
+    ]
+    d2_ai = {
+        "status": "AI_DRIFT_ONLY",
+        "firstDivergence": {
+            "tick": 30,
+            "category": "actor",
+            "actor": {"owner": 2, "species": 25, "ordinal": 0, "wineSlot": 14, "nativeSlot": 1},
+            "field": "action",
+            "wine": 2,
+            "native": 15,
+        },
+    }
+    res_ai_ok = sweep_mod.evaluate_locked_extra_channels(
+        ai_w, ai_n, micro_diff=micro_mod, t_start=t_start, t_end=t_end, first_div_t=30, d2=d2_ai
+    )
+    assert res_ai_ok["passed"] is True, f"rival AI 0x005115c2 walk-start at first_div_t-1 should pass: {res_ai_ok}"
+
+    # Negative control A: non-0x005115c2 caller must FAIL.
+    ai_bad_va = copy.deepcopy(ai_w)
+    ai_bad_va["animSequences"][0]["callerVa"] = "0x0051687a"
+    res_ai_bad_va = sweep_mod.evaluate_locked_extra_channels(
+        ai_bad_va, ai_n, micro_diff=micro_mod, t_start=t_start, t_end=t_end, first_div_t=30, d2=d2_ai
+    )
+    assert res_ai_bad_va["passed"] is False, f"non-0x005115c2 caller must fail: {res_ai_bad_va}"
+
+    # Negative control B: seq >= 8 (non-walk-start) must FAIL.
+    ai_bad_seq = copy.deepcopy(ai_w)
+    ai_bad_seq["animSequences"][0]["seq"] = 64
+    res_ai_bad_seq = sweep_mod.evaluate_locked_extra_channels(
+        ai_bad_seq, ai_n, micro_diff=micro_mod, t_start=t_start, t_end=t_end, first_div_t=30, d2=d2_ai
+    )
+    assert res_ai_bad_seq["passed"] is False, f"non-walk-start seq must fail: {res_ai_bad_seq}"
+
+    # Negative control C: player wizard slot 0 must FAIL even with 0x005115c2.
+    ai_bad_slot_w = copy.deepcopy(ai_w)
+    ai_bad_slot_n = copy.deepcopy(ai_n)
+    ai_bad_slot_w["animSequences"][0]["slot"] = 0
+    ai_bad_slot_n["animSequences"][0]["slot"] = 0
+    res_ai_bad_slot = sweep_mod.evaluate_locked_extra_channels(
+        ai_bad_slot_w, ai_bad_slot_n, micro_diff=micro_mod, t_start=t_start, t_end=t_end, first_div_t=30, d2=d2_ai
+    )
+    assert res_ai_bad_slot["passed"] is False, f"player actor anim at first_div_t-1 must fail: {res_ai_bad_slot}"
+
     res_all_off = sweep_mod.evaluate_locked_extra_channels(
         mc_w,
         mc_n,

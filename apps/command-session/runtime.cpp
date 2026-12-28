@@ -482,6 +482,24 @@ void LiveSession::batchMutate(const std::function<void()> &fn) {
     throw;
   }
 }
+void LiveSession::setPostMaintainHook(std::function<void()> hook) {
+  if (!hooks_.setPostMaintain)
+    return;
+  if (!hook) {
+    hooks_.setPostMaintain({});
+    return;
+  }
+  hooks_.setPostMaintain([this, fn = std::move(hook)]() {
+    ++batchDepth_;
+    try {
+      fn();
+    } catch (...) {
+      --batchDepth_;
+      throw;
+    }
+    --batchDepth_;
+  });
+}
 game::State LiveSession::exportState() const {
   auto out = shell_;
   runtime_->publish(out, *state_);

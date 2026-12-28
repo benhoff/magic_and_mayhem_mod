@@ -68,6 +68,10 @@ public:
     // commands gated on a dialogue's completion (e.g. Greek R10 EVENT_2->3->4)
     // dispatch on the exact same tick as Wine.
     std::vector<ScenarioAction> advanceAutoDismissDialogues(const ScenarioWorldView& world);
+    // Exact Chaos.exe 0x005121c0 -> 0x00564e90(1): evaluates idle zero-PrePause
+    // TriggerLocation DIALOGUE events mid-tick right after creature movement and
+    // before route scheduling so Hermes departures start on the same tick.
+    std::vector<ScenarioAction> pollTriggerLocationDialogues(const ScenarioWorldView& world);
 
     // Exact Chaos.exe 0x0056c060 ScriptManager::OnInterfaceCommand(cmd, arg1, arg2):
     // auto-completes a matching active tutorial DIALOGUE using the 0x0056c188

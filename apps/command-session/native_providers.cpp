@@ -59,6 +59,7 @@ class NativeContext {
   std::shared_ptr<const NativeCreatureProfile> p_;
   NativeConsequences fx_;
   NativeCreatureGeometry geometry_;
+  std::function<void()> postMaintain_;
   void bind(model::OwnedCreatureCommands &commands){if(fx_.bindCommands)fx_.bindCommands(commands);}
   NativeAnimationChannel &channel(model::AutonomousCreature &a,bool overlay){auto &v=c_.native.animation.at(a.ai.slot);return overlay?v.overlay:v.body;}
   void start(NativeAnimationChannel &v,unsigned asset,unsigned sequence,unsigned reverse){
@@ -890,7 +891,28 @@ public:
       updateNativeOwnerPlanner(c_, *p_, commands,fx_.verifyOwnerTask);
     if(fx_.worldWork)fx_.worldWork(commands);
     updateNativeWorldPlannerSources(c_);
-    for(auto &a:c_.world.creatures)if(a.ai.active){if(!channel(a,false).bound&&c_.execution.at(a.ai.slot).actionCallback)commands.action(a,a.ai.action);
+    // Exact Chaos.exe 0x0052a780 (CreatureManager::Update): per-creature maintenance
+    // (animations, tickAction, idle fidget PRNG 0x0050dbee, combat) iterates in PE32
+    // CreatureManager pool-slot order so .sav slot compaction (wizards placed before
+    // non-wizards) never reorders same-tick PRNG draws or action completions.
+    std::vector<unsigned> maintOrder;
+    maintOrder.reserve(c_.world.creatures.size());
+    if (const auto phaseSlot = nativePhaseSlotIndex(c_)) {
+      std::vector<std::pair<unsigned, unsigned>> keyed;
+      keyed.reserve(c_.world.creatures.size());
+      for (unsigned i = 0u; i < c_.world.creatures.size(); ++i)
+        keyed.emplace_back(phaseSlot(i), i);
+      std::sort(keyed.begin(), keyed.end());
+      for (const auto &kv : keyed)
+        maintOrder.push_back(kv.second);
+    } else {
+      for (unsigned i = 0u; i < c_.world.creatures.size(); ++i)
+        maintOrder.push_back(i);
+    }
+    for(const unsigned maintSlot : maintOrder){
+      if(maintSlot>=c_.world.creatures.size()||!c_.world.creatures[maintSlot].ai.active)continue;
+      auto &a=c_.world.creatures[maintSlot];
+      if(!channel(a,false).bound&&c_.execution.at(a.ai.slot).actionCallback)commands.action(a,a.ai.action);
       auto env=p_->maintenance;env.tick=c_.native.tick;
       if(a.ai.type<p_->types.size()&&p_->types[a.ai.type].burnDamage>0u)env.effectDamage=p_->types[a.ai.type].burnDamage;
       auto s=fx_.maintenance;s.random=[this]{return random();};
@@ -924,6 +946,7 @@ public:
       model::maintainCreature(a,c_.execution.at(a.ai.slot),c_.maintenance.at(a.ai.slot),c_.world,env,s);
     }
     for(auto &v:c_.native.worldAnimation)poll(v);
+    if(postMaintain_)postMaintain_();
     model::SchedulerServices schedule;
     schedule.route=[this,&commands](unsigned slot,auto &scheduler){c_.native.route.active=scheduler.continuation?1u:0u;c_.native.route.budget=scheduler.budget;auto &a=c_.world.creatures.at(slot);model::RouteExecutionServices s;s.request=[this](auto &actor,model::Cell point,unsigned mode,unsigned regions){return request(actor,point,mode,regions);};s.resumeDisplacement=[this,&commands,&s](auto &a){const auto result=displace(a,commands);s.displacementPending=c_.native.route.displacementContinuation!=0;return result;};s.queueFallback=[&commands](auto &actor){return commands.queue(actor);};s.reach=[this](const auto &actor,const auto &target,model::Cell point){return geometry_.reach(actor,target,point);};s.adjust=[this](const auto &actor,const auto &,model::Cell &point){point=normalized(point);if(geometry_.cell(actor,point)&&nativeRegionalLegal(geometry_,actor,point,p_->boundary))return true;return adjustNearestLegalCell(actor,point);};s.legal=[this](const auto &actor,model::Cell point){point=normalized(point);return geometry_.cell(actor,point)&&nativeRegionalLegal(geometry_,actor,point,p_->boundary);};s.localReach=s.legal;s.beginMotion=[this,&commands](auto &actor){begin(actor,commands);};s.reset=[&commands](auto &actor){commands.reset(actor);};s.action=[&commands](auto &actor,unsigned n){commands.action(actor,n);};const auto yielded=model::continueCreatureRoute(a,c_.execution.at(slot),c_.world,s);scheduler.continuation=c_.native.route.active!=0;return yielded;};
     schedule.preDecision=[this,&commands](unsigned slot){
@@ -1013,6 +1036,7 @@ public:
       refreshNativeOwnerVisibilitySight(c_, *p_);
     return {{{0,c_.generations[0]},"native-creature-frame",{},std::int32_t(c_.native.tick)}};
   }
+  void setPostMaintain(std::function<void()> fn){postMaintain_=std::move(fn);}
 };
 }
 std::array<std::uint32_t,2> nativeProfileStamp(const NativeCreatureProfile &p){
@@ -1033,6 +1057,6 @@ HookFactory nativeProviders(NativeCreatureProfile profile,NativeConsequenceFacto
   return [p,expectedStamp,lower](Continuation &c){auto context=std::make_shared<NativeContext>(c,p,expectedStamp,lower(c));Hooks h;h.originalBehaviorBindings=true;
     h.execution=[context](unsigned slot){return context->execution(slot);};h.queue=[context](unsigned slot){return context->queueExecution(slot);};h.idle=[context](unsigned){return context->idle();};h.follow=[context](unsigned){return context->follow();};
     h.commandBodies=[context](auto &a,unsigned kind,auto &commands){context->body(a,kind,commands);};h.actionTransition=[context](auto &a,unsigned kind,auto &commands){context->action(a,kind,commands);};h.actionTick=[context](auto &a,auto &commands){context->tickAction(a,commands);};
-    h.supplied=[](auto &){throw std::invalid_argument("native supplied behavior descriptor unavailable");};h.release=[context](unsigned value){context->release(value);};h.peer=[](auto &a,bool){if(a.ai.incoming)--a.ai.incoming;};h.advance=[context](auto &,auto &commands,game::TickInput){return context->frame(commands);};return h;};
+    h.supplied=[](auto &){throw std::invalid_argument("native supplied behavior descriptor unavailable");};h.release=[context](unsigned value){context->release(value);};h.peer=[](auto &a,bool){if(a.ai.incoming)--a.ai.incoming;};h.advance=[context](auto &,auto &commands,game::TickInput){return context->frame(commands);};h.setPostMaintain=[context](std::function<void()> fn){context->setPostMaintain(std::move(fn));};return h;};
 }
 } // namespace mnm::command_session

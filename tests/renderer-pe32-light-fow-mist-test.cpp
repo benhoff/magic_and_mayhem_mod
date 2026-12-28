@@ -431,6 +431,38 @@ void testPersistentShroudGridRestore() {
     }
     check(grid.displayAt(10, 4, 2) == -60 && grid.shroudAt(10, 4, 2) == -60,
           "unguarded Illuminate=True area drops cleanly to explored shroud on next FOW cycle");
+
+    // 3. alignMidCycleCursor(): resuming at mid-cycle subTick=3 fast-forwards
+    //    fowRemaining_/fowCursor_ via pe32AmortizedBatchSize without stamping, so
+    //    ticks 3..7 stamp the exact remaining units into shroudGrid_.
+    Pe32LightFowGrid continuous(48, 48, 8, cfg);
+    Pe32VisionRelations relCont;
+    relCont.localPlayer = 0;
+    std::vector<Pe32FowUnitProbe> tenUnits;
+    for (int i = 0; i < 10; ++i) {
+        tenUnits.push_back({4 + i * 4, 4 + (i % 5) * 8, 2, 0, true, true, kPe32FowRadiusIndex});
+    }
+    // Complete the initial Map::Load force-refresh pass, then step sub=0,1,2 (leaving subTick == 3).
+    (void)continuous.stepTick(tenUnits, relCont, {});
+    check(continuous.fowSubTick() == 0, "continuous grid completed initial force-refresh");
+    for (int t = 0; t < 3; ++t) {
+        (void)continuous.stepTick(tenUnits, relCont, {});
+    }
+    check(continuous.fowSubTick() == 3, "continuous grid reached subTick 3");
+    // Now construct a resumed grid from continuous's shroudGrid at subTick=3, move unit 9,
+    // and verify both grids produce bit-exact identical shroudGrid on ticks 3..7.
+    Pe32LightFowGrid resumed(48, 48, 8, cfg);
+    resumed.loadShroudGrid(continuous.shroudGrid());
+    resumed.alignMidCycleCursor(3, tenUnits, relCont);
+    check(resumed.fowSubTick() == 3, "alignMidCycleCursor sets subTick to 3");
+    tenUnits[9].x = 42;
+    tenUnits[9].y = 42;
+    for (int t = 3; t < kPe32FowAmortizedTicks; ++t) {
+        (void)continuous.stepTick(tenUnits, relCont, {});
+        (void)resumed.stepTick(tenUnits, relCont, {});
+        check(resumed.shroudGrid() == continuous.shroudGrid(),
+              "alignMidCycleCursor matches continuous shroudGrid bit-for-bit on remaining sub-ticks");
+    }
 }
 
 } // namespace

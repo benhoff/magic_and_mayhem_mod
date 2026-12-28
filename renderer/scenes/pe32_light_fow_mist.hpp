@@ -150,6 +150,13 @@ public:
         const int rem = subTick % kPe32FowAmortizedTicks;
         fowSubTick_ = rem < 0 ? rem + kPe32FowAmortizedTicks : rem;
     }
+    // Fast-forward fowRemaining_ and fowCursor_ for a mid-cycle .sav cutover
+    // (0 < subTick < 8) using the exact 0x004f291b amortised batch recurrence
+    // without stamping, so ticks subTick..7 stamp the exact same remaining units
+    // as a continuous Chaos.exe run.
+    void alignMidCycleCursor(int subTick,
+                             const std::vector<Pe32FowUnitProbe>& units,
+                             const Pe32VisionRelations& vision);
     void requestForceRefresh() { forceRefresh_ = true; } // 0x004f2dd0
     void clearForceRefresh() { forceRefresh_ = false; }
 

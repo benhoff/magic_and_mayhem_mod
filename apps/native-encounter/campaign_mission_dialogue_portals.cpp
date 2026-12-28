@@ -48,6 +48,19 @@ unsigned allocateHermesPoolSlot(cs::Continuation &c,
       prev.ai.active = false;
       if (existing->slot < c.maintenance.size())
         c.maintenance[existing->slot].status8cd = 0;
+      if (c.scheduler.continuation && c.scheduler.cursor == int(existing->slot)) {
+        c.scheduler.continuation = false;
+        c.native.route.active = 0;
+        c.native.route.scratchDirty = true;
+        c.native.regionalSearch = {};
+        if (!c.native.search.empty()) {
+          c.native.search[0].initialized = false;
+          c.native.search[0].open.clear();
+          c.native.search[0].records.clear();
+        }
+      }
+      if (existing->slot < c.native.routeMetadata.size())
+        c.native.routeMetadata[existing->slot] = {};
       syncMixedSummonSource(c, existing->slot);
     }
     return existing->slot;
@@ -1190,8 +1203,10 @@ void CampaignMissionSession::applyDialogue(const game::ScenarioAction &action,
             *recordedDlg.resolvedLocation, c.world.dimensions.z);
       }
     });
-    if (revealCell)
+    if (revealCell) {
       illuminationStamps_.push_back(*revealCell);
+      illuminationStampPreFow_.push_back(recordingPreFowIllumination_);
+    }
   }
 
   // Exact Chaos.exe 0x00567cfe..0x00567dcb: tutorial CREATURE_SELECTED focus

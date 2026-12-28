@@ -51,6 +51,10 @@ struct Hooks {
   std::function<void(model::AutonomousCreature &, bool)> peer;
   std::function<std::vector<game::CreatureRuleEvent>(
       Continuation &, model::OwnedCreatureCommands &, game::TickInput)> advance;
+  // Optional transient hook invoked inside NativeContext::frame() after per-creature
+  // maintenance (movement completion) and before scheduleCreatures (route dispatch),
+  // matching Chaos.exe 0x005121c0 mid-tick TriggerLocation firing.
+  std::function<void(std::function<void()>)> setPostMaintain;
 };
 using HookFactory = std::function<Hooks(Continuation &)>;
 game::Bytes encode(const Continuation &, unsigned version = 0);
@@ -156,6 +160,9 @@ public:
   // Batches multiple mutate()/mutateWithCommands() edits under a single backup
   // and post-batch validate/project pass (avoids O(N) full-map copies per tick).
   void batchMutate(const std::function<void()> &fn);
+  // Registers a transient callback invoked mid-step after creature maintenance and
+  // before route scheduling; cleared automatically if hooks are rebuilt.
+  void setPostMaintainHook(std::function<void()> hook);
   game::State exportState() const;
 };
 } // namespace mnm::command_session

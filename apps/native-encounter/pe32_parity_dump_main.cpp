@@ -1214,35 +1214,6 @@ int runMicroDiff(const fs::path &install,
 
   // Exact PE32 5-buffer 3D toroidal FOW compositor (0x004f27a0) + per-owner tactical
   // creature visibility counts for headless ORACLE_REC_FOW_HASH parity diffing.
-  std::optional<mnm::render::Pe32LightFowGrid> fowGrid;
-  bool fowSnapshotValid = true;
-  bool fowStartedFullCycle = true;
-  {
-    const auto dims = mission.continuation().world.dimensions;
-    if (dims.x > 0 && dims.y > 0 && dims.z > 0) {
-      fowGrid.emplace(dims.x, dims.y, dims.z, mnm::render::Pe32LightConfig::retailDefaults());
-      const auto &savedShroud = mission.savedFowShroudGrid();
-      const std::size_t expectedShroud =
-          std::size_t(dims.x) * std::size_t(dims.y) * std::size_t(fowGrid->halfDepth());
-      if (savedShroud.size() == expectedShroud) {
-        fowGrid->loadShroudGrid(savedShroud);
-        if (fowSubTickOverride >= 0) {
-          // Segmented .sav re-anchor against a continuously-running Wine trace:
-          // align 8-tick amortised sub-tick phase without triggering a forced
-          // refresh on the save tick; live fowSnapshot is only valid once a full
-          // 0..7 cycle commits (or a summon triggers requestForceRefresh()).
-          fowGrid->setFowSubTick(fowSubTickOverride);
-          fowGrid->clearForceRefresh();
-          fowSnapshotValid = false;
-          fowStartedFullCycle = (fowGrid->fowSubTick() == 0);
-        } else if (mission.savedWorldCounter() > 0u) {
-          fowGrid->setFowSubTick(int(
-              (mission.savedWorldCounter() + baseTick) %
-              std::uint32_t(mnm::render::kPe32FowAmortizedTicks)));
-        }
-      }
-    }
-  }
   auto ownerSharesFowVision = [](const cs::Continuation &snapC, int owner, int local) -> bool {
     if (owner < 0 || owner >= 8 || local < 0 || local >= 8)
       return false;
@@ -1254,6 +1225,85 @@ int runMicroDiff(const fs::path &install,
       return snapC.native.ownerVisibility->sharing[unsigned(owner)][unsigned(local)];
     return true;
   };
+  auto buildFowProbes = [](const cs::Continuation &snapC,
+                           const std::vector<bool> *skipMask)
+      -> std::vector<mnm::render::Pe32FowUnitProbe> {
+    std::vector<mnm::render::Pe32FowUnitProbe> probes;
+    if (!snapC.native.pe32PhaseSlots.empty()) {
+      std::size_t maxSlot = snapC.world.creatures.size();
+      for (std::size_t ci = 0u;
+           ci < snapC.world.creatures.size() && ci < snapC.native.pe32PhaseSlots.size(); ++ci) {
+        const unsigned pSlot = snapC.native.pe32PhaseSlots[ci];
+        if (pSlot != UINT32_MAX && std::size_t(pSlot) + 1u > maxSlot)
+          maxSlot = std::size_t(pSlot) + 1u;
+      }
+      probes.assign(maxSlot, mnm::render::Pe32FowUnitProbe{
+                                 0, 0, 0, -1, false, false, mnm::render::kPe32FowRadiusIndex});
+      for (std::size_t ci = 0u; ci < snapC.world.creatures.size(); ++ci) {
+        const auto &cr = snapC.world.creatures[ci];
+        const unsigned pSlot =
+            (ci < snapC.native.pe32PhaseSlots.size() &&
+             snapC.native.pe32PhaseSlots[ci] != UINT32_MAX)
+                ? snapC.native.pe32PhaseSlots[ci]
+                : static_cast<unsigned>(ci);
+        if (pSlot >= probes.size())
+          continue;
+        const bool skipThisTick = (skipMask && ci < skipMask->size() && (*skipMask)[ci]);
+        probes[pSlot] = {cr.ai.position.x, cr.ai.position.y, cr.ai.position.z,
+                         cr.ai.owner, cr.ai.active && !skipThisTick,
+                         cr.ai.health > 0u && !skipThisTick,
+                         mnm::render::kPe32FowRadiusIndex};
+      }
+    } else {
+      probes.reserve(snapC.world.creatures.size());
+      for (std::size_t ci = 0u; ci < snapC.world.creatures.size(); ++ci) {
+        const auto &cr = snapC.world.creatures[ci];
+        const bool skipThisTick = (skipMask && ci < skipMask->size() && (*skipMask)[ci]);
+        probes.push_back({cr.ai.position.x, cr.ai.position.y, cr.ai.position.z,
+                          cr.ai.owner, cr.ai.active && !skipThisTick,
+                          cr.ai.health > 0u && !skipThisTick,
+                          mnm::render::kPe32FowRadiusIndex});
+      }
+    }
+    return probes;
+  };
+  std::optional<mnm::render::Pe32LightFowGrid> fowGrid;
+  bool fowSnapshotValid = true;
+  bool fowStartedFullCycle = true;
+  {
+    const auto &initC = mission.continuation();
+    const auto dims = initC.world.dimensions;
+    if (dims.x > 0 && dims.y > 0 && dims.z > 0) {
+      fowGrid.emplace(dims.x, dims.y, dims.z, mnm::render::Pe32LightConfig::retailDefaults());
+      const auto &savedShroud = mission.savedFowShroudGrid();
+      const std::size_t expectedShroud =
+          std::size_t(dims.x) * std::size_t(dims.y) * std::size_t(fowGrid->halfDepth());
+      if (savedShroud.size() == expectedShroud) {
+        fowGrid->loadShroudGrid(savedShroud);
+        if (fowSubTickOverride >= 0) {
+          // Segmented .sav re-anchor against a continuously-running Wine trace:
+          // align sub-tick phase AND fast-forward fowRemaining_/fowCursor_ via the
+          // exact 0x004f291b batch recurrence so ticks subTick..7 stamp the exact
+          // remaining units into shroudGrid_ without losing moved-unit footprints.
+          const int localOwner =
+              (initC.world.localOwner >= 0 && initC.world.localOwner < 8) ? initC.world.localOwner : 0;
+          mnm::render::Pe32VisionRelations initRel;
+          initRel.localPlayer = localOwner;
+          initRel.alliedSharedVision = [&](int owner, int local) -> bool {
+            return ownerSharesFowVision(initC, owner, local);
+          };
+          const auto initProbes = buildFowProbes(initC, nullptr);
+          fowGrid->alignMidCycleCursor(fowSubTickOverride, initProbes, initRel);
+          fowSnapshotValid = false;
+          fowStartedFullCycle = (fowGrid->fowSubTick() == 0);
+        } else if (mission.savedWorldCounter() > 0u) {
+          fowGrid->setFowSubTick(int(
+              (mission.savedWorldCounter() + baseTick) %
+              std::uint32_t(mnm::render::kPe32FowAmortizedTicks)));
+        }
+      }
+    }
+  }
   std::vector<bool> prevFowProbesAlive;
   std::vector<bool> prevFowAnyAlive;
   std::vector<cs::model::Cell> prevFowProbePos;
@@ -1290,7 +1340,8 @@ int runMicroDiff(const fs::path &install,
     }
     return h;
   };
-  auto stepFowGridFor = [&](const cs::Continuation &snapC, bool detectSpawns) {
+  auto stepFowGridFor = [&](const cs::Continuation &snapC, bool detectSpawns,
+                            bool suppressHermesFallback = false) {
     if (!fowGrid)
       return;
     const int localOwner =
@@ -1361,43 +1412,7 @@ int runMicroDiff(const fs::path &install,
     // (pe32PhaseSlots) with fowCursor_ (0x006e8d9c), skipping inactive/dead slots
     // in place without compacting so mid-cycle deaths and .sav slot remapping
     // never alter which unit is stamped on each sub-tick 0..7.
-    std::vector<mnm::render::Pe32FowUnitProbe> probes;
-    if (!snapC.native.pe32PhaseSlots.empty()) {
-      std::size_t maxSlot = snapC.world.creatures.size();
-      for (std::size_t ci = 0u;
-           ci < snapC.world.creatures.size() && ci < snapC.native.pe32PhaseSlots.size(); ++ci) {
-        const unsigned pSlot = snapC.native.pe32PhaseSlots[ci];
-        if (pSlot != UINT32_MAX && std::size_t(pSlot) + 1u > maxSlot)
-          maxSlot = std::size_t(pSlot) + 1u;
-      }
-      probes.assign(maxSlot, mnm::render::Pe32FowUnitProbe{
-                                 0, 0, 0, -1, false, false, mnm::render::kPe32FowRadiusIndex});
-      for (std::size_t ci = 0u; ci < snapC.world.creatures.size(); ++ci) {
-        const auto &cr = snapC.world.creatures[ci];
-        const unsigned pSlot =
-            (ci < snapC.native.pe32PhaseSlots.size() &&
-             snapC.native.pe32PhaseSlots[ci] != UINT32_MAX)
-                ? snapC.native.pe32PhaseSlots[ci]
-                : static_cast<unsigned>(ci);
-        if (pSlot >= probes.size())
-          continue;
-        const bool skipThisTick = skipNewlySpawnedHermes[ci];
-        probes[pSlot] = {cr.ai.position.x, cr.ai.position.y, cr.ai.position.z,
-                         cr.ai.owner, cr.ai.active && !skipThisTick,
-                         cr.ai.health > 0u && !skipThisTick,
-                         mnm::render::kPe32FowRadiusIndex};
-      }
-    } else {
-      probes.reserve(snapC.world.creatures.size());
-      for (std::size_t ci = 0u; ci < snapC.world.creatures.size(); ++ci) {
-        const auto &cr = snapC.world.creatures[ci];
-        const bool skipThisTick = skipNewlySpawnedHermes[ci];
-        probes.push_back({cr.ai.position.x, cr.ai.position.y, cr.ai.position.z,
-                          cr.ai.owner, cr.ai.active && !skipThisTick,
-                          cr.ai.health > 0u && !skipThisTick,
-                          mnm::render::kPe32FowRadiusIndex});
-      }
-    }
+    const auto probes = buildFowProbes(snapC, &skipNewlySpawnedHermes);
     mnm::render::Pe32VisionRelations rel;
     rel.localPlayer = localOwner;
     rel.alliedSharedVision = [&](int owner, int local) -> bool {
@@ -1407,12 +1422,17 @@ int runMicroDiff(const fs::path &install,
     if (rep.fowCommitted && fowStartedFullCycle)
       fowSnapshotValid = true;
     const auto &stamps = mission.illuminationStamps();
-    const bool hadExplicitIllum = (consumedFowStamps < stamps.size());
-    while (consumedFowStamps < stamps.size()) {
-      const auto &sc = stamps[consumedFowStamps++];
+    const auto &preFowFlags = mission.illuminationStampPreFow();
+    bool hadExplicitIllum = false;
+    for (std::size_t si = consumedFowStamps; si < stamps.size(); ++si) {
+      if (si < preFowFlags.size() && preFowFlags[si])
+        continue;
+      const auto &sc = stamps[si];
       fowGrid->stampPe32ImmediateFowReveal(sc.x, sc.y, sc.z, mnm::render::kPe32FowRadiusIndex);
+      hadExplicitIllum = true;
     }
-    if (!hadExplicitIllum) {
+    consumedFowStamps = stamps.size();
+    if (!hadExplicitIllum && !suppressHermesFallback) {
       for (const auto &hc : hermesImmediateReveals) {
         fowGrid->stampPe32ImmediateFowReveal(hc.x, hc.y, hc.z, mnm::render::kPe32FowRadiusIndex);
       }
@@ -1436,13 +1456,10 @@ int runMicroDiff(const fs::path &install,
     std::uint32_t fowHash = 0u;
     int fowSubTick = 0;
     if (fowGrid && fowGridSteppedOrLoaded) {
-      // On mid-cycle .sav cutovers (fowSubTickOverride > 0), .sav omits the
-      // in-flight fowRemaining_/fowCursor_ state until the next subTick==0 sweep
-      // starts (fowStartedFullCycle); suppress shroudHash during those 1..7
-      // partial-cycle ticks just like fowHash is gated by fowSnapshotValid.
-      if (fowStartedFullCycle) {
-        shroudHash = fnv1a32FowGrid(fowGrid->shroudGrid(), shroudExplored);
-      }
+      // With alignMidCycleCursor(), shroudGrid_ tracks every subTick verbatim from
+      // cutover onwards; fowHash remains gated on fowSnapshotValid until the first
+      // full 0..7 cycle commits.
+      shroudHash = fnv1a32FowGrid(fowGrid->shroudGrid(), shroudExplored);
       if (fowSnapshotValid) {
         bool hasActiveLightEffect = false;
         if (snapC.native.wizards) {
@@ -2102,6 +2119,9 @@ int runMicroDiff(const fs::path &install,
 
     // In .sav replay mode, dispatch ORACLE_CMD_IFACE after World::Update so
     // SpeechBox auto-dismiss on tick t completes before UI interface triggers.
+    // Any Illuminate=True dialogue fired by ORACLE_CMD_IFACE, SpeechBox auto-dismiss,
+    // or mid-tick TriggerLocation is tagged preFow=true on mission.illuminationStampPreFow()
+    // and stamped onto fowScratch_->displayGrid_ BEFORE Phase 23 UpdateFow.
     if (!savPath.empty()) {
       for (std::size_t ci = 0; ci < cmds.size(); ++ci) {
         const auto &cmd = cmds[ci];
@@ -2648,15 +2668,32 @@ int runMicroDiff(const fs::path &install,
     }
 
     emitSimSnapshot(afterC);
+    bool hadPreFowIllum = false;
+    if (fowGrid) {
+      const auto &stamps = mission.illuminationStamps();
+      const auto &preFowFlags = mission.illuminationStampPreFow();
+      for (std::size_t si = consumedFowStamps; si < stamps.size(); ++si) {
+        if (si < preFowFlags.size() && preFowFlags[si]) {
+          const auto &sc = stamps[si];
+          fowGrid->stampPe32ImmediateFowReveal(sc.x, sc.y, sc.z, mnm::render::kPe32FowRadiusIndex);
+          hadPreFowIllum = true;
+        }
+      }
+    }
     if (savImportReport.has_value() || afterC.native.tick > 1u) {
-      stepFowGridFor(afterC, /*detectSpawns=*/true);
+      stepFowGridFor(afterC, /*detectSpawns=*/true,
+                     /*suppressHermesFallback=*/hadPreFowIllum);
       fowGridSteppedOrLoaded = true;
     } else if (fowGrid) {
       const auto &stamps = mission.illuminationStamps();
-      while (consumedFowStamps < stamps.size()) {
-        const auto &sc = stamps[consumedFowStamps++];
+      const auto &preFowFlags = mission.illuminationStampPreFow();
+      for (std::size_t si = consumedFowStamps; si < stamps.size(); ++si) {
+        if (si < preFowFlags.size() && preFowFlags[si])
+          continue;
+        const auto &sc = stamps[si];
         fowGrid->stampPe32ImmediateFowReveal(sc.x, sc.y, sc.z, mnm::render::kPe32FowRadiusIndex);
       }
+      consumedFowStamps = stamps.size();
     }
     emitFowHash(afterC, /*stepAfter=*/false);
     if (stopOnOutcome && mission.outcome() != enc::MissionOutcome::inProgress) {

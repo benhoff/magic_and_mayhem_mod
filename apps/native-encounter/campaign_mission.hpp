@@ -373,6 +373,7 @@ public:
 
   const std::vector<std::int8_t> &savedFowShroudGrid() const { return savedFowShroudGrid_; }
   const std::vector<cs::model::Cell> &illuminationStamps() const { return illuminationStamps_; }
+  const std::vector<bool> &illuminationStampPreFow() const { return illuminationStampPreFow_; }
   const std::vector<CampaignMissionCheckpoint::SavedBlastSparkle> &savedBlastSparkles() const {
     return savedBlastSparkles_;
   }
@@ -681,6 +682,8 @@ private:
   std::vector<CampaignMissionCheckpoint::SavedLightningSegment> savedLightningSegments_;
   bool hasCustomEventAreas_ = false;
   std::vector<cs::model::Cell> illuminationStamps_;
+  std::vector<bool> illuminationStampPreFow_;
+  bool recordingPreFowIllumination_ = false;
   std::vector<CampaignMissionCheckpoint::SavedBlastSparkle> savedBlastSparkles_;
   std::vector<std::int32_t> preStepCreatureTargets_;
 };

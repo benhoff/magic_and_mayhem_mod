@@ -334,8 +334,21 @@ ScenarioAction ScenarioRunner::fireEvent(std::size_t slotIndex,
     } else if (ev.type == assets::ScenarioEventType::dialogue &&
                config_.autoDialogueDismissDelayTicks > 0u &&
                !dialogueAutoDismissedThisTick_) {
-        slot.dialogueDismissRemaining =
+        // Exact Chaos.exe single global SpeechBox (0x00658964) + oracle_observer.c
+        // global auto-dismiss timer: if another non-pausing DIALOGUE is already open
+        // waiting to auto-dismiss (e.g. Celtic_R9 EVENT_4 when EVENT_7 fires 1 tick
+        // later), superseding it leaves the older event orphaned in state == 1
+        // (activeDialogue = true) and inherits its remaining dismiss ticks.
+        std::int32_t dismissTicks =
             static_cast<std::int32_t>(config_.autoDialogueDismissDelayTicks);
+        for (std::size_t j = 0; j < slots_.size(); ++j) {
+            if (j == slotIndex || slots_[j].completed || slots_[j].dialogueDismissRemaining <= 0)
+                continue;
+            dismissTicks = std::min(dismissTicks, slots_[j].dialogueDismissRemaining);
+            slots_[j].dialogueDismissRemaining = 0;
+            slots_[j].activeDialogue = true;
+        }
+        slot.dialogueDismissRemaining = dismissTicks;
     } else if (ev.type == assets::ScenarioEventType::command && config_.deferCommandCompletion) {
         // Exact Chaos.exe 0x00564bbf..0x00564c77 & 0x00441ce3: COMMAND events remain
         // ACTIVE (state = 1) while their Brain TaskKind 5 executes and complete via

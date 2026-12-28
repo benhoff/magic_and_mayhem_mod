@@ -42,9 +42,10 @@ void advanceSecondaryStatusesAndAlignment(cs::Continuation &c,
       if (a.ai.type == 27u || (a.block7c != 0u && maint.status8cd < 0)) {
         // Exact Chaos.exe 0x00567a78 / 0x00514a1e + 0x0050a43c..0x0050a468:
         // Hermes despawn and lethal Illusion vanish both use PRINTFX_8
-        // (status8cd = -1 -> -10, 9-tick fade-out) before removing the creature.
+        // (status8cd = -1 on trigger tick -> -2..-9 across 8 visible fade ticks,
+        // vanishing on the 9th tick when status8cd <= -9, e.g. Celtic_R5 t=267 -> t=275).
         if (maint.status8cd < 0) {
-          if (maint.status8cd <= -10) {
+          if (maint.status8cd <= -9) {
             a.ai.health = 0;
             a.ai.corpseA = 0u;
             a.ai.corpseB = 0u;

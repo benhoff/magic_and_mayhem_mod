@@ -420,10 +420,15 @@ def evaluate_locked_extra_channels(
     first_s2 = ex_diff.get("firstSound2dDivergence")
     first_fw = ex_diff.get("firstFowDivergence")
     # When d2 already classified first_div_t as rival-AI-wizard AI_DRIFT_ONLY,
-    # Chaos.exe emits Creature::SetActionAnim(15) (seq=288, callerVa=0x0050dffc)
-    # on tick (first_div_t - 1) for a rival-AI-wizard creature one tick BEFORE
-    # its behavior transitions 1 -> 3 at first_div_t. Do not false-fail on that
-    # exact rival-AI anticipation anim when all other locked anims match.
+    # Chaos.exe can emit a 1-tick-earlier anim on tick (first_div_t - 1) for a
+    # rival-AI-wizard creature right before its behavior/position diverges at
+    # first_div_t:
+    #   - Creature::SetActionAnim(15) (seq=288, callerVa=0x0050dffc) 1 tick
+    #     before behavior transitions 1 -> 3 at first_div_t.
+    #   - InitializeMotionSegment walk-start (0 <= seq <= 7, callerVa=0x005115c2)
+    #     1 tick before fine position diverges at first_div_t.
+    # Do not false-fail on those exact confirmed rival-AI anticipation anims
+    # when all other locked anims match.
     if (
         first_an is not None
         and d2 is not None
@@ -446,24 +451,39 @@ def evaluate_locked_extra_channels(
             int(d.get("tick", -1)) == (first_div_t - 1)
             and d.get("field") == "bodyAnimSeq"
             and int((d.get("actor") or {}).get("owner", -1)) in ai_wiz_owners
-            and d.get("wine") == 288
+            and (
+                d.get("wine") == 288
+                or (isinstance(d.get("wine"), int) and 0 <= d.get("wine") <= 7)
+            )
             for d in an_divs
         ):
-            # Confirm the exact same rival-AI-wizard slot(s) actually emitted
-            # seq=288 actionOrSpell=15 @0x0050dffc in Wine at first_div_t - 1.
-            an_slots = {
-                int((d.get("actor") or {}).get("wineSlot", (d.get("actor") or {}).get("slot", -1)))
+            # Confirm every diverging rival-AI-wizard slot actually emitted the
+            # matching anticipation anim (0x0050dffc seq=288 act=15, OR
+            # 0x005115c2 walk-start seq in 0..7) in Wine at first_div_t - 1.
+            an_slot_seqs = {
+                (
+                    int((d.get("actor") or {}).get("wineSlot", (d.get("actor") or {}).get("slot", -1))),
+                    int(d.get("wine", -1)),
+                )
                 for d in an_divs
             }
-            confirmed_slots = {
-                int(ae.get("slot", -1))
+            confirmed_slot_seqs = {
+                (int(ae.get("slot", -1)), int(ae.get("seq", -1)))
                 for ae in (wine_seg.get("animSequences") or [])
                 if int(ae.get("tick", -1)) == (first_div_t - 1)
-                and int(ae.get("seq", -1)) == 288
-                and int(ae.get("actionOrSpell", -1)) == 15
-                and str(ae.get("callerVa", "")).lower() == "0x0050dffc"
+                and (
+                    (
+                        int(ae.get("seq", -1)) == 288
+                        and int(ae.get("actionOrSpell", -1)) == 15
+                        and str(ae.get("callerVa", "")).lower() == "0x0050dffc"
+                    )
+                    or (
+                        0 <= int(ae.get("seq", -1)) <= 7
+                        and str(ae.get("callerVa", "")).lower() == "0x005115c2"
+                    )
+                )
             }
-            if an_slots and an_slots.issubset(confirmed_slots):
+            if an_slot_seqs and an_slot_seqs.issubset(confirmed_slot_seqs):
                 first_an = None
     first_ex = None
     for cand in (first_ep, first_an, first_s2, first_fw):
