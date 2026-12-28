@@ -192,9 +192,12 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
         eff.cell = {std::clamp(sp.cell.x, 0, std::max(0, dims.x - 1)),
                     std::clamp(sp.cell.y, 0, std::max(0, dims.y - 1)),
                     std::clamp(sp.cell.z, 0, std::max(0, dims.z - 1))};
-        eff.fine = {std::clamp(sp.fine.x, 0, maxFx),
-                    std::clamp(sp.fine.y, 0, maxFy),
-                    std::clamp(sp.fine.z, 0, maxFz)};
+        // Exact Chaos.exe Effect::Render (0x004f9331): ET 44/45 stores tile-corner
+        // fine coords (tileX*32, tileY*32, tileZ*16) and projects relative to
+        // visit->anchorY (session_compose_entities.cpp subtracts 16px for ET 45).
+        eff.fine = {std::clamp(eff.cell.x * 32, 0, maxFx),
+                    std::clamp(eff.cell.y * 32, 0, maxFy),
+                    std::clamp(eff.cell.z * 16, 0, maxFz)};
         eff.ageTicks = 0u;
         eff.maxTicks = 32u;
         eff.delayTicks = sp.delayTicks;
@@ -367,8 +370,8 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
         eff.effectType = 45u; // PE32 Effect 0x2d ([FXA_45]: LightSourceDiameter = 0)
         eff.aniOrdinal = disenchantAniOrdinal;
         eff.fine = {
-            wrapAxis(cx * 32 + 16, spanFx),
-            wrapAxis(cy * 32 + 16, spanFy),
+            wrapAxis(cx * 32, spanFx),
+            wrapAxis(cy * 32, spanFy),
             std::clamp(cz * 16, 0, maxFz)};
         eff.cell = {cx, cy, cz};
         eff.maxTicks = 32u;
@@ -901,8 +904,8 @@ void EncounterScene::spawnBurySparkleCurtain(
     eff.effectType = 45u; // PE32 Effect 0x2d ([FXA_45]: LightSourceDiameter = 0)
     eff.aniOrdinal = aniOrdinal;
     eff.fine = {
-        wrapAxis(cx * 32 + 16, spanFx),
-        wrapAxis(cy * 32 + 16, spanFy),
+        wrapAxis(cx * 32, spanFx),
+        wrapAxis(cy * 32, spanFy),
         std::clamp(cz * 16, 0, maxFz)};
     eff.cell = {cx, cy, cz};
     eff.ageTicks = 0u;
@@ -1035,9 +1038,9 @@ void EncounterScene::spawnFireBlastWaveCloud(
     eff.effectType = 45u; // PE32 Effect 0x2d ([FXA_45]: LightSourceDiameter = 0)
     eff.aniOrdinal = aniOrdinal;
     eff.fine = {
-        wrapAxis(cx * 32 + 16, spanFx),
-        wrapAxis(cy * 32 + 16, spanFy),
-        std::clamp(cz * 16 + 16, 0, maxFz)};
+        wrapAxis(cx * 32, spanFx),
+        wrapAxis(cy * 32, spanFy),
+        std::clamp(cz * 16, 0, maxFz)};
     eff.cell = {cx, cy, cz};
     eff.ageTicks = 0u;
     eff.maxTicks = 24u;
@@ -1124,9 +1127,9 @@ void EncounterScene::spawnMagicMistCloudWave(
       eff.effectType = 45u; // PE32 Effect 0x2d ([FXA_45] LightSourceAffected = False, Diameter = 0)
       eff.aniOrdinal = kMagicMistAniOrdinal;
       eff.fine = {
-          wrapAxis(cx * 32 + 16, spanFx),
-          wrapAxis(cy * 32 + 16, spanFy),
-          std::clamp(cz * 16 + 16, 0, maxFz)};
+          wrapAxis(cx * 32, spanFx),
+          wrapAxis(cy * 32, spanFy),
+          std::clamp(cz * 16, 0, maxFz)};
       eff.cell = {cx, cy, cz};
       eff.ageTicks = 0u;
       eff.maxTicks = 17u;
@@ -1265,16 +1268,16 @@ void EncounterScene::populateTransientEffectBindings(
       return true;
     if (cx < 0 || cx >= dims.x || cy < 0 || cy >= dims.y)
       return false;
-    // Exact Chaos.exe 0x0049aa30 (Effect::IgnoreFow): selected effect types and any
-    // effect whose sourceCreature (+0x44) is visible to the local player (0x00506220)
-    // bypass the tile FOW threshold.
+    // Exact Chaos.exe 0x0049aa30 (Effect::IgnoreFow) -> 0x00506220
+    // (Creature::IsOwnedByLocalPlayer): selected effect types and effects whose
+    // sourceCreature (+0x44) is owned by the local player bypass the tile FOW threshold.
     if (effectType == 0x55u || effectType == 0x46u || effectType == 0x2bu ||
         effectType == 0x57u || effectType == 0x0eu || effectType == 0x4eu) {
       return true;
     }
     if (sourceSlot < state.world.creatures.size()) {
       const auto &src = state.world.creatures[sourceSlot].ai;
-      if (src.active && src.visible[static_cast<std::size_t>(localVisOwner)] != 0)
+      if (src.active && src.owner == localVisOwner)
         return true;
     }
     // Exact Chaos.exe Map::Render effect visibility check (0x004f8960):

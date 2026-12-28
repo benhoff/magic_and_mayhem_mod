@@ -198,6 +198,13 @@ void SceneSession::ComposeContext::composeEntitiesAndEffects() {
         }
       }
       depth = {depthX, depthY, depthZ};
+    } else if (!entity.projectEffectFromCell &&
+               entity.identity.family == game::Family::missileEffect &&
+               entity.type == 45u) {
+      // Exact Chaos.exe 0x004f9331..0x004f936e: Map::Render projects ET 45
+      // (BlastWave sparkle/cloud) from tile-corner fine (cx*32, cy*32, cz*16)
+      // relative to visit->anchorY (16px above TerrainViewProjection::project).
+      anchorY = detail::narrow(std::int64_t(anchorY) - 16);
     }
     int visitPriority = 0;
     if (!entity.projectEffectFromCell &&

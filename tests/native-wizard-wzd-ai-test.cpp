@@ -1179,10 +1179,16 @@ void testKind7AndBrain1SpellAimers(const std::filesystem::path &installRoot) {
         c.native.wizards->admission.resource[1] = 200u * 256u;
         const auto w1 = c.world.creatures[1].ai.position;
         const int maxX = std::max(4, c.world.dimensions.x - 4);
+        const int maxY = std::max(4, c.world.dimensions.y - 4);
         c.world.creatures[5].ai.position = {1, 1, w1.z};
         c.world.creatures[6].ai.position = {1, 2, w1.z};
+        for (auto &cell : c.native.cells) {
+          if (cell.occupant == 6u || cell.occupant == 7u)
+            cell.occupant = 0xffffu;
+        }
         c.world.creatures[0].ai.visible[1] = 0;
-        c.world.creatures[2].ai.position = {std::clamp(w1.x - 3, 2, maxX), w1.y, w1.z};
+        // Place isolated enemy south of w1 (outside east +-60 deg cone, on open plateau).
+        c.world.creatures[2].ai.position = {w1.x, std::clamp(w1.y + 3, 2, maxY), w1.z};
         c.world.creatures[2].ai.visible[1] = 30;
         c.world.creatures[3].ai.position = {std::clamp(w1.x + 3, 2, maxX), w1.y, w1.z};
         c.world.creatures[3].ai.visible[1] = 30;
@@ -1545,11 +1551,12 @@ void testPe32FullSpellbookAiEvaluators(const std::filesystem::path &installRoot)
       c.native.wizards->admission.resource[1] = 200u * 256u;
       const auto w1 = c.world.creatures[1].ai.position;
       const int maxX = std::max(4, c.world.dimensions.x - 4);
+      const int maxY = std::max(4, c.world.dimensions.y - 4);
       c.world.creatures[0].ai.visible[1] = 0;
       c.world.creatures[4].ai.visible[1] = 0;
       c.world.creatures[2].ai.position = {std::clamp(w1.x + 3, 2, maxX), w1.y, w1.z};
       c.world.creatures[2].ai.visible[1] = 30;
-      c.world.creatures[3].ai.position = {std::clamp(w1.x - 3, 2, maxX), w1.y, w1.z};
+      c.world.creatures[3].ai.position = {w1.x, std::clamp(w1.y + 3, 2, maxY), w1.z};
       c.world.creatures[3].ai.visible[1] = 30;
     });
     const auto unbuffed = selectFullWizardTacticalPlan(
@@ -5008,6 +5015,105 @@ void testBrain1SummonBudgetThreatAndMovingBuffParity(
   }
 }
 
+void testVisualParityFinal3AiRegressionChecks(
+    const std::filesystem::path &installRoot) {
+  RealmBattleRequest req;
+  req.realm = "Celtic/Forest";
+  req.section = "CFsec01";
+  req.summonRoster = {7u, 19u};
+  req.initialGuards = {{19u, 0u}, {19u, 1u}};
+  req.poolCapacity = 12u;
+  req.startingMana = 250u;
+  req.humanPlayer = true;
+  req.enableFullSpellbook = true;
+  req.enableStrategicAI = true;
+  req.difficulty = 3u;
+  const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+
+  // 1. Kind-59 ManaReserve 40-tick hold: when no spell beats ManaReserve under
+  //    originalRules, wizards_ai installs an active spell=0u hold with life=40.
+  {
+    auto live = createLive(profile, 5101u);
+    live.mutate([](cs::Continuation &c) {
+      auto &ws = *c.native.wizards;
+      ws.economy.originalRules = true;
+      auto &ctrl = ws.controllers[1];
+      ctrl.learned.fill(false);
+      ctrl.learned[82u] = true; // Self-Haste (low score at low mana)
+      ctrl.maximumMana = 250u;
+      ws.admission.resource[1] = 20u * 256u; // low mana so reserveScore > Haste
+      ctrl.nextThink = 0u;
+      ctrl.active.reset();
+      for (auto &a : c.world.creatures) {
+        if (a.ai.owner != 1)
+          a.ai.visible[1] = 0;
+      }
+    });
+    (void)live.step();
+    const auto &after = live.continuation();
+    const auto &ctrl = after.native.wizards->controllers[1];
+    require(ctrl.active.has_value() && ctrl.active->spell == 0u &&
+                ctrl.active->issued && ctrl.active->expires > ctrl.active->started &&
+                (ctrl.active->expires - ctrl.active->started) == 40u,
+            "Kind-59 ManaReserve hold must install active spell=0u 40-tick hold");
+    // Step again to confirm validation + execute(spell==0u) stay clean.
+    (void)live.step();
+    require(live.continuation().native.wizards->controllers[1].active.has_value(),
+            "Kind-59 ManaReserve hold must survive subsequent tick cleanly");
+  }
+
+  // 2. Empty-enemy Excalibur (83) evaluates to raw 0.0f under originalRules
+  //    (Chaos.exe 0x0040ec70 -> 0x0040ea00) and beats negative ManaReserve at full mana.
+  {
+    auto live = createLive(profile, 5102u);
+    live.mutate([](cs::Continuation &c) {
+      auto &ws = *c.native.wizards;
+      ws.economy.originalRules = true;
+      auto &ctrl = ws.controllers[1];
+      ctrl.learned.fill(false);
+      ctrl.learned[83u] = true; // Excalibur
+      ctrl.maximumMana = 250u;
+      ws.admission.resource[1] = 250u * 256u;
+      for (auto &a : c.world.creatures) {
+        if (a.ai.owner != 1)
+          a.ai.visible[1] = 0;
+      }
+    });
+    const auto plan = selectFullWizardTacticalPlan(
+        live.continuation(), profile, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(plan.has_value() && plan->spell == 83u && plan->score == 0.0f,
+            "Empty-enemy Excalibur under originalRules must score 0.0 and beat negative ManaReserve");
+  }
+
+  // 3. Bury (spell 38) skips living (non-undead) hostiles as aim centers (Chaos.exe 0x00455836).
+  {
+    auto live = createLive(profile, 5104u);
+    live.mutate([](cs::Continuation &c) {
+      auto &ws = *c.native.wizards;
+      ws.economy.originalRules = true;
+      auto &ctrl = ws.controllers[1];
+      ctrl.learned.fill(false);
+      ctrl.learned[38u] = true; // Bury only
+      ctrl.maximumMana = 200u;
+      ws.admission.resource[1] = 150u * 256u;
+      const auto dims = c.world.dimensions;
+      const auto w1 = c.world.creatures[1].ai.position;
+      c.world.creatures[2].ai.position = {(w1.x + 3) % dims.x, w1.y, w1.z};
+      c.world.creatures[2].ai.physical = 0u; // living Faun
+      c.world.creatures[2].ai.visible[1] = 30;
+      c.world.creatures[0].ai.visible[1] = 0;
+    });
+    const auto plan = selectFullWizardTacticalPlan(
+        live.continuation(), profile, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(!plan.has_value(),
+            "Bury (spell 38) must not target living non-undead hostiles");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -5041,6 +5147,7 @@ int main(int argc, char **argv) try {
   testSpellAndProjectileGapPe32Parity(installRoot);
   testMidBattleSavedWorldRestoreParity(installRoot);
   testBrain1SummonBudgetThreatAndMovingBuffParity(installRoot);
+  testVisualParityFinal3AiRegressionChecks(installRoot);
   std::cout << "native-wizard-wzd-ai-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

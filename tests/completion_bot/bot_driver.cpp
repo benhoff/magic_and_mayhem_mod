@@ -708,6 +708,15 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
       return false;
     if (fromSav) {
       const auto &ac = c.world.creatures[slot];
+      const auto &tc = c.world.creatures[targetSlot];
+      // Retail Chaos.exe UI never lets a player click-attack a distant enemy
+      // hidden in Fog of War (visible[0] == 0); injecting raw attack packets
+      // across the map triggers Chaos.exe 0x0052b741's (incoming && target == b)
+      // visibility leak and suppresses Illuminate = True dialogues (Greek R3).
+      if (tc.ai.owner != 0 && tc.ai.visible[0] == 0u &&
+          chebDistXY(ac.ai.position, tc.ai.position, c.world.dimensions) > 12) {
+        return false;
+      }
       if (ac.ai.target == int(targetSlot) &&
           (ac.ai.behavior == 3 || ac.ai.behavior == 9 ||
            ac.ai.behavior == 10 || ac.ai.behavior == 11))

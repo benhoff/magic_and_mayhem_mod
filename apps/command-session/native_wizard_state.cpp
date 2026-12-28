@@ -210,8 +210,14 @@ void validateWizardController(const Continuation &c, const NativeWizardState &s,
   auto validatePlan = [&](const auto &p, bool active) {
     if (!p)
       return;
-    needWizard(isWizardSpell(p->spell) &&
-                   v.learned[p->spell] && p->target < n &&
+    // Kind-59 Mana Reserve conservation hold (0x0044a0a0..0x0044a3d0, 40 ticks)
+    // is encoded as an active issued no-op plan with spell == 0.
+    const bool isManaReserveHold =
+        active && p->spell == 0u && p->issued && !p->summonWait &&
+        p->target == v.actor && p->stand == p->aim;
+    needWizard((isManaReserveHold ||
+                (isWizardSpell(p->spell) && v.learned[p->spell])) &&
+                   p->target < n &&
                    cellInWorldBounds(c, p->stand) && cellInWorldBounds(c, p->aim) &&
                    std::isfinite(p->score) && p->score >= -1 && p->score <= 1 &&
                    p->summonWait >= 0 && p->summonWait < INT32_MAX &&

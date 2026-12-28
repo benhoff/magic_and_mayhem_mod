@@ -481,7 +481,7 @@ void evaluateEnemyAreaAndTerrainSpells(WizardTacticalContext &ctx, unsigned eid)
     }
     const bool selfHarming = (aoeSpell == 58u || aoeSpell == 65u || aoeSpell == 75u);
     const unsigned safetyRad = selfHarming ? (rad + 1u) : 0u;
-    const m::Cell aoeAim =
+    m::Cell aoeAim =
         (aoeSpell == 65u) ? ctx.findTotemHazardCell(e.ai.position, 65u) : e.ai.position;
     // Guard self-harming AoE/hazards with exact PE32 0x00414CC0 route-aware check.
     const auto dims = c.world.dimensions;
@@ -493,8 +493,28 @@ void evaluateEnemyAreaAndTerrainSpells(WizardTacticalContext &ctx, unsigned eid)
             mapDims, wrapToroidal)) {
       continue;
     }
-    const ResolvedStand st = ctx.resolveSpellStand(
+    ResolvedStand st = ctx.resolveSpellStand(
         aoeSpell, eid, aoeAim, false, true, safetyRad, aoeSpell == 65u ? 100 : 50);
+    if (!st.found && aoeSpell == 38u && !(aoeAim == ctx.wizard.ai.position)) {
+      // Exact Chaos.exe 0x0045597b (Bury LOF_THROWCAST): when a tall undead
+      // target (e.g. undead wizard, aimZ >= 16) occupies its own ground aimCell,
+      // step aimCell 1 tile toward the caster so the ground-aim throw arc lands
+      // in front of the target inside Bury's 3D blast radius.
+      const int dx = ctx.wizard.ai.position.x - aoeAim.x;
+      const int dy = ctx.wizard.ai.position.y - aoeAim.y;
+      const m::Cell stepped{
+          std::clamp(aoeAim.x + (dx > 0 ? 1 : (dx < 0 ? -1 : 0)), 0, std::max(0, dims.x - 1)),
+          std::clamp(aoeAim.y + (dy > 0 ? 1 : (dy < 0 ? -1 : 0)), 0, std::max(0, dims.y - 1)),
+          aoeAim.z};
+      if (!(stepped == aoeAim)) {
+        const ResolvedStand stStepped = ctx.resolveSpellStand(
+            aoeSpell, eid, stepped, false, true, safetyRad, 50);
+        if (stStepped.found) {
+          aoeAim = stepped;
+          st = stStepped;
+        }
+      }
+    }
     if (!st.found)
       continue;
     const unsigned castDist =

@@ -26,6 +26,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -1287,6 +1288,13 @@ int main(int argc, char **argv) try {
     std::vector<std::uint8_t> nativeRgb;
     std::vector<std::uint8_t> prevWineRgb;
     std::vector<std::uint8_t> prevNativeRgb;
+    struct BufferedNativeFrame {
+      std::vector<std::uint8_t> rgb;
+      StreamFrameHeader hdr{};
+      int w = 0;
+      int h = 0;
+    };
+    std::deque<BufferedNativeFrame> nativeHistory;
     StreamFrameHeader prevHdr{};
     double prevMae = 0.0;
     bool hasPrev = false;
@@ -1323,6 +1331,7 @@ int main(int argc, char **argv) try {
         cachedDormantPrefix.reset();
         currentTick = pkt.hdr.reanchorTick;
         hasPrev = false;
+        nativeHistory.clear();
         didReanchor = true;
         ++reanchorCount;
       }
@@ -1397,22 +1406,71 @@ int main(int argc, char **argv) try {
       }
 
       FrameDiffMetrics m = computeFrameDiffMetrics(wineRgb, nativeRgb, vw, vh);
+      int wineLagTicks = 0;
       if (hasPrev && prevWineRgb.size() == wineRgb.size() && prevNativeRgb.size() == nativeRgb.size()) {
         m.wineStepMae = computeStepMaeWorld(prevWineRgb, wineRgb, vw, vh);
         m.nativeStepMae = computeStepMaeWorld(prevNativeRgb, nativeRgb, vw, vh);
+
+        // Under streaming capture load, Chaos.exe (0x00576895) simulates at 30 Hz
+        // while rendering at 15 Hz (repeating the identical Xvfb framebuffer on
+        // skipped odd ticks with wineStepMae == 0.0) and DirectDraw double-buffering
+        // presents 1-2 sim ticks behind Native's synchronous post-step present.
+        // Separate Wine's presentation skip/lag from genuine Native divergence:
+        //   1. Exact Wine frame-skip (wineStepMae == 0.0): Wine did not render tick t,
+        //      so compare against the best same-camera Native frame in t-1..t-3.
+        //   2. High-motion Wine presentation lag (wineStepMae > 5.0 && mae > 16.0):
+        //      Wine rendered a genuinely new frame that matches Native t-1 or t-2
+        //      unambiguously (lagMae < 10.0 and lagMae + 8.0 < mae). Because Wine
+        //      itself jumped > 5.0 MAE, this never masks a Native-only flicker.
+        auto sameCamera = [](const StreamFrameHeader &a, const StreamFrameHeader &b) {
+          return a.column == b.column && a.row == b.row && a.tileZ == b.tileZ &&
+                 a.offX == b.offX && a.offY == b.offY && a.cutLevel == b.cutLevel &&
+                 a.view == b.view;
+        };
+        const bool wineSkippedRender = (m.wineStepMae == 0.0);
+        if (!didReanchor && m.maeRgb > 16.0 && (wineSkippedRender || m.wineStepMae > 5.0)) {
+          const double origWineStep = m.wineStepMae;
+          const double origNativeStep = m.nativeStepMae;
+          const unsigned maxLag = wineSkippedRender ? 3u : 2u;
+          double bestLagMae = m.maeRgb;
+          std::optional<FrameDiffMetrics> bestLagMetrics;
+          int bestLag = 0;
+          for (const auto &hist : nativeHistory) {
+            if (hist.w != vw || hist.h != vh || !sameCamera(hist.hdr, pkt.hdr))
+              continue;
+            if (pkt.hdr.renderedTick <= hist.hdr.renderedTick)
+              continue;
+            const unsigned lag = pkt.hdr.renderedTick - hist.hdr.renderedTick;
+            if (lag < 1u || lag > maxLag)
+              continue;
+            FrameDiffMetrics cand = computeFrameDiffMetrics(wineRgb, hist.rgb, vw, vh);
+            if (cand.maeRgb < bestLagMae) {
+              bestLagMae = cand.maeRgb;
+              bestLagMetrics = std::move(cand);
+              bestLag = static_cast<int>(lag);
+            }
+          }
+          const bool acceptLag =
+              bestLagMetrics.has_value() &&
+              (wineSkippedRender ? (bestLagMae < m.maeRgb)
+                                 : (bestLagMae < 10.0 && bestLagMae + 8.0 < m.maeRgb));
+          if (acceptLag) {
+            m = std::move(*bestLagMetrics);
+            m.wineStepMae = origWineStep;
+            m.nativeStepMae = origNativeStep;
+            wineLagTicks = bestLag;
+          }
+        }
+
         // A flicker spike is a sudden Native-only frame jump that diverges away from
-        // Wine (never a re-anchor frame, never a frame that closely matches Wine
-        // <= 8.0 MAE, and never a frame converging back toward Wine).
+        // Wine (never a re-anchor frame, never when Wine skipped rendering the tick,
+        // never a frame that closely matches Wine <= 8.0 MAE, and never a frame
+        // converging back toward Wine).
         const bool divergedFromWine =
             (m.maeRgb > 8.0) && ((m.maeRgb > prevMae + 2.0) || (m.maeRgb > 16.0));
-        if (!didReanchor && divergedFromWine &&
+        if (!didReanchor && !wineSkippedRender && divergedFromWine &&
             m.nativeStepMae > std::max(12.0, m.wineStepMae * 2.5 + 6.0)) {
-          const bool camMoved =
-              (prevHdr.column != pkt.hdr.column || prevHdr.row != pkt.hdr.row ||
-               prevHdr.tileZ != pkt.hdr.tileZ ||
-               prevHdr.offX != pkt.hdr.offX || prevHdr.offY != pkt.hdr.offY ||
-               prevHdr.cutLevel != pkt.hdr.cutLevel ||
-               prevHdr.view != pkt.hdr.view);
+          const bool camMoved = !sameCamera(prevHdr, pkt.hdr);
           // During SpeechBox transitions, Wine's Xvfb framebuffer can lag camera/roof
           // pans by 1 frame (wineStepMae ~ 0 while Native already follows the new camera).
           const bool speechPan =
@@ -1497,6 +1555,8 @@ int main(int argc, char **argv) try {
                  << ",\"outlier\":" << (isOutlier ? "true" : "false")
                  << ",\"renderMs\":" << std::setprecision(2) << renderMs
                  << ",\"diffMs\":" << diffMs;
+      if (wineLagTicks > 0)
+        metricsOut << ",\"wineLag\":" << wineLagTicks;
       if (!savedTrip.empty())
         metricsOut << ",\"triptych\":\"" << savedTrip << "\"";
       metricsOut << "}\n";
@@ -1521,6 +1581,14 @@ int main(int argc, char **argv) try {
                   << " wall=" << elapsedS << "s\n"
                   << std::flush;
       }
+
+      if (!nativeHistory.empty() &&
+          (nativeHistory.back().w != vw || nativeHistory.back().h != vh)) {
+        nativeHistory.clear();
+      }
+      nativeHistory.push_back(BufferedNativeFrame{nativeRgb, pkt.hdr, vw, vh});
+      while (nativeHistory.size() > 3u)
+        nativeHistory.pop_front();
 
       prevWineRgb.swap(wineRgb);
       prevNativeRgb.swap(nativeRgb);

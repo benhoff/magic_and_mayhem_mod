@@ -290,7 +290,11 @@ Pe32AiSpellEvalResult pe32AiFinalizeSpellEval(
     sc.spellManaCost = cast.spellManaCost;
     sc.castCount = cast.castCount;
     sc.spellPriorP = cast.spellPriorP;
-    sc.initialTotalWeight = res.totalWeight > 0.0 ? res.totalWeight : 1.0;
+    // Exact Chaos.exe 0x0040EC70 (AiScoreSpellCast) -> 0x0040EA00 (CombineFactor):
+    // preserve exact caller totalWeight (including 0.0 for empty-group Excalibur /
+    // Scythian Bow evaluations, where 0x40EA00 leaves score=0.0 so only the
+    // spellPriorP Bayes transform applies).
+    sc.initialTotalWeight = res.totalWeight;
     sc.initialScore = res.rawScore;
     sc.applyJitter = false;
     res.finalScore = pe32AiScoreSpellCast(sc, table);

@@ -505,7 +505,28 @@ ResolvedStand WizardTacticalContext::resolveSpellStand(
   const bool curSafe =
       minSelfSafetyRadius == 0u ||
       !withinRadius(wizard.ai.position, aimCell, minSelfSafetyRadius);
-  if (curOctDist <= rng * 2u && curSafe && (!requireClearShot || currentClearShot))
+  const bool requireThrowArc =
+      s.economy.originalRules && !requireClearShot &&
+      spell < profile.spellCfg.size() && profile.spellCfg[spell].loaded &&
+      profile.spellCfg[spell].lofType == 6u &&
+      targetSlot != v.actor;
+  auto hasClearThrowFrom = [&](m::Cell cell) -> bool {
+    if (!requireThrowArc)
+      return true;
+    // Exact Chaos.exe 0x00415100 -> 0x0040af00 -> 0x0057ca40 (LOF_THROWCAST):
+    // ground-targeted spells (cs::spellTargetsGround) pass target=nullptr and aim
+    // at aimCell center; creature-targeted spells pass targetSlot and aim at
+    // target.finePosition + target.aim (matching wizards_casting.cpp:122).
+    const std::optional<unsigned> tgtOpt =
+        (!cs::spellTargetsGround(spell) && targetSlot < c.world.creatures.size())
+            ? std::optional<unsigned>(targetSlot)
+            : std::nullopt;
+    return hasClearBallisticThrowArc(c, profile, v.actor, aimCell, spell,
+                                     tgtOpt, 0, std::nullopt, cell);
+  };
+  if (curOctDist <= rng * 2u && curSafe &&
+      (!requireClearShot || currentClearShot) &&
+      hasClearThrowFrom(wizard.ai.position))
     return {true, wizard.ai.position, 0};
 
   constexpr unsigned kMaxStandRadius = 5u;
@@ -535,7 +556,7 @@ ResolvedStand WizardTacticalContext::resolveSpellStand(
     if (minSelfSafetyRadius > 0u && withinRadius(cell, aimCell, minSelfSafetyRadius))
       return false;
     if (!requireClearShot)
-      return true;
+      return hasClearThrowFrom(cell);
     if (cell == wizard.ai.position)
       return currentClearShot;
     const int dir =
@@ -943,40 +964,42 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
   // Exact PE32 Kind-59 Mana Reserve (owner_campaign_mana.cpp / 0x0044B6D0):
   // Competes as a "conserve mana" baseline against non-emergency spell candidates
   // so low-mana wizards hold mana rather than dumping it on low-value casts.
-  if (ctx.best && v.maximumMana > 0u) {
-    const bool isEmergencySelfSave =
-        ctx.best->target == v.actor &&
-        (ctx.best->spell == 41u || ctx.best->spell == 55u || ctx.best->spell == 85u) &&
-        wizard.ai.health * 2u < wizard.ai.maximumHealth;
-    if (!isEmergencySelfSave) {
-      std::int32_t spriteReserve = 0;
-      for (const auto &item : wizard.inventory) {
-        if (item.available != 0 && item.count != 0 && item.kind == 19)
-          spriteReserve += std::int32_t(item.magnitude * item.count);
+  if (v.maximumMana > 0u) {
+    std::int32_t spriteReserve = 0;
+    for (const auto &item : wizard.inventory) {
+      if (item.available != 0 && item.count != 0 && item.kind == 19)
+        spriteReserve += std::int32_t(item.magnitude * item.count);
+    }
+    const unsigned summonCap =
+        v.spellbook.enabled ? v.spellbook.controlLimit : 4u;
+    game::Pe32AiManaReserveInput mri;
+    mri.manaFp8 = std::int32_t(ctx.s.admission.resource.at(v.actor));
+    mri.manaSpritesReserve = spriteReserve;
+    mri.maximumMana = std::int32_t(v.maximumMana);
+    mri.activeProducers = ctx.ownedManaGain / 33;
+    mri.producerRate = ctx.s.economy.originalRules
+                           ? 1
+                           : std::clamp<std::int32_t>(int(ctx.s.regenerationRate), 1, 4);
+    mri.pressured = ctx.wizardPressured;
+    mri.summonCount = std::int32_t(ctx.ownedCombatCount);
+    mri.summonLimit = std::int32_t(summonCap);
+    if (c.native.regionalDanger && ctx.owner >= 0 && ctx.owner < 8) {
+      const auto &st = c.native.regionalDanger->state;
+      mri.dangerTotal = std::int32_t(st.dangerTotals.at(unsigned(ctx.owner)));
+      mri.deductionTotal = std::int32_t(st.deductionTotals.at(unsigned(ctx.owner)));
+    }
+    const float reserveScore = float(game::pe32AiScoreManaReserve(mri));
+    if (ctx.best) {
+      const bool isEmergencySelfSave =
+          ctx.best->target == v.actor &&
+          (ctx.best->spell == 41u || ctx.best->spell == 55u || ctx.best->spell == 85u) &&
+          wizard.ai.health * 2u < wizard.ai.maximumHealth;
+      if (!isEmergencySelfSave) {
+        if (ctx.best->score <= reserveScore)
+          return std::nullopt;
+        if (ctx.runnerUp && ctx.runnerUp->score <= reserveScore)
+          ctx.runnerUp.reset();
       }
-      const unsigned summonCap =
-          v.spellbook.enabled ? v.spellbook.controlLimit : 4u;
-      game::Pe32AiManaReserveInput mri;
-      mri.manaFp8 = std::int32_t(ctx.s.admission.resource.at(v.actor));
-      mri.manaSpritesReserve = spriteReserve;
-      mri.maximumMana = std::int32_t(v.maximumMana);
-      mri.activeProducers = ctx.ownedManaGain / 33;
-      mri.producerRate = ctx.s.economy.originalRules
-                             ? 1
-                             : std::clamp<std::int32_t>(int(ctx.s.regenerationRate), 1, 4);
-      mri.pressured = ctx.wizardPressured;
-      mri.summonCount = std::int32_t(ctx.ownedCombatCount);
-      mri.summonLimit = std::int32_t(summonCap);
-      if (c.native.regionalDanger && ctx.owner >= 0 && ctx.owner < 8) {
-        const auto &st = c.native.regionalDanger->state;
-        mri.dangerTotal = std::int32_t(st.dangerTotals.at(unsigned(ctx.owner)));
-        mri.deductionTotal = std::int32_t(st.deductionTotals.at(unsigned(ctx.owner)));
-      }
-      const float reserveScore = float(game::pe32AiScoreManaReserve(mri));
-      if (ctx.best->score <= reserveScore)
-        return std::nullopt;
-      if (ctx.runnerUp && ctx.runnerUp->score <= reserveScore)
-        ctx.runnerUp.reset();
     }
   }
 

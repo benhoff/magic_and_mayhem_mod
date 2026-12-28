@@ -541,12 +541,12 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
     // Exact Chaos.exe 0x0044fbb0 (TaskKind42 Excalibur 83):
     // iterates strictly owned allies (0x0040f951: a.owner == caster.owner),
     // excluding existing overlay (0x51fef0 != 0) and Lucifer's Farewell (+0x78c != 0).
-    // When enemies are absent, Chaos.exe still evaluates each eligible owned ally
-    // (consuming 1 Brain 1 budget unit) with a neutral 0.0 score that loses to
-    // Kind 9/11/etc. strategic tasks.
+    // Even when enemies are absent, 0x0044fffe -> 0x00450014 still calls
+    // AiScoreSpellCast(0x53) with w=0.0, score=0.0 -> (p-1)/(p+1) = 0.0,
+    // which beats negative duplicate-summon scores and ManaReserve at high mana.
     if (a.ai.owner == ctx.owner && ctx.readyNow(83) && overlayMode == 0u &&
         am.status78c == 0u && !hasPendingTargetedSpell(s, 83, aid)) {
-      if (ctx.enemies.empty()) {
+      if (!s.economy.originalRules && ctx.enemies.empty()) {
         ctx.brainCostUnits += 1;
       } else if (const auto st = ctx.resolveSpellStand(83u, aid, a.ai.position, false, true, 0u, 50);
                  st.found) {
@@ -556,7 +556,9 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
             ctx.aiSlots);
         if (ev.admissible)
           ctx.consider(83u, aid, a.ai.position,
-                       WizardTacticalContext::biased(ev.finalScore, ctx.offPref),
+                       s.economy.originalRules
+                           ? float(ev.finalScore)
+                           : WizardTacticalContext::biased(ev.finalScore, ctx.offPref),
                        st.travelTicks, st.stand);
       }
     }
@@ -564,11 +566,11 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
     // Exact Chaos.exe 0x004502b0 (TaskKind43 Scythian Bow 78):
     // iterates strictly owned allies (0x0040f951: a.owner == caster.owner),
     // excludes overlay (0x51fef0 != 0) and +0x78c, and uses max(r93, r94, r95, r78)
-    // without global fallback when local opponents are empty; still consumes 1 Brain 1
-    // budget unit per eligible owned ally when enemies are absent (0x004506ec..0x00450710).
+    // without global fallback when local opponents are empty; 0x004506ec -> 0x00450702
+    // still calls AiScoreSpellCast(0x4e) with w=0.0, score=0.0 when enemies are absent.
     if (a.ai.owner == ctx.owner && ctx.readyNow(78) && overlayMode == 0u &&
         am.status78c == 0u && !hasPendingTargetedSpell(s, 78, aid)) {
-      if (ctx.enemies.empty()) {
+      if (!s.economy.originalRules && ctx.enemies.empty()) {
         ctx.brainCostUnits += 1;
       } else if (const auto st = ctx.resolveSpellStand(78u, aid, a.ai.position, false, true, 0u, 50);
                  st.found) {
@@ -588,7 +590,9 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
             ctx.aiSlots);
         if (ev.admissible)
           ctx.consider(78u, aid, a.ai.position,
-                       WizardTacticalContext::biased(ev.finalScore, ctx.defPref),
+                       s.economy.originalRules
+                           ? float(ev.finalScore)
+                           : WizardTacticalContext::biased(ev.finalScore, ctx.defPref),
                        st.travelTicks, st.stand);
       }
     }

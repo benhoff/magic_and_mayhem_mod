@@ -12,6 +12,10 @@ namespace mnm::encounter::detail {
 
 bool WizardFrame::execute(cs::NativeWizardController &v) {
   auto &p = *v.active;
+  // Exact Chaos.exe Kind-59 Mana Reserve Execute (0x0044a3d0: mov al, 1; ret 0xc):
+  // hold Brain 1 idle until v.active->expires (40 ticks) without casting or moving.
+  if (p.spell == 0u)
+    return true;
   auto &wizard = c.world.creatures.at(v.actor);
   auto restoreQueuedWizardOrder = [&]() {
     if (v.actor >= c.execution.size())

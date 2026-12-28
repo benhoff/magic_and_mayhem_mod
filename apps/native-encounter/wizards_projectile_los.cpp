@@ -712,7 +712,8 @@ bool hasClearBallisticThrowArc(const cs::Continuation &c, const Profile &profile
                                unsigned spell,
                                std::optional<unsigned> targetSlot,
                                int minSpeed,
-                               std::optional<cs::model::Cell> aimFineOverride) {
+                               std::optional<cs::model::Cell> aimFineOverride,
+                               std::optional<cs::model::Cell> standOverride) {
   if (source >= c.world.creatures.size())
     return false;
   const auto &a = c.world.creatures.at(source);
@@ -728,12 +729,19 @@ bool hasClearBallisticThrowArc(const cs::Continuation &c, const Profile &profile
     return m < 0 ? m + span : m;
   };
   const unsigned dir =
-      source < c.actions.motion.size() ? (c.actions.motion[source].direction & 7u) : 0u;
+      standOverride
+          ? unsigned(game::pe32AiCompassDirection8(aimCell.x - standOverride->x,
+                                                   aimCell.y - standOverride->y) &
+                     7)
+          : (source < c.actions.motion.size() ? (c.actions.motion[source].direction & 7u) : 0u);
   const m::Cell offset = profile.native.types.at(a.ai.type).muzzleOffsets.at(dir);
+  const std::int32_t baseFx = standOverride ? (standOverride->x * 32) : a.finePosition.x;
+  const std::int32_t baseFy = standOverride ? (standOverride->y * 32) : a.finePosition.y;
+  const std::int32_t baseFz = standOverride ? (standOverride->z * 16) : a.finePosition.z;
   const game::Pe32IntVec3 startSub{
-      wrapSub(a.finePosition.x + a.aimXY + offset.x, wSub),
-      wrapSub(a.finePosition.y + a.aimXY + offset.y, hSub),
-      a.finePosition.z + a.aimZ + offset.z};
+      wrapSub(baseFx + a.aimXY + offset.x, wSub),
+      wrapSub(baseFy + a.aimXY + offset.y, hSub),
+      baseFz + a.aimZ + offset.z};
   // Exact Chaos.exe 0x0057b9eb..0x0057ba26 & 0x0057be09..0x0057be98: when a target
   // creature is specified, CastSpell overwrites dst with target.finePosition +
   // target.aim, and unconditionally calls 0x004e1db0 (no selfCell bypass).
@@ -756,7 +764,8 @@ bool hasClearBallisticThrowArc(const cs::Continuation &c, const Profile &profile
                  : game::Pe32IntVec3{wrapSub(aimCell.x * 32 + 16, wSub),
                                      wrapSub(aimCell.y * 32 + 16, hSub),
                                      aimCell.z * 16 + 8});
-  if (targetSlot.has_value() && *targetSlot < c.world.creatures.size()) {
+  if (!aimFineOverride.has_value() && targetSlot.has_value() &&
+      *targetSlot < c.world.creatures.size()) {
     const auto &t = c.world.creatures.at(*targetSlot);
     if (living(t)) {
       targetSub = {

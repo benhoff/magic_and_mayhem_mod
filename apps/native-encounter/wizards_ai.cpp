@@ -355,6 +355,21 @@ void WizardFrame::selectFullTacticalWizardPlan(cs::NativeWizardController &v,
       queueStandWalkAndResume(v, p, life);
     p.score = std::clamp(p.score, -1.0f, 1.0f);
     installSelectedPlan(v, p, life, p.score, false);
+  } else if (s.economy.originalRules && v.maximumMana > 0u &&
+             !selWizard.block7c && selWizard.ai.owner >= 0 &&
+             selWizard.ai.owner < 8 &&
+             !c.world.human.at(unsigned(selWizard.ai.owner))) {
+    // Exact Chaos.exe Brain 1 Kind-59 Mana Reserve (0x0044a0a0..0x0044a3d0,
+    // vtable 0x005c550c): when no spell beats Kind 59 Mana Reserve, install the
+    // 40-tick (0x0044a3c0: mov eax, 0x28) conservation hold task on Brain 1.
+    cs::NativeWizardPlan hold;
+    hold.spell = 0u;
+    hold.target = v.actor;
+    hold.stand = selWizard.ai.position;
+    hold.aim = selWizard.ai.position;
+    hold.score = 0.0f;
+    hold.issued = true;
+    installSelectedPlan(v, hold, 40, hold.score, false);
   }
   finishWizardSelection(v);
 }
