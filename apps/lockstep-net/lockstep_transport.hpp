@@ -110,6 +110,9 @@ public:
     bool broadcastServerChat(std::string_view message);
     void setSpectatorChatMuted(bool muted) { spectatorChatMuted_ = muted; }
     bool isSpectatorChatMuted() const { return spectatorChatMuted_; }
+    void setRoomPassword(const QString& password) { roomPassword_ = password.trimmed(); }
+    const QString& roomPassword() const { return roomPassword_; }
+    bool isPasswordRequired() const { return !roomPassword_.isEmpty(); }
     std::optional<QHostAddress> peerAddress(std::uint8_t peerSlot) const;
     bool banAddress(const QHostAddress& address);
     bool unbanAddress(const QHostAddress& address);
@@ -256,6 +259,8 @@ private:
     std::map<std::uint8_t, std::string> spectatorNames_;
     std::set<std::uint8_t> liveSpectatorIds_;
     bool spectatorChatMuted_ = false;
+    QString roomPassword_;
+    std::set<QTcpSocket*> authenticatedTcpSockets_;
     std::set<QString> bannedIps_;
     std::optional<PendingSpectatorSync> activeSpectatorSync_;
     std::map<QTcpSocket*, std::uint8_t> tcpSocketSlots_;
@@ -286,6 +291,8 @@ public:
     bool isConnected() const;
 
     // Lobby / session control helpers (encode & transmit over Qt6::Network).
+    void setJoinPassword(const QString& password) { joinPassword_ = password.trimmed(); }
+    const QString& joinPassword() const { return joinPassword_; }
     bool sendSessionSetup(std::string_view peerName);
     bool sendSpectateSetup(std::string_view spectatorName);
     bool sendSessionControl(std::string_view text);
@@ -442,6 +449,7 @@ private:
     bool reconnectingMidGame_ = false;
     bool spectatorMode_ = false;
     std::uint8_t spectatorId_ = 0;
+    QString joinPassword_;
     IncomingSnapshotBuffer incomingSnapshot_;
     std::optional<PendingReconnectSnapshot> pendingReconnectSnapshot_;
 };

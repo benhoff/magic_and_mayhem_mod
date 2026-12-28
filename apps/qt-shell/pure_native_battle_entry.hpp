@@ -193,6 +193,8 @@ struct SavedReplaySummary {
   std::size_t checkpointCount = 0;
   std::uint32_t outcome = 0; // 0=inProgress, 1=victory, 2=defeat, 3=draw
   std::string recordedUtc;
+  std::uint64_t fileSizeBytes = 0;
+  std::string playersSummary;
 };
 
 std::vector<SavedReplaySummary> scanSavedBattleReplays(const std::filesystem::path &replaysDir);
@@ -217,6 +219,14 @@ std::uint32_t embeddedPureNativeBattleTick(const QWidget *battleWidget);
 QString embeddedPureNativeBattleNetworkHudText(const QWidget *battleWidget);
 QString embeddedPureNativeBattleChatLogText(const QWidget *battleWidget);
 void cycleEmbeddedPureNativeBattlePerspectiveForTests(QWidget *battleWidget);
+void setEmbeddedPureNativeBattlePerspectiveForTests(QWidget *battleWidget,
+                                                    std::optional<int> owner,
+                                                    bool revealAllFow);
+std::optional<int> embeddedPureNativeBattleObserverOwner(const QWidget *battleWidget);
+bool embeddedPureNativeBattleRevealAllFow(const QWidget *battleWidget);
+QString embeddedPureNativeBattleObserverScoreboardText(const QWidget *battleWidget);
+void setEmbeddedPureNativeBattleObserverScoreboardVisibleForTests(QWidget *battleWidget,
+                                                                  bool visible);
 std::size_t embeddedPureNativeBattleMinimapPingCount(const QWidget *battleWidget);
 bool triggerEmbeddedPureNativeBattleAllyPingForTests(QWidget *battleWidget, int x, int y, int z);
 bool sendEmbeddedPureNativeBattleChatForTests(QWidget *battleWidget, const QString &text,

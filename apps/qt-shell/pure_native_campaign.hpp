@@ -223,6 +223,7 @@ public:
     return lastSavedCheckpointPath_;
   }
   QListWidget *replayBrowserListWidget() const { return replayBrowserList_; }
+  QString replayBrowserDetailText() const;
   QListWidget *saveLibraryListWidget() const { return saveLibraryList_; }
   bool playCutsceneSequence(const QStringList &relativePaths,
                             const QString &title,
@@ -358,11 +359,13 @@ private:
   QSpinBox *mpCreatePortSpin_ = nullptr;
   QCheckBox *mpCreateUpnpCheck_ = nullptr;
   QLineEdit *mpCreateRelayEdit_ = nullptr;
+  QLineEdit *mpCreatePasswordEdit_ = nullptr;
   QWidget *mpJoinContainer_ = nullptr;
   MultiplayerSetupWidget *mpJoinSetup_ = nullptr;
   QLineEdit *mpJoinHostEdit_ = nullptr;
   QSpinBox *mpJoinPortSpin_ = nullptr;
   QLineEdit *mpJoinRoomCodeEdit_ = nullptr;
+  QLineEdit *mpJoinPasswordEdit_ = nullptr;
   QPushButton *mpJoinSpectateButton_ = nullptr;
   MultiplayerLobbyWidget *mpHostLobby_ = nullptr;
   MultiplayerLobbyWidget *mpJoinLobby_ = nullptr;
@@ -424,9 +427,11 @@ private:
   QPushButton *musicToggleButton_ = nullptr;
   QWidget *replayBrowserPage_ = nullptr;
   QLineEdit *replayBrowserFilterEdit_ = nullptr;
+  QComboBox *replayBrowserTypeCombo_ = nullptr;
   QComboBox *replayBrowserOutcomeCombo_ = nullptr;
   QListWidget *replayBrowserList_ = nullptr;
   QLabel *replayBrowserStatus_ = nullptr;
+  QLabel *replayBrowserDetail_ = nullptr;
   QPushButton *replayBrowserWatchButton_ = nullptr;
   QPushButton *replayBrowserDeleteButton_ = nullptr;
   QWidget *saveLibraryPage_ = nullptr;

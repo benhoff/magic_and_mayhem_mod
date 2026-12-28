@@ -105,6 +105,16 @@ void PureNativeBattleWindow::beginReplayRecording() {
   }
   if (lockstepClient_ && status && !status->wizards.empty()) {
     playerCount = static_cast<std::uint8_t>(std::clamp<std::size_t>(status->wizards.size(), 1u, 8u));
+    std::string roster;
+    for (std::size_t i = 0; i < status->wizards.size(); ++i) {
+      if (i > 0)
+        roster += ", ";
+      const auto &w = status->wizards[i];
+      roster += w.name.empty() ? ("Wizard " + std::to_string(i + 1u)) : w.name;
+      if (!w.human)
+        roster += " (AI)";
+    }
+    meta["players"] = std::move(roster);
   }
   const std::uint32_t seed = session_->committed().seed;
   replay_.beginRecording(*session_, std::move(scenarioId), std::move(modeName), seed, playerCount,
@@ -560,15 +570,20 @@ void PureNativeBattleWindow::refreshReplayBar() {
       replayFowToggle_->setChecked(replayRevealAllFow_);
     if (replayFollowToggle_)
       replayFollowToggle_->setChecked(replayFollowCamera_);
+    if (replayScoreboardToggle_)
+      replayScoreboardToggle_->setChecked(observerScoreboardVisible_);
     updatingReplayObserverUi_ = false;
     if (replayVerifyLabel_) {
       replayVerifyLabel_->setText(QStringLiteral("LIVE SPECTATOR"));
       replayVerifyLabel_->setStyleSheet(QStringLiteral("color:#79c0ff; font-weight:700;"));
     }
+    refreshObserverScoreboard();
     return;
   }
-  if (!inReplay || !replay_.player())
+  if (!inReplay || !replay_.player()) {
+    refreshObserverScoreboard();
     return;
+  }
   const std::uint32_t cur = session_ ? session_->tick() : replay_.currentTick();
   const std::uint32_t fin = replay_.finalTick();
   const std::uint16_t hz = replay_.player()->header().tickRateHz;
@@ -618,7 +633,10 @@ void PureNativeBattleWindow::refreshReplayBar() {
     replayFowToggle_->setChecked(replayRevealAllFow_);
   if (replayFollowToggle_)
     replayFollowToggle_->setChecked(replayFollowCamera_);
+  if (replayScoreboardToggle_)
+    replayScoreboardToggle_->setChecked(observerScoreboardVisible_);
   updatingReplayObserverUi_ = false;
+  refreshObserverScoreboard();
   if (replayVerifyLabel_) {
     if (const auto &d = replay_.lastDesync()) {
       replayVerifyLabel_->setText(QStringLiteral("Desync @ t%1").arg(d->tick));

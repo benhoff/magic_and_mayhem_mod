@@ -258,6 +258,34 @@ void cycleEmbeddedPureNativeBattlePerspectiveForTests(QWidget *battleWidget) {
     w->cycleReplayPerspective();
 }
 
+void setEmbeddedPureNativeBattlePerspectiveForTests(QWidget *battleWidget,
+                                                    std::optional<int> owner,
+                                                    bool revealAllFow) {
+  if (auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget))
+    w->setReplayPerspective(owner, revealAllFow, true);
+}
+
+std::optional<int> embeddedPureNativeBattleObserverOwner(const QWidget *battleWidget) {
+  const auto *w = qobject_cast<const PureNativeBattleWindow *>(battleWidget);
+  return w ? w->replayObserverOwner() : std::nullopt;
+}
+
+bool embeddedPureNativeBattleRevealAllFow(const QWidget *battleWidget) {
+  const auto *w = qobject_cast<const PureNativeBattleWindow *>(battleWidget);
+  return w && w->replayRevealAllFow();
+}
+
+QString embeddedPureNativeBattleObserverScoreboardText(const QWidget *battleWidget) {
+  const auto *w = qobject_cast<const PureNativeBattleWindow *>(battleWidget);
+  return w ? w->observerScoreboardText() : QString{};
+}
+
+void setEmbeddedPureNativeBattleObserverScoreboardVisibleForTests(QWidget *battleWidget,
+                                                                  bool visible) {
+  if (auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget))
+    w->setObserverScoreboardVisible(visible);
+}
+
 std::size_t embeddedPureNativeBattleMinimapPingCount(const QWidget *battleWidget) {
   const auto *w = qobject_cast<const PureNativeBattleWindow *>(battleWidget);
   return (w && w->hud().minimap()) ? w->hud().minimap()->activePingCount() : 0u;

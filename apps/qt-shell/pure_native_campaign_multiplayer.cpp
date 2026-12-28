@@ -483,6 +483,7 @@ void PureNativeCampaignWindow::refreshMultiplayerLanBeacon() {
   info.protocolVersion = kMpLobbyProtocolVersion;
   info.sp1Balance = nativeOptions_.sp1Balance;
   info.dedicated = false;
+  info.passwordRequired = mpHostServer_->isPasswordRequired();
   info.inProgress = inBattle;
   info.rejoinableSlots = inBattle ? rejoinable : 0;
   info.spectatable = spectatable;
@@ -637,6 +638,15 @@ bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
     mpCreateRelayEdit_->setToolTip(
         QStringLiteral("Optional mnm-relay-server address to generate a room code for players behind strict NAT."));
     barLayout->addWidget(mpCreateRelayEdit_);
+    barLayout->addWidget(new QLabel(QStringLiteral("Password:"), bar));
+    mpCreatePasswordEdit_ = new QLineEdit(bar);
+    mpCreatePasswordEdit_->setObjectName(QStringLiteral("mpCreatePasswordEdit"));
+    mpCreatePasswordEdit_->setEchoMode(QLineEdit::Password);
+    mpCreatePasswordEdit_->setPlaceholderText(QStringLiteral("optional"));
+    mpCreatePasswordEdit_->setMaximumWidth(100);
+    mpCreatePasswordEdit_->setToolTip(
+        QStringLiteral("Optional room password required for guests and spectators to join."));
+    barLayout->addWidget(mpCreatePasswordEdit_);
     barLayout->addWidget(
         new QLabel(QStringLiteral("LAN: %1").arg(detectLanIpv4Address()), bar));
     barLayout->addStretch(1);
@@ -679,6 +689,9 @@ bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
                                            : req.gameName.trimmed();
               mpHostServer_->expectPeerSlot(1u, hostName.toStdString());
               mpHostServer_->setDynamicSlotRange(2u, 8u);
+              const QString hostPassword =
+                  mpCreatePasswordEdit_ ? mpCreatePasswordEdit_->text().trimmed() : QString{};
+              mpHostServer_->setRoomPassword(hostPassword);
 
               std::string netErr;
               if (!mpHostServer_->startListening(bindAddr, port, &netErr)) {
@@ -1078,6 +1091,7 @@ bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
               connect(mpPeerClient_.get(), &mnm::net::QtLockstepPeerClient::sessionStarted, this,
                       [this] { launchMultiplayerBattleFromLobby(); });
 
+              mpPeerClient_->setJoinPassword(hostPassword);
               std::string connErr;
               (void)mpPeerClient_->connectToHost(QHostAddress::LocalHost, boundPort, &connErr);
 
@@ -1210,6 +1224,15 @@ bool PureNativeCampaignWindow::openMultiplayerJoin(QString *error) {
     mpJoinRoomCodeEdit_->setToolTip(
         QStringLiteral("Enter a Host's NAT Relay room code (e.g. ABCD-1234) to connect without port forwarding."));
     barLayout->addWidget(mpJoinRoomCodeEdit_);
+    barLayout->addWidget(new QLabel(QStringLiteral("Password:"), bar));
+    mpJoinPasswordEdit_ = new QLineEdit(bar);
+    mpJoinPasswordEdit_->setObjectName(QStringLiteral("mpJoinPasswordEdit"));
+    mpJoinPasswordEdit_->setEchoMode(QLineEdit::Password);
+    mpJoinPasswordEdit_->setPlaceholderText(QStringLiteral("if locked"));
+    mpJoinPasswordEdit_->setMaximumWidth(95);
+    mpJoinPasswordEdit_->setToolTip(
+        QStringLiteral("Room password if the host or dedicated server is password-protected."));
+    barLayout->addWidget(mpJoinPasswordEdit_);
     auto *browseLanBtn = new QPushButton(QStringLiteral("Browse LAN..."), bar);
     browseLanBtn->setObjectName(QStringLiteral("mpJoinBrowseLanButton"));
     browseLanBtn->setStyleSheet(QStringLiteral(
@@ -1449,14 +1472,18 @@ void PureNativeCampaignWindow::startMultiplayerJoinConnection(const QString &gue
   mpJoinLobby_->setLobby(initLobby);
   mpStartLobby_ = initLobby;
 
-  auto startPeerClient = [this, guestName, spectate](const QHostAddress &targetAddr,
-                                                     std::uint16_t targetPort,
-                                                     mnm::net::LockstepNetMode mode) {
+  const QString joinPassword =
+      mpJoinPasswordEdit_ ? mpJoinPasswordEdit_->text().trimmed() : QString{};
+
+  auto startPeerClient = [this, guestName, spectate, joinPassword](const QHostAddress &targetAddr,
+                                                                   std::uint16_t targetPort,
+                                                                   mnm::net::LockstepNetMode mode) {
     mnm::game::Pe32NetworkConfig netCfg;
     netCfg.messageDelayFramesNet = 3;
     netCfg.messageDelayFramesLan = 3;
     mpPeerClient_ = std::make_unique<mnm::net::QtLockstepPeerClient>(
         0u, mode, mnm::game::Pe32LockstepTransport::TcpIp, netCfg, nullptr);
+    mpPeerClient_->setJoinPassword(joinPassword);
     connect(mpPeerClient_.get(), &mnm::net::QtLockstepPeerClient::connected, this,
             [this, guestName, spectate, targetAddr, targetPort] {
               if (!mpPeerClient_)

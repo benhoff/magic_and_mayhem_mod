@@ -240,6 +240,9 @@ public:
   void setReplayRevealAllFow(bool revealAll);
   void setReplayFollowCamera(bool follow);
   void cycleReplayPerspective();
+  void setObserverScoreboardVisible(bool visible);
+  bool isObserverScoreboardVisible() const { return observerScoreboardVisible_; }
+  QString observerScoreboardText() const;
   bool replayRevealAllFow() const { return replayRevealAllFow_; }
   bool replayFollowCamera() const { return replayFollowCamera_; }
   std::optional<int> replayObserverOwner() const { return replayObserverOwner_; }
@@ -349,6 +352,8 @@ private:
   void recordPresentedFrame(double frameMs);
   void refreshPerformanceHud();
   void layoutPerformanceHud();
+  void refreshObserverScoreboard();
+  void layoutObserverScoreboard();
   void layoutControlsOverlay();
   void refreshControlsOverlayMode();
   void refreshPausedOverlay();
@@ -529,6 +534,12 @@ private:
   QComboBox *replayPerspectiveCombo_ = nullptr;
   QPushButton *replayFowToggle_ = nullptr;
   QPushButton *replayFollowToggle_ = nullptr;
+  QPushButton *replayScoreboardToggle_ = nullptr;
+  QFrame *observerScoreboardOverlay_ = nullptr;
+  QVBoxLayout *observerScoreboardRowsLayout_ = nullptr;
+  std::vector<QPushButton *> observerScoreboardRows_;
+  bool observerScoreboardVisible_ = true;
+  QString lastObserverScoreboardText_;
   QLabel *replayVerifyLabel_ = nullptr;
   QPushButton *replayLoadButton_ = nullptr;
   bool updatingReplayScrubber_ = false;

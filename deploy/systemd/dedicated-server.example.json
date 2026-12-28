@@ -1,0 +1,22 @@
+{
+  "name": "Magic & Mayhem Dedicated",
+  "host": "0.0.0.0",
+  "port": 27960,
+  "max_players": 8,
+  "map_id": "celtic-forest",
+  "map_name": "Celtic Forest",
+  "ai": 0,
+  "teams": "ffa",
+  "sp1": false,
+  "seed": 2026,
+  "discovery_port": 27961,
+  "inactivity_ms": 15000,
+  "allow_spectators": true,
+  "upnp": false,
+  "password": "",
+  "bans_file": "/var/lib/mnm/bans.json",
+  "status_host": "127.0.0.1",
+  "status_port": 27965,
+  "relay": "",
+  "room_code": ""
+}

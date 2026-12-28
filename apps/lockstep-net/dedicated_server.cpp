@@ -1,14 +1,40 @@
 #include "dedicated_server.hpp"
 
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSaveFile>
+#include <QTcpSocket>
+#include <QTimer>
 
 #include <algorithm>
 
 namespace mnm::net {
 
 namespace {
+constexpr qsizetype kMaxStatusHttpRequestBytes = 4096;
+
+void parseRelayHostPort(const QString& spec, QString& outHost, std::uint16_t& outPort) {
+    const QString trimmed = spec.trimmed();
+    if (trimmed.isEmpty()) {
+        outHost.clear();
+        outPort = kDefaultRelayPort;
+        return;
+    }
+    const int colon = trimmed.lastIndexOf(QLatin1Char(':'));
+    if (colon > 0) {
+        outHost = trimmed.left(colon).trimmed();
+        const std::uint16_t rp = static_cast<std::uint16_t>(trimmed.mid(colon + 1).toUInt());
+        outPort = (rp != 0u) ? rp : kDefaultRelayPort;
+    } else {
+        outHost = trimmed;
+        outPort = kDefaultRelayPort;
+    }
+}
+
 int defaultPortraitForSlot(int slot) {
     static constexpr int kDefaults[8] = {0, 7, 4, 9, 2, 5, 6, 11};
     return kDefaults[std::clamp(slot, 0, 7)];
@@ -52,6 +78,144 @@ std::optional<std::array<int, 63>> decodeLoadoutCompact(const QJsonArray& pairs)
     return any ? std::optional<std::array<int, 63>>(table) : std::nullopt;
 }
 } // namespace
+
+bool loadDedicatedServerConfigFromJson(const QString& path,
+                                       DedicatedServerConfig& cfg,
+                                       QString* error) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        if (error) {
+            *error = QStringLiteral("Failed to open config '%1': %2")
+                         .arg(path, file.errorString());
+        }
+        return false;
+    }
+    const QByteArray raw = file.read(1024 * 1024);
+    QJsonParseError parseErr{};
+    const QJsonDocument doc = QJsonDocument::fromJson(raw, &parseErr);
+    if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
+        if (error) {
+            *error = QStringLiteral("Invalid JSON in '%1': %2")
+                         .arg(path, parseErr.errorString());
+        }
+        return false;
+    }
+    const QJsonObject obj = doc.object();
+    if (obj.contains(QStringLiteral("host"))) {
+        const QString h = obj.value(QStringLiteral("host")).toString().trimmed();
+        if (h.isEmpty() || h == QStringLiteral("0.0.0.0")) {
+            cfg.bindAddress = QHostAddress::AnyIPv4;
+        } else {
+            QHostAddress parsed(h);
+            if (!parsed.isNull()) {
+                cfg.bindAddress = parsed;
+            }
+        }
+    }
+    if (obj.contains(QStringLiteral("port"))) {
+        const int p = obj.value(QStringLiteral("port")).toInt(int(cfg.port));
+        if (p >= 0 && p <= 65535) {
+            cfg.port = static_cast<std::uint16_t>(p);
+        }
+    }
+    if (obj.contains(QStringLiteral("name"))) {
+        cfg.gameName = obj.value(QStringLiteral("name")).toString(cfg.gameName);
+    }
+    if (obj.contains(QStringLiteral("map_id"))) {
+        cfg.mapId = obj.value(QStringLiteral("map_id")).toString(cfg.mapId);
+    }
+    if (obj.contains(QStringLiteral("map_name"))) {
+        cfg.mapName = obj.value(QStringLiteral("map_name")).toString(cfg.mapName);
+    }
+    if (obj.contains(QStringLiteral("map_checksum"))) {
+        cfg.mapChecksum = obj.value(QStringLiteral("map_checksum")).toString().trimmed();
+    }
+    if (obj.contains(QStringLiteral("max_players"))) {
+        cfg.maxPlayers = static_cast<std::uint8_t>(
+            std::clamp(obj.value(QStringLiteral("max_players")).toInt(int(cfg.maxPlayers)), 2, 8));
+    }
+    if (obj.contains(QStringLiteral("ai"))) {
+        cfg.aiFillers = std::clamp(obj.value(QStringLiteral("ai")).toInt(cfg.aiFillers), 0, 7);
+    }
+    if (obj.contains(QStringLiteral("teams"))) {
+        const QJsonValue tv = obj.value(QStringLiteral("teams"));
+        if (tv.isString()) {
+            const QString t = tv.toString().trimmed().toLower();
+            cfg.teamMode = (t == QStringLiteral("teams") || t == QStringLiteral("2v2") ||
+                            t == QStringLiteral("4v4"))
+                               ? 1
+                               : 0;
+        } else {
+            cfg.teamMode = std::clamp(tv.toInt(cfg.teamMode), 0, 1);
+        }
+    }
+    if (obj.contains(QStringLiteral("sp1"))) {
+        cfg.sp1Balance = obj.value(QStringLiteral("sp1")).toBool(cfg.sp1Balance);
+    }
+    if (obj.contains(QStringLiteral("seed"))) {
+        const auto s = static_cast<std::uint32_t>(
+            std::max<qint64>(1, obj.value(QStringLiteral("seed")).toInteger(cfg.initialSeed)));
+        cfg.initialSeed = s;
+    }
+    if (obj.contains(QStringLiteral("discovery_port"))) {
+        const int dp = obj.value(QStringLiteral("discovery_port")).toInt(int(cfg.lanDiscoveryPort));
+        if (dp >= 0 && dp <= 65535) {
+            cfg.lanDiscoveryPort = static_cast<std::uint16_t>(dp);
+        }
+    }
+    if (obj.contains(QStringLiteral("inactivity_ms"))) {
+        cfg.inactivityTimeoutMs = static_cast<std::uint32_t>(std::max<qint64>(
+            0, obj.value(QStringLiteral("inactivity_ms")).toInteger(cfg.inactivityTimeoutMs)));
+    }
+    if (obj.contains(QStringLiteral("allow_spectators"))) {
+        cfg.allowSpectators = obj.value(QStringLiteral("allow_spectators")).toBool(cfg.allowSpectators);
+    }
+    if (obj.contains(QStringLiteral("upnp"))) {
+        cfg.enableUpnp = obj.value(QStringLiteral("upnp")).toBool(cfg.enableUpnp);
+    }
+    if (obj.contains(QStringLiteral("relay"))) {
+        parseRelayHostPort(obj.value(QStringLiteral("relay")).toString(), cfg.relayHost,
+                           cfg.relayPort);
+    }
+    if (obj.contains(QStringLiteral("relay_host"))) {
+        cfg.relayHost = obj.value(QStringLiteral("relay_host")).toString().trimmed();
+    }
+    if (obj.contains(QStringLiteral("relay_port"))) {
+        const int rp = obj.value(QStringLiteral("relay_port")).toInt(int(cfg.relayPort));
+        if (rp > 0 && rp <= 65535) {
+            cfg.relayPort = static_cast<std::uint16_t>(rp);
+        }
+    }
+    if (obj.contains(QStringLiteral("room_code"))) {
+        cfg.preferredRoomCode = obj.value(QStringLiteral("room_code")).toString().trimmed();
+    }
+    if (obj.contains(QStringLiteral("password"))) {
+        cfg.password = obj.value(QStringLiteral("password")).toString().trimmed();
+    }
+    if (obj.contains(QStringLiteral("bans_file"))) {
+        cfg.bansFilePath = obj.value(QStringLiteral("bans_file")).toString().trimmed();
+    }
+    if (obj.contains(QStringLiteral("status_port"))) {
+        const int sp = obj.value(QStringLiteral("status_port")).toInt(-1);
+        if (sp >= 0 && sp <= 65535) {
+            cfg.statusHttpPort = static_cast<std::uint16_t>(sp);
+        } else {
+            cfg.statusHttpPort.reset();
+        }
+    }
+    if (obj.contains(QStringLiteral("status_host"))) {
+        const QString sh = obj.value(QStringLiteral("status_host")).toString().trimmed();
+        if (sh == QStringLiteral("0.0.0.0")) {
+            cfg.statusHttpBindAddress = QHostAddress::AnyIPv4;
+        } else if (!sh.isEmpty()) {
+            QHostAddress parsed(sh);
+            if (!parsed.isNull()) {
+                cfg.statusHttpBindAddress = parsed;
+            }
+        }
+    }
+    return true;
+}
 
 QtDedicatedLobbyServer::QtDedicatedLobbyServer(DedicatedServerConfig config, QObject* parent)
     : QObject(parent),
@@ -129,8 +293,30 @@ bool QtDedicatedLobbyServer::start(std::string* error) {
     server_.setDynamicSlotRange(1u, config_.maxPlayers);
     server_.setPeerInactivityTimeoutMs(config_.inactivityTimeoutMs);
     server_.setWanImpairment(config_.wanImpairment);
+    server_.setRoomPassword(config_.password);
+    if (!config_.bansFilePath.trimmed().isEmpty()) {
+        (void)loadBansFromFile();
+    }
     if (!server_.startListening(config_.bindAddress, config_.port, error)) {
         return false;
+    }
+    uptimeClock_.start();
+
+    if (config_.statusHttpPort.has_value()) {
+        statusHttpServer_ = std::make_unique<QTcpServer>(this);
+        connect(statusHttpServer_.get(), &QTcpServer::newConnection, this,
+                &QtDedicatedLobbyServer::onStatusHttpNewConnection);
+        if (!statusHttpServer_->listen(config_.statusHttpBindAddress, *config_.statusHttpPort)) {
+            Q_EMIT logMessage(QStringLiteral("HTTP status endpoint unavailable on %1:%2: %3")
+                                  .arg(config_.statusHttpBindAddress.toString())
+                                  .arg(*config_.statusHttpPort)
+                                  .arg(statusHttpServer_->errorString()));
+            statusHttpServer_.reset();
+        } else {
+            Q_EMIT logMessage(QStringLiteral("HTTP status endpoint listening on http://%1:%2/status")
+                                  .arg(statusHttpServer_->serverAddress().toString())
+                                  .arg(statusHttpServer_->serverPort()));
+        }
     }
 
     if (config_.lanDiscoveryPort != 0u) {
@@ -166,6 +352,18 @@ bool QtDedicatedLobbyServer::start(std::string* error) {
 }
 
 void QtDedicatedLobbyServer::stop() {
+    if (statusHttpServer_) {
+        statusHttpServer_->close();
+        statusHttpServer_.reset();
+    }
+    for (auto& [sock, _] : statusHttpBuffers_) {
+        if (sock) {
+            sock->disconnect(this);
+            sock->close();
+            sock->deleteLater();
+        }
+    }
+    statusHttpBuffers_.clear();
     relayBridge_.stop();
     natMapper_.unmapAll();
     lanBeacon_.stop();
@@ -175,6 +373,240 @@ void QtDedicatedLobbyServer::stop() {
     for (auto& s : slots_) {
         s = SlotState{};
     }
+}
+
+std::uint16_t QtDedicatedLobbyServer::statusHttpPort() const {
+    return (statusHttpServer_ && statusHttpServer_->isListening()) ? statusHttpServer_->serverPort()
+                                                                   : 0u;
+}
+
+bool QtDedicatedLobbyServer::loadBansFromFile() {
+    const QString path = config_.bansFilePath.trimmed();
+    if (path.isEmpty()) {
+        return false;
+    }
+    QFile file(path);
+    if (!file.exists()) {
+        return true;
+    }
+    if (!file.open(QIODevice::ReadOnly)) {
+        Q_EMIT logMessage(
+            QStringLiteral("Failed to read bans file '%1': %2").arg(path, file.errorString()));
+        return false;
+    }
+    QJsonParseError err{};
+    const QJsonDocument doc = QJsonDocument::fromJson(file.read(512 * 1024), &err);
+    if (err.error != QJsonParseError::NoError) {
+        Q_EMIT logMessage(
+            QStringLiteral("Invalid JSON in bans file '%1': %2").arg(path, err.errorString()));
+        return false;
+    }
+    QJsonArray ips;
+    if (doc.isArray()) {
+        ips = doc.array();
+    } else if (doc.isObject()) {
+        ips = doc.object().value(QStringLiteral("banned_ips")).toArray();
+    }
+    int loaded = 0;
+    for (const QJsonValue& v : ips) {
+        const QHostAddress addr(v.toString().trimmed());
+        if (!addr.isNull() && server_.banAddress(addr)) {
+            ++loaded;
+        }
+    }
+    if (loaded > 0) {
+        Q_EMIT logMessage(QStringLiteral("Loaded %1 banned IP(s) from %2").arg(loaded).arg(path));
+    }
+    return true;
+}
+
+bool QtDedicatedLobbyServer::saveBansToFile() const {
+    const QString path = config_.bansFilePath.trimmed();
+    if (path.isEmpty()) {
+        return true;
+    }
+    const QFileInfo fi(path);
+    if (!fi.dir().exists()) {
+        (void)QDir().mkpath(fi.dir().absolutePath());
+    }
+    QJsonArray ips;
+    for (const QString& ip : server_.bannedAddresses()) {
+        ips.append(ip);
+    }
+    QJsonObject root;
+    root.insert(QStringLiteral("version"), 1);
+    root.insert(QStringLiteral("banned_ips"), ips);
+
+    QSaveFile out(path);
+    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        return false;
+    }
+    out.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+    return out.commit();
+}
+
+QJsonObject QtDedicatedLobbyServer::buildStatusJson() const {
+    QJsonObject obj;
+    obj.insert(QStringLiteral("name"), config_.gameName);
+    obj.insert(QStringLiteral("state"),
+               inMatch_ ? QStringLiteral("in_match") : QStringLiteral("lobby"));
+    obj.insert(QStringLiteral("port"), int(listenPort()));
+    obj.insert(QStringLiteral("udp_fast_path"), isHybridUdpListening());
+    obj.insert(QStringLiteral("protocol_version"), kDedicatedLobbyProtocolVersion);
+    obj.insert(QStringLiteral("map_id"), config_.mapId);
+    obj.insert(QStringLiteral("map_name"), config_.mapName);
+    obj.insert(QStringLiteral("seed"), qint64(seed_));
+    obj.insert(QStringLiteral("teams"),
+               config_.teamMode == 1 ? QStringLiteral("teams") : QStringLiteral("ffa"));
+    obj.insert(QStringLiteral("sp1_balance"), config_.sp1Balance);
+    obj.insert(QStringLiteral("password_required"), server_.isPasswordRequired());
+    obj.insert(QStringLiteral("spectators_allowed"), config_.allowSpectators);
+    obj.insert(QStringLiteral("spectator_chat_muted"), server_.isSpectatorChatMuted());
+    obj.insert(QStringLiteral("max_players"), int(config_.maxPlayers));
+    obj.insert(QStringLiteral("human_players"), connectedHumanCount());
+    obj.insert(QStringLiteral("ai_fillers"), config_.aiFillers);
+    obj.insert(QStringLiteral("spectator_count"), spectatorCount());
+    obj.insert(QStringLiteral("matches_started"), qint64(matchesStarted_));
+    obj.insert(QStringLiteral("uptime_s"),
+               uptimeClock_.isValid() ? qint64(uptimeClock_.elapsed() / 1000) : qint64(0));
+    obj.insert(QStringLiteral("relay_room_code"), relayBridge_.roomCode());
+
+    QJsonArray playersArr;
+    for (int i = 0; i < kDedicatedLobbyMaxSlots; ++i) {
+        const auto& sl = slots_[static_cast<std::size_t>(i)];
+        if (!sl.active) {
+            continue;
+        }
+        const auto slotNum = static_cast<std::uint8_t>(i + 1);
+        QJsonObject p;
+        p.insert(QStringLiteral("slot"), int(slotNum));
+        p.insert(QStringLiteral("name"), sl.name);
+        p.insert(QStringLiteral("human"), sl.human);
+        p.insert(QStringLiteral("team"), (sl.team % 2) + 1);
+        p.insert(QStringLiteral("ready"), sl.human && readyPeers_.count(slotNum) != 0u);
+        if (const auto rtt = server_.peerRttMs(slotNum); rtt.has_value()) {
+            p.insert(QStringLiteral("rtt_ms"), int(*rtt));
+        }
+        playersArr.append(p);
+    }
+    obj.insert(QStringLiteral("players"), playersArr);
+
+    QJsonArray specsArr;
+    for (const auto& [sid, spName] : server_.spectatorNames()) {
+        QJsonObject s;
+        s.insert(QStringLiteral("id"), int(sid));
+        s.insert(QStringLiteral("name"), spName);
+        specsArr.append(s);
+    }
+    obj.insert(QStringLiteral("spectators"), specsArr);
+
+    QJsonObject statsObj;
+    const auto& st = server_.stats();
+    statsObj.insert(QStringLiteral("rx_packets"), qint64(st.rxPackets));
+    statsObj.insert(QStringLiteral("tx_packets"), qint64(st.txPackets));
+    statsObj.insert(QStringLiteral("udp_tx_packets"), qint64(st.udpTxPackets));
+    statsObj.insert(QStringLiteral("tcp_tx_packets"), qint64(st.tcpTxPackets));
+    statsObj.insert(QStringLiteral("rejected_packets"), qint64(st.rejectedPackets));
+    obj.insert(QStringLiteral("stats"), statsObj);
+    return obj;
+}
+
+void QtDedicatedLobbyServer::onStatusHttpNewConnection() {
+    while (statusHttpServer_ && statusHttpServer_->hasPendingConnections()) {
+        QTcpSocket* sock = statusHttpServer_->nextPendingConnection();
+        if (!sock) {
+            continue;
+        }
+        statusHttpBuffers_[sock] = QByteArray{};
+        connect(sock, &QTcpSocket::readyRead, this, &QtDedicatedLobbyServer::onStatusHttpReadyRead);
+        connect(sock, &QTcpSocket::disconnected, this,
+                &QtDedicatedLobbyServer::onStatusHttpDisconnected);
+        QTimer::singleShot(3000, sock, [sock]() {
+            if (sock->state() == QAbstractSocket::ConnectedState) {
+                sock->disconnectFromHost();
+            }
+        });
+    }
+}
+
+void QtDedicatedLobbyServer::onStatusHttpReadyRead() {
+    auto* sock = qobject_cast<QTcpSocket*>(sender());
+    if (!sock) {
+        return;
+    }
+    auto it = statusHttpBuffers_.find(sock);
+    if (it == statusHttpBuffers_.end()) {
+        return;
+    }
+    const qsizetype remaining = kMaxStatusHttpRequestBytes - it->second.size();
+    if (remaining <= 0) {
+        sock->disconnectFromHost();
+        return;
+    }
+    it->second.append(sock->read(remaining));
+    const qsizetype headerEnd = it->second.indexOf("\r\n\r\n");
+    if (headerEnd < 0) {
+        if (it->second.size() >= kMaxStatusHttpRequestBytes) {
+            sock->disconnectFromHost();
+        }
+        return;
+    }
+    const QByteArray req = it->second.left(headerEnd);
+    statusHttpBuffers_.erase(it);
+    handleStatusHttpRequest(sock, req);
+}
+
+void QtDedicatedLobbyServer::onStatusHttpDisconnected() {
+    auto* sock = qobject_cast<QTcpSocket*>(sender());
+    if (!sock) {
+        return;
+    }
+    statusHttpBuffers_.erase(sock);
+    sock->deleteLater();
+}
+
+void QtDedicatedLobbyServer::handleStatusHttpRequest(QTcpSocket* sock,
+                                                     const QByteArray& rawRequest) {
+    if (!sock) {
+        return;
+    }
+    const qsizetype lineEnd = rawRequest.indexOf("\r\n");
+    const QByteArray firstLine = (lineEnd >= 0) ? rawRequest.left(lineEnd) : rawRequest;
+    const QList<QByteArray> tokens = firstLine.split(' ');
+    const QByteArray method = tokens.size() >= 1 ? tokens[0] : QByteArray{};
+    QByteArray target = tokens.size() >= 2 ? tokens[1] : QByteArray{"/"};
+    if (const qsizetype qPos = target.indexOf('?'); qPos >= 0) {
+        target = target.left(qPos);
+    }
+
+    QByteArray statusLine = "HTTP/1.1 200 OK";
+    QByteArray body;
+    if (method != "GET" && method != "HEAD") {
+        statusLine = "HTTP/1.1 405 Method Not Allowed";
+        body = R"({"error":"method_not_allowed"})";
+    } else if (target == "/health") {
+        body = R"({"ok":true})";
+    } else if (target == "/status" || target == "/") {
+        body = QJsonDocument(buildStatusJson()).toJson(QJsonDocument::Compact);
+    } else {
+        statusLine = "HTTP/1.1 404 Not Found";
+        body = R"({"error":"not_found"})";
+    }
+
+    QByteArray resp;
+    resp.reserve(body.size() + 192);
+    resp.append(statusLine);
+    resp.append("\r\nContent-Type: application/json; charset=utf-8\r\n");
+    resp.append("Cache-Control: no-store\r\n");
+    resp.append("Connection: close\r\nContent-Length: ");
+    resp.append(QByteArray::number(body.size()));
+    resp.append("\r\n\r\n");
+    if (method != "HEAD") {
+        resp.append(body);
+    }
+    sock->write(resp);
+    sock->flush();
+    sock->disconnectFromHost();
 }
 
 int QtDedicatedLobbyServer::connectedHumanCount() const {
@@ -239,6 +671,7 @@ void QtDedicatedLobbyServer::refreshLanBeacon() {
     info.protocolVersion = kDedicatedLobbyProtocolVersion;
     info.sp1Balance = config_.sp1Balance;
     info.dedicated = true;
+    info.passwordRequired = server_.isPasswordRequired();
     info.inProgress = inMatch_;
     info.rejoinableSlots = inMatch_ ? rejoinable : 0;
     info.spectatable = spectatable;
@@ -641,22 +1074,28 @@ QString QtDedicatedLobbyServer::executeAdminCommand(const QString& commandLine) 
     if (cmd == QStringLiteral("help") || cmd == QStringLiteral("?")) {
         return QStringLiteral(
             "Commands: status | kick <slot> [reason] | kickspec <id> [reason] | "
-            "ban <slot|ip> [reason] | unban <ip> | bans | map <id> [name] | "
-            "teams <ffa|teams> | ai <0..7> | say <msg> | rematch | "
+            "ban <slot|ip> [reason] | unban <ip> | bans | password <secret|clear> | "
+            "map <id> [name] | teams <ffa|teams> | ai <0..7> | say <msg> | rematch | "
             "mute-spectators <on|off> | quit");
     }
 
     if (cmd == QStringLiteral("status")) {
         QStringList lines;
-        lines << QStringLiteral("Server: '%1' | State: %2 | Port: %3 | Map: %4 (%5) | Seed: %6 | Teams: %7 | SpecMute: %8")
+        lines << QStringLiteral("Server: '%1' | State: %2 | Port: %3 | Map: %4 (%5) | Seed: %6 | Teams: %7 | Password: %8 | SpecMute: %9")
                      .arg(config_.gameName,
                           inMatch_ ? QStringLiteral("IN_MATCH") : QStringLiteral("LOBBY"))
                      .arg(listenPort())
                      .arg(config_.mapName, config_.mapId)
                      .arg(seed_)
                      .arg(config_.teamMode == 1 ? QStringLiteral("TwoTeams") : QStringLiteral("FFA"),
+                          server_.isPasswordRequired() ? QStringLiteral("ON") : QStringLiteral("OFF"),
                           server_.isSpectatorChatMuted() ? QStringLiteral("ON")
                                                          : QStringLiteral("OFF"));
+        if (statusHttpPort() != 0u) {
+            lines << QStringLiteral("HTTP Status: http://%1:%2/status")
+                         .arg(statusHttpServer_->serverAddress().toString())
+                         .arg(statusHttpPort());
+        }
         if (!relayBridge_.roomCode().isEmpty()) {
             lines << QStringLiteral("Relay Room Code: %1").arg(relayBridge_.roomCode());
         }
@@ -748,6 +1187,7 @@ QString QtDedicatedLobbyServer::executeAdminCommand(const QString& commandLine) 
                 return QStringLiteral("No connected player in slot %1").arg(slot);
             }
             (void)server_.banAddress(*addr);
+            (void)saveBansToFile();
             (void)server_.kickPeer(static_cast<std::uint8_t>(slot), reason.toStdString());
             Q_EMIT logMessage(
                 QStringLiteral("Admin banned slot %1 (%2)").arg(slot).arg(addr->toString()));
@@ -758,6 +1198,7 @@ QString QtDedicatedLobbyServer::executeAdminCommand(const QString& commandLine) 
             return QStringLiteral("Invalid slot or IP address '%1'").arg(target);
         }
         (void)server_.banAddress(parsed);
+        (void)saveBansToFile();
         // Kick any currently connected peers matching the banned IP.
         for (std::uint8_t s = 1u; s <= kDedicatedLobbyMaxSlots; ++s) {
             if (const auto pa = server_.peerAddress(s); pa && server_.isAddressBanned(*pa)) {
@@ -779,8 +1220,31 @@ QString QtDedicatedLobbyServer::executeAdminCommand(const QString& commandLine) 
         if (!server_.unbanAddress(parsed)) {
             return QStringLiteral("IP %1 was not banned").arg(parsed.toString());
         }
+        (void)saveBansToFile();
         Q_EMIT logMessage(QStringLiteral("Admin unbanned IP %1").arg(parsed.toString()));
         return QStringLiteral("Unbanned IP %1").arg(parsed.toString());
+    }
+
+    if (cmd == QStringLiteral("password")) {
+        if (parts.size() < 2) {
+            return QStringLiteral("Password is currently %1 (usage: password <secret|clear>)")
+                .arg(server_.isPasswordRequired() ? QStringLiteral("SET") : QStringLiteral("NONE"));
+        }
+        const QString arg = parts.mid(1).join(QLatin1Char(' ')).trimmed();
+        if (arg.compare(QStringLiteral("clear"), Qt::CaseInsensitive) == 0 ||
+            arg.compare(QStringLiteral("off"), Qt::CaseInsensitive) == 0 ||
+            arg.compare(QStringLiteral("none"), Qt::CaseInsensitive) == 0) {
+            config_.password.clear();
+            server_.setRoomPassword(QString{});
+            refreshLanBeacon();
+            Q_EMIT logMessage(QStringLiteral("Admin cleared room password"));
+            return QStringLiteral("Room password cleared");
+        }
+        config_.password = arg;
+        server_.setRoomPassword(arg);
+        refreshLanBeacon();
+        Q_EMIT logMessage(QStringLiteral("Admin updated room password"));
+        return QStringLiteral("Room password updated");
     }
 
     if (cmd == QStringLiteral("bans")) {

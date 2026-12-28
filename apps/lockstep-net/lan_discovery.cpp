@@ -25,6 +25,7 @@ QHostAddress normalizeSenderIpv4(const QHostAddress& raw) {
 
 QString LanDiscoveredGame::displayLabel() const {
     const QString tag = dedicated ? QStringLiteral(" [Dedicated]") : QString{};
+    const QString lockTag = passwordRequired ? QStringLiteral(" [Locked]") : QString{};
     const QString sp1Tag = sp1Balance ? QStringLiteral(" [SP1]") : QString{};
     const QString statusTag =
         inProgress
@@ -39,8 +40,8 @@ QString LanDiscoveredGame::displayLabel() const {
         mapName.isEmpty() ? QStringLiteral("Arena") : mapName;
     const QString hostStr = hostAddress.isNull() ? QStringLiteral("127.0.0.1")
                                                  : hostAddress.toString();
-    return QStringLiteral("%1%2%3%4 — %5 (%6/%7) @ %8:%9")
-        .arg(gameName.isEmpty() ? QStringLiteral("Native Arena") : gameName, tag, sp1Tag,
+    return QStringLiteral("%1%2%3%4%5 — %6 (%7/%8) @ %9:%10")
+        .arg(gameName.isEmpty() ? QStringLiteral("Native Arena") : gameName, tag, lockTag, sp1Tag,
              statusTag, mapPart)
         .arg(currentPlayers)
         .arg(maxPlayers)
@@ -118,6 +119,9 @@ QByteArray QtLanDiscoveryBroadcaster::encodeBeaconDatagram() const {
     obj.insert(QStringLiteral("pv"), info_.protocolVersion);
     obj.insert(QStringLiteral("sp1"), info_.sp1Balance);
     obj.insert(QStringLiteral("ded"), info_.dedicated);
+    if (info_.passwordRequired) {
+        obj.insert(QStringLiteral("pw"), true);
+    }
     if (info_.inProgress) {
         obj.insert(QStringLiteral("ip"), true);
         obj.insert(QStringLiteral("rj"), info_.rejoinableSlots);
@@ -292,6 +296,7 @@ void QtLanDiscoveryBrowser::onReadyRead() {
         g.protocolVersion = obj.value(QStringLiteral("pv")).toInt(3);
         g.sp1Balance = obj.value(QStringLiteral("sp1")).toBool(false);
         g.dedicated = obj.value(QStringLiteral("ded")).toBool(false);
+        g.passwordRequired = obj.value(QStringLiteral("pw")).toBool(false);
         g.inProgress = obj.value(QStringLiteral("ip")).toBool(false);
         g.spectatable = obj.value(QStringLiteral("sp")).toBool(false);
         g.rejoinableSlots = std::clamp(obj.value(QStringLiteral("rj")).toInt(0), 0, 8);
@@ -308,6 +313,7 @@ void QtLanDiscoveryBrowser::onReadyRead() {
                  prev.gameName != g.gameName || prev.mapName != g.mapName ||
                  prev.currentPlayers != g.currentPlayers || prev.maxPlayers != g.maxPlayers ||
                  prev.sp1Balance != g.sp1Balance || prev.dedicated != g.dedicated ||
+                 prev.passwordRequired != g.passwordRequired ||
                  prev.inProgress != g.inProgress || prev.spectatable != g.spectatable ||
                  prev.rejoinableSlots != g.rejoinableSlots);
             it->second = std::move(g);

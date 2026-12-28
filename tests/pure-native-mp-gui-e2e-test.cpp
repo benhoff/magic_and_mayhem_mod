@@ -317,7 +317,29 @@ int main(int argc, char **argv) {
                          .contains(QStringLiteral("SPECTATING"));
             }),
             "Spectator downloaded live EncounterScene snapshot and synced to tick 22");
+    // 6a. Live Observer Scoreboard HUD & POV switching (All -> P1 -> P2 -> All + toggle).
+    const QString obsBoardAll =
+        embeddedPureNativeBattleObserverScoreboardText(spectator.battleWindow());
+    require(obsBoardAll.contains(QStringLiteral("AliceHost")) &&
+                obsBoardAll.contains(QStringLiteral("BobGuest")) &&
+                obsBoardAll.contains(QStringLiteral("HP ")),
+            "Live Spectator Observer Scoreboard shows both wizards with live HP/MP stats");
     cycleEmbeddedPureNativeBattlePerspectiveForTests(spectator.battleWindow());
+    require(embeddedPureNativeBattleObserverOwner(spectator.battleWindow()) == std::optional<int>(0) &&
+                embeddedPureNativeBattleObserverScoreboardText(spectator.battleWindow())
+                    .contains(QStringLiteral("[POV] P1")),
+            "Spectator cycled POV to P1 and scoreboard highlighted [POV] P1");
+    setEmbeddedPureNativeBattlePerspectiveForTests(spectator.battleWindow(), 1, true);
+    require(embeddedPureNativeBattleObserverOwner(spectator.battleWindow()) == std::optional<int>(1) &&
+                embeddedPureNativeBattleRevealAllFow(spectator.battleWindow()) &&
+                embeddedPureNativeBattleObserverScoreboardText(spectator.battleWindow())
+                    .contains(QStringLiteral("[POV] P2")),
+            "Spectator switched POV directly to P2 with Reveal Map");
+    setEmbeddedPureNativeBattleObserverScoreboardVisibleForTests(spectator.battleWindow(), false);
+    require(embeddedPureNativeBattleObserverScoreboardText(spectator.battleWindow()).isEmpty(),
+            "Spectator toggled Observer Scoreboard off");
+    setEmbeddedPureNativeBattleObserverScoreboardVisibleForTests(spectator.battleWindow(), true);
+    setEmbeddedPureNativeBattlePerspectiveForTests(spectator.battleWindow(), std::nullopt, true);
 
     // 6b. Team Chat isolation + Allied Minimap Ping (Host is Team 1, Guest is Team 2, Spectator watches all).
     require(sendEmbeddedPureNativeBattleChatForTests(
@@ -412,8 +434,8 @@ int main(int argc, char **argv) {
               << embeddedPureNativeBattleTick(guest.battleWindow()) << "\n";
 
     // 8. Save recorded multiplayer replay -> Finish battle -> Scoreboard -> Rematch Lobby!
-    const std::filesystem::path mpReplayPath =
-        std::filesystem::path(hostSaveDir.path().toStdString()) / "mp-e2e-match.mnr";
+    std::filesystem::create_directories(host.replaysDir());
+    const std::filesystem::path mpReplayPath = host.replaysDir() / "mp-e2e-match.mnr";
     const std::size_t recordedInputs =
         embeddedPureNativeBattleRecordedReplayInputCount(host.battleWindow());
     require(recordedInputs >= 2u,
@@ -438,7 +460,24 @@ int main(int argc, char **argv) {
             "Guest automatically returned to MultiplayerLobby on Host rematch");
     std::cout << "  [8/9] Battle finished -> Scoreboard -> Rematch lobby verified!\n";
 
-    // 9. Deterministic Multiplayer Replay Playback & Final State Hash Verification!
+    // 9. In-Game Replay Browser (Multiplayer filter + Details) & Deterministic Playback!
+    require(host.openReplayBrowser(&err),
+            "Host opened in-game Replay Browser: " + err.toStdString());
+    require(host.currentScreen() == PureNativeCampaignWindow::Screen::Replays,
+            "Host transitioned to Replays browser screen");
+    auto *typeCombo = mustFind<QComboBox>(&host, "replayBrowserTypeCombo");
+    typeCombo->setCurrentIndex(2); // Multiplayer (2-8P)
+    auto *replayList = host.replayBrowserListWidget();
+    require(replayList != nullptr && replayList->count() >= 1,
+            "Replay Browser lists saved multiplayer replay under Multiplayer filter");
+    require(replayList->item(0)->text().contains(QStringLiteral("[2P MP]")),
+            "Replay Browser row displays [2P MP] badge");
+    const QString detail = host.replayBrowserDetailText();
+    require(detail.contains(QStringLiteral("AliceHost")) &&
+                detail.contains(QStringLiteral("BobGuest")) &&
+                detail.contains(QStringLiteral("KiB")),
+            "Replay Browser detail panel displays player roster & file metadata");
+
     require(host.watchReplay(mpReplayPath, &err),
             "Host opened saved multiplayer replay: " + err.toStdString());
     require(host.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
@@ -451,7 +490,7 @@ int main(int argc, char **argv) {
             "Multiplayer replay fast-forwarded to finalTick");
     require(isEmbeddedPureNativeBattleReplayFinalHashVerified(host.battleWindow()),
             "Multiplayer replay final state hash verified byte-identical!");
-    std::cout << "  [9/9] Multiplayer replay playback (" << recordedInputs
+    std::cout << "  [9/9] Replay Browser + Multiplayer replay playback (" << recordedInputs
               << " recorded lockstep cmds, " << endTick
               << " ticks) verified byte-identical final hash!\n";
     std::cout << "pure-native-mp-gui-e2e-test: ALL 9 END-TO-END GUI STAGES PASSED\n";

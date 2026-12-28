@@ -23,17 +23,30 @@ void PureNativeCampaignWindow::refreshReplayBrowserList() {
   applyReplayBrowserFilter();
 }
 
+QString PureNativeCampaignWindow::replayBrowserDetailText() const {
+  return replayBrowserDetail_ ? replayBrowserDetail_->text() : QString{};
+}
+
 void PureNativeCampaignWindow::applyReplayBrowserFilter() {
   if (!replayBrowserList_)
     return;
   const QString query =
       replayBrowserFilterEdit_ ? replayBrowserFilterEdit_->text().trimmed() : QString();
+  const int typeFilter =
+      replayBrowserTypeCombo_ ? replayBrowserTypeCombo_->currentIndex() : 0;
+  // typeFilter: 0=All, 1=Single-Player, 2=Multiplayer
   const int outcomeFilter =
       replayBrowserOutcomeCombo_ ? replayBrowserOutcomeCombo_->currentIndex() : 0;
   // outcomeFilter: 0=All, 1=Victory, 2=Defeat, 3=In Progress/Draw
 
   replayBrowserList_->clear();
-  for (const auto &s : savedReplays_) {
+  for (std::size_t idx = 0; idx < savedReplays_.size(); ++idx) {
+    const auto &s = savedReplays_[idx];
+    const bool isMp = (s.playerCount > 1u || s.mode == "multiplayer");
+    if (typeFilter == 1 && isMp)
+      continue;
+    if (typeFilter == 2 && !isMp)
+      continue;
     if (outcomeFilter == 1 && s.outcome != 1u)
       continue;
     if (outcomeFilter == 2 && s.outcome != 2u)
@@ -56,7 +69,10 @@ void PureNativeCampaignWindow::applyReplayBrowserFilter() {
     }
     const std::uint32_t hz = s.tickRateHz > 0 ? s.tickRateHz : 20u;
     const std::uint32_t sec = s.finalTick / hz;
-    const QString label = QStringLiteral("%1 • %2 • %3 • %4t (%5:%6) • seed %7 • %8 cmds")
+    const QString playersBadge =
+        isMp ? QStringLiteral("[%1P MP]").arg(s.playerCount) : QStringLiteral("[1P]");
+    const QString label = QStringLiteral("%1 %2 • %3 • %4 • %5t (%6:%7) • seed %8 • %9 cmds")
+                              .arg(playersBadge)
                               .arg(QString::fromStdString(s.scenarioId))
                               .arg(QString::fromStdString(s.mode))
                               .arg(QString::fromLatin1(outcomeStr))
@@ -66,12 +82,15 @@ void PureNativeCampaignWindow::applyReplayBrowserFilter() {
                               .arg(s.seed)
                               .arg(s.inputCount);
     const QString fname = QString::fromStdString(s.filename);
+    const QString roster = QString::fromStdString(s.playersSummary);
     if (!query.isEmpty() && !label.contains(query, Qt::CaseInsensitive) &&
-        !fname.contains(query, Qt::CaseInsensitive)) {
+        !fname.contains(query, Qt::CaseInsensitive) &&
+        !roster.contains(query, Qt::CaseInsensitive)) {
       continue;
     }
     auto *item = new QListWidgetItem(label, replayBrowserList_);
     item->setData(Qt::UserRole, QString::fromStdString(s.path.string()));
+    item->setData(Qt::UserRole + 1, qulonglong(idx));
     if (!s.recordedUtc.empty())
       item->setToolTip(QString::fromStdString(s.recordedUtc + " — " + s.filename));
   }
@@ -86,7 +105,7 @@ void PureNativeCampaignWindow::applyReplayBrowserFilter() {
       replayBrowserStatus_->setText(
           QStringLiteral("No saved replays found in %1 yet. Complete or save a battle to record one.")
               .arg(QString::fromStdString(replaysDir().string())));
-    } else if (!query.isEmpty() || outcomeFilter != 0) {
+    } else if (!query.isEmpty() || outcomeFilter != 0 || typeFilter != 0) {
       replayBrowserStatus_->setText(
           QStringLiteral("Showing %1 of %2 saved replay(s) in %3")
               .arg(replayBrowserList_->count())
@@ -97,6 +116,45 @@ void PureNativeCampaignWindow::applyReplayBrowserFilter() {
           QStringLiteral("%1 saved replay(s) in %2")
               .arg(savedReplays_.size())
               .arg(QString::fromStdString(replaysDir().string())));
+    }
+  }
+  if (replayBrowserDetail_) {
+    auto *cur = replayBrowserList_->currentItem();
+    if (!cur) {
+      replayBrowserDetail_->setText(
+          QStringLiteral("Select a replay to inspect map, players, duration, and file metadata."));
+    } else {
+      const auto idx = static_cast<std::size_t>(cur->data(Qt::UserRole + 1).toULongLong());
+      if (idx < savedReplays_.size()) {
+        const auto &s = savedReplays_[idx];
+        const std::uint32_t hz = s.tickRateHz > 0 ? s.tickRateHz : 20u;
+        const std::uint32_t sec = s.finalTick / hz;
+        const double kib = double(s.fileSizeBytes) / 1024.0;
+        const QString playersLine =
+            s.playersSummary.empty()
+                ? QStringLiteral("%1 wizard(s)").arg(s.playerCount)
+                : QStringLiteral("%1 (%2P)")
+                      .arg(QString::fromStdString(s.playersSummary))
+                      .arg(s.playerCount);
+        replayBrowserDetail_->setText(
+            QStringLiteral("File: %1 (%2 KiB)  •  Recorded: %3\n"
+                           "Map: %4  •  Mode: %5  •  Players: %6\n"
+                           "Duration: %7:%8 (%9 ticks @ %10 Hz)  •  Seed: %11  •  Commands: %12  •  Keyframes: %13")
+                .arg(QString::fromStdString(s.filename))
+                .arg(kib, 0, 'f', 1)
+                .arg(s.recordedUtc.empty() ? QStringLiteral("unknown")
+                                           : QString::fromStdString(s.recordedUtc))
+                .arg(QString::fromStdString(s.scenarioId))
+                .arg(QString::fromStdString(s.mode))
+                .arg(playersLine)
+                .arg(sec / 60u)
+                .arg(sec % 60u, 2, 10, QLatin1Char('0'))
+                .arg(s.finalTick)
+                .arg(hz)
+                .arg(s.seed)
+                .arg(s.inputCount)
+                .arg(s.checkpointCount));
+      }
     }
   }
 }
@@ -141,6 +199,17 @@ bool PureNativeCampaignWindow::openReplayBrowser(QString *error) {
     connect(replayBrowserFilterEdit_, &QLineEdit::textChanged, this,
             [this](const QString &) { applyReplayBrowserFilter(); });
     filterRow->addWidget(replayBrowserFilterEdit_, 1);
+    filterRow->addWidget(new QLabel(QStringLiteral("Match:"), replayBrowserPage_));
+    replayBrowserTypeCombo_ = new QComboBox(replayBrowserPage_);
+    replayBrowserTypeCombo_->setObjectName(QStringLiteral("replayBrowserTypeCombo"));
+    replayBrowserTypeCombo_->addItems({
+        QStringLiteral("All Replays"),
+        QStringLiteral("Single-Player (1P)"),
+        QStringLiteral("Multiplayer (2–8P)"),
+    });
+    connect(replayBrowserTypeCombo_, qOverload<int>(&QComboBox::currentIndexChanged), this,
+            [this](int) { applyReplayBrowserFilter(); });
+    filterRow->addWidget(replayBrowserTypeCombo_);
     filterRow->addWidget(new QLabel(QStringLiteral("Outcome:"), replayBrowserPage_));
     replayBrowserOutcomeCombo_ = new QComboBox(replayBrowserPage_);
     replayBrowserOutcomeCombo_->setObjectName(QStringLiteral("replayBrowserOutcomeCombo"));
@@ -162,6 +231,48 @@ bool PureNativeCampaignWindow::openReplayBrowser(QString *error) {
 
     replayBrowserList_ = new QListWidget(replayBrowserPage_);
     replayBrowserList_->setObjectName(QStringLiteral("replayBrowserList"));
+    connect(replayBrowserList_, &QListWidget::currentItemChanged, this,
+            [this](QListWidgetItem *cur, QListWidgetItem *) {
+              if (!replayBrowserDetail_)
+                return;
+              if (!cur) {
+                replayBrowserDetail_->setText(QStringLiteral(
+                    "Select a replay to inspect map, players, duration, and file metadata."));
+                return;
+              }
+              const auto idx =
+                  static_cast<std::size_t>(cur->data(Qt::UserRole + 1).toULongLong());
+              if (idx >= savedReplays_.size())
+                return;
+              const auto &s = savedReplays_[idx];
+              const std::uint32_t hz = s.tickRateHz > 0 ? s.tickRateHz : 20u;
+              const std::uint32_t sec = s.finalTick / hz;
+              const double kib = double(s.fileSizeBytes) / 1024.0;
+              const QString playersLine =
+                  s.playersSummary.empty()
+                      ? QStringLiteral("%1 wizard(s)").arg(s.playerCount)
+                      : QStringLiteral("%1 (%2P)")
+                            .arg(QString::fromStdString(s.playersSummary))
+                            .arg(s.playerCount);
+              replayBrowserDetail_->setText(
+                  QStringLiteral("File: %1 (%2 KiB)  •  Recorded: %3\n"
+                                 "Map: %4  •  Mode: %5  •  Players: %6\n"
+                                 "Duration: %7:%8 (%9 ticks @ %10 Hz)  •  Seed: %11  •  Commands: %12  •  Keyframes: %13")
+                      .arg(QString::fromStdString(s.filename))
+                      .arg(kib, 0, 'f', 1)
+                      .arg(s.recordedUtc.empty() ? QStringLiteral("unknown")
+                                                 : QString::fromStdString(s.recordedUtc))
+                      .arg(QString::fromStdString(s.scenarioId))
+                      .arg(QString::fromStdString(s.mode))
+                      .arg(playersLine)
+                      .arg(sec / 60u)
+                      .arg(sec % 60u, 2, 10, QLatin1Char('0'))
+                      .arg(s.finalTick)
+                      .arg(hz)
+                      .arg(s.seed)
+                      .arg(s.inputCount)
+                      .arg(s.checkpointCount));
+            });
     connect(replayBrowserList_, &QListWidget::itemDoubleClicked, this,
             [this](QListWidgetItem *item) {
               if (!item)
@@ -171,6 +282,14 @@ bool PureNativeCampaignWindow::openReplayBrowser(QString *error) {
                 statusBar()->showMessage(QStringLiteral("Replay open failed: %1").arg(err));
             });
     vbox->addWidget(replayBrowserList_, 1);
+
+    replayBrowserDetail_ = new QLabel(replayBrowserPage_);
+    replayBrowserDetail_->setObjectName(QStringLiteral("replayBrowserDetail"));
+    replayBrowserDetail_->setWordWrap(true);
+    replayBrowserDetail_->setStyleSheet(QStringLiteral(
+        "QLabel#replayBrowserDetail { background:#1c1712; border:1px solid #594932; "
+        "  border-radius:4px; padding:8px 10px; color:#e6d9ba; font-size:12px; }"));
+    vbox->addWidget(replayBrowserDetail_);
 
     auto *buttons = new QHBoxLayout;
     buttons->setSpacing(10);

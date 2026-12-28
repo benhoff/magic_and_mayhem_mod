@@ -183,6 +183,7 @@ bool QtLockstepHostServer::kickSpectator(std::uint8_t spectatorId, std::string_v
         activeSpectatorSync_.reset();
     }
     if (sock) {
+        authenticatedTcpSockets_.erase(sock);
         tcpSpectatorIds_.erase(sock);
         tcpRxBuffers_.erase(sock);
         sock->disconnect(this);
@@ -445,6 +446,7 @@ void QtLockstepHostServer::stop() {
     tcpSpectatorIds_.clear();
     spectatorNames_.clear();
     liveSpectatorIds_.clear();
+    authenticatedTcpSockets_.clear();
     activeSpectatorSync_.reset();
     udpPeers_.clear();
     peerLastSeenMs_.clear();
@@ -743,6 +745,7 @@ void QtLockstepHostServer::synthesizePeerDisconnect(std::uint8_t slot, bool time
         QTcpSocket* sock = tcpIt->second;
         tcpPeers_.erase(tcpIt);
         if (sock) {
+            authenticatedTcpSockets_.erase(sock);
             tcpSocketSlots_.erase(sock);
             tcpRxBuffers_.erase(sock);
             sock->disconnect(this);
@@ -835,6 +838,7 @@ void QtLockstepHostServer::onTcpClientDisconnected() {
     if (!sock) {
         return;
     }
+    authenticatedTcpSockets_.erase(sock);
     if (const auto spIt = tcpSpectatorIds_.find(sock); spIt != tcpSpectatorIds_.end()) {
         const std::uint8_t specId = spIt->second;
         tcpSpectatorIds_.erase(spIt);
@@ -906,6 +910,37 @@ void QtLockstepHostServer::handleIncomingPacket(const Pe32LockstepPacket& packet
                                                 QTcpSocket* tcpFrom) {
     Pe32LockstepPacket effectivePacket = packet;
     bool dynamicallyAssigned = false;
+
+    // Optional room password handshake ("AUTH:<password>") before join/spectate.
+    if (tcpFrom != nullptr &&
+        effectivePacket.opcode ==
+            static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientResendNotify) &&
+        effectivePacket.text.rfind("AUTH:", 0) == 0) {
+        if (roomPassword_.isEmpty() ||
+            effectivePacket.text.substr(5) == roomPassword_.toStdString()) {
+            authenticatedTcpSockets_.insert(tcpFrom);
+        } else {
+            ++stats_.rejectedPackets;
+            Q_EMIT packetRejected(QStringLiteral("incorrect room password"));
+            sendDirectRejectAndClose(std::nullopt, tcpFrom, "Incorrect room password");
+        }
+        return;
+    }
+
+    if (tcpFrom != nullptr && !roomPassword_.isEmpty() &&
+        authenticatedTcpSockets_.count(tcpFrom) == 0u) {
+        const bool isJoinAttempt =
+            effectivePacket.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::SessionSetup) ||
+            (effectivePacket.opcode ==
+                 static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientResendNotify) &&
+             effectivePacket.text.rfind("SPEC_JOIN:", 0) == 0);
+        if (isJoinAttempt) {
+            ++stats_.rejectedPackets;
+            Q_EMIT packetRejected(QStringLiteral("room password required"));
+            sendDirectRejectAndClose(std::nullopt, tcpFrom, "Room password required");
+            return;
+        }
+    }
 
     // Read-only Live Spectator join & snapshot-ack handling (never consumes a player slot).
     if (tcpFrom != nullptr) {
@@ -1832,6 +1867,15 @@ bool QtLockstepPeerClient::isConnected() const {
 }
 
 bool QtLockstepPeerClient::sendSessionSetup(std::string_view peerName) {
+    if (!joinPassword_.isEmpty() && mode_ != LockstepNetMode::Udp) {
+        Pe32LockstepPacket auth;
+        auth.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientResendNotify);
+        auth.senderSlot = 0;
+        auth.text = "AUTH:" + joinPassword_.toStdString();
+        if (!sendPacketOverTcp(auth)) {
+            return false;
+        }
+    }
     Pe32LockstepPacket pkt;
     pkt.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::SessionSetup);
     pkt.senderSlot = client_.peerSlot();
@@ -1846,6 +1890,15 @@ bool QtLockstepPeerClient::sendSessionSetup(std::string_view peerName) {
 bool QtLockstepPeerClient::sendSpectateSetup(std::string_view spectatorName) {
     if (!isConnected() || mode_ == LockstepNetMode::Udp) {
         return false;
+    }
+    if (!joinPassword_.isEmpty()) {
+        Pe32LockstepPacket auth;
+        auth.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientResendNotify);
+        auth.senderSlot = 0;
+        auth.text = "AUTH:" + joinPassword_.toStdString();
+        if (!sendPacketOverTcp(auth)) {
+            return false;
+        }
     }
     Pe32LockstepPacket pkt;
     pkt.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientResendNotify);

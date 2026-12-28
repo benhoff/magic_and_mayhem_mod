@@ -1,0 +1,48 @@
+[Unit]
+Description=Magic & Mayhem Native Dedicated Lockstep Server
+Documentation=https://github.com/magic-and-mayhem-mod
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+ConfigurationDirectory=mnm
+ConfigurationDirectoryMode=0750
+StateDirectory=mnm
+StateDirectoryMode=0750
+WorkingDirectory=/var/lib/mnm
+ExecStart=/usr/local/bin/mnm-dedicated-server \
+    --config /etc/mnm/dedicated-server.json \
+    --bans-file /var/lib/mnm/bans.json
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+KillSignal=SIGTERM
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=mnm-dedicated-server
+
+# Hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

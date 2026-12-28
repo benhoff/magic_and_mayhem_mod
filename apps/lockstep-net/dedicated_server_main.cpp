@@ -27,6 +27,7 @@ int main(int argc, char** argv) {
     parser.setApplicationDescription(
         "Magic & Mayhem standalone dedicated lobby & lockstep server (Hybrid TCP+UDP)");
     parser.addHelpOption();
+    parser.addOption({"config", "Load server defaults from JSON config file", "path", ""});
     parser.addOption({"host", "Bind IP address (default 0.0.0.0)", "ip", "0.0.0.0"});
     parser.addOption({"port", "TCP/UDP port (default 27960, 0 for ephemeral)", "port", "27960"});
     parser.addOption({"name", "Lobby game name", "name", "Magic & Mayhem Dedicated"});
@@ -42,6 +43,10 @@ int main(int argc, char** argv) {
     parser.addOption({"upnp", "Attempt automatic UPnP IGD / NAT-PMP port mapping"});
     parser.addOption({"relay", "Optional NAT relay server host[:port] (default port 27962)", "addr", ""});
     parser.addOption({"room-code", "Optional preferred room code when using --relay", "code", ""});
+    parser.addOption({"password", "Require a room password to join or spectate", "secret", ""});
+    parser.addOption({"bans-file", "Persistent JSON file for banned IP addresses", "path", ""});
+    parser.addOption({"status-port", "Enable HTTP/JSON status endpoint on port (0=ephemeral)", "port", ""});
+    parser.addOption({"status-host", "HTTP status endpoint bind IP (default 127.0.0.1)", "ip", "127.0.0.1"});
     parser.addOption({"wan-latency-ms", "Simulated WAN one-way latency ms", "ms", "0"});
     parser.addOption({"wan-jitter-ms", "Simulated WAN +/- jitter ms", "ms", "0"});
     parser.addOption({"wan-udp-loss-pct", "Simulated WAN UDP packet loss %", "pct", "0"});
@@ -51,42 +56,107 @@ int main(int argc, char** argv) {
     parser.process(app);
 
     mnm::net::DedicatedServerConfig cfg;
-    const QString hostStr = parser.value("host").trimmed();
-    if (hostStr == QStringLiteral("0.0.0.0") || hostStr.isEmpty()) {
-        cfg.bindAddress = QHostAddress::AnyIPv4;
-    } else {
-        QHostAddress parsed(hostStr);
-        cfg.bindAddress = parsed.isNull() ? QHostAddress::AnyIPv4 : parsed;
-    }
-    cfg.port = static_cast<std::uint16_t>(parser.value("port").toUInt());
-    cfg.gameName = parser.value("name");
-    cfg.mapId = parser.value("map-id");
-    cfg.mapName = parser.value("map-name");
-    cfg.maxPlayers = static_cast<std::uint8_t>(std::clamp(parser.value("max-players").toInt(), 2, 8));
-    cfg.aiFillers = std::clamp(parser.value("ai").toInt(), 0, 7);
-    const QString teamsLower = parser.value("teams").toLower();
-    cfg.teamMode = (teamsLower == QStringLiteral("2v2") || teamsLower == QStringLiteral("4v4") ||
-                    teamsLower == QStringLiteral("teams"))
-                       ? 1
-                       : 0;
-    cfg.sp1Balance = parser.isSet("sp1");
-    cfg.initialSeed = std::max<std::uint32_t>(1u, parser.value("seed").toUInt());
-    cfg.lanDiscoveryPort = static_cast<std::uint16_t>(parser.value("discovery-port").toUInt());
-    cfg.inactivityTimeoutMs = parser.value("inactivity-ms").toUInt();
-    cfg.enableUpnp = parser.isSet("upnp");
-    const QString relaySpec = parser.value("relay").trimmed();
-    if (!relaySpec.isEmpty()) {
-        const int colon = relaySpec.lastIndexOf(QLatin1Char(':'));
-        if (colon > 0) {
-            cfg.relayHost = relaySpec.left(colon).trimmed();
-            const std::uint16_t rp = static_cast<std::uint16_t>(relaySpec.mid(colon + 1).toUInt());
-            cfg.relayPort = (rp != 0u) ? rp : mnm::net::kDefaultRelayPort;
-        } else {
-            cfg.relayHost = relaySpec;
-            cfg.relayPort = mnm::net::kDefaultRelayPort;
+    const QString configPath = parser.value("config").trimmed();
+    if (!configPath.isEmpty()) {
+        QString cfgErr;
+        if (!mnm::net::loadDedicatedServerConfigFromJson(configPath, cfg, &cfgErr)) {
+            std::cerr << "Failed to load --config: " << cfgErr.toStdString() << "\n";
+            return 2;
         }
     }
-    cfg.preferredRoomCode = parser.value("room-code").trimmed();
+    if (parser.isSet("host")) {
+        const QString hostStr = parser.value("host").trimmed();
+        if (hostStr == QStringLiteral("0.0.0.0") || hostStr.isEmpty()) {
+            cfg.bindAddress = QHostAddress::AnyIPv4;
+        } else {
+            QHostAddress parsed(hostStr);
+            cfg.bindAddress = parsed.isNull() ? QHostAddress::AnyIPv4 : parsed;
+        }
+    }
+    if (parser.isSet("port")) {
+        cfg.port = static_cast<std::uint16_t>(parser.value("port").toUInt());
+    }
+    if (parser.isSet("name")) {
+        cfg.gameName = parser.value("name");
+    }
+    if (parser.isSet("map-id")) {
+        cfg.mapId = parser.value("map-id");
+    }
+    if (parser.isSet("map-name")) {
+        cfg.mapName = parser.value("map-name");
+    }
+    if (parser.isSet("max-players")) {
+        cfg.maxPlayers =
+            static_cast<std::uint8_t>(std::clamp(parser.value("max-players").toInt(), 2, 8));
+    }
+    if (parser.isSet("ai")) {
+        cfg.aiFillers = std::clamp(parser.value("ai").toInt(), 0, 7);
+    }
+    if (parser.isSet("teams")) {
+        const QString teamsLower = parser.value("teams").toLower();
+        cfg.teamMode = (teamsLower == QStringLiteral("2v2") ||
+                        teamsLower == QStringLiteral("4v4") ||
+                        teamsLower == QStringLiteral("teams"))
+                           ? 1
+                           : 0;
+    }
+    if (parser.isSet("sp1")) {
+        cfg.sp1Balance = true;
+    }
+    if (parser.isSet("seed")) {
+        cfg.initialSeed = std::max<std::uint32_t>(1u, parser.value("seed").toUInt());
+    }
+    if (parser.isSet("discovery-port")) {
+        cfg.lanDiscoveryPort = static_cast<std::uint16_t>(parser.value("discovery-port").toUInt());
+    }
+    if (parser.isSet("inactivity-ms")) {
+        cfg.inactivityTimeoutMs = parser.value("inactivity-ms").toUInt();
+    }
+    if (parser.isSet("upnp")) {
+        cfg.enableUpnp = true;
+    }
+    if (parser.isSet("relay")) {
+        const QString relaySpec = parser.value("relay").trimmed();
+        if (!relaySpec.isEmpty()) {
+            const int colon = relaySpec.lastIndexOf(QLatin1Char(':'));
+            if (colon > 0) {
+                cfg.relayHost = relaySpec.left(colon).trimmed();
+                const std::uint16_t rp =
+                    static_cast<std::uint16_t>(relaySpec.mid(colon + 1).toUInt());
+                cfg.relayPort = (rp != 0u) ? rp : mnm::net::kDefaultRelayPort;
+            } else {
+                cfg.relayHost = relaySpec;
+                cfg.relayPort = mnm::net::kDefaultRelayPort;
+            }
+        }
+    }
+    if (parser.isSet("room-code")) {
+        cfg.preferredRoomCode = parser.value("room-code").trimmed();
+    }
+    if (parser.isSet("password")) {
+        cfg.password = parser.value("password").trimmed();
+    }
+    if (parser.isSet("bans-file")) {
+        cfg.bansFilePath = parser.value("bans-file").trimmed();
+    }
+    if (parser.isSet("status-port")) {
+        bool ok = false;
+        const uint sp = parser.value("status-port").trimmed().toUInt(&ok);
+        if (ok && sp <= 65535u) {
+            cfg.statusHttpPort = static_cast<std::uint16_t>(sp);
+        }
+    }
+    if (parser.isSet("status-host")) {
+        const QString sh = parser.value("status-host").trimmed();
+        if (sh == QStringLiteral("0.0.0.0")) {
+            cfg.statusHttpBindAddress = QHostAddress::AnyIPv4;
+        } else {
+            QHostAddress parsed(sh);
+            if (!parsed.isNull()) {
+                cfg.statusHttpBindAddress = parsed;
+            }
+        }
+    }
 
     const std::uint32_t wanLat = parser.value("wan-latency-ms").toUInt();
     const std::uint32_t wanJit = parser.value("wan-jitter-ms").toUInt();
@@ -114,7 +184,8 @@ int main(int argc, char** argv) {
 
     std::cout << "READY port=" << server.listenPort()
               << " udp=" << (server.isHybridUdpListening() ? 1 : 0)
-              << " discovery=" << cfg.lanDiscoveryPort << std::endl;
+              << " discovery=" << cfg.lanDiscoveryPort
+              << " status_http=" << server.statusHttpPort() << std::endl;
 
 #if !defined(_WIN32)
     std::unique_ptr<QSocketNotifier> stdinNotifier;

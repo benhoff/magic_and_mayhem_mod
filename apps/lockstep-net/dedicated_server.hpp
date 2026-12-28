@@ -5,12 +5,16 @@
 #include "nat_port_mapper.hpp"
 #include "relay_server.hpp"
 
+#include <QElapsedTimer>
 #include <QHostAddress>
+#include <QJsonObject>
 #include <QObject>
 #include <QString>
+#include <QTcpServer>
 
 #include <array>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -40,10 +44,19 @@ struct DedicatedServerConfig {
     QString relayHost;
     std::uint16_t relayPort = kDefaultRelayPort;
     QString preferredRoomCode;
+    QString password;
+    QString bansFilePath;
+    std::optional<std::uint16_t> statusHttpPort; // nullopt=disabled, 0=ephemeral, >0=exact port
+    QHostAddress statusHttpBindAddress = QHostAddress::LocalHost;
     LockstepNetMode netMode = LockstepNetMode::Hybrid;
     LockstepWanImpairmentConfig wanImpairment{};
     std::array<int, 13> ruleValues{150, 400, 8, 30, 3, 3, 3, 0, 1, 4, 5, 5, 12};
 };
+
+// Loads dedicated-server settings from a JSON file into `cfg` (preserving unset defaults).
+bool loadDedicatedServerConfigFromJson(const QString& path,
+                                       DedicatedServerConfig& cfg,
+                                       QString* error = nullptr);
 
 // Persistent headless authoritative lobby + lockstep server compatible with
 // mnm-native GUI clients ("Join Multiplayer Game") and headless peers.
@@ -60,6 +73,7 @@ public:
 
     bool isListening() const { return server_.isListening(); }
     std::uint16_t listenPort() const { return server_.listenPort(); }
+    std::uint16_t statusHttpPort() const;
     bool isHybridUdpListening() const { return server_.isHybridUdpListening(); }
     std::uint32_t currentSeed() const { return seed_; }
     std::uint64_t matchesStarted() const { return matchesStarted_; }
@@ -68,6 +82,7 @@ public:
     int spectatorCount() const { return server_.spectatorCount(); }
     const QString& relayRoomCode() const { return relayBridge_.roomCode(); }
     const NatPortMapResult& natPortMapResult() const { return natMapper_.result(); }
+    QJsonObject buildStatusJson() const;
     QString executeAdminCommand(const QString& commandLine);
 
     void setWanImpairment(const LockstepWanImpairmentConfig& wan) {
@@ -100,6 +115,9 @@ private Q_SLOTS:
     void onSpectatorDisconnected(quint8 spectatorId);
     void onAboutToStartSession();
     void onSessionStarted();
+    void onStatusHttpNewConnection();
+    void onStatusHttpReadyRead();
+    void onStatusHttpDisconnected();
 
 private:
     struct SlotState {
@@ -123,12 +141,18 @@ private:
     void broadcastLoadout(int slotIdx);
     void refreshLanBeacon();
     void resetLobbyForNextMatch(bool notifyPeers);
+    bool loadBansFromFile();
+    bool saveBansToFile() const;
+    void handleStatusHttpRequest(QTcpSocket* sock, const QByteArray& rawRequest);
 
     DedicatedServerConfig config_;
     QtLockstepHostServer server_;
     QtLanDiscoveryBroadcaster lanBeacon_;
     QtNatPortMapper natMapper_;
     QtRelayHostBridge relayBridge_;
+    std::unique_ptr<QTcpServer> statusHttpServer_;
+    std::map<QTcpSocket*, QByteArray> statusHttpBuffers_;
+    QElapsedTimer uptimeClock_;
     std::array<SlotState, kDedicatedLobbyMaxSlots> slots_{};
     std::set<std::uint8_t> readyPeers_;
     std::uint32_t seed_ = 2026u;

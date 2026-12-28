@@ -9,10 +9,13 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QEventLoop>
+#include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <QUdpSocket>
 
@@ -2603,6 +2606,181 @@ void testDedicatedAdminConsoleBanAndSpectatorModeration() {
     std::cout << "  [Admin & Moderation] PASS: console cmds, guest team toggle, spec mute/kick, IP ban/unban\n";
 }
 
+QByteArray httpGetSync(std::uint16_t port, const QByteArray& path) {
+    QTcpSocket sock;
+    sock.connectToHost(QHostAddress::LocalHost, port);
+    QByteArray resp;
+    bool done = false;
+    QObject::connect(&sock, &QTcpSocket::connected, [&]() {
+        sock.write("GET " + path + " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+        sock.flush();
+    });
+    QObject::connect(&sock, &QTcpSocket::readyRead, [&]() { resp.append(sock.readAll()); });
+    QObject::connect(&sock, &QTcpSocket::disconnected, [&]() { done = true; });
+    (void)waitUntil([&]() { return done; }, 3000);
+    resp.append(sock.readAll());
+    return resp;
+}
+
+void testDedicatedConfigPersistencePasswordAndHttpStatus() {
+    QTemporaryDir tmp;
+    require(tmp.isValid(), "temp dir valid for dedicated config/bans test");
+    const QString cfgPath = tmp.filePath(QStringLiteral("dedicated-server.json"));
+    const QString bansPath = tmp.filePath(QStringLiteral("state/bans.json"));
+
+    QFile cfgFile(cfgPath);
+    require(cfgFile.open(QIODevice::WriteOnly | QIODevice::Truncate), "write dedicated config json");
+    cfgFile.write(QByteArrayLiteral(R"({
+      "name": "Ops Arena",
+      "host": "127.0.0.1",
+      "port": 0,
+      "max_players": 4,
+      "map_id": "greek-isles",
+      "map_name": "Greek Isles",
+      "ai": 1,
+      "teams": "teams",
+      "sp1": true,
+      "seed": 777,
+      "discovery_port": 0,
+      "password": "open-sesame",
+      "status_host": "127.0.0.1",
+      "status_port": 0
+    })"));
+    cfgFile.close();
+
+    DedicatedServerConfig dcfg;
+    QString cfgErr;
+    require(loadDedicatedServerConfigFromJson(cfgPath, dcfg, &cfgErr),
+            "loadDedicatedServerConfigFromJson succeeded: " + cfgErr.toStdString());
+    require(dcfg.gameName == QStringLiteral("Ops Arena"), "json name parsed");
+    require(dcfg.mapId == QStringLiteral("greek-isles") &&
+                dcfg.mapName == QStringLiteral("Greek Isles"),
+            "json map parsed");
+    require(dcfg.maxPlayers == 4u && dcfg.aiFillers == 1 && dcfg.teamMode == 1 && dcfg.sp1Balance,
+            "json rules parsed");
+    require(dcfg.initialSeed == 777u && dcfg.password == QStringLiteral("open-sesame"),
+            "json seed & password parsed");
+    require(dcfg.statusHttpPort.has_value() && *dcfg.statusHttpPort == 0u,
+            "json status_port=0 parsed");
+    dcfg.bansFilePath = bansPath;
+
+    // Pick a free ephemeral LAN discovery port to verify [Locked] beacon flag too.
+    QUdpSocket probeUdp;
+    require(probeUdp.bind(QHostAddress::LocalHost, 0), "probe ephemeral discovery port");
+    const std::uint16_t discPort = probeUdp.localPort();
+    probeUdp.close();
+    dcfg.lanDiscoveryPort = discPort;
+
+    QtDedicatedLobbyServer server(dcfg);
+    std::string err;
+    require(server.start(&err), "start dedicated server with config+password+http: " + err);
+    require(server.statusHttpPort() != 0u, "HTTP status endpoint bound ephemeral port");
+
+    // Verify LAN beacon advertises passwordRequired ([Locked]).
+    QtLanDiscoveryBrowser browser;
+    require(browser.start(discPort), "start LAN browser for locked beacon");
+    require(waitUntil([&]() {
+                const auto gs = browser.games();
+                return !gs.isEmpty() && gs.front().passwordRequired &&
+                       gs.front().displayLabel().contains(QStringLiteral("[Locked]"));
+            }, 3000),
+            "LAN beacon advertised passwordRequired [Locked]");
+    browser.stop();
+
+    Pe32NetworkConfig cfg;
+    cfg.messageDelayFramesLan = 2;
+    cfg.messageDelayFramesNet = 2;
+
+    // 1. Missing password rejected.
+    QtLockstepPeerClient noPw(0u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+    QString noPwRej;
+    QObject::connect(&noPw, &QtLockstepPeerClient::sessionControlReceived,
+                     [&](const QString& t) { noPwRej = t; });
+    require(noPw.connectToHost(QHostAddress::LocalHost, server.listenPort(), &err),
+            "noPw connect");
+    require(waitUntil([&]() { return noPw.isConnected(); }, 2000), "noPw connected");
+    require(noPw.sendSessionSetup("Intruder"), "noPw sendSessionSetup");
+    require(waitUntil([&]() { return noPwRej.contains("Room password required"); }, 2000),
+            "missing password rejected cleanly");
+
+    // 2. Wrong password rejected.
+    QtLockstepPeerClient badPw(0u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+    badPw.setJoinPassword(QStringLiteral("wrong-pw"));
+    QString badPwRej;
+    QObject::connect(&badPw, &QtLockstepPeerClient::sessionControlReceived,
+                     [&](const QString& t) { badPwRej = t; });
+    require(badPw.connectToHost(QHostAddress::LocalHost, server.listenPort(), &err),
+            "badPw connect");
+    require(waitUntil([&]() { return badPw.isConnected(); }, 2000), "badPw connected");
+    require(badPw.sendSessionSetup("Intruder2"), "badPw sendSessionSetup");
+    require(waitUntil([&]() { return badPwRej.contains("Incorrect room password"); }, 2000),
+            "wrong password rejected cleanly");
+
+    // 3. Correct password accepted into Slot 1.
+    QtLockstepPeerClient p1(0u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+    p1.setJoinPassword(QStringLiteral("open-sesame"));
+    require(p1.connectToHost(QHostAddress::LocalHost, server.listenPort(), &err), "p1 connect");
+    require(waitUntil([&]() { return p1.isConnected(); }, 2000), "p1 connected");
+    require(p1.sendSessionSetup("Alice"), "p1 sendSessionSetup");
+    require(waitUntil([&]() { return p1.peerSlot() == 1u; }, 2000),
+            "correct password granted slot 1");
+
+    // 4. Admin clears password -> passwordless p2 connects into Slot 2.
+    require(server.executeAdminCommand("password clear").contains("cleared"),
+            "admin password clear succeeded");
+    QtLockstepPeerClient p2(0u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+    require(p2.connectToHost(QHostAddress::LocalHost, server.listenPort(), &err), "p2 connect");
+    require(waitUntil([&]() { return p2.isConnected(); }, 2000), "p2 connected");
+    require(p2.sendSessionSetup("Bob"), "p2 sendSessionSetup");
+    require(waitUntil([&]() { return p2.peerSlot() == 2u; }, 2000),
+            "passwordless p2 granted slot 2 after password clear");
+
+    // 5. Verify HTTP /health, /status, and 404.
+    const QByteArray healthResp = httpGetSync(server.statusHttpPort(), "/health");
+    require(healthResp.startsWith("HTTP/1.1 200 OK") && healthResp.contains(R"({"ok":true})"),
+            "HTTP /health returned 200 OK");
+    const QByteArray statusResp = httpGetSync(server.statusHttpPort(), "/status");
+    require(statusResp.startsWith("HTTP/1.1 200 OK"), "HTTP /status returned 200 OK");
+    const qsizetype bodySep = statusResp.indexOf("\r\n\r\n");
+    require(bodySep > 0, "HTTP /status has header/body separator");
+    const QJsonDocument statusDoc = QJsonDocument::fromJson(statusResp.mid(bodySep + 4));
+    require(statusDoc.isObject(), "HTTP /status body is valid JSON");
+    const QJsonObject st = statusDoc.object();
+    require(st.value("name").toString() == QStringLiteral("Ops Arena") &&
+                st.value("state").toString() == QStringLiteral("lobby") &&
+                st.value("human_players").toInt() == 2 &&
+                st.value("password_required").toBool(true) == false &&
+                st.value("players").toArray().size() >= 2,
+            "HTTP /status JSON matches live lobby state");
+    const QByteArray missingResp = httpGetSync(server.statusHttpPort(), "/nope");
+    require(missingResp.startsWith("HTTP/1.1 404 Not Found"), "HTTP unknown path returned 404");
+
+    // 6. Persistent bans.json across server restart!
+    require(server.executeAdminCommand("ban 10.20.30.40").contains("10.20.30.40"),
+            "admin banned 10.20.30.40");
+    require(QFile::exists(bansPath), "bans.json created atomically on ban");
+    p1.disconnectFromHost();
+    p2.disconnectFromHost();
+    server.stop();
+
+    dcfg.lanDiscoveryPort = 0u;
+    QtDedicatedLobbyServer restarted(dcfg);
+    require(restarted.start(&err), "restarted server started");
+    require(restarted.transport().isAddressBanned(QHostAddress(QStringLiteral("10.20.30.40"))),
+            "restarted server reloaded 10.20.30.40 from bans.json");
+    require(restarted.executeAdminCommand("unban 10.20.30.40").contains("Unbanned"),
+            "restarted server unbanned 10.20.30.40");
+    restarted.stop();
+
+    QtDedicatedLobbyServer restarted2(dcfg);
+    require(restarted2.start(&err), "second restart started");
+    require(!restarted2.transport().isAddressBanned(QHostAddress(QStringLiteral("10.20.30.40"))),
+            "unban persisted across restart");
+    restarted2.stop();
+
+    std::cout << "  [Config/Bans/Auth/HTTP] PASS: JSON config, room password, [Locked] beacon, persistent bans.json, HTTP /health & /status\n";
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2627,6 +2805,7 @@ int main(int argc, char** argv) {
     testNatRelayRoomCodeMatch();
     testTeamChatIsolationAndAlliedMinimapPings();
     testDedicatedAdminConsoleBanAndSpectatorModeration();
+    testDedicatedConfigPersistencePasswordAndHttpStatus();
     std::cout << "qt-lockstep-transport-test: all checks passed\n";
     return 0;
 }

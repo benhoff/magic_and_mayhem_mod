@@ -492,6 +492,14 @@ std::vector<SavedReplaySummary> scanSavedBattleReplays(const std::filesystem::pa
       const auto replay = mnm::game::loadBattleReplay(entry.path);
       s.seed = replay.header.seed;
       s.tickRateHz = replay.header.tickRateHz;
+      if (const auto pit = replay.header.metadata.find("players");
+          pit != replay.header.metadata.end()) {
+        s.playersSummary = pit->second;
+      }
+      std::error_code szEc;
+      const auto sz = std::filesystem::file_size(entry.path, szEc);
+      if (!szEc)
+        s.fileSizeBytes = static_cast<std::uint64_t>(sz);
     } catch (const std::exception &) {
       continue;
     }

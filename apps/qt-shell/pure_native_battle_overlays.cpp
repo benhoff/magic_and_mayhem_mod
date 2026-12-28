@@ -11,10 +11,12 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QShowEvent>
+#include <QStyle>
 #include <QTimer>
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <set>
 #include <utility>
 
 using namespace mnm;
@@ -41,6 +43,7 @@ void PureNativeBattleWindow::resizeEvent(QResizeEvent *event) {
     scrollViewer_->setGeometry(rect());
   if (confirmModal_ && confirmModal_->modalActive())
     confirmModal_->setGeometry(rect());
+  layoutObserverScoreboard();
 }
 
 void PureNativeBattleWindow::keyPressEvent(QKeyEvent *event) {
@@ -249,20 +252,46 @@ void PureNativeBattleWindow::keyPressEvent(QKeyEvent *event) {
           setSpeed(kSpeeds[std::size_t(std::min(3, idx + 1))]);
           return;
         }
-        case Qt::Key_F:
+        default:
+          break;
+        }
+      }
+      if (isObserverControlsActive() && !textInputFocused) {
+        if (event->key() == Qt::Key_F) {
           event->accept();
           setReplayRevealAllFow(!replayRevealAllFow_);
           return;
-        case Qt::Key_V:
+        }
+        if (event->key() == Qt::Key_V || event->key() == Qt::Key_Tab) {
           event->accept();
           cycleReplayPerspective();
           return;
-        case Qt::Key_C:
+        }
+        if (event->key() == Qt::Key_C) {
           event->accept();
           setReplayFollowCamera(!replayFollowCamera_);
           return;
-        default:
-          break;
+        }
+        if (event->key() == Qt::Key_O) {
+          event->accept();
+          setObserverScoreboardVisible(!observerScoreboardVisible_);
+          return;
+        }
+        if (event->key() == Qt::Key_0) {
+          event->accept();
+          setReplayPerspective(std::nullopt, true, false);
+          return;
+        }
+        if (event->key() >= Qt::Key_1 && event->key() <= Qt::Key_8) {
+          const int owner = event->key() - Qt::Key_1;
+          if (session_) {
+            if (const auto st = session_->battle();
+                st && owner >= 0 && std::size_t(owner) < st->wizards.size()) {
+              event->accept();
+              setReplayPerspective(owner, replayRevealAllFow_, true);
+              return;
+            }
+          }
         }
       }
       switch (event->key()) {
@@ -955,12 +984,143 @@ void PureNativeBattleWindow::refreshNetworkOverlay() {
 }
 
 void PureNativeBattleWindow::layoutNetworkOverlay() {
-  if (!networkOverlay_ || !viewport_ || networkOverlay_->isHidden())
+  if (networkOverlay_ && viewport_ && !networkOverlay_->isHidden()) {
+    const QRect image = viewport_->imageRect().toRect();
+    const QRect bounds = image.isEmpty() ? viewport_->rect() : image;
+    networkOverlay_->adjustSize();
+    networkOverlay_->move(bounds.left() + 10, bounds.top() + 10);
+  }
+  layoutObserverScoreboard();
+}
+
+void PureNativeBattleWindow::setObserverScoreboardVisible(bool visible) {
+  observerScoreboardVisible_ = visible;
+  if (replayScoreboardToggle_) {
+    updatingReplayObserverUi_ = true;
+    replayScoreboardToggle_->setChecked(visible);
+    updatingReplayObserverUi_ = false;
+  }
+  refreshObserverScoreboard();
+}
+
+QString PureNativeBattleWindow::observerScoreboardText() const {
+  return lastObserverScoreboardText_;
+}
+
+void PureNativeBattleWindow::refreshObserverScoreboard() {
+  if (!observerScoreboardOverlay_ || !observerScoreboardRowsLayout_)
+    return;
+  const bool showBoard = isObserverControlsActive() && observerScoreboardVisible_ && session_ &&
+                         !options_.smokeTest && !options_.benchmarkReport;
+  if (!showBoard) {
+    observerScoreboardOverlay_->hide();
+    lastObserverScoreboardText_.clear();
+    return;
+  }
+  const auto status = session_->battle();
+  if (!status || status->wizards.empty()) {
+    observerScoreboardOverlay_->hide();
+    lastObserverScoreboardText_.clear();
+    return;
+  }
+
+  // Count active non-wizard creatures per wizard owner from committed world state.
+  std::array<unsigned, 8> creatureCounts{};
+  const auto &c = session_->committed();
+  std::array<unsigned, 8> wizardActors{};
+  wizardActors.fill(0xffffffffu);
+  if (c.native.wizards) {
+    for (std::size_t i = 0; i < c.native.wizards->controllers.size() && i < 8u; ++i)
+      wizardActors[i] = c.native.wizards->controllers[i].actor;
+  }
+  for (std::size_t ci = 0; ci < c.world.creatures.size(); ++ci) {
+    const auto &cr = c.world.creatures[ci];
+    if (!cr.ai.active || cr.ai.health == 0)
+      continue;
+    const int owner = cr.ai.owner;
+    if (owner >= 0 && owner < 8 && unsigned(ci) != wizardActors[std::size_t(owner)])
+      ++creatureCounts[std::size_t(owner)];
+  }
+
+  // Detect whether teams are active (any wizard sharing a team or non-trivial team assignment).
+  bool showTeams = false;
+  if (status->wizards.size() >= 2u) {
+    std::set<unsigned> distinctTeams;
+    for (const auto &w : status->wizards)
+      distinctTeams.insert(w.team);
+    showTeams = distinctTeams.size() < status->wizards.size() || distinctTeams.size() == 2u;
+  }
+
+  const std::size_t count = status->wizards.size();
+  while (observerScoreboardRows_.size() < count) {
+    const int owner = int(observerScoreboardRows_.size());
+    auto *btn = new QPushButton(observerScoreboardOverlay_);
+    btn->setObjectName(QStringLiteral("observerScoreboardRow%1").arg(owner));
+    btn->setFocusPolicy(Qt::NoFocus);
+    btn->setCursor(Qt::PointingHandCursor);
+    connect(btn, &QPushButton::clicked, this, [this, owner] {
+      if (isObserverControlsActive())
+        setReplayPerspective(owner, replayRevealAllFow_, true);
+    });
+    observerScoreboardRowsLayout_->addWidget(btn);
+    observerScoreboardRows_.push_back(btn);
+  }
+  for (std::size_t i = count; i < observerScoreboardRows_.size(); ++i)
+    observerScoreboardRows_[i]->hide();
+
+  QStringList lines;
+  lines.reserve(int(count));
+  for (std::size_t i = 0; i < count; ++i) {
+    const auto &w = status->wizards[i];
+    const QString name = w.name.empty() ? QStringLiteral("Wizard %1").arg(i + 1u)
+                                        : QString::fromStdString(w.name);
+    const bool activePov = replayObserverOwner_.has_value() && *replayObserverOwner_ == int(i);
+    const QString povTag = activePov ? QStringLiteral("[POV] ") : QStringLiteral("      ");
+    const QString teamTag =
+        showTeams ? QStringLiteral("[T%1] ").arg(w.team + 1u) : QString();
+    const QString aiTag = w.human ? QString() : QStringLiteral(" (AI)");
+    const QString stateStr =
+        w.alive ? QStringLiteral("HP %1/%2  MP %3  Units %4")
+                      .arg(w.health)
+                      .arg(std::max(1u, w.maxHealth))
+                      .arg(w.mana)
+                      .arg(i < creatureCounts.size() ? creatureCounts[i] : 0u)
+                : QStringLiteral("DEFEATED");
+    const QString rowText = QStringLiteral("%1P%2 %3%4%5  |  %6")
+                                .arg(povTag)
+                                .arg(i + 1u)
+                                .arg(teamTag, name, aiTag, stateStr);
+    lines.push_back(rowText.trimmed());
+    QPushButton *btn = observerScoreboardRows_[i];
+    if (btn->text() != rowText)
+      btn->setText(rowText);
+    const bool prevActive = btn->property("activePov").toBool();
+    const bool prevDefeated = btn->property("defeated").toBool();
+    if (prevActive != activePov || prevDefeated != !w.alive) {
+      btn->setProperty("activePov", activePov);
+      btn->setProperty("defeated", !w.alive);
+      btn->style()->unpolish(btn);
+      btn->style()->polish(btn);
+    }
+    btn->show();
+  }
+  lastObserverScoreboardText_ = lines.join(QLatin1Char('\n'));
+  if (observerScoreboardOverlay_->isHidden())
+    observerScoreboardOverlay_->show();
+  layoutObserverScoreboard();
+  observerScoreboardOverlay_->raise();
+}
+
+void PureNativeBattleWindow::layoutObserverScoreboard() {
+  if (!observerScoreboardOverlay_ || !viewport_ || observerScoreboardOverlay_->isHidden())
     return;
   const QRect image = viewport_->imageRect().toRect();
   const QRect bounds = image.isEmpty() ? viewport_->rect() : image;
-  networkOverlay_->adjustSize();
-  networkOverlay_->move(bounds.left() + 10, bounds.top() + 10);
+  observerScoreboardOverlay_->adjustSize();
+  int topY = bounds.top() + 10;
+  if (networkOverlay_ && !networkOverlay_->isHidden())
+    topY = networkOverlay_->geometry().bottom() + 6;
+  observerScoreboardOverlay_->move(bounds.left() + 10, topY);
 }
 
 void PureNativeBattleWindow::recordPresentedFrame(double frameMs) {

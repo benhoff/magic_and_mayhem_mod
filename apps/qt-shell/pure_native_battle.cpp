@@ -256,6 +256,57 @@ void PureNativeBattleWindow::setupViewportAndOverlays(QVBoxLayout *layout) {
       "}"));
   networkOverlay_->hide();
 
+  observerScoreboardOverlay_ = new QFrame(viewport_);
+  observerScoreboardOverlay_->setObjectName(QStringLiteral("battleObserverScoreboard"));
+  observerScoreboardOverlay_->setStyleSheet(QStringLiteral(
+      "QFrame#battleObserverScoreboard {"
+      "  background: rgba(16, 18, 24, 218);"
+      "  border: 1px solid rgba(196, 164, 102, 185);"
+      "  border-radius: 5px;"
+      "}"
+      "QFrame#battleObserverScoreboard QLabel#observerScoreboardHeader {"
+      "  color: #f4d68c;"
+      "  font-size: 11px;"
+      "  font-weight: 700;"
+      "  padding-bottom: 2px;"
+      "}"
+      "QFrame#battleObserverScoreboard QPushButton {"
+      "  background: transparent;"
+      "  color: #eee4cc;"
+      "  border: 1px solid transparent;"
+      "  border-radius: 3px;"
+      "  text-align: left;"
+      "  padding: 2px 6px;"
+      "  font-size: 11px;"
+      "  font-family: monospace;"
+      "}"
+      "QFrame#battleObserverScoreboard QPushButton:hover {"
+      "  background: rgba(84, 64, 34, 190);"
+      "  border-color: #c9a96e;"
+      "}"
+      "QFrame#battleObserverScoreboard QPushButton[activePov=\"true\"] {"
+      "  background: rgba(76, 60, 30, 225);"
+      "  color: #fff6d2;"
+      "  border-color: #ffd859;"
+      "  font-weight: 700;"
+      "}"
+      "QFrame#battleObserverScoreboard QPushButton[defeated=\"true\"] {"
+      "  color: #9b8e7b;"
+      "}"));
+  auto *obsLayout = new QVBoxLayout(observerScoreboardOverlay_);
+  obsLayout->setContentsMargins(7, 6, 7, 6);
+  obsLayout->setSpacing(2);
+  auto *obsHeader = new QLabel(
+      QStringLiteral("Observer Scoreboard (1-8: POV • 0: All • F: Map • O: Toggle)"),
+      observerScoreboardOverlay_);
+  obsHeader->setObjectName(QStringLiteral("observerScoreboardHeader"));
+  obsLayout->addWidget(obsHeader);
+  observerScoreboardRowsLayout_ = new QVBoxLayout;
+  observerScoreboardRowsLayout_->setContentsMargins(0, 0, 0, 0);
+  observerScoreboardRowsLayout_->setSpacing(2);
+  obsLayout->addLayout(observerScoreboardRowsLayout_);
+  observerScoreboardOverlay_->hide();
+
   mpChatLogOverlay_ = new QLabel(viewport_);
   mpChatLogOverlay_->setObjectName(QStringLiteral("battleMpChatLog"));
   mpChatLogOverlay_->setTextFormat(Qt::PlainText);
@@ -460,13 +511,15 @@ void PureNativeBattleWindow::setupControlsOverlay() {
       {QStringLiteral("F12"), QStringLiteral("Skip active dialogue sequence")},
       {QStringLiteral("Esc"), QStringLiteral("Cancel aim / open Pause Menu")},
   });
-  addSection(rightGrid, rrow, QStringLiteral("Replay Observer Mode"), {
+  addSection(rightGrid, rrow, QStringLiteral("Spectator & Replay Observer"), {
       {QStringLiteral("Space"), QStringLiteral("Play / Pause replay playback")},
       {QStringLiteral(".  /  ,"), QStringLiteral("Step +1 tick / Jump back 1s")},
       {QStringLiteral("[  /  ]"), QStringLiteral("Playback speed (0.5x – 4x)")},
+      {QStringLiteral("Tab / V"), QStringLiteral("Cycle wizard perspective (All / P1..PN)")},
+      {QStringLiteral("1–8  /  0"), QStringLiteral("Jump to Wizard 1..8 POV / Observer All")},
       {QStringLiteral("F"), QStringLiteral("Toggle Reveal-All Fog of War")},
-      {QStringLiteral("V"), QStringLiteral("Cycle wizard perspective (All / P1..PN)")},
       {QStringLiteral("C"), QStringLiteral("Toggle Follow Wizard camera")},
+      {QStringLiteral("O"), QStringLiteral("Toggle live Observer Scoreboard HUD")},
       {QStringLiteral("Shift + Home"), QStringLiteral("Restart replay from tick 0")},
   });
   rightGrid->setColumnStretch(1, 1);
@@ -608,7 +661,7 @@ void PureNativeBattleWindow::setupReplayBar(QVBoxLayout *layout) {
   replayPerspectiveCombo_->setObjectName(QStringLiteral("replayPerspectiveCombo"));
   replayPerspectiveCombo_->setFocusPolicy(Qt::ClickFocus);
   replayPerspectiveCombo_->setToolTip(
-      QStringLiteral("Switch wizard perspective or Observer All-Map view (V)"));
+      QStringLiteral("Switch wizard perspective or Observer All-Map view (Tab / V / 0-8)"));
   replayPerspectiveCombo_->setMinimumContentsLength(10);
   replayPerspectiveCombo_->addItem(QStringLiteral("Observer (All)"), -1);
   connect(replayPerspectiveCombo_, qOverload<int>(&QComboBox::activated), this, [this](int idx) {
@@ -646,6 +699,19 @@ void PureNativeBattleWindow::setupReplayBar(QVBoxLayout *layout) {
       setReplayFollowCamera(checked);
   });
   replayLayout->addWidget(replayFollowToggle_);
+
+  replayScoreboardToggle_ = new QPushButton(QStringLiteral("Scores"), replayBar_);
+  replayScoreboardToggle_->setObjectName(QStringLiteral("replayScoreboardToggle"));
+  replayScoreboardToggle_->setCheckable(true);
+  replayScoreboardToggle_->setChecked(true);
+  replayScoreboardToggle_->setFocusPolicy(Qt::NoFocus);
+  replayScoreboardToggle_->setToolTip(
+      QStringLiteral("Toggle live wizard scoreboard & POV switcher (O)"));
+  connect(replayScoreboardToggle_, &QPushButton::toggled, this, [this](bool checked) {
+    if (!updatingReplayObserverUi_ && isObserverControlsActive())
+      setObserverScoreboardVisible(checked);
+  });
+  replayLayout->addWidget(replayScoreboardToggle_);
 
   replayVerifyLabel_ = new QLabel(QStringLiteral("Replay"), replayBar_);
   replayVerifyLabel_->setObjectName(QStringLiteral("replayVerifyLabel"));
