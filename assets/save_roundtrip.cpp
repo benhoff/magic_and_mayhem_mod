@@ -101,35 +101,84 @@ PersistenceResult<WorldReencodeResult> applySavedWorldLivePatch(
             }
         }
 
-        // 5. Collect all `"creature"` blocks under `"creatures"` and re-encode every slot
-        //    from scratch using Native's `encodeSavedWorldCreature`.
+        // 4b. Optional CreatureManager scheduler tail patch (final 16*4 bytes of `"creatures"`).
         std::optional<std::uint32_t> creaturesParentIdx;
+        std::optional<std::uint32_t> missilesParentIdx;
+        std::optional<std::uint32_t> objectsParentIdx;
         for (std::uint32_t i = 0u; i < world.blocks.size(); ++i) {
-            if (world.blocks[i].name == "creatures") {
+            if (!creaturesParentIdx && world.blocks[i].name == "creatures")
                 creaturesParentIdx = i;
-                break;
-            }
+            else if (!missilesParentIdx && world.blocks[i].name == "missiles")
+                missilesParentIdx = i;
+            else if (!objectsParentIdx && world.blocks[i].name == "effects")
+                objectsParentIdx = i;
         }
         if (!creaturesParentIdx)
             fail(PersistenceErrorCode::malformedData, 0, "SavedWorld missing creatures block");
 
-        std::vector<const WorldBlock*> creatureBlocks;
-        for (const auto& blk : world.blocks) {
-            if (blk.name == "creature" && blk.parent == creaturesParentIdx)
-                creatureBlocks.push_back(&blk);
+        if (patch.creatureScheduler) {
+            const auto& cBlk = world.blocks[*creaturesParentIdx];
+            if (cBlk.size < 64u || cBlk.offset + cBlk.size > base.size())
+                fail(PersistenceErrorCode::malformedData, cBlk.offset, "creatures block too small for scheduler tail");
+            const std::size_t schedOff = cBlk.offset + cBlk.size - 64u;
+            const auto& sp = *patch.creatureScheduler;
+            if (sp.clearPendingRoute) {
+                putU32(base, schedOff + 12u, 0u); // routeBudget
+                putU32(base, schedOff + 28u, 0u); // routeMode
+                putU32(base, schedOff + 32u, 0u); // displacementContinuation
+            }
+            if (sp.cursor)
+                putU32(base, schedOff + 48u, *sp.cursor);
+            if (sp.phase20)
+                putU32(base, schedOff + 52u, *sp.phase20);
+            if (sp.visPhase)
+                putU32(base, schedOff + 56u, *sp.visPhase);
+            if (sp.phase90)
+                putU32(base, schedOff + 60u, *sp.phase90);
         }
-        if (creatureBlocks.empty())
-            fail(PersistenceErrorCode::malformedData, 0, "SavedWorld has no creature blocks");
 
-        // Verify contiguous span in world.raw.
-        const std::size_t spanStart = creatureBlocks.front()->offset;
-        std::size_t expectedOff = spanStart;
-        for (const auto* blk : creatureBlocks) {
-            if (blk->offset != expectedOff || blk->offset + blk->size > base.size() || blk->size < 8u)
-                fail(PersistenceErrorCode::malformedData, blk->offset, "non-contiguous or malformed creature block");
-            expectedOff += blk->size;
-        }
-        const std::size_t spanEnd = expectedOff;
+        // Helper to collect contiguous child blocks for a parent section.
+        auto collectChildren = [&](std::uint32_t parentIdx, const char* childName)
+            -> std::vector<const WorldBlock*> {
+            std::vector<const WorldBlock*> out;
+            for (const auto& blk : world.blocks) {
+                if (blk.name == childName && blk.parent == parentIdx)
+                    out.push_back(&blk);
+            }
+            return out;
+        };
+        auto verifySpan = [&](const std::vector<const WorldBlock*>& blocks, const char* label)
+            -> std::pair<std::size_t, std::size_t> {
+            const std::size_t spanStart = blocks.front()->offset;
+            std::size_t expectedOff = spanStart;
+            for (const auto* blk : blocks) {
+                if (blk->offset != expectedOff || blk->offset + blk->size > base.size() || blk->size < 8u)
+                    fail(PersistenceErrorCode::malformedData, blk->offset,
+                         std::string("non-contiguous or malformed ") + label + " block");
+                expectedOff += blk->size;
+            }
+            return {spanStart, expectedOff};
+        };
+
+        struct SpanSplice {
+            std::size_t start = 0u;
+            std::size_t end = 0u;
+            Bytes replacement;
+        };
+        std::vector<SpanSplice> splices;
+
+        WorldReencodeResult out{};
+        out.report.worldTick = (resRegBlk && counterOff + 4u <= base.size())
+                                   ? word(base, counterOff)
+                                   : world.counter;
+        out.report.origWorldBytes = base.size();
+
+        // 5. Re-encode every `"creature"` slot under `"creatures"`.
+        const auto creatureBlocks = collectChildren(*creaturesParentIdx, "creature");
+        if (creatureBlocks.empty() && patch.creatures != nullptr)
+            fail(PersistenceErrorCode::malformedData, 0, "SavedWorld has no creature blocks");
+        if (!creatureBlocks.empty()) {
+        const auto [crStart, crEnd] = verifySpan(creatureBlocks, "creature");
 
         const auto& sourceCreatures = patch.creatures ? *patch.creatures : world.creatures;
         std::unordered_map<std::uint32_t, const SavedWorldCreature*> byId;
@@ -137,17 +186,13 @@ PersistenceResult<WorldReencodeResult> applySavedWorldLivePatch(
         for (const auto& cr : sourceCreatures)
             byId[cr.creatureId] = &cr;
 
-        WorldReencodeResult out{};
-        out.report.worldTick = (resRegBlk && counterOff + 4u <= base.size())
-                                   ? word(base, counterOff)
-                                   : world.counter;
         out.report.totalSlots = creatureBlocks.size();
-        out.report.origWorldBytes = base.size();
-
         Bytes encodedCreatures;
-        encodedCreatures.reserve(spanEnd - spanStart + 4096u);
+        encodedCreatures.reserve(crEnd - crStart + 4096u);
+        std::uint32_t maxActiveCreatureHi = 0u;
 
-        for (const auto* blk : creatureBlocks) {
+        for (std::size_t slotIdx = 0u; slotIdx < creatureBlocks.size(); ++slotIdx) {
+            const auto* blk = creatureBlocks[slotIdx];
             const std::uint32_t cid = word(base, blk->offset);
             const bool origActive = word(base, blk->offset + 4u) != 0u;
 
@@ -166,6 +211,7 @@ PersistenceResult<WorldReencodeResult> applySavedWorldLivePatch(
                 encActive = true;
                 speciesId = it->second->speciesId;
                 ++out.report.activeSlots;
+                maxActiveCreatureHi = static_cast<std::uint32_t>(slotIdx + 1u);
                 ok = encodeSavedWorldCreature(*it->second, writer, true);
             } else {
                 SavedWorldCreature inactive{};
@@ -176,7 +222,6 @@ PersistenceResult<WorldReencodeResult> applySavedWorldLivePatch(
             if (!ok)
                 fail(PersistenceErrorCode::malformedData, blk->offset, "encodeSavedWorldCreature failed");
 
-            // Compare slotBuf against original creature bytes.
             const std::size_t origLen = blk->size;
             const std::size_t encLen = slotBuf.size();
             const std::size_t minLen = std::min(origLen, encLen);
@@ -203,11 +248,211 @@ PersistenceResult<WorldReencodeResult> applySavedWorldLivePatch(
 
             encodedCreatures.insert(encodedCreatures.end(), slotBuf.begin(), slotBuf.end());
         }
+        // Exact Chaos.exe CreatureManager+0x228 (DAT_006df180, schedOff + 4): high-water
+        // loop bound across active creature slots. Bump it whenever Native activates a
+        // creature slot above the template .sav's prior high-water mark!
+        {
+            const auto& cBlk = world.blocks[*creaturesParentIdx];
+            if (cBlk.size >= 64u && cBlk.offset + cBlk.size <= base.size()) {
+                const std::size_t hiOff = cBlk.offset + cBlk.size - 64u + 4u;
+                const std::uint32_t origHi = word(base, hiOff);
+                if (maxActiveCreatureHi > origHi)
+                    putU32(base, hiOff, maxActiveCreatureHi);
+            }
+        }
+        splices.push_back({crStart, crEnd, std::move(encodedCreatures)});
+        }
 
-        out.worldTail.reserve(base.size() - (spanEnd - spanStart) + encodedCreatures.size());
-        out.worldTail.insert(out.worldTail.end(), base.begin(), base.begin() + static_cast<std::ptrdiff_t>(spanStart));
-        out.worldTail.insert(out.worldTail.end(), encodedCreatures.begin(), encodedCreatures.end());
-        out.worldTail.insert(out.worldTail.end(), base.begin() + static_cast<std::ptrdiff_t>(spanEnd), base.end());
+        // 6. Optional re-encoding of `"missile"` records under `"missiles"` (EffectManager::Save).
+        if ((patch.effects != nullptr || patch.reencodeAllEffects) && missilesParentIdx) {
+            const auto missileBlocks = collectChildren(*missilesParentIdx, "missile");
+            if (!missileBlocks.empty()) {
+                const auto [effStart, effEnd] = verifySpan(missileBlocks, "missile");
+                const auto& sourceEffects = patch.effects ? *patch.effects : world.effects;
+                std::unordered_map<std::uint32_t, const SavedWorldEffect*> effById;
+                effById.reserve(sourceEffects.size());
+                for (const auto& ef : sourceEffects)
+                    effById[ef.effectId] = &ef;
+
+                out.report.effectTotalSlots = missileBlocks.size();
+                Bytes encodedEffects;
+                encodedEffects.reserve(effEnd - effStart + 4096u);
+                std::uint32_t maxActiveEffectHi = 0u;
+
+                for (std::size_t effIdx = 0u; effIdx < missileBlocks.size(); ++effIdx) {
+                    const auto* blk = missileBlocks[effIdx];
+                    const std::uint32_t eid = word(base, blk->offset);
+                    const bool origActive = word(base, blk->offset + 4u) != 0u;
+
+                    Bytes slotBuf;
+                    slotBuf.reserve(blk->size);
+                    auto writer = [&](const void* data, std::size_t n) -> bool {
+                        const auto* ptr = static_cast<const std::uint8_t*>(data);
+                        slotBuf.insert(slotBuf.end(), ptr, ptr + n);
+                        return true;
+                    };
+
+                    bool ok = false;
+                    bool encActive = false;
+                    std::uint32_t effectType = 0u;
+                    if (const auto it = effById.find(eid); it != effById.end() && it->second->active) {
+                        encActive = true;
+                        effectType = it->second->effectType;
+                        ++out.report.effectActiveSlots;
+                        maxActiveEffectHi = static_cast<std::uint32_t>(effIdx + 1u);
+                        ok = encodeSavedWorldEffect(*it->second, writer, true);
+                    } else {
+                        SavedWorldEffect inactive{};
+                        inactive.effectId = eid;
+                        inactive.active = false;
+                        ok = encodeSavedWorldEffect(inactive, writer, false);
+                    }
+                    if (!ok)
+                        fail(PersistenceErrorCode::malformedData, blk->offset, "encodeSavedWorldEffect failed");
+
+                    const std::size_t origLen = blk->size;
+                    const std::size_t encLen = slotBuf.size();
+                    const std::size_t minLen = std::min(origLen, encLen);
+                    std::size_t mismatches = (origLen > encLen) ? (origLen - encLen) : (encLen - origLen);
+                    std::vector<std::size_t> sampleOffsets;
+                    for (std::size_t k = 0u; k < minLen; ++k) {
+                        if (slotBuf[k] != base[blk->offset + k]) {
+                            ++mismatches;
+                            if (sampleOffsets.size() < 16u)
+                                sampleOffsets.push_back(k);
+                        }
+                    }
+                    if (origLen == encLen && mismatches == 0u) {
+                        ++out.report.effectExactMatchSlots;
+                    } else {
+                        if (origLen != encLen)
+                            ++out.report.effectSizeMismatchSlots;
+                        else
+                            ++out.report.effectByteMismatchSlots;
+                        if (out.report.effectDiffs.size() < 64u) {
+                            out.report.effectDiffs.push_back(EffectRoundtripDiff{
+                                eid, effectType, origActive, encActive, origLen, encLen, mismatches,
+                                std::move(sampleOffsets)});
+                        }
+                    }
+
+                    encodedEffects.insert(encodedEffects.end(), slotBuf.begin(), slotBuf.end());
+                }
+                // Exact Chaos.exe EffectManager+0x444 (DAT_006898dc, effEnd + 8): high-water
+                // loop bound across active effect slots.
+                if (effEnd + 12u <= base.size()) {
+                    const std::uint32_t origEffHi = word(base, effEnd + 8u);
+                    if (maxActiveEffectHi > origEffHi)
+                        putU32(base, effEnd + 8u, maxActiveEffectHi);
+                }
+                splices.push_back({effStart, effEnd, std::move(encodedEffects)});
+            }
+        }
+
+        // 7. Optional re-encoding of `"effect"` records under `"effects"` (ObjectManager::Save).
+        if ((patch.worldObjects != nullptr || patch.reencodeAllWorldObjects) && objectsParentIdx) {
+            const auto objectBlocks = collectChildren(*objectsParentIdx, "effect");
+            if (!objectBlocks.empty()) {
+                const auto [objStart, objEnd] = verifySpan(objectBlocks, "effect");
+                const auto& sourceObjects = patch.worldObjects ? *patch.worldObjects : world.worldObjects;
+                std::unordered_map<std::uint32_t, const SavedWorldObject*> objById;
+                objById.reserve(sourceObjects.size());
+                for (const auto& ob : sourceObjects)
+                    objById[ob.objectId] = &ob;
+
+                out.report.objectTotalSlots = objectBlocks.size();
+                Bytes encodedObjects;
+                encodedObjects.reserve(objEnd - objStart + 1024u);
+                std::uint32_t maxActiveObjHi = 0u;
+
+                for (std::size_t objIdx = 0u; objIdx < objectBlocks.size(); ++objIdx) {
+                    const auto* blk = objectBlocks[objIdx];
+                    const std::uint32_t oid = word(base, blk->offset);
+                    const bool origActive = word(base, blk->offset + 4u) != 0u;
+
+                    Bytes slotBuf;
+                    slotBuf.reserve(blk->size);
+                    auto writer = [&](const void* data, std::size_t n) -> bool {
+                        const auto* ptr = static_cast<const std::uint8_t*>(data);
+                        slotBuf.insert(slotBuf.end(), ptr, ptr + n);
+                        return true;
+                    };
+
+                    bool ok = false;
+                    bool encActive = false;
+                    std::uint32_t objType = 0u;
+                    if (const auto it = objById.find(oid); it != objById.end() && it->second->active) {
+                        encActive = true;
+                        objType = it->second->objectType;
+                        ++out.report.objectActiveSlots;
+                        maxActiveObjHi = static_cast<std::uint32_t>(objIdx + 1u);
+                        ok = encodeSavedWorldObject(*it->second, writer, true);
+                    } else {
+                        SavedWorldObject inactive{};
+                        inactive.objectId = oid;
+                        inactive.active = false;
+                        ok = encodeSavedWorldObject(inactive, writer, false);
+                    }
+                    if (!ok)
+                        fail(PersistenceErrorCode::malformedData, blk->offset, "encodeSavedWorldObject failed");
+
+                    const std::size_t origLen = blk->size;
+                    const std::size_t encLen = slotBuf.size();
+                    const std::size_t minLen = std::min(origLen, encLen);
+                    std::size_t mismatches = (origLen > encLen) ? (origLen - encLen) : (encLen - origLen);
+                    std::vector<std::size_t> sampleOffsets;
+                    for (std::size_t k = 0u; k < minLen; ++k) {
+                        if (slotBuf[k] != base[blk->offset + k]) {
+                            ++mismatches;
+                            if (sampleOffsets.size() < 16u)
+                                sampleOffsets.push_back(k);
+                        }
+                    }
+                    if (origLen == encLen && mismatches == 0u) {
+                        ++out.report.objectExactMatchSlots;
+                    } else {
+                        if (origLen != encLen)
+                            ++out.report.objectSizeMismatchSlots;
+                        else
+                            ++out.report.objectByteMismatchSlots;
+                        if (out.report.objectDiffs.size() < 64u) {
+                            out.report.objectDiffs.push_back(ObjectRoundtripDiff{
+                                oid, objType, origActive, encActive, origLen, encLen, mismatches,
+                                std::move(sampleOffsets)});
+                        }
+                    }
+
+                    encodedObjects.insert(encodedObjects.end(), slotBuf.begin(), slotBuf.end());
+                }
+                if (objEnd + 8u <= base.size()) {
+                    const std::uint32_t origObjHi = word(base, objEnd + 4u);
+                    if (maxActiveObjHi > origObjHi)
+                        putU32(base, objEnd + 4u, maxActiveObjHi);
+                }
+                splices.push_back({objStart, objEnd, std::move(encodedObjects)});
+            }
+        }
+
+        // Apply splices in strictly ascending offset order.
+        std::sort(splices.begin(), splices.end(),
+                  [](const SpanSplice& a, const SpanSplice& b) { return a.start < b.start; });
+        std::size_t totalDelta = base.size();
+        for (const auto& sp : splices)
+            totalDelta = totalDelta - (sp.end - sp.start) + sp.replacement.size();
+        out.worldTail.reserve(totalDelta);
+        std::size_t cursor = 0u;
+        for (const auto& sp : splices) {
+            if (sp.start < cursor || sp.end > base.size())
+                fail(PersistenceErrorCode::malformedData, sp.start, "overlapping or out-of-range world splice");
+            out.worldTail.insert(out.worldTail.end(),
+                                 base.begin() + static_cast<std::ptrdiff_t>(cursor),
+                                 base.begin() + static_cast<std::ptrdiff_t>(sp.start));
+            out.worldTail.insert(out.worldTail.end(), sp.replacement.begin(), sp.replacement.end());
+            cursor = sp.end;
+        }
+        out.worldTail.insert(out.worldTail.end(),
+                             base.begin() + static_cast<std::ptrdiff_t>(cursor),
+                             base.end());
         out.report.encodedWorldBytes = out.worldTail.size();
         return out;
     });

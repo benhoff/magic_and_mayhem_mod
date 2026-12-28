@@ -1,16 +1,22 @@
 #include "campaign_mission.hpp"
+#include "simulation/pe32_spell_parity.hpp"
 #include "../../assets/persistence.hpp"
 #include "../../assets/save_roundtrip.hpp"
 #include "../../assets/save_world.hpp"
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <optional>
+#include <set>
+#include <sstream>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace {
@@ -18,6 +24,7 @@ namespace {
 namespace assets = mnm::assets;
 namespace enc = mnm::encounter;
 namespace cs = mnm::command_session;
+namespace game = mnm::game;
 
 bool readFileBytes(const std::string &path, assets::Bytes &out) {
   std::ifstream in(path, std::ios::binary);
@@ -34,6 +41,16 @@ bool readFileBytes(const std::string &path, assets::Bytes &out) {
   return bool(in);
 }
 
+bool readFileText(const std::string &path, std::string &out) {
+  std::ifstream in(path);
+  if (!in)
+    return false;
+  std::ostringstream ss;
+  ss << in.rdbuf();
+  out = ss.str();
+  return true;
+}
+
 bool writeFileBytes(const std::string &path, const assets::Bytes &data) {
   std::ofstream out(path, std::ios::binary | std::ios::trunc);
   if (!out)
@@ -42,6 +59,65 @@ bool writeFileBytes(const std::string &path, const assets::Bytes &data) {
     out.write(reinterpret_cast<const char *>(data.data()),
               static_cast<std::streamsize>(data.size()));
   return bool(out);
+}
+
+struct ScheduledCommand {
+  std::string kind;
+  unsigned tick = 0u;
+  std::vector<int> args;
+};
+
+std::vector<ScheduledCommand> parseCommandFile(const std::string &path) {
+  std::vector<ScheduledCommand> out;
+  std::ifstream in(path);
+  if (!in)
+    return out;
+  std::string line;
+  while (std::getline(in, line)) {
+    const auto hash = line.find('#');
+    if (hash != std::string::npos)
+      line.resize(hash);
+    std::istringstream iss(line);
+    std::string kind;
+    unsigned tick = 0u;
+    if (!(iss >> kind >> tick))
+      continue;
+    ScheduledCommand cmd;
+    cmd.kind = std::move(kind);
+    cmd.tick = tick;
+    int v = 0;
+    while (iss >> v)
+      cmd.args.push_back(v);
+    out.push_back(std::move(cmd));
+  }
+  return out;
+}
+
+std::uint32_t computeStatusMask(const cs::Continuation &c, unsigned slot) {
+  std::uint32_t mask = 0u;
+  if (slot >= c.world.creatures.size())
+    return 0u;
+  const auto &a = c.world.creatures[slot];
+  const auto *exec = (slot < c.execution.size()) ? &c.execution[slot] : nullptr;
+  const auto *m = (slot < c.maintenance.size()) ? &c.maintenance[slot] : nullptr;
+  if (a.specialVision != 0u) mask |= (1u << 0);
+  if (exec && exec->mitigation90 != 0u) mask |= (1u << 1);
+  if ((m && m->timer94 > 0u) || a.ai.bloodLust) mask |= (1u << 2);
+  if (m && m->flight110 != 0u) mask |= (1u << 3);
+  if (m && m->status114 != 0u) mask |= (1u << 4);
+  if (m && m->status744 != 0u) mask |= (1u << 5);
+  if (m && m->status778 != 0u) mask |= (1u << 6);
+  if (m && m->status77c != 0u) mask |= (1u << 7);
+  if (m && m->status780 != 0u) mask |= (1u << 8);
+  if (m && m->status78c != 0u) mask |= (1u << 9);
+  if (m && m->status819 != 0u) mask |= (1u << 10);
+  if (m && m->status8cd != 0) mask |= (1u << 11);
+  if (m && m->status8d5 != 0u) mask |= (1u << 12);
+  return mask;
+}
+
+bool isWizardSpecies(std::uint32_t sp) {
+  return sp == 0u || sp == 24u || sp == 25u || sp == 26u;
 }
 
 } // namespace
@@ -53,10 +129,17 @@ int main(int argc, char **argv) {
   int difficulty = 1;
   std::string loadSavPath;
   std::string outSavPath;
+  std::string commandsPath;
+  std::string scriptPath;
+  std::string playerWzd;
   unsigned seed = 42001u;
   unsigned ticks = 20u;
+  std::optional<unsigned> untilTick;
+  std::optional<unsigned> commandDelayOpt;
   std::optional<std::array<int, 3>> movePlayerCell;
   unsigned moveAtTick = 2u;
+  bool exportEffects = true;
+  bool exportObjects = true;
 
   for (int i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
@@ -72,14 +155,28 @@ int main(int argc, char **argv) {
       loadSavPath = argv[++i];
     } else if (arg == "--out" && i + 1 < argc) {
       outSavPath = argv[++i];
+    } else if (arg == "--commands" && i + 1 < argc) {
+      commandsPath = argv[++i];
+    } else if (arg == "--command-delay" && i + 1 < argc) {
+      commandDelayOpt = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 0));
+    } else if (arg == "--script" && i + 1 < argc) {
+      scriptPath = argv[++i];
+    } else if (arg == "--player-wzd" && i + 1 < argc) {
+      playerWzd = argv[++i];
     } else if (arg == "--seed" && i + 1 < argc) {
       seed = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 0));
     } else if (arg == "--ticks" && i + 1 < argc) {
       ticks = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 0));
+    } else if (arg == "--until-tick" && i + 1 < argc) {
+      untilTick = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 0));
     } else if (arg == "--move-player" && i + 3 < argc) {
       movePlayerCell = {std::atoi(argv[++i]), std::atoi(argv[++i]), std::atoi(argv[++i])};
     } else if (arg == "--move-tick" && i + 1 < argc) {
       moveAtTick = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 0));
+    } else if (arg == "--no-export-effects") {
+      exportEffects = false;
+    } else if (arg == "--no-export-objects") {
+      exportObjects = false;
     } else {
       std::cerr << "Unknown argument: " << arg << "\n";
       return 2;
@@ -89,7 +186,8 @@ int main(int argc, char **argv) {
   if (installDir.empty() || loadSavPath.empty() || outSavPath.empty()) {
     std::cerr << "Usage: native-sav-export-live --install <dir> --realm R --region N "
                  "--load-sav <in.sav> --out <out.sav> [--difficulty D] [--seed S] "
-                 "[--ticks K] [--move-player x y z] [--move-tick T]\n";
+                 "[--ticks K | --until-tick T] [--commands <file>] [--command-delay N] "
+                 "[--script <cfg>] [--player-wzd <wzd>] [--move-player x y z] [--move-tick T]\n";
     return 2;
   }
 
@@ -116,12 +214,19 @@ int main(int argc, char **argv) {
     return 1;
   }
   auto savedWorld = std::get<assets::SavedWorld>(decodedWorld);
-  auto decodedCampaign = assets::decodeSavedCampaign(save);
+  assets::SavedCampaignOptions campOpts;
+  campOpts.requireSpellboxConsistency = false;
+  auto decodedCampaign = assets::decodeSavedCampaign(save, campOpts);
   if (const auto *e = std::get_if<assets::PersistenceError>(&decodedCampaign)) {
     std::cerr << "decodeSavedCampaign failed: " << e->detail << "\n";
     return 1;
   }
   const auto &savedCampaign = std::get<assets::SavedCampaignProgress>(decodedCampaign);
+
+  std::vector<ScheduledCommand> cmds;
+  if (!commandsPath.empty())
+    cmds = parseCommandFile(commandsPath);
+  const unsigned commandDelayTicks = commandDelayOpt.value_or(commandsPath.empty() ? 0u : 2u);
 
   enc::InstalledMissionLoadOptions opts;
   opts.realm = realm;
@@ -135,7 +240,18 @@ int main(int argc, char **argv) {
   opts.stitchFullRegion = true;
   opts.loadCampaignWizardProfiles = true;
   opts.poolCapacity = 96u;
-  enc::populateLoadOptionsFromSavedBattle(opts, savedCampaign, savedWorld);
+  if (!scriptPath.empty()) {
+    std::string scriptText;
+    if (!readFileText(scriptPath, scriptText)) {
+      std::cerr << "Failed to read custom script: " << scriptPath << "\n";
+      return 1;
+    }
+    opts.scriptOverrideText = std::move(scriptText);
+  }
+  if (!playerWzd.empty())
+    opts.playerWizardPathOverride = playerWzd;
+  if (scriptPath.empty() && playerWzd.empty())
+    enc::populateLoadOptionsFromSavedBattle(opts, savedCampaign, savedWorld);
 
   auto loaded = enc::loadInstalledCampaignMission(installDir, opts);
   loaded.profile.pe32StatusTick.strictPe32PestilenceQuirks = true;
@@ -146,6 +262,29 @@ int main(int argc, char **argv) {
       mnm::game::simulation::kPe32MrRecoveryDelayMax) {
     loaded.profile.pe32StatusTick.mrRecoveryDelay =
         mnm::game::simulation::kPe32MrRecoveryDelayMax;
+    for (auto &mt : loaded.profile.initial.maintenance) {
+      if (mt.powerDeadline > 0u) {
+        mt.powerDeadline = unsigned(std::max<std::int32_t>(
+            1, loaded.profile.pe32StatusTick.mrRecoveryDelay));
+      }
+    }
+  }
+  // Unlock any spell explicitly cast by the command stream (matching Chaos.exe NetClient opcode 4).
+  if (loaded.profile.initial.native.wizards) {
+    for (const auto &cmd : cmds) {
+      if ((cmd.kind == "cast" || cmd.kind == "cast_owner") && !cmd.args.empty()) {
+        const unsigned spellId = unsigned(cmd.args[0]);
+        const int srcSlot = cmd.args.size() >= 2 ? cmd.args[1] : 0;
+        for (std::size_t ci = 0;
+             ci < loaded.profile.initial.native.wizards->controllers.size(); ++ci) {
+          if (srcSlot == 0 && ci != 0u)
+            continue;
+          auto &ctrl = loaded.profile.initial.native.wizards->controllers[ci];
+          if (spellId < ctrl.learned.size())
+            ctrl.learned[spellId] = true;
+        }
+      }
+    }
   }
 
   auto mission = loaded.start(seed);
@@ -153,53 +292,270 @@ int main(int argc, char **argv) {
   const unsigned startTick = savedWorld.counter;
   mission.setSimulationTick(startTick);
 
-  // Step Native simulation forward `ticks` ticks.
-  for (unsigned stepIdx = 0u; stepIdx < ticks; ++stepIdx) {
+  const unsigned targetSteps = untilTick
+                                   ? (*untilTick > startTick ? (*untilTick - startTick) : 0u)
+                                   : ticks;
+
+  unsigned commandsExecuted = 0u;
+  auto resolvePe32Slot = [](const cs::Continuation &c, int req) -> std::optional<unsigned> {
+    if (req < 0)
+      return std::nullopt;
+    const unsigned u = static_cast<unsigned>(req);
+    for (unsigned s = 0u; s < c.world.creatures.size(); ++s) {
+      if (!c.world.creatures[s].ai.active)
+        continue;
+      if (s < c.native.pe32PhaseSlots.size() && c.native.pe32PhaseSlots[s] == u)
+        return s;
+    }
+    if (u < c.world.creatures.size() && c.world.creatures[u].ai.active)
+      return u;
+    return std::nullopt;
+  };
+
+  for (unsigned stepIdx = 0u; stepIdx < targetSteps; ++stepIdx) {
+    const unsigned simTick = startTick + stepIdx + 1u;
     if (movePlayerCell && stepIdx == moveAtTick) {
       const auto &c = mission.continuation();
       if (!c.world.creatures.empty() && c.world.creatures[0].ai.active) {
-        mnm::game::CreatureIntent intent{};
+        game::CreatureIntent intent{};
         intent.actor = {0u, c.generations[0]};
-        intent.kind = mnm::game::CreatureOrderKind::move;
+        intent.kind = game::CreatureOrderKind::move;
         intent.position = {(*movePlayerCell)[0], (*movePlayerCell)[1], (*movePlayerCell)[2]};
         mission.command(intent);
+        ++commandsExecuted;
+      }
+    }
+    for (const auto &cmd : cmds) {
+      if (cmd.kind == "save" || cmd.kind == "iface" || cmd.kind == "iface_evt")
+        continue;
+      const unsigned effectiveTick =
+          (cmd.kind == "reseed" || cmd.kind == "give_item")
+              ? cmd.tick
+              : (cmd.tick + commandDelayTicks);
+      if (effectiveTick != simTick)
+        continue;
+      const auto &c = mission.continuation();
+      auto makeHandle = [&](int slot) -> std::optional<game::Handle> {
+        auto resolved = resolvePe32Slot(c, slot);
+        if (!resolved || *resolved >= c.generations.size() || c.generations[*resolved] == 0u)
+          return std::nullopt;
+        return game::Handle{*resolved, c.generations[*resolved]};
+      };
+      try {
+      if (cmd.kind == "reseed" && !cmd.args.empty()) {
+        mission.reseedSimulationRandom(static_cast<std::uint32_t>(cmd.args[0]));
+        ++commandsExecuted;
+      } else if (cmd.kind == "move" && cmd.args.size() >= 4u) {
+        if (auto h = makeHandle(cmd.args[0])) {
+          game::CreatureIntent intent{};
+          intent.actor = *h;
+          intent.kind = game::CreatureOrderKind::move;
+          intent.position = {cmd.args[1], cmd.args[2], cmd.args[3]};
+          mission.command(intent);
+          ++commandsExecuted;
+        }
+      } else if (cmd.kind == "stop" && !cmd.args.empty()) {
+        if (auto h = makeHandle(cmd.args[0])) {
+          if (mission.stopPlayerGroup({*h}))
+            ++commandsExecuted;
+        }
+      } else if (cmd.kind == "attack" && cmd.args.size() >= 2u) {
+        auto ah = makeHandle(cmd.args[0]);
+        auto th = makeHandle(cmd.args[1]);
+        if (ah && th) {
+          game::CreatureIntent intent{};
+          intent.actor = *ah;
+          intent.kind = game::CreatureOrderKind::attack;
+          intent.target = *th;
+          mission.command(intent);
+          ++commandsExecuted;
+        }
+      } else if (cmd.kind == "cast" && cmd.args.size() >= 9u) {
+        if (auto ah = makeHandle(cmd.args[1])) {
+          const auto &caster = c.world.creatures[ah->slot];
+          game::Point effDst{cmd.args[6], cmd.args[7], cmd.args[8]};
+          std::optional<game::Handle> tgtHandle;
+          int effTgt = cmd.args[2];
+          if (effTgt == -2) {
+            const int casterPeOwner = mission.pe32OwnerForNativeOwner(caster.ai.owner);
+            int bestDist = 0x7fffffff;
+            for (unsigned s = 0u; s < c.world.creatures.size(); ++s) {
+              const auto &cand = c.world.creatures[s];
+              if (!cand.ai.active || cand.ai.health == 0u || cand.ai.type == 27u)
+                continue;
+              if (mission.pe32OwnerForNativeOwner(cand.ai.owner) == casterPeOwner)
+                continue;
+              const int d = std::max(std::abs(cand.ai.position.x - caster.ai.position.x),
+                                     std::abs(cand.ai.position.y - caster.ai.position.y));
+              if (d < bestDist && s < c.generations.size() && c.generations[s] != 0u) {
+                bestDist = d;
+                tgtHandle = game::Handle{s, c.generations[s]};
+                effDst = {cand.ai.position.x, cand.ai.position.y, cand.ai.position.z};
+              }
+            }
+          } else if (effTgt >= 0) {
+            tgtHandle = makeHandle(effTgt);
+            if (tgtHandle && cmd.args[6] < 0) {
+              const auto &tp = c.world.creatures[tgtHandle->slot].ai.position;
+              effDst = {tp.x, tp.y, tp.z};
+            }
+          } else if (cmd.args[6] < 0) {
+            const int rx = caster.ai.position.x + cmd.args[7];
+            const int ry = caster.ai.position.y + cmd.args[8];
+            effDst = {rx > 0 ? rx : 1, ry > 0 ? ry : 1, caster.ai.position.z};
+          }
+          game::CreatureIntent intent{};
+          intent.actor = *ah;
+          intent.kind = game::CreatureOrderKind::cast;
+          intent.spell = static_cast<unsigned>(cmd.args[0]);
+          intent.position = effDst;
+          if (tgtHandle)
+            intent.target = *tgtHandle;
+          mission.command(intent);
+          ++commandsExecuted;
+        }
+      } else if (cmd.kind == "give_item" && cmd.args.size() >= 2u) {
+        if (auto ah = makeHandle(cmd.args[0])) {
+          if (mission.giveInventoryItem(ah->slot, static_cast<unsigned>(std::max(0, cmd.args[1])),
+                                        true)) {
+            ++commandsExecuted;
+          }
+        }
+      } else if (cmd.kind == "use_item" && cmd.args.size() >= 2u) {
+        if (auto ah = makeHandle(cmd.args[0])) {
+          if (mission.activateInventoryArtifact(
+                  ah->slot, static_cast<unsigned>(std::max(0, cmd.args[1])))) {
+            ++commandsExecuted;
+          }
+        }
+      } else if ((cmd.kind == "move_item" || cmd.kind == "move_nearest_item") &&
+                 cmd.args.size() >= 2u) {
+        if (auto ah = makeHandle(cmd.args[0])) {
+          const auto &ap = c.world.creatures[ah->slot].ai.position;
+          const int mw = std::max(1, c.world.dimensions.x);
+          const int mh = std::max(1, c.world.dimensions.y);
+          int bestDist = 0x7fffffff;
+          std::optional<game::Point> bestPos;
+          for (const auto &obj : c.native.worldObjects) {
+            if (!obj.active || int(obj.objectType) != cmd.args[1])
+              continue;
+            int dx = std::abs(obj.position.x - ap.x);
+            if (mw - dx < dx) dx = mw - dx;
+            int dy = std::abs(obj.position.y - ap.y);
+            if (mh - dy < dy) dy = mh - dy;
+            const int dist = dx + dy;
+            if (!bestPos || dist < bestDist) {
+              bestDist = dist;
+              bestPos = {obj.position.x, obj.position.y, obj.position.z};
+              if (cmd.kind == "move_item")
+                break;
+            }
+          }
+          if (bestPos) {
+            game::CreatureIntent intent{};
+            intent.actor = *ah;
+            intent.kind = game::CreatureOrderKind::move;
+            intent.position = *bestPos;
+            mission.command(intent);
+            ++commandsExecuted;
+          }
+        }
+      }
+      } catch (const std::exception &) {
       }
     }
     (void)mission.step({});
   }
 
-  // Export Native's live state back into SavedWorld creatures, tick, map cells, and EVTs.
+  // Export Native's live state back into SavedWorld (creatures, effects, objects, cells, tick).
   const auto &c = mission.continuation();
-  std::unordered_map<std::uint32_t, assets::SavedWorldCreature> exportedById;
+  std::unordered_map<std::uint32_t, assets::SavedWorldCreature> origById;
   for (const auto &origCr : savedWorld.creatures)
-    exportedById[origCr.creatureId] = origCr;
+    origById[origCr.creatureId] = origCr;
 
-  for (std::size_t slot = 0u; slot < c.world.creatures.size(); ++slot) {
+  // Map every active Native creature slot to a unique PE32 pool ID (0..124).
+  std::unordered_set<std::uint32_t> usedPe32Ids;
+  std::unordered_map<unsigned, std::uint32_t> nativeSlotToPe32Id;
+  for (unsigned slot = 0u; slot < c.world.creatures.size(); ++slot) {
+    if (!c.world.creatures[slot].ai.active)
+      continue;
+    if (slot < c.native.pe32PhaseSlots.size() && c.native.pe32PhaseSlots[slot] < 125u &&
+        usedPe32Ids.insert(c.native.pe32PhaseSlots[slot]).second) {
+      nativeSlotToPe32Id[slot] = c.native.pe32PhaseSlots[slot];
+    }
+  }
+  auto allocFreePe32Id = [&]() -> std::optional<std::uint32_t> {
+    for (std::uint32_t cid = 0u; cid < 125u; ++cid) {
+      if (usedPe32Ids.insert(cid).second)
+        return cid;
+    }
+    return std::nullopt;
+  };
+  for (unsigned slot = 0u; slot < c.world.creatures.size(); ++slot) {
+    if (!c.world.creatures[slot].ai.active)
+      continue;
+    if (nativeSlotToPe32Id.count(slot))
+      continue;
+    if (auto cid = allocFreePe32Id())
+      nativeSlotToPe32Id[slot] = *cid;
+  }
+
+  std::unordered_map<std::uint32_t, assets::SavedWorldCreature> exportedById;
+  for (unsigned slot = 0u; slot < c.world.creatures.size(); ++slot) {
     const auto &a = c.world.creatures[slot];
     if (!a.ai.active)
       continue;
-    if (slot >= c.native.pe32PhaseSlots.size())
+    const auto pidIt = nativeSlotToPe32Id.find(slot);
+    if (pidIt == nativeSlotToPe32Id.end())
       continue;
-    const std::uint32_t pe32Id = c.native.pe32PhaseSlots[slot];
-    auto it = exportedById.find(pe32Id);
-    if (it == exportedById.end())
-      continue;
-    auto &sc = it->second;
-    const std::int32_t origCrTileX = sc.tileX;
-    const std::int32_t origCrTileY = sc.tileY;
-    const std::int32_t origCrTileZ = sc.tileZ;
+    const std::uint32_t pe32Id = pidIt->second;
+    const auto origIt = origById.find(pe32Id);
+    const bool existedInTemplate = (origIt != origById.end());
+    assets::SavedWorldCreature sc = existedInTemplate ? origIt->second : assets::SavedWorldCreature{};
+    const std::int32_t origCrTileX = existedInTemplate ? sc.tileX : -1;
+    const std::int32_t origCrTileY = existedInTemplate ? sc.tileY : -1;
+    const std::int32_t origCrTileZ = existedInTemplate ? sc.tileZ : -1;
+
+    const unsigned dir8 =
+        (slot < c.actions.motion.size()) ? (c.actions.motion[slot].direction & 7u) : 0u;
+    sc.creatureId = pe32Id;
     sc.active = true;
+    if (!existedInTemplate) {
+      sc.speciesId = a.ai.type;
+      sc.primaryAnim = {dir8, 0u, 0u, 0u};
+      sc.secondaryAnim = {0xffffffffu, 0u, 0u, 0u};
+      sc.hasHome = true;
+      sc.homeX = a.ai.home.x;
+      sc.homeY = a.ai.home.y;
+      sc.homeZ = a.ai.home.z;
+      sc.hasRoamState = true;
+      sc.roamHomeX = a.ai.home.x;
+      sc.roamHomeY = a.ai.home.y;
+      sc.roamHomeZ = a.ai.home.z;
+      sc.linkedCreatureIds.fill(-1);
+      sc.summonerId = -1;
+      if (!isWizardSpecies(sc.speciesId) && a.ai.owner == 0) {
+        sc.summonerId = 0;
+        sc.field44 = 1u;
+        sc.linkedCreatureIds[0] = 0;
+      }
+      sc.printFxStack = {0u};
+      sc.colorLutStack = {0u};
+    }
+    sc.owner = mission.pe32OwnerForNativeOwner(a.ai.owner);
     sc.tileX = a.ai.position.x;
     sc.tileY = a.ai.position.y;
     sc.tileZ = a.ai.position.z;
     sc.worldX = a.finePosition.x;
     sc.worldY = a.finePosition.y;
     sc.worldZ = a.finePosition.z;
-    const unsigned dir8 =
-        (slot < c.actions.motion.size()) ? (c.actions.motion[slot].direction & 7u) : 0u;
     sc.facing = static_cast<std::int32_t>(dir8 * 45u);
     sc.direction608 = dir8;
     sc.health = static_cast<std::int32_t>(a.ai.health);
+    if (isWizardSpecies(sc.speciesId) || !existedInTemplate)
+      sc.maxHealth = static_cast<std::int32_t>(a.ai.maximumHealth);
+    if (a.intelligence > 0)
+      sc.intelligence = a.intelligence;
     if (a.ai.health == 0u) {
       sc.corpseState[0] = a.ai.corpseA;
       sc.corpseState[1] = a.ai.corpseB;
@@ -210,19 +566,34 @@ int main(int argc, char **argv) {
     sc.flag815 = a.ai.flag815;
     sc.invisibility8c = a.specialVision;
     sc.protection8c9 = a.protection8c9;
+    sc.modeA0 = a.mode;
+    sc.block7c = a.block7c;
+    sc.status784 = a.block784;
+    sc.block71c = static_cast<std::uint8_t>(a.block71c & 0xffu);
+    sc.block723 = static_cast<std::uint8_t>(a.block723 & 0xffu);
+    sc.blockDE3 = a.blockDE3;
+    sc.flag704 = a.ai.flag704;
+    sc.dirty932 = a.ai.dirty932;
+    sc.rangedLatch164 = a.ai.readiness;
+    sc.cooldown66c = a.cooldown;
     sc.behavior = a.ai.behavior;
     sc.prevBehavior = a.ai.pending;
     sc.action = a.ai.action;
-    for (std::size_t oi = 0u; oi < 8u; ++oi)
-      sc.visible[oi] = a.ai.visible[oi];
-    if (c.native.wizards && slot < c.native.wizards->admission.resource.size()) {
-      const bool isWiz = (sc.speciesId == 0u || sc.speciesId == 24u ||
-                          sc.speciesId == 25u || sc.speciesId == 26u);
-      if (isWiz)
-        sc.manaFp8 = static_cast<std::int32_t>(c.native.wizards->admission.resource[slot]);
+    sc.hasVisible = true;
+    sc.visible.fill(0);
+    for (int natObs = 0; natObs < 8; ++natObs) {
+      const int peObs = mission.pe32OwnerForNativeOwner(natObs);
+      if (peObs >= 0 && peObs < 8)
+        sc.visible[static_cast<std::size_t>(peObs)] = a.ai.visible[static_cast<std::size_t>(natObs)];
+    }
+    if (c.native.wizards && slot < c.native.wizards->admission.resource.size() &&
+        isWizardSpecies(sc.speciesId)) {
+      sc.manaFp8 = static_cast<std::int32_t>(c.native.wizards->admission.resource[slot]);
     }
     if (slot < c.actions.segments.size())
       sc.onPoPFc = c.actions.segments[slot].scorePendingFc ? 1u : 0u;
+    if (slot < c.movement.size())
+      sc.fallStartZA4 = c.movement[slot].landingKind;
     if (slot < c.execution.size()) {
       const auto &ex = c.execution[slot];
       sc.magicResist84 = ex.power84;
@@ -233,13 +604,13 @@ int main(int argc, char **argv) {
       sc.rangedLatch670 = ex.rangedLatch;
       sc.previousMove16c = ex.previousMove;
       sc.previousMoveVariant170 = ex.previousMoveVariant;
-      sc.block722 = ex.block722;
-      sc.block962 = ex.block962;
+      sc.block722 = static_cast<std::uint8_t>(ex.block722 & 0xffu);
+      sc.block962 = static_cast<std::uint8_t>(ex.block962 & 0xffu);
       sc.block963 = ex.block963;
       sc.strategyGuard8e5 = ex.strategyGuard;
       sc.valueScale8ed = ex.valueScale8ed;
       sc.rank124 = ex.bonusMode124;
-      sc.animFacing60c = ex.animationFacing;
+      sc.animFacing60c = ex.animationFacing & 7u;
     }
     if (slot < c.maintenance.size()) {
       const auto &mt = c.maintenance[slot];
@@ -251,15 +622,50 @@ int main(int argc, char **argv) {
       sc.earthbind110 = mt.flight110;
       sc.pestilence114 = (mt.status114 > 0u) ? 1u : 0u;
       sc.upkeepDeadline118 = mt.status118;
+      sc.popNextTick100 = mt.upkeepDeadline;
+      sc.block71d = static_cast<std::uint8_t>(mt.block71d & 0xffu);
+      sc.status744 = mt.status744;
+      sc.status748 = mt.status748;
+      sc.status74c = mt.status74c;
+      sc.status778 = mt.status778;
+      sc.status77c = mt.status77c;
+      sc.status780 = mt.status780;
+      sc.status78c = mt.status78c;
+      sc.status790 = mt.status790;
+      sc.levitate798 = mt.status819;
+      sc.status819 = mt.status819;
+      sc.flight809 = mt.flight809;
+      sc.status821 = mt.status821;
+      sc.status8c5 = mt.status8c5;
       sc.stone8cd = mt.status8cd;
       sc.poison8d5 = mt.status8d5;
       sc.poisonTick8d9 = mt.status8d9;
       sc.poisonSource8dd = mt.status8dd;
     }
-    // Reset transient mid-step route/motion pointers so Chaos.exe doesn't resume a stale
-    // pre-step RouteSnapshot from the base .sav at a different tile coordinate.
-    if (sc.tileX != origCrTileX || sc.tileY != origCrTileY || sc.tileZ != origCrTileZ ||
-        a.ai.action != 2u) {
+
+    // Export complete live carried inventory (clearing stale template rawInventory).
+    sc.rawInventory.reset();
+    sc.inventory.clear();
+    for (std::uint32_t invIdx = 0u; invIdx < a.inventory.size(); ++invIdx) {
+      const auto &item = a.inventory[invIdx];
+      if (item.available == 0u || item.count == 0u)
+        continue;
+      assets::SavedWorldInventoryItem si{};
+      si.slotIndex = invIdx;
+      si.objectType = item.kind;
+      si.magnitude = item.magnitude;
+      si.charges = item.count;
+      si.available = 1u;
+      sc.inventory.push_back(si);
+    }
+
+    // When Native stepped forward (targetSteps > 0) or the creature is newly created,
+    // NEVER leave stale pre-step template RouteSnapshots/commands from the base .sav
+    // (which would cause Chaos.exe to resume an outdated route or jump tiles on tick+1).
+    const bool resetRouteState = (!existedInTemplate || targetSteps > 0u ||
+                                  sc.tileX != origCrTileX || sc.tileY != origCrTileY ||
+                                  sc.tileZ != origCrTileZ || a.ai.health == 0u);
+    if (resetRouteState) {
       if (a.ai.health > 0u) {
         sc.behavior = 1u;
         sc.prevBehavior = 1u;
@@ -267,6 +673,21 @@ int main(int argc, char **argv) {
         sc.worldX = sc.tileX * 32;
         sc.worldY = sc.tileY * 32;
         sc.worldZ = sc.tileZ * 16;
+        sc.primaryAnim = {dir8, 0u, 0u, 0u};
+        sc.targetCreatureId = -1;
+        sc.alternateTarget6a8 = -1;
+        sc.engaged664 = 0u;
+        sc.incoming668 = 0u;
+        sc.routePhase688 = 0u;
+        sc.substate684 = 0u;
+      } else {
+        sc.behavior = 5u;
+        sc.prevBehavior = 5u;
+        sc.action = 3u;
+        sc.targetCreatureId = -1;
+        sc.alternateTarget6a8 = -1;
+        sc.engaged664 = 0u;
+        sc.incoming668 = 0u;
       }
       sc.motion618 = 0u;
       sc.motionActiveB77 = 0u;
@@ -281,7 +702,9 @@ int main(int argc, char **argv) {
       sc.routeSnapshot.fill(0u);
       sc.commands.clear();
       sc.activeCommandIndex = 0;
+      sc.tailExtension.reset();
     }
+    exportedById[pe32Id] = std::move(sc);
   }
 
   std::vector<assets::SavedWorldCreature> exportedCreatures;
@@ -289,13 +712,264 @@ int main(int argc, char **argv) {
   for (auto &[id, cr] : exportedById)
     exportedCreatures.push_back(std::move(cr));
 
-  // Sync map cells if dimensions match.
+  // Export live WorldObjects: remove picked-up objects, reflect opened chests, and add new ones.
+  std::vector<assets::SavedWorldObject> exportedObjects;
+  std::size_t removedWorldObjectsCount = 0u;
+  if (exportObjects) {
+    // Match live Native world objects against savedWorld.worldObjects.
+    std::vector<bool> nativeObjMatched(c.native.worldObjects.size(), false);
+    std::unordered_set<std::uint32_t> usedObjectIds;
+    for (const auto &origObj : savedWorld.worldObjects) {
+      int matchedIdx = -1;
+      for (std::size_t ni = 0u; ni < c.native.worldObjects.size(); ++ni) {
+        if (nativeObjMatched[ni])
+          continue;
+        const auto &no = c.native.worldObjects[ni];
+        if (!no.active)
+          continue;
+        if (no.objectType == origObj.objectType &&
+            no.position.x == origObj.tileX &&
+            no.position.y == origObj.tileY &&
+            no.position.z == origObj.tileZ) {
+          matchedIdx = static_cast<int>(ni);
+          break;
+        }
+      }
+      if (matchedIdx < 0) {
+        ++removedWorldObjectsCount;
+        continue; // Picked up / consumed -> deactivated in .sav!
+      }
+      nativeObjMatched[static_cast<std::size_t>(matchedIdx)] = true;
+      const auto &no = c.native.worldObjects[static_cast<std::size_t>(matchedIdx)];
+      auto outObj = origObj;
+      outObj.active = true;
+      if (outObj.objectType == 50u && no.owner == 2 && no.health == 0u) {
+        outObj.dataA = -1;
+        outObj.dataB = -1;
+      }
+      usedObjectIds.insert(outObj.objectId);
+      exportedObjects.push_back(std::move(outObj));
+    }
+    // Emit any newly spawned/dropped world objects into free pool IDs.
+    std::uint32_t nextFreeObjId = 0u;
+    for (std::size_t ni = 0u; ni < c.native.worldObjects.size(); ++ni) {
+      if (nativeObjMatched[ni])
+        continue;
+      const auto &no = c.native.worldObjects[ni];
+      if (!no.active)
+        continue;
+      while (usedObjectIds.count(nextFreeObjId))
+        ++nextFreeObjId;
+      if (nextFreeObjId >= 500u)
+        break;
+      assets::SavedWorldObject outObj{};
+      outObj.objectId = nextFreeObjId;
+      outObj.active = true;
+      outObj.objectType = no.objectType;
+      outObj.tileX = no.position.x;
+      outObj.tileY = no.position.y;
+      outObj.tileZ = no.position.z;
+      outObj.worldX = no.position.x * 32 + 16;
+      outObj.worldY = no.position.y * 32 + 16;
+      outObj.worldZ = no.position.z * 16;
+      outObj.linkedEffect = -1;
+      outObj.dataA = static_cast<std::int32_t>(no.magnitude);
+      outObj.dataB = -1;
+      outObj.charges = 1;
+      outObj.anim = {0xffffffffu, 0u, 0u, 0u};
+      usedObjectIds.insert(nextFreeObjId);
+      exportedObjects.push_back(std::move(outObj));
+    }
+  }
+
+  // Export live persistent spell effects (ET 14 Fire, ET 25/26 Gooey Blob, ET 33 Totems,
+  // ET 56 Tangle Vine, ET 62/65 Portals, etc.) into the EffectManager (`missiles`) pool.
+  std::vector<assets::SavedWorldEffect> exportedEffects;
+  if (exportEffects) {
+    // Preserve static/portal/ambient template effects (ET 60, 62, 65, 63, 78, 79) that
+    // aren't managed by wiz.effects, and allocate free IDs for live combat effects.
+    std::unordered_set<std::uint32_t> usedEffectIds;
+    for (const auto &origEff : savedWorld.effects) {
+      if (origEff.effectType == 60u || origEff.effectType == 62u ||
+          origEff.effectType == 63u || origEff.effectType == 65u ||
+          origEff.effectType == 78u || origEff.effectType == 79u) {
+        usedEffectIds.insert(origEff.effectId);
+        exportedEffects.push_back(origEff);
+      }
+    }
+    std::vector<std::uint32_t> poolEffectIds;
+    std::optional<std::uint32_t> missilesParentIdx;
+    for (std::uint32_t i = 0u; i < savedWorld.blocks.size(); ++i) {
+      if (savedWorld.blocks[i].name == "missiles") {
+        missilesParentIdx = i;
+        break;
+      }
+    }
+    if (missilesParentIdx) {
+      for (const auto &blk : savedWorld.blocks) {
+        if (blk.name == "missile" && blk.parent == missilesParentIdx &&
+            blk.offset + 4u <= savedWorld.raw.size()) {
+          const std::uint32_t eid =
+              std::uint32_t(savedWorld.raw[blk.offset + 0u]) |
+              (std::uint32_t(savedWorld.raw[blk.offset + 1u]) << 8u) |
+              (std::uint32_t(savedWorld.raw[blk.offset + 2u]) << 16u) |
+              (std::uint32_t(savedWorld.raw[blk.offset + 3u]) << 24u);
+          poolEffectIds.push_back(eid);
+        }
+      }
+    }
+    auto allocEffectId = [&]() -> std::optional<std::uint32_t> {
+      for (std::uint32_t eid : poolEffectIds) {
+        if (usedEffectIds.insert(eid).second)
+          return eid;
+      }
+      return std::nullopt;
+    };
+    const int mapW = std::max(1, c.world.dimensions.x);
+    const int mapH = std::max(1, c.world.dimensions.y);
+    const int mapD = std::max(1, c.world.dimensions.z);
+    auto cellOrdinal = [&](int x, int y, int z) -> std::int32_t {
+      if (x < 0 || x >= mapW || y < 0 || y >= mapH || z < 0 || z >= mapD)
+        return -1;
+      return (z * mapH + y) * mapW + x;
+    };
+    if (c.native.wizards) {
+      for (const auto &ef : c.native.wizards->effects) {
+        if (!ef.active || !ef.extended)
+          continue;
+        const auto &ex = *ef.extended;
+        std::uint32_t pe32Et = 0u;
+        if (ex.kind == cs::NativeExtendedEffectKind::persistentZone) {
+          if (ef.spell == 33u)
+            pe32Et = (ex.appliedCount == 0u) ? 25u : 26u; // Gooey Blob
+          else if (ef.spell == 58u)
+            pe32Et = 14u; // Fire
+          else if (ef.spell == 65u)
+            pe32Et = 33u; // Pestilence totem
+          else if (ef.spell == 35u)
+            pe32Et = 56u; // Tangle Vine
+        } else if (ex.kind == cs::NativeExtendedEffectKind::totem &&
+                   (ef.spell == 69u || ef.spell == 70u || ef.spell == 91u || ef.spell == 92u)) {
+          pe32Et = 33u; // Totem (Guardian / Fear / Life / Lorelei)
+        }
+        if (pe32Et == 0u)
+          continue;
+        // Skip aggregated Fire/Mist wave placeholders that don't correspond to single ET 14 cells.
+        if (pe32Et == 14u && ef.placement.type != 14u && ex.radius > 1u)
+          continue;
+        auto eidOpt = allocEffectId();
+        if (!eidOpt)
+          break;
+        assets::SavedWorldEffect se{};
+        se.effectId = *eidOpt;
+        se.active = true;
+        se.effectType = pe32Et;
+        // Exact Native semantics: ex.aim is the effect's world landing cell (ex.origin is caster cell).
+        // For ET 33 Totems (0x00490110), saved tileZ rests at baseZ + (pillarHeight - 1).
+        int effZ = ex.aim.z;
+        if (pe32Et == 33u) {
+          const auto pillarSpec = game::pe32TotemPillarSpec(ef.spell);
+          if (pillarSpec.valid && pillarSpec.pillarHeight > 1)
+            effZ += (pillarSpec.pillarHeight - 1);
+        }
+        se.tileX = ex.aim.x;
+        se.tileY = ex.aim.y;
+        se.tileZ = effZ;
+        se.worldX = se.tileX * 32 + 16;
+        se.worldY = se.tileY * 32 + 16;
+        se.worldZ = se.tileZ * 16;
+        se.fineX = se.worldX;
+        se.fineY = se.worldY;
+        se.fineZ = se.worldZ;
+        se.dstFineX = se.fineX;
+        se.dstFineY = se.fineY;
+        se.dstFineZ = se.fineZ;
+        if (auto sit = nativeSlotToPe32Id.find(ex.source); sit != nativeSlotToPe32Id.end())
+          se.sourceCreatureId = static_cast<std::int32_t>(sit->second);
+        if (auto tit = nativeSlotToPe32Id.find(ex.target); tit != nativeSlotToPe32Id.end())
+          se.targetCreatureId = static_cast<std::int32_t>(tit->second);
+        se.spellId = static_cast<std::int32_t>(ef.spell);
+        const int peOwner = mission.pe32OwnerForNativeOwner(static_cast<int>(ex.owner));
+        se.owner = (pe32Et == 25u || pe32Et == 26u)
+                       ? static_cast<std::int32_t>(
+                             ef.placement.parameters[4] > 0u ? ef.placement.parameters[4]
+                                                             : ex.remainingTicks)
+                       : peOwner;
+        se.armyOwner212 = peOwner;
+        se.attached = 0u;
+        se.aniResourceIdx = -1;
+        se.anim = {0xffffffffu, 0u, 0u, 0u};
+        se.effectTableIdx190 = static_cast<std::int32_t>(ef.spell);
+        se.mapCellOrdinal194 = cellOrdinal(se.tileX, se.tileY, se.tileZ);
+        se.linkedObjId198 = -1;
+        se.remainingTicks = static_cast<std::int32_t>(std::max<unsigned>(1u, ex.remainingTicks));
+        se.aux1d6 = static_cast<std::int32_t>(ex.pulseCounter);
+        if (pe32Et == 14u && ef.placement.parameters[0] != 0u) {
+          const unsigned birthTick = ef.placement.parameters[0] & 0x7ffu;
+          const unsigned burnC4 = (ef.placement.parameters[0] >> 11u) & 0x7ffu;
+          const unsigned age = (c.native.tick >= birthTick) ? (c.native.tick - birthTick) : 0u;
+          if (burnC4 > 0u)
+            se.remainingTicks = static_cast<std::int32_t>(burnC4) - static_cast<std::int32_t>(age);
+          // Exact Chaos.exe 0x00497f00: ET 14 spreads fire (0x0048a5d9) every SPELL_58.Strength
+          // (25) ticks from birthTick when +0x1d6 (aux1d6) decrements to 0.
+          const unsigned spreadPeriod =
+              (c.native.wizards && 58u < c.native.wizards->spellMeta.size() &&
+               c.native.wizards->spellMeta[58u].strength > 0)
+                  ? static_cast<unsigned>(c.native.wizards->spellMeta[58u].strength)
+                  : 25u;
+          se.aux1d6 = static_cast<std::int32_t>(spreadPeriod - (age % spreadPeriod));
+        }
+        exportedEffects.push_back(std::move(se));
+      }
+    }
+  }
+
+  // Sync map cells if dimensions match: preserve terrain edits (craters, collapsed
+  // bridges, opened doors, Gooey Blob flags) while stripping stale transient occupancy
+  // bits (0x0003) and re-stamping exact living creature footprints at exported tiles.
   std::vector<assets::SavedWorldMapCell> exportedCells;
+  std::size_t modifiedCellsCount = 0u;
   if (c.native.cells.size() == savedWorld.mapCells.size() && !savedWorld.mapCells.empty()) {
     exportedCells = savedWorld.mapCells;
     for (std::size_t i = 0u; i < exportedCells.size(); ++i) {
-      exportedCells[i].tileKind = static_cast<std::uint16_t>(c.native.cells[i].kind);
-      exportedCells[i].flags = static_cast<std::uint16_t>(c.native.cells[i].flags);
+      const std::uint16_t nk = static_cast<std::uint16_t>(c.native.cells[i].kind);
+      const std::uint16_t nl = static_cast<std::uint16_t>(c.native.cells[i].links);
+      const std::uint16_t nf = static_cast<std::uint16_t>(c.native.cells[i].flags & ~0x0003u);
+      if (exportedCells[i].tileKind != nk ||
+          (exportedCells[i].flags & ~0x0003u) != nf)
+        ++modifiedCellsCount;
+      exportedCells[i].tileKind = nk;
+      exportedCells[i].links = nl;
+      exportedCells[i].flags = nf;
+    }
+    const int mapW = std::max(1, c.world.dimensions.x);
+    const int mapH = std::max(1, c.world.dimensions.y);
+    const int mapD = std::max(1, c.world.dimensions.z);
+    for (unsigned slot = 0u; slot < c.world.creatures.size(); ++slot) {
+      const auto &a = c.world.creatures[slot];
+      if (!a.ai.active || a.ai.health == 0u)
+        continue;
+      const std::uint16_t occBit = (a.ai.flying != 0) ? 0x0002u : 0x0001u;
+      const int span = std::max(1, int(a.width));
+      const int h = std::max(1, int(a.height));
+      for (int dz = 0; dz < h; ++dz) {
+        const int wz = a.ai.position.z + dz;
+        if (wz < 0 || wz >= mapD)
+          continue;
+        for (int dy = 0; dy < span; ++dy) {
+          const int wy = ((a.ai.position.y + dy) % mapH + mapH) % mapH;
+          for (int dx = 0; dx < span; ++dx) {
+            const int wx = ((a.ai.position.x + dx) % mapW + mapW) % mapW;
+            const std::size_t idx =
+                (static_cast<std::size_t>(wz) * static_cast<std::size_t>(mapH) +
+                 static_cast<std::size_t>(wy)) *
+                    static_cast<std::size_t>(mapW) +
+                static_cast<std::size_t>(wx);
+            if (idx < exportedCells.size())
+              exportedCells[idx].flags |= occBit;
+          }
+        }
+      }
     }
   }
 
@@ -304,6 +978,17 @@ int main(int argc, char **argv) {
   if (!exportedCells.empty())
     patch.mapCells = &exportedCells;
   patch.creatures = &exportedCreatures;
+  if (exportEffects)
+    patch.effects = &exportedEffects;
+  if (exportObjects)
+    patch.worldObjects = &exportedObjects;
+  patch.creatureScheduler = assets::SavedWorldCreatureSchedulerPatch{
+      static_cast<std::uint32_t>(std::max(0, c.scheduler.cursor)),
+      static_cast<std::uint32_t>(std::max(0, c.scheduler.phase20)) % 20u,
+      c.native.ownerVisibility ? (c.native.ownerVisibility->scan.phase % 30u) : 0u,
+      static_cast<std::uint32_t>(std::max(0, c.scheduler.phase90)) % 90u,
+      /*clearPendingRoute=*/true,
+  };
 
   auto reenc = assets::applySavedWorldLivePatch(savedWorld, patch);
   if (const auto *e = std::get_if<assets::PersistenceError>(&reenc)) {
@@ -325,6 +1010,10 @@ int main(int argc, char **argv) {
     return 1;
   }
 
+  // Emit structured JSON metadata summarizing exported live creatures, statuses,
+  // inventories, active effects, and world objects for bidirectional Wine assertions.
+  std::sort(exportedCreatures.begin(), exportedCreatures.end(),
+            [](const auto &a, const auto &b) { return a.creatureId < b.creatureId; });
   const auto &wiz0 = c.world.creatures[0];
   const auto *expWiz0 = [&]() -> const assets::SavedWorldCreature * {
     for (const auto &cr : exportedCreatures) {
@@ -333,8 +1022,10 @@ int main(int argc, char **argv) {
     }
     return nullptr;
   }();
+
   std::cout << "{\"startTick\": " << startTick
             << ", \"exportTick\": " << c.native.tick
+            << ", \"commandsExecuted\": " << commandsExecuted
             << ", \"playerCell\": [" << (expWiz0 ? expWiz0->tileX : wiz0.ai.position.x) << ", "
             << (expWiz0 ? expWiz0->tileY : wiz0.ai.position.y) << ", "
             << (expWiz0 ? expWiz0->tileZ : wiz0.ai.position.z) << "]"
@@ -344,6 +1035,64 @@ int main(int argc, char **argv) {
             << ", \"playerHp\": " << (expWiz0 ? expWiz0->health : int(wiz0.ai.health))
             << ", \"playerManaFp8\": "
             << (expWiz0 ? expWiz0->manaFp8 : int(c.native.wizards ? c.native.wizards->admission.resource[0] : 0u))
-            << "}\n";
+            << ", \"activeCreaturesCount\": " << exportedCreatures.size()
+            << ", \"activeEffectsCount\": " << exportedEffects.size()
+            << ", \"activeWorldObjectsCount\": " << exportedObjects.size()
+            << ", \"removedWorldObjectsCount\": " << removedWorldObjectsCount
+            << ", \"modifiedCellsCount\": " << modifiedCellsCount
+            << ", \"creatures\": [";
+  for (std::size_t i = 0u; i < exportedCreatures.size(); ++i) {
+    const auto &cr = exportedCreatures[i];
+    std::uint32_t smask = 0u;
+    for (const auto &[ns, pid] : nativeSlotToPe32Id) {
+      if (pid == cr.creatureId) {
+        smask = computeStatusMask(c, ns);
+        break;
+      }
+    }
+    if (i > 0u)
+      std::cout << ", ";
+    std::cout << "{\"slot\": " << cr.creatureId
+              << ", \"species\": " << cr.speciesId
+              << ", \"owner\": " << cr.owner
+              << ", \"hp\": " << cr.health
+              << ", \"manaFp8\": " << cr.manaFp8
+              << ", \"cell\": [" << cr.tileX << ", " << cr.tileY << ", " << cr.tileZ << "]"
+              << ", \"fine\": [" << cr.worldX << ", " << cr.worldY << ", " << cr.worldZ << "]"
+              << ", \"statusMask\": " << smask
+              << ", \"invisibility\": " << cr.invisibility8c
+              << ", \"mitigation\": " << cr.mitigation90
+              << ", \"bloodLust\": " << cr.bloodLust94
+              << ", \"earthbind\": " << cr.earthbind110
+              << ", \"pestilence\": " << cr.pestilence114
+              << ", \"onFire\": " << cr.status744
+              << ", \"haste\": " << cr.status778
+              << ", \"sloth\": " << cr.status77c
+              << ", \"stone\": " << cr.stone8cd
+              << ", \"poison\": " << cr.poison8d5
+              << ", \"mr\": " << cr.magicResist84
+              << ", \"inventory\": [";
+    for (std::size_t ii = 0u; ii < cr.inventory.size(); ++ii) {
+      const auto &it = cr.inventory[ii];
+      if (ii > 0u)
+        std::cout << ", ";
+      std::cout << "{\"slot\": " << it.slotIndex
+                << ", \"objectType\": " << it.objectType
+                << ", \"charges\": " << it.charges << "}";
+    }
+    std::cout << "]}";
+  }
+  std::cout << "], \"effects\": [";
+  for (std::size_t i = 0u; i < exportedEffects.size(); ++i) {
+    const auto &ef = exportedEffects[i];
+    if (i > 0u)
+      std::cout << ", ";
+    std::cout << "{\"effectId\": " << ef.effectId
+              << ", \"effectType\": " << ef.effectType
+              << ", \"spellId\": " << ef.spellId
+              << ", \"cell\": [" << ef.tileX << ", " << ef.tileY << ", " << ef.tileZ << "]"
+              << ", \"remainingTicks\": " << ef.remainingTicks << "}";
+  }
+  std::cout << "]}\n";
   return 0;
 }

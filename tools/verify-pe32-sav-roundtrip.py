@@ -2,27 +2,32 @@
 """Bidirectional .sav Round-Trip Parity Verifier (Native -> Wine Chaos.exe).
 
 Verifies that PE32 .sav files encoded by Native (`encodePackedContainer`,
-`encodeSavedGame`, `encodeSavedWorldCreature`) are loaded cleanly by live
+`encodeSavedGame`, `encodeSavedWorldCreature`, `encodeSavedWorldEffect`,
+`encodeSavedWorldObject`, `applySavedWorldLivePatch`) are loaded cleanly by live
 1998 Wine `Chaos.exe` and produce tick-by-tick identical simulation traces:
 
-  1. Layer A (`reencode-creatures`):
+  1. Layer A (`reencode-world`):
      Takes real mid-battle Wine `.sav` snapshots across all 3 realms, decodes
-     them in Native, regenerates 100% of creature records from scratch via
-     `encodeSavedWorldCreature()` + `encodeSavedGame()` + `encodePackedContainer()`,
-     and runs BOTH the original `.sav` and the Native-encoded `.sav` in live
-     headless Wine `Chaos.exe` (plus Native).
+     them in Native, regenerates 100% of creature, live effect (`missiles`), and
+     world object (`effects`) records from scratch via Native's encoders, and
+     runs BOTH the original `.sav` and the Native-encoded `.sav` in live
+     headless Wine `Chaos.exe`.
      - Diffs Wine(Original .sav) vs Wine(Native-encoded .sav) across all ticks
-       and all channels (PRNG, fine coords, HP/mana, status, inventory, EVTs,
-       effects, anims, sounds2d, FOW). Any divergence exposes an exact
-       `decodeSavedWorld` / `encodeSavedWorldCreature` bug that native-to-native
-       round-trips cannot catch!
-     - Also runs a live mutation check (mutating a creature's HP/mana in Native)
-       to confirm Wine genuinely reads Native's re-encoded bytes.
+       and all channels (PRNG, fine coords, HP/mana, full status timers,
+       inventory `playerItems`, EVTs, effects, anims, FOW).
+     - Runs a live multi-subsystem mutation check (mutating HP, mana, active
+       status timers [ironSkin, bloodLust, invisibility, poison], and carried
+       inventory in Native) to prove live Wine `Chaos.exe` reads Native's
+       re-encoded bytes across creatures, statuses, and inventories.
 
-  2. Layer B (`live-native-export`, optional when `--export-bin` is passed):
-     Steps Native simulation forward from a campaign `.sav`, exports Native's
-     live mid-battle state to a fresh `.sav`, loads that `.sav` in BOTH live
-     Wine `Chaos.exe` and Native, and diffs both forward tick-by-tick.
+  2. Layer B (`live-native-export`, active-combat stress suite):
+     Steps Native simulation forward through active mid-battle combat, spells,
+     status effects, carried inventory/artifact usage, terrain edits, newly
+     summoned creatures, and persistent live effects, exports Native's live
+     mid-battle state to a fresh `.sav`, loads that `.sav` in BOTH live Wine
+     `Chaos.exe` and Native, verifies Wine loaded Native's exact live combat
+     state (creatures, statuses, inventories, summons, effects) at `exportTick`,
+     and diffs Wine vs Native forward tick-by-tick under post-export commands.
 """
 from __future__ import annotations
 
@@ -83,6 +88,114 @@ DEFAULT_CASES: list[dict[str, Any]] = [
     },
 ]
 
+# Active-combat Layer B scenarios: Native executes pre-export combat/spells/artifacts/statuses
+# from a real campaign .sav, exports Native's live mid-battle .sav, and verifies BOTH exact
+# live Wine Chaos.exe load fidelity at exportTick AND forward Wine-vs-Native lockstep!
+DEFAULT_LIVE_CASES: list[dict[str, Any]] = [
+    {
+        "name": "live_combat_statuses",
+        "realm": "Medieval",
+        "region": 9,
+        "difficulty": 1,
+        "sav": "working/sim-sweep-37/overnight-all37/Medieval_R9/saves/ms_11.sav",
+        "pre_ticks": 55,
+        "post_ticks": 40,
+        "seed": 42101,
+        "pre_commands": [
+            # Medieval_R9 ms_11.sav starts with 280 mana (manaFp8=71680)!
+            # Cast Iron Skin (74), Invisibility (85), Haste (82) on Cornelius (slot 0),
+            # and Fireball (71) against nearest hostile (-2).
+            "cast {t+2} 74 0 0 -1 -1 -1 -1 -1 -1",
+            "cast {t+10} 85 0 0 -1 -1 -1 -1 -1 -1",
+            "cast {t+18} 82 0 0 -1 -1 -1 -1 -1 -1",
+            "cast {t+28} 71 0 -2 -1 -1 -1 -1 -1 -1",
+        ],
+        "post_commands": [
+            # Continue combat after Native->Wine cutover: cast Cure (41) + Fireball (71).
+            "cast {e+4} 41 0 0 -1 -1 -1 -1 -1 -1",
+            "cast {e+14} 71 0 -2 -1 -1 -1 -1 -1 -1",
+        ],
+        "expect_nonzero_statuses": ("ironSkin", "invisibility", "haste", "pestilence"),
+        "expect_inventory_check": False,
+        "expect_summon_check": False,
+        "expect_effect_check": False,
+    },
+    {
+        "name": "live_combat_inventory",
+        "realm": "Celtic",
+        "region": 1,
+        "difficulty": 1,
+        "sav": "working/sim-sweep-37/overnight-all37/Celtic_R1/saves/ms_10.sav",
+        "pre_ticks": 36,
+        "post_ticks": 40,
+        "seed": 42102,
+        "pre_commands": [
+            # Give multiple artifacts to Cornelius (slot 0):
+            # 0 = Fruit/Food, 1 = Cheese/Food, 2 = Roast/Food, then use slot 0 pre-export
+            # (healing damaged HP 168 -> 200 and consuming slot 0) + cast Iron Skin (74)!
+            "give_item {t+2} 0 0",
+            "give_item {t+4} 0 1",
+            "give_item {t+6} 0 2",
+            "cast {t+8} 74 0 0 -1 -1 -1 -1 -1 -1",
+            "use_item {t+16} 0 0",
+        ],
+        "post_commands": [
+            # Post-cutover: activate remaining Native-exported inventory slot in BOTH Wine and Native!
+            "use_item {e+4} 0 1",
+            "cast {e+12} 41 0 0 -1 -1 -1 -1 -1 -1",
+        ],
+        "expect_nonzero_statuses": ("ironSkin",),
+        "expect_inventory_check": True,
+        "expect_summon_check": False,
+        "expect_effect_check": False,
+    },
+    {
+        "name": "live_combat_effects_summons",
+        "realm": "Medieval",
+        "region": 9,
+        "difficulty": 1,
+        "sav": "working/sim-sweep-37/overnight-all37/Medieval_R9/saves/ms_11.sav",
+        "pre_ticks": 70,
+        "post_ticks": 40,
+        "seed": 42103,
+        "pre_commands": [
+            # Buff Iron Skin (74) first so Cornelius shrugs off melee, summon a new Redcap (10)
+            # at verified walkable courtyard cell (33, 21, 6), cast Guardian Totem (69) at (+1, 0),
+            # and cast Gooey Blob (33) at (0, +1) -> exports live ET 26 Gooey Blob + newly summoned slot 51!
+            "cast {t+2} 74 0 0 -1 -1 -1 -1 -1 -1",
+            "cast {t+12} 10 0 -1 31 21 6 33 21 6",
+            "cast {t+30} 69 0 -1 -1 -1 -1 -1 1 0",
+            "cast {t+45} 33 0 -1 -1 -1 -1 -1 0 1",
+        ],
+        "post_commands": [
+            "cast {e+6} 41 0 0 -1 -1 -1 -1 -1 -1",
+            "cast {e+16} 71 0 -2 -1 -1 -1 -1 -1 -1",
+        ],
+        "expect_nonzero_statuses": ("ironSkin",),
+        "expect_inventory_check": False,
+        "expect_summon_check": True,
+        "expect_effect_check": True,
+    },
+    {
+        "name": "live_baseline_march",
+        "realm": "Celtic",
+        "region": 1,
+        "difficulty": 1,
+        "sav": "working/sim-sweep-37/overnight-all37/Celtic_R1/saves/ms_10.sav",
+        "pre_ticks": 35,
+        "post_ticks": 35,
+        "seed": 42001,
+        "move_player": (30, 55, 4),
+        "move_tick": 2,
+        "pre_commands": [],
+        "post_commands": [],
+        "expect_nonzero_statuses": (),
+        "expect_inventory_check": False,
+        "expect_summon_check": False,
+        "expect_effect_check": False,
+    },
+]
+
 
 def resolve_roundtrip_bin(explicit: str | None) -> Path:
     if explicit:
@@ -95,6 +208,19 @@ def resolve_roundtrip_bin(explicit: str | None) -> Path:
         if cand.is_file():
             return cand
     raise FileNotFoundError("Could not locate mnm-sav-roundtrip; pass --roundtrip-bin")
+
+
+def resolve_export_bin(explicit: str | None) -> Path:
+    if explicit:
+        p = Path(explicit).resolve()
+        if not p.is_file():
+            raise FileNotFoundError(f"native-sav-export-live not found: {p}")
+        return p
+    for base in (REPO, oracle_v4.MAIN_REPO):
+        cand = base / "working" / "build" / "native-encounter" / "native-sav-export-live"
+        if cand.is_file():
+            return cand
+    raise FileNotFoundError("Could not locate native-sav-export-live; pass --export-bin")
 
 
 def resolve_sav_path(rel_or_abs: str) -> Path:
@@ -113,6 +239,23 @@ def find_sav_start_tick(trace: dict[str, Any]) -> int:
     if not snaps:
         raise RuntimeError("Wine trace produced zero simSnapshots")
     return int(snaps[0]["tick"])
+
+
+def extract_wine_inventory_at_tick(trace: dict[str, Any], target_tick: int) -> dict[int, tuple[int, int]]:
+    """Reconstruct player carried inventory {slotIndex: (itemId, charges)} at `target_tick`."""
+    carried: dict[int, tuple[int, int]] = {}
+    for ev in trace.get("playerItems") or []:
+        t = int(ev.get("tick", -1))
+        if t > target_tick:
+            continue
+        slot_idx = int(ev.get("slotOrIndex", -1))
+        if slot_idx < 0:
+            continue
+        if ev.get("source") == "inventory_clear":
+            carried.pop(slot_idx, None)
+        elif ev.get("source") == "inventory":
+            carried[slot_idx] = (int(ev.get("itemId", -1)), int(ev.get("charges", 0)))
+    return carried
 
 
 def diff_wine_vs_wine_traces(
@@ -166,6 +309,23 @@ def diff_wine_vs_wine_traces(
         if tick_start <= t <= tick_end:
             reenc_effs.setdefault(t, []).append((int(e["effectType"]), int(e["spellId"]), tuple(e["cell"])))
 
+    orig_items: dict[int, list[tuple[str, int, int, int]]] = {}
+    for it in orig.get("playerItems") or []:
+        t = int(it.get("tick", -1))
+        if tick_start <= t <= tick_end:
+            orig_items.setdefault(t, []).append(
+                (str(it.get("source")), int(it.get("slotOrIndex", -1)),
+                 int(it.get("itemId", -1)), int(it.get("charges", 0)))
+            )
+    reenc_items: dict[int, list[tuple[str, int, int, int]]] = {}
+    for it in reenc.get("playerItems") or []:
+        t = int(it.get("tick", -1))
+        if tick_start <= t <= tick_end:
+            reenc_items.setdefault(t, []).append(
+                (str(it.get("source")), int(it.get("slotOrIndex", -1)),
+                 int(it.get("itemId", -1)), int(it.get("charges", 0)))
+            )
+
     orig_anims: dict[int, list[tuple[int, int, int, int, int]]] = {}
     for a in orig.get("animSequences") or []:
         t = int(a["tick"])
@@ -200,7 +360,6 @@ def diff_wine_vs_wine_traces(
         checked_ticks += 1
         tick_diff: dict[str, Any] | None = None
 
-        # Compare creatures by exact slot (same engine, same CreatureManager slots!)
         oc = {int(c["slot"]): c for c in (osnap.get("creatures") or [])}
         rc = {int(c["slot"]): c for c in (rsnap.get("creatures") or [])}
         all_slots = sorted(set(oc.keys()) | set(rc.keys()))
@@ -218,9 +377,7 @@ def diff_wine_vs_wine_traces(
                 break
             for field in (
                 "species", "owner", "hp", "manaFp8", "fine", "cell",
-                "behavior", "action", "statusMask", "flying",
-                "invisibility", "mitigation", "bloodLust", "stone",
-                "earthbind", "pestilence", "poison", "mr",
+                "behavior", "action", "statusMask", "flying", "magicResist",
             ):
                 if a.get(field) != b.get(field):
                     tick_diff = {
@@ -233,9 +390,35 @@ def diff_wine_vs_wine_traces(
                         "reenc": b.get(field),
                     }
                     break
+            if tick_diff is None:
+                ast = a.get("statuses") or {}
+                bst = b.get("statuses") or {}
+                for sfield in (
+                    "magicResist", "stone", "invisibility", "ironSkin",
+                    "bloodLust", "earthbind", "onFire", "haste", "slow",
+                    "fear", "levitate", "poison", "pestilence", "lucifer",
+                ):
+                    if ast.get(sfield) != bst.get(sfield):
+                        tick_diff = {
+                            "tick": t,
+                            "channel": f"creature.statuses.{sfield}",
+                            "slot": slot,
+                            "species": a.get("species"),
+                            "owner": a.get("owner"),
+                            "orig": ast.get(sfield),
+                            "reenc": bst.get(sfield),
+                        }
+                        break
             if tick_diff is not None:
                 break
 
+        if tick_diff is None and orig_items.get(t, []) != reenc_items.get(t, []):
+            tick_diff = {
+                "tick": t,
+                "channel": "playerItems",
+                "orig": orig_items.get(t, [])[:6],
+                "reenc": reenc_items.get(t, [])[:6],
+            }
         if tick_diff is None and orig_sim_prng.get(t, []) != reenc_sim_prng.get(t, []):
             o_list = orig_sim_prng.get(t, [])
             r_list = reenc_sim_prng.get(t, [])
@@ -385,9 +568,11 @@ def run_case(
     )
 
     mutation_ok: bool | None = None
+    mutation_details: dict[str, Any] | None = None
     if not skip_mutation and diff["exact"]:
-        # Mutate wizard 0 HP to 123 and manaFp8 to 7680 (30 mana) and confirm Wine loads
-        # those exact Native-written values on tick `start_tick`.
+        # Mutate wizard 0 HP, mana, active status timers (ironSkin, bloodLust, invisibility, poison),
+        # and carried inventory slot 15 (objectType 0, mag 40, charges 2) in Native and verify live
+        # Wine Chaos.exe genuinely loads ALL mutated subsystems on tick `start_tick`!
         mut_sav = case_dir / "native_mutated.sav"
         mut_res = subprocess.run(
             [
@@ -398,6 +583,11 @@ def run_case(
                 "--mutate-creature", "0",
                 "--mutate-hp", "123",
                 "--mutate-mana-fp8", "7680",
+                "--mutate-mitigation", "180",
+                "--mutate-bloodlust", "140",
+                "--mutate-invisibility", "120",
+                "--mutate-poison", "4",
+                "--mutate-give-item", "15", "0", "40", "2",
             ],
             capture_output=True,
             text=True,
@@ -421,10 +611,40 @@ def run_case(
             snaps = mut_run.get("simSnapshots") or []
             s0 = next((s for s in snaps if int(s["tick"]) == start_tick), snaps[0] if snaps else None)
             c0 = next((c for c in (s0.get("creatures") or []) if int(c["slot"]) == 0), None) if s0 else None
-            mutation_ok = bool(c0 and int(c0["hp"]) == 123 and int(c0["manaFp8"]) == 7680)
+            c0_st = (c0.get("statuses") or {}) if c0 else {}
+            inv0 = extract_wine_inventory_at_tick(mut_run, start_tick)
+            hp_mana_ok = bool(c0 and int(c0["hp"]) == 123 and int(c0["manaFp8"]) == 7680)
+            # Note: Chaos.exe ticks statuses once before/during start_tick or reports exact loaded values;
+            # allow +/- 1 tick decrement on timers while requiring exact subsystem presence!
+            status_ok = bool(
+                c0
+                and int(c0_st.get("ironSkin", 0)) in (179, 180)
+                and int(c0_st.get("bloodLust", 0)) in (139, 140)
+                and int(c0_st.get("invisibility", 0)) in (119, 120)
+                and int(c0_st.get("poison", 0)) in (3, 4)
+            )
+            inv_ok = inv0.get(15) == (0, 2)
+            mutation_ok = hp_mana_ok and status_ok and inv_ok
+            mutation_details = {
+                "hpManaOk": hp_mana_ok,
+                "statusOk": status_ok,
+                "inventoryOk": inv_ok,
+                "wineSlot15": inv0.get(15),
+                "wineStatuses": {
+                    k: c0_st.get(k) for k in ("ironSkin", "bloodLust", "invisibility", "poison")
+                } if c0 else None,
+            }
 
+    zero_byte_all_pools = all(
+        int(reenc_report.get(k, -1)) == 0
+        for k in (
+            "sizeMismatchSlots", "byteMismatchSlots",
+            "effectSizeMismatchSlots", "effectByteMismatchSlots",
+            "objectSizeMismatchSlots", "objectByteMismatchSlots",
+        )
+    )
     elapsed = round(time.monotonic() - t0, 2)
-    passed = bool(diff["exact"]) and (mutation_ok is not False)
+    passed = bool(diff["exact"]) and zero_byte_all_pools and (mutation_ok is not False)
     return {
         "name": name,
         "status": "PASS" if passed else "FAIL",
@@ -437,73 +657,190 @@ def run_case(
             "exactMatchSlots": reenc_report["exactMatchSlots"],
             "sizeMismatchSlots": reenc_report["sizeMismatchSlots"],
             "byteMismatchSlots": reenc_report["byteMismatchSlots"],
+            "effectTotalSlots": reenc_report.get("effectTotalSlots", 0),
+            "effectActiveSlots": reenc_report.get("effectActiveSlots", 0),
+            "effectExactMatchSlots": reenc_report.get("effectExactMatchSlots", 0),
+            "effectSizeMismatchSlots": reenc_report.get("effectSizeMismatchSlots", 0),
+            "effectByteMismatchSlots": reenc_report.get("effectByteMismatchSlots", 0),
+            "objectTotalSlots": reenc_report.get("objectTotalSlots", 0),
+            "objectActiveSlots": reenc_report.get("objectActiveSlots", 0),
+            "objectExactMatchSlots": reenc_report.get("objectExactMatchSlots", 0),
+            "objectSizeMismatchSlots": reenc_report.get("objectSizeMismatchSlots", 0),
+            "objectByteMismatchSlots": reenc_report.get("objectByteMismatchSlots", 0),
         },
         "wineDiff": diff,
         "mutationVerified": mutation_ok,
+        "mutationDetails": mutation_details,
         "elapsedSeconds": elapsed,
     }
 
 
-def _extract_sav_world_tick(sav_path: Path) -> int:
-    """Extract worldTick (world.globals[0]) from a packed No-CD .sav file."""
-    import struct
-    raw = sav_path.read_bytes()
-    # Use mnm-persistence-inspect or decode container via verify-pe32-original-save.py
-    orig_sav = oracle_v4.load_tool_module("verify_pe32_original_save", "tools/verify-pe32-original-save.py")
-    clear = orig_sav.nocd_xor_transform(raw)
-    size, packed_sum, decoded_sum, mode = struct.unpack_from("<IIII", clear, 4)
-    payload = clear[20:]
-    if mode == 0:
-        dec = payload[:size]
-    elif mode == 1:
-        dec = orig_sav._decompress_rle(payload, size)
-    elif mode == 2:
-        dec = orig_sav._decompress_lzss(payload, size)
+def _render_cmd_templates(templates: list[str], base_tick: int, export_tick: int = 0) -> list[str]:
+    out: list[str] = []
+    for raw in templates:
+        line = raw
+        # Expand {t+N} and {e+N} expressions cleanly.
+        import re
+        line = re.sub(r"\{t\+(\d+)\}", lambda m: str(base_tick + int(m.group(1))), line)
+        line = re.sub(r"\{e\+(\d+)\}", lambda m: str(export_tick + int(m.group(1))), line)
+        out.append(line)
+    return out
+
+
+def verify_wine_loaded_native_export(
+    exp_meta: dict[str, Any],
+    wine_run: dict[str, Any],
+    *,
+    export_tick: int,
+    expect_nonzero_statuses: tuple[str, ...] = (),
+    expect_inventory_check: bool = False,
+    expect_summon_check: bool = False,
+    expect_effect_check: bool = False,
+) -> dict[str, Any]:
+    """Verify live Wine Chaos.exe loaded Native's exported creatures, statuses, inventories,
+    newly summoned units, and live effects at `export_tick`."""
+    snaps = wine_run.get("simSnapshots") or []
+    ws0 = next((s for s in snaps if int(s["tick"]) == export_tick), None)
+    failures: list[str] = []
+    if ws0 is None:
+        return {"passed": False, "failures": [f"Wine trace missing snapshot at exportTick {export_tick}"]}
+
+    wine_by_slot = {int(c["slot"]): c for c in (ws0.get("creatures") or [])}
+    wc0 = wine_by_slot.get(0)
+    if wc0 is None:
+        failures.append("Wine snapshot missing player wizard slot 0")
     else:
-        raise ValueError(f"Unsupported .sav mode {mode}")
-    # Parse SavedGame header to reach worldTail
-    p = 12 + 0x200
-    for _ in range(80):
-        p += 0x14A
-        cnt = struct.unpack_from("<I", dec, p)[0]
-        p += 4 + cnt * 20 + 1000 + 8
-        lcnt = struct.unpack_from("<I", dec, p)[0]
-        p += 4 + lcnt * 4
-        ext = dec[p]
-        p += 1 + (0x57C if ext else 0)
-    p += 0x13DC + 0x16C + 0x18 + 0x3268 + 8
-    marker = struct.unpack_from("<I", dec, p)[0]
-    p += 4
-    if marker != 0x17:
-        raise ValueError(f"SAV {sav_path} has no 0x17 world section (marker={marker:#x})")
-    p += 0x18  # worldGlobals
-    # worldTail begins with 256-byte mapPath followed by world.globals[0] = worldTick
-    return int(struct.unpack_from("<I", dec, p + 256)[0])
+        if list(wc0.get("cell", [])) != list(exp_meta["playerCell"]):
+            failures.append(f"playerCell mismatch W={wc0.get('cell')} N={exp_meta['playerCell']}")
+        if list(wc0.get("fine", [])) != list(exp_meta["playerFine"]):
+            failures.append(f"playerFine mismatch W={wc0.get('fine')} N={exp_meta['playerFine']}")
+        if int(wc0.get("hp", -1)) != int(exp_meta["playerHp"]):
+            failures.append(f"playerHp mismatch W={wc0.get('hp')} N={exp_meta['playerHp']}")
+        if int(wc0.get("manaFp8", -1)) != int(exp_meta["playerManaFp8"]):
+            failures.append(f"playerManaFp8 mismatch W={wc0.get('manaFp8')} N={exp_meta['playerManaFp8']}")
+
+    # Compare every exported living creature's species, owner, hp, cell, and status timers!
+    exp_creatures = exp_meta.get("creatures") or []
+    status_key_map = (
+        ("invisibility", "invisibility"),
+        ("mitigation", "ironSkin"),
+        ("bloodLust", "bloodLust"),
+        ("earthbind", "earthbind"),
+        ("onFire", "onFire"),
+        ("haste", "haste"),
+        ("sloth", "slow"),
+        ("stone", "stone"),
+        ("poison", "poison"),
+        ("mr", "magicResist"),
+    )
+    native_p0 = next((c for c in exp_creatures if int(c["slot"]) == 0), None)
+    player_owner = int((native_p0 or {}).get("owner", 0))
+    observed_nonzero_statuses: set[str] = set()
+    summoned_slots_verified: list[int] = []
+    for nc in exp_creatures:
+        slot = int(nc["slot"])
+        if int(nc.get("hp", 0)) <= 0:
+            continue
+        wc = wine_by_slot.get(slot)
+        if wc is None:
+            failures.append(f"Wine missing exported living creature slot {slot} (species={nc.get('species')})")
+            continue
+        if int(wc.get("species", -1)) != int(nc.get("species", -2)):
+            failures.append(f"slot {slot} species W={wc.get('species')} N={nc.get('species')}")
+        if int(wc.get("hp", -1)) != int(nc.get("hp", -2)):
+            failures.append(f"slot {slot} hp W={wc.get('hp')} N={nc.get('hp')}")
+        if list(wc.get("cell", [])) != list(nc.get("cell", [])):
+            failures.append(f"slot {slot} cell W={wc.get('cell')} N={nc.get('cell')}")
+        wst = wc.get("statuses") or {}
+        for nkey, wkey in status_key_map:
+            nv = int(nc.get(nkey, 0))
+            wv = int(wst.get(wkey, wc.get(wkey, 0)))
+            if wv > 0:
+                observed_nonzero_statuses.add(wkey)
+            if nv != wv:
+                failures.append(f"slot {slot} status {wkey} W={wv} N={nv}")
+        if bool(nc.get("pestilence", 0)) != bool(wst.get("pestilence", False)):
+            failures.append(f"slot {slot} status pestilence W={wst.get('pestilence')} N={nc.get('pestilence')}")
+        if bool(wst.get("pestilence", False)):
+            observed_nonzero_statuses.add("pestilence")
+        if slot > 0 and int(nc.get("owner", -1)) == player_owner and int(nc.get("species", 0)) > 0:
+            summoned_slots_verified.append(slot)
+
+    for req_st in expect_nonzero_statuses:
+        if req_st not in observed_nonzero_statuses:
+            failures.append(f"Expected active status '{req_st}' in live Wine at exportTick {export_tick}, got {sorted(observed_nonzero_statuses)}")
+
+    # Verify player carried inventory matches Native's exported inventory slots!
+    wine_inv = extract_wine_inventory_at_tick(wine_run, export_tick)
+    native_inv = {
+        int(it["slot"]): (int(it["objectType"]), int(it["charges"]))
+        for it in ((native_p0 or {}).get("inventory") or [])
+    }
+    if expect_inventory_check and not native_inv:
+        failures.append("Expected non-empty exported player inventory, got empty")
+    if (expect_inventory_check or native_inv) and wine_inv != native_inv:
+        failures.append(f"playerInventory mismatch at exportTick {export_tick}: W={wine_inv} N={native_inv}")
+
+    if expect_summon_check and not summoned_slots_verified:
+        failures.append("Expected at least one newly summoned player creature loaded by Wine")
+
+    exported_combat_effects = [
+        ef for ef in (exp_meta.get("effects") or [])
+        if int(ef.get("effectType", 0)) in (14, 25, 26, 33, 56)
+    ]
+    if expect_effect_check and not exported_combat_effects:
+        failures.append("Expected at least one live combat effect (ET 14/25/26/33/56) exported to .sav")
+
+    return {
+        "passed": len(failures) == 0,
+        "failures": failures,
+        "observedNonzeroStatuses": sorted(observed_nonzero_statuses),
+        "wineInventory": {str(k): list(v) for k, v in sorted(wine_inv.items())},
+        "nativeInventory": {str(k): list(v) for k, v in sorted(native_inv.items())},
+        "summonedSlotsVerified": summoned_slots_verified,
+        "exportedCombatEffects": exported_combat_effects,
+    }
 
 
 def run_live_native_export_case(
     *,
+    case: dict[str, Any],
     export_bin: Path,
     dump_bin: Path,
     install_dir: Path,
     out_dir: Path,
-    realm: str = "Celtic",
-    region: int = 1,
-    difficulty: int = 1,
-    sav_rel: str = "working/sim-sweep-37/overnight-all37/Celtic_R1/saves/ms_10.sav",
-    pre_ticks: int = 35,
-    post_ticks: int = 35,
-    seed: int = 42001,
-    move_player: tuple[int, int, int] = (30, 55, 4),
+    roundtrip_bin: Path | None = None,
 ) -> dict[str, Any]:
-    """Layer B: Step Native forward from ms_0.sav, export live Native state to .sav,
-    then load that Native-written mid-battle .sav in BOTH live Wine Chaos.exe and Native
-    and verify exact tick-0 load + forward simulation lockstep."""
-    sav_in = resolve_sav_path(sav_rel)
-    case_dir = out_dir / "live_native_export"
+    """Layer B: Step Native forward through active combat/spells/artifacts/statuses from a
+    base .sav, export Native's live mid-battle state to a fresh .sav, load that .sav in BOTH
+    live Wine Chaos.exe and Native, verify exact load fidelity across creatures/statuses/
+    inventories/effects, and diff Wine vs Native forward tick-by-tick!"""
+    name = case["name"]
+    realm = str(case.get("realm", "Celtic"))
+    region = int(case.get("region", 1))
+    difficulty = int(case.get("difficulty", 1))
+    sav_in = resolve_sav_path(case["sav"])
+    pre_ticks = int(case.get("pre_ticks", 35))
+    post_ticks = int(case.get("post_ticks", 35))
+    seed = int(case.get("seed", 42001))
+
+    case_dir = out_dir / name
     case_dir.mkdir(parents=True, exist_ok=True)
     exported_sav = case_dir / "native_midbattle.sav"
     t0 = time.monotonic()
+
+    # Determine base worldTick from input .sav (using roundtrip_bin or quick probe).
+    base_tick = 0
+    if roundtrip_bin is not None:
+        probe_rep = case_dir / "base_probe.json"
+        probe_out = case_dir / "base_probe.sav"
+        pr = subprocess.run(
+            [str(roundtrip_bin), "--in", str(sav_in), "--out", str(probe_out), "--report", str(probe_rep)],
+            capture_output=True, text=True,
+        )
+        if pr.returncode == 0:
+            base_tick = int(json.loads(probe_rep.read_text(encoding="utf-8"))["worldTick"])
+            probe_out.unlink(missing_ok=True)
 
     exp_cmd = [
         str(export_bin),
@@ -515,20 +852,37 @@ def run_live_native_export_case(
         "--out", str(exported_sav),
         "--seed", str(seed),
         "--ticks", str(pre_ticks),
-        "--move-player", str(move_player[0]), str(move_player[1]), str(move_player[2]),
-        "--move-tick", "2",
     ]
+    pre_templates = list(case.get("pre_commands") or [])
+    if pre_templates:
+        pre_lines = _render_cmd_templates(pre_templates, base_tick=base_tick)
+        pre_cmd_file = case_dir / "pre_commands.txt"
+        pre_cmd_file.write_text("\n".join(pre_lines) + "\n", encoding="utf-8")
+        exp_cmd += ["--commands", str(pre_cmd_file), "--command-delay", "2"]
+    elif case.get("move_player"):
+        mp = case["move_player"]
+        exp_cmd += [
+            "--move-player", str(mp[0]), str(mp[1]), str(mp[2]),
+            "--move-tick", str(int(case.get("move_tick", 2))),
+        ]
+
     exp_res = subprocess.run(exp_cmd, capture_output=True, text=True)
     if exp_res.returncode != 0:
-        return {"name": "live_native_export", "status": "EXPORT_ERROR", "error": exp_res.stderr or exp_res.stdout}
+        return {"name": name, "status": "EXPORT_ERROR", "error": exp_res.stderr or exp_res.stdout}
     exp_meta = json.loads(exp_res.stdout.strip().splitlines()[-1])
     export_tick = int(exp_meta["exportTick"])
     post_seed = seed ^ 0x2222
     stop_tick = export_tick + post_ticks
-    cmd_script = f"reseed {export_tick} {post_seed}\n"
+
+    post_lines = [f"reseed {export_tick} {post_seed}"]
+    post_lines.extend(
+        _render_cmd_templates(list(case.get("post_commands") or []), base_tick=base_tick, export_tick=export_tick)
+    )
+    cmd_script = "\n".join(post_lines) + "\n"
+    (case_dir / "post_commands.txt").write_text(cmd_script, encoding="utf-8")
 
     wine_run = oracle_v4.run_wine_pe32_headless(
-        name="rt_live_export_wine",
+        name=f"rt_{name}_wine",
         realm=realm,
         region_id=region,
         difficulty=difficulty,
@@ -556,18 +910,16 @@ def run_live_native_export_case(
         sav_base_tick=export_tick,
     )
 
-    # Verify Wine loaded Native's exact mid-battle player state at export_tick!
-    ws0 = next((s for s in (wine_run.get("simSnapshots") or []) if int(s["tick"]) == export_tick), None)
-    wc0 = next((c for c in (ws0.get("creatures") or []) if int(c["slot"]) == 0), None) if ws0 else None
-    wine_loaded_player = bool(
-        wc0
-        and list(wc0.get("cell", [])) == list(exp_meta["playerCell"])
-        and list(wc0.get("fine", [])) == list(exp_meta["playerFine"])
-        and int(wc0.get("hp", -1)) == int(exp_meta["playerHp"])
-        and int(wc0.get("manaFp8", -1)) == int(exp_meta["playerManaFp8"])
+    load_check = verify_wine_loaded_native_export(
+        exp_meta,
+        wine_run,
+        export_tick=export_tick,
+        expect_nonzero_statuses=tuple(case.get("expect_nonzero_statuses") or ()),
+        expect_inventory_check=bool(case.get("expect_inventory_check", False)),
+        expect_summon_check=bool(case.get("expect_summon_check", False)),
+        expect_effect_check=bool(case.get("expect_effect_check", False)),
     )
 
-    # Also verify Wine actually stepped forward from the Native-written mid-battle .sav!
     wine_ticks_run = len(wine_run.get("simSnapshots") or [])
     diff = micro_diff.diff_micro_traces(
         wine_run,
@@ -576,8 +928,10 @@ def run_live_native_export_case(
         max_ticks=stop_tick - 1,
         compare_prng=True,
         compare_fine=True,
+        compare_status_timers=True,
         compare_evt=True,
         compare_inventory=True,
+        compare_effects=bool(case.get("expect_effect_check", False)),
     )
     ticks_compared = int(diff.get("ticksCompared", 0))
     first_div = diff.get("firstDivergence")
@@ -591,13 +945,19 @@ def run_live_native_export_case(
         and (first_div is None or int(first_div.get("tick", export_tick)) > export_tick)
     )
     elapsed = round(time.monotonic() - t0, 2)
+    passed = bool(load_check["passed"]) and sav_load_exact
     return {
-        "name": "live_native_export",
-        "status": "PASS" if (wine_loaded_player and sav_load_exact) else "FAIL",
-        "exportMeta": exp_meta,
+        "name": name,
+        "status": "PASS" if passed else "FAIL",
+        "exportTick": export_tick,
+        "commandsExecuted": int(exp_meta.get("commandsExecuted", 0)),
+        "activeCreaturesCount": int(exp_meta.get("activeCreaturesCount", 0)),
+        "activeEffectsCount": int(exp_meta.get("activeEffectsCount", 0)),
+        "activeWorldObjectsCount": int(exp_meta.get("activeWorldObjectsCount", 0)),
+        "removedWorldObjectsCount": int(exp_meta.get("removedWorldObjectsCount", 0)),
+        "modifiedCellsCount": int(exp_meta.get("modifiedCellsCount", 0)),
+        "loadCheck": load_check,
         "wineTicksRun": wine_ticks_run,
-        "wineLoadedPlayerExact": wine_loaded_player,
-        "winePlayerAtExportTick": wc0,
         "savLoadExact": sav_load_exact,
         "lockedTicks": locked_ticks,
         "checkedTicks": ticks_compared,
@@ -612,21 +972,23 @@ def main() -> int:
     ap.add_argument("--export-bin", default=None, help="Path to native-sav-export-live for Layer B")
     ap.add_argument("--dump-bin", default=None, help="Path to native-pe32-parity-dump for Layer B")
     ap.add_argument("--out", required=True, help="Output directory")
-    ap.add_argument("--cases", default=None, help="Comma-separated case names to run")
-    ap.add_argument("--ticks", type=int, default=0, help="Override forward tick count per case")
-    ap.add_argument("--skip-mutation", action="store_true", help="Skip live Wine HP/mana mutation check")
-    ap.add_argument("--live-export", action="store_true", help="Run Layer B live Native->.sav->Wine check")
+    ap.add_argument("--cases", default=None, help="Comma-separated Layer A case names to run")
+    ap.add_argument("--live-cases", default=None, help="Comma-separated Layer B live-export case names to run")
+    ap.add_argument("--ticks", type=int, default=0, help="Override forward tick count per Layer A case")
+    ap.add_argument("--skip-mutation", action="store_true", help="Skip live Wine HP/mana/status/inventory mutation check")
+    ap.add_argument("--live-export", action="store_true", help="Run Layer B active-combat live Native->.sav->Wine suite")
+    ap.add_argument("--skip-layer-a", action="store_true", help="Skip Layer A re-encode checks (run only Layer B)")
     args = ap.parse_args()
 
     roundtrip_bin = resolve_roundtrip_bin(args.roundtrip_bin)
     out_dir = Path(args.out).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    selected = DEFAULT_CASES
+    selected = [] if args.skip_layer_a else list(DEFAULT_CASES)
     if args.cases:
         want = {c.strip() for c in args.cases.split(",") if c.strip()}
         selected = [c for c in DEFAULT_CASES if c["name"] in want]
-        if not selected and not args.live_export:
+        if not selected and not args.live_export and not args.live_cases:
             raise SystemExit(f"No matching cases for --cases {args.cases}")
 
     results = []
@@ -642,35 +1004,49 @@ def main() -> int:
         wd = r.get("wineDiff") or {}
         rr = r.get("reencodeReport") or {}
         print(
-            f"[{r['status']:4s}] {r['name']:18s} "
+            f"[{r['status']:4s}] {r['name']:24s} "
             f"lock={wd.get('lockedTicks', 0):3d}/{wd.get('checkedTicks', 0):3d} "
-            f"sizeDiff={rr.get('sizeMismatchSlots', '?')} byteDiff={rr.get('byteMismatchSlots', '?')} "
+            f"crDiff={rr.get('sizeMismatchSlots', '?')}/{rr.get('byteMismatchSlots', '?')} "
+            f"efDiff={rr.get('effectSizeMismatchSlots', '?')}/{rr.get('effectByteMismatchSlots', '?')} "
+            f"obDiff={rr.get('objectSizeMismatchSlots', '?')}/{rr.get('objectByteMismatchSlots', '?')} "
             f"mut={r.get('mutationVerified')} "
             f"firstDiff={wd.get('firstDiff')} [{r.get('elapsedSeconds', 0.0):.2f}s]",
             flush=True,
         )
 
-    if args.live_export:
-        export_bin = Path(args.export_bin).resolve() if args.export_bin else (
-            REPO / "working" / "build" / "native-encounter" / "native-sav-export-live"
-        )
+    if args.live_export or args.live_cases:
+        export_bin = resolve_export_bin(args.export_bin)
         dump_bin = Path(args.dump_bin).resolve() if args.dump_bin else oracle_v4.resolve_native_dump_binary()
         install_dir = oracle_v4.MAIN_REPO / "working" / "game-nocd"
-        r = run_live_native_export_case(
-            export_bin=export_bin,
-            dump_bin=dump_bin,
-            install_dir=install_dir,
-            out_dir=out_dir,
-        )
-        results.append(r)
-        print(
-            f"[{r['status']:4s}] {r['name']:18s} "
-            f"wineLoadedPlayer={r.get('wineLoadedPlayerExact')} "
-            f"savLoadExact={r.get('savLoadExact')} "
-            f"lock={r.get('lockedTicks', 0)}/{r.get('checkedTicks', 0)} "
-            f"firstDiv={r.get('firstDivergence')} [{r.get('elapsedSeconds', 0.0):.2f}s]",
-            flush=True,
-        )
+        live_selected = list(DEFAULT_LIVE_CASES)
+        if args.live_cases:
+            want_live = {c.strip() for c in args.live_cases.split(",") if c.strip()}
+            live_selected = [c for c in DEFAULT_LIVE_CASES if c["name"] in want_live]
+            if not live_selected:
+                raise SystemExit(f"No matching live cases for --live-cases {args.live_cases}")
+        for lcase in live_selected:
+            r = run_live_native_export_case(
+                case=lcase,
+                export_bin=export_bin,
+                dump_bin=dump_bin,
+                install_dir=install_dir,
+                out_dir=out_dir,
+                roundtrip_bin=roundtrip_bin,
+            )
+            results.append(r)
+            lc = r.get("loadCheck") or {}
+            print(
+                f"[{r['status']:4s}] {r['name']:28s} "
+                f"loadOk={lc.get('passed')} savLoadExact={r.get('savLoadExact')} "
+                f"lock={r.get('lockedTicks', 0):2d}/{r.get('checkedTicks', 0):2d} "
+                f"statuses={lc.get('observedNonzeroStatuses', [])} "
+                f"effs={len(lc.get('exportedCombatEffects', []))} "
+                f"summons={len(lc.get('summonedSlotsVerified', []))} "
+                f"firstDiv={r.get('firstDivergence')} [{r.get('elapsedSeconds', 0.0):.2f}s]",
+                flush=True,
+            )
+            if not lc.get("passed", True):
+                print(f"       loadFailures={lc.get('failures')}", flush=True)
 
     summary = {
         "passed": sum(1 for r in results if r["status"] == "PASS"),

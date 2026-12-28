@@ -50,6 +50,16 @@ void writeReportJson(std::ostream& os, const WorldReencodeReport& r,
        << "  \"exactMatchSlots\": " << r.exactMatchSlots << ",\n"
        << "  \"sizeMismatchSlots\": " << r.sizeMismatchSlots << ",\n"
        << "  \"byteMismatchSlots\": " << r.byteMismatchSlots << ",\n"
+       << "  \"effectTotalSlots\": " << r.effectTotalSlots << ",\n"
+       << "  \"effectActiveSlots\": " << r.effectActiveSlots << ",\n"
+       << "  \"effectExactMatchSlots\": " << r.effectExactMatchSlots << ",\n"
+       << "  \"effectSizeMismatchSlots\": " << r.effectSizeMismatchSlots << ",\n"
+       << "  \"effectByteMismatchSlots\": " << r.effectByteMismatchSlots << ",\n"
+       << "  \"objectTotalSlots\": " << r.objectTotalSlots << ",\n"
+       << "  \"objectActiveSlots\": " << r.objectActiveSlots << ",\n"
+       << "  \"objectExactMatchSlots\": " << r.objectExactMatchSlots << ",\n"
+       << "  \"objectSizeMismatchSlots\": " << r.objectSizeMismatchSlots << ",\n"
+       << "  \"objectByteMismatchSlots\": " << r.objectByteMismatchSlots << ",\n"
        << "  \"origWorldBytes\": " << r.origWorldBytes << ",\n"
        << "  \"encodedWorldBytes\": " << r.encodedWorldBytes << ",\n"
        << "  \"diffs\": [\n";
@@ -83,7 +93,13 @@ int main(int argc, char** argv) {
     std::optional<std::uint32_t> mutateCid;
     std::optional<std::int32_t> mutateHp;
     std::optional<std::int32_t> mutateManaFp8;
+    std::optional<std::uint32_t> mutateMitigation;
+    std::optional<std::uint32_t> mutateBloodLust;
+    std::optional<std::uint32_t> mutateInvisibility;
+    std::optional<std::uint32_t> mutatePoison;
+    std::optional<std::array<std::uint32_t, 4>> mutateGiveItem; // slot, objectType, mag, charges
     bool envelopeOnly = false;
+    bool creaturesOnly = false;
 
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
@@ -97,12 +113,29 @@ int main(int argc, char** argv) {
             seedOverride = static_cast<std::uint32_t>(std::strtoul(argv[++i], nullptr, 0));
         } else if (arg == "--envelope-only") {
             envelopeOnly = true;
+        } else if (arg == "--creatures-only") {
+            creaturesOnly = true;
         } else if (arg == "--mutate-creature" && i + 1 < argc) {
             mutateCid = static_cast<std::uint32_t>(std::strtoul(argv[++i], nullptr, 0));
         } else if (arg == "--mutate-hp" && i + 1 < argc) {
             mutateHp = static_cast<std::int32_t>(std::strtol(argv[++i], nullptr, 0));
         } else if (arg == "--mutate-mana-fp8" && i + 1 < argc) {
             mutateManaFp8 = static_cast<std::int32_t>(std::strtol(argv[++i], nullptr, 0));
+        } else if (arg == "--mutate-mitigation" && i + 1 < argc) {
+            mutateMitigation = static_cast<std::uint32_t>(std::strtoul(argv[++i], nullptr, 0));
+        } else if (arg == "--mutate-bloodlust" && i + 1 < argc) {
+            mutateBloodLust = static_cast<std::uint32_t>(std::strtoul(argv[++i], nullptr, 0));
+        } else if (arg == "--mutate-invisibility" && i + 1 < argc) {
+            mutateInvisibility = static_cast<std::uint32_t>(std::strtoul(argv[++i], nullptr, 0));
+        } else if (arg == "--mutate-poison" && i + 1 < argc) {
+            mutatePoison = static_cast<std::uint32_t>(std::strtoul(argv[++i], nullptr, 0));
+        } else if (arg == "--mutate-give-item" && i + 4 < argc) {
+            mutateGiveItem = {
+                static_cast<std::uint32_t>(std::strtoul(argv[++i], nullptr, 0)),
+                static_cast<std::uint32_t>(std::strtoul(argv[++i], nullptr, 0)),
+                static_cast<std::uint32_t>(std::strtoul(argv[++i], nullptr, 0)),
+                static_cast<std::uint32_t>(std::strtoul(argv[++i], nullptr, 0)),
+            };
         } else {
             std::cerr << "Unknown argument: " << arg << "\n";
             return 2;
@@ -152,6 +185,40 @@ int main(int argc, char** argv) {
                         cr.health = *mutateHp;
                     if (mutateManaFp8)
                         cr.manaFp8 = *mutateManaFp8;
+                    if (mutateMitigation)
+                        cr.mitigation90 = *mutateMitigation;
+                    if (mutateBloodLust)
+                        cr.bloodLust94 = *mutateBloodLust;
+                    if (mutateInvisibility)
+                        cr.invisibility8c = *mutateInvisibility;
+                    if (mutatePoison) {
+                        cr.poison8d5 = *mutatePoison;
+                        cr.poisonTick8d9 = 1u;
+                    }
+                    if (mutateGiveItem) {
+                        cr.rawInventory.reset();
+                        const auto [invSlot, objType, mag, charges] = *mutateGiveItem;
+                        bool replaced = false;
+                        for (auto& it : cr.inventory) {
+                            if (it.slotIndex == invSlot) {
+                                it.objectType = objType;
+                                it.magnitude = mag;
+                                it.charges = charges;
+                                it.available = charges > 0u ? 1u : 0u;
+                                replaced = true;
+                                break;
+                            }
+                        }
+                        if (!replaced && charges > 0u) {
+                            SavedWorldInventoryItem ni{};
+                            ni.slotIndex = invSlot;
+                            ni.objectType = objType;
+                            ni.magnitude = mag;
+                            ni.charges = charges;
+                            ni.available = 1u;
+                            cr.inventory.push_back(ni);
+                        }
+                    }
                     found = true;
                     break;
                 }
@@ -161,9 +228,15 @@ int main(int argc, char** argv) {
                 return 1;
             }
         }
-        auto reenc = reencodeSavedWorldCreatures(world, &creatures);
+        SavedWorldLivePatch patch{};
+        patch.creatures = &creatures;
+        if (!creaturesOnly) {
+            patch.reencodeAllEffects = true;
+            patch.reencodeAllWorldObjects = true;
+        }
+        auto reenc = applySavedWorldLivePatch(world, patch);
         if (const auto* err = std::get_if<PersistenceError>(&reenc)) {
-            std::cerr << "reencodeSavedWorldCreatures failed at " << err->offset << ": " << err->detail << "\n";
+            std::cerr << "applySavedWorldLivePatch failed at " << err->offset << ": " << err->detail << "\n";
             return 1;
         }
         auto res = std::get<WorldReencodeResult>(std::move(reenc));

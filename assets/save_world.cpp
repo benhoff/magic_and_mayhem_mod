@@ -125,28 +125,38 @@ public:
     }
     std::uint32_t lastCreatureId=0u;
     bool lastCreatureActive=false;
+    std::uint32_t lastEffectId=0u;
+    bool lastEffectActive=false;
+    std::uint32_t lastObjectId=0u;
+    bool lastObjectActive=false;
     void creature();
     void missile() {
         block("missile",[&]{
             const auto eid=word();
-            if(!word()) return;
+            lastEffectId=eid;
+            const auto isActive=word();
+            lastEffectActive=(isActive!=0u);
+            if(!isActive) return;
             const auto headOff=c.p;
             skip(8*4);
             const auto fcOff=c.p;
             skip(0xfc+0x38);
             const auto attached=word();
+            std::int32_t aniResourceIdx=-1;
             SavedWorldAnimRef effAnim{};
-            if(attached) {skip(4);effAnim=animation();}
+            if(attached) {aniResourceIdx=static_cast<std::int32_t>(word());effAnim=animation();}
             const auto tail9aOff=c.p;
             skip(0x9a);
             SavedWorldEffect eff{};
             eff.effectId=eid;
+            eff.active=true;
             eff.tileX=persistence_detail::signedWord(c.b,headOff+0);
             eff.tileY=persistence_detail::signedWord(c.b,headOff+4);
             eff.tileZ=persistence_detail::signedWord(c.b,headOff+8);
             eff.worldX=persistence_detail::signedWord(c.b,headOff+12);
             eff.worldY=persistence_detail::signedWord(c.b,headOff+16);
             eff.worldZ=persistence_detail::signedWord(c.b,headOff+20);
+            eff.field20=persistence_detail::word(c.b,headOff+24);
             eff.effectType=persistence_detail::word(c.b,headOff+28);
             eff.fineX=persistence_detail::signedWord(c.b,fcOff+0);
             eff.fineY=persistence_detail::signedWord(c.b,fcOff+4);
@@ -173,7 +183,15 @@ public:
                 eff.trajectory128[ti]=persistence_detail::word(c.b,fcOff+0xfcu+ti*4u);
                 if(eff.trajectory128[ti]!=0u) eff.hasTrajectory128=true;
             }
+            eff.attached=attached;
+            eff.aniResourceIdx=aniResourceIdx;
             eff.anim=effAnim;
+            eff.effectTableIdx190=persistence_detail::signedWord(c.b,tail9aOff+0x00);
+            eff.mapCellOrdinal194=persistence_detail::signedWord(c.b,tail9aOff+0x04);
+            eff.linkedObjId198=persistence_detail::signedWord(c.b,tail9aOff+0x08);
+            eff.field1a0=static_cast<std::uint16_t>(
+                std::uint16_t(c.b[tail9aOff+0x0c]) |
+                (std::uint16_t(c.b[tail9aOff+0x0d]) << 8u));
             eff.aux1a2=persistence_detail::signedWord(c.b,tail9aOff+0x0e);
             eff.accDist1ce=persistence_detail::signedWord(c.b,tail9aOff+0x3a);
             eff.remainingTicks=persistence_detail::signedWord(c.b,tail9aOff+0x3e);
@@ -194,13 +212,26 @@ public:
             eff.armyOwner212=persistence_detail::signedWord(c.b,tail9aOff+0x7e);
             eff.gravityArmed222=persistence_detail::word(c.b,tail9aOff+0x8e);
             eff.fallSpeed226=persistence_detail::word(c.b,tail9aOff+0x92);
+            {
+                std::array<std::uint8_t,308> b{};
+                std::copy_n(c.b.begin()+static_cast<std::ptrdiff_t>(fcOff),308u,b.begin());
+                eff.rawFc=b;
+            }
+            {
+                std::array<std::uint8_t,0x9a> b{};
+                std::copy_n(c.b.begin()+static_cast<std::ptrdiff_t>(tail9aOff),0x9au,b.begin());
+                eff.rawTail9a=b;
+            }
             result.effects.push_back(eff);
         });
     }
     void effect() {
         block("effect",[&]{
             const auto oid=word();
-            if(!word()) return;
+            lastObjectId=oid;
+            const auto isActive=word();
+            lastObjectActive=(isActive!=0u);
+            if(!isActive) return;
             const auto headOff=c.p;
             skip(7*4+2);
             const auto type=word();
@@ -210,6 +241,7 @@ public:
             skip(0x1c);
             SavedWorldObject obj{};
             obj.objectId=oid;
+            obj.active=true;
             obj.objectType=type;
             obj.tileX=persistence_detail::signedWord(c.b,headOff+0);
             obj.tileY=persistence_detail::signedWord(c.b,headOff+4);
@@ -218,6 +250,10 @@ public:
             obj.worldY=persistence_detail::signedWord(c.b,headOff+16);
             obj.worldZ=persistence_detail::signedWord(c.b,headOff+20);
             obj.facing=persistence_detail::word(c.b,headOff+24);
+            obj.field28=static_cast<std::uint16_t>(
+                std::uint16_t(c.b[headOff+28]) |
+                (std::uint16_t(c.b[headOff+29]) << 8u));
+            obj.field62=persistence_detail::word(c.b,tailOff+0);
             obj.linkedEffect=persistence_detail::signedWord(c.b,tailOff+4);
             obj.dataA=persistence_detail::signedWord(c.b,tailOff+8);
             obj.dataB=persistence_detail::signedWord(c.b,tailOff+12);
@@ -1198,6 +1234,226 @@ PersistenceResult<SavedWorldCreature> decodeSavedWorldCreature(
             return inactive;
         }
         return std::move(reader.result.creatures.front());
+    });
+}
+
+bool encodeSavedWorldEffect(
+    const SavedWorldEffect& effect,
+    const std::function<bool(const void*, std::size_t)>& writeChecked,
+    bool active) {
+    if (!writeChecked)
+        return false;
+    auto writeU32 = [&](std::uint32_t v) -> bool {
+        const std::uint8_t le[4] = {
+            static_cast<std::uint8_t>(v & 0xffu),
+            static_cast<std::uint8_t>((v >> 8) & 0xffu),
+            static_cast<std::uint8_t>((v >> 16) & 0xffu),
+            static_cast<std::uint8_t>((v >> 24) & 0xffu),
+        };
+        return writeChecked(le, 4u);
+    };
+    auto writeAnim = [&](const SavedWorldAnimRef& ref) -> bool {
+        if (!ref.present())
+            return writeU32(0xffffffffu);
+        return writeU32(ref.animId) && writeU32(ref.field20) &&
+               writeU32(ref.field24) && writeU32(ref.frameIndex);
+    };
+    auto putI32 = [](std::vector<std::uint8_t>& buf, std::size_t off, std::int32_t v) {
+        const auto u = static_cast<std::uint32_t>(v);
+        buf[off + 0] = static_cast<std::uint8_t>(u & 0xffu);
+        buf[off + 1] = static_cast<std::uint8_t>((u >> 8) & 0xffu);
+        buf[off + 2] = static_cast<std::uint8_t>((u >> 16) & 0xffu);
+        buf[off + 3] = static_cast<std::uint8_t>((u >> 24) & 0xffu);
+    };
+    const bool effectiveActive = active && effect.active;
+    if (!writeU32(effect.effectId))
+        return false;
+    if (!writeU32(effectiveActive ? 1u : 0u))
+        return false;
+    if (!effectiveActive)
+        return true;
+
+    // 8*4 = 32-byte header (+0x08..+0x20, +0x28).
+    std::vector<std::uint8_t> head(32u, 0u);
+    putI32(head, 0u, effect.tileX);
+    putI32(head, 4u, effect.tileY);
+    putI32(head, 8u, effect.tileZ);
+    putI32(head, 12u, effect.worldX);
+    putI32(head, 16u, effect.worldY);
+    putI32(head, 20u, effect.worldZ);
+    putI32(head, 24u, static_cast<std::int32_t>(effect.field20));
+    putI32(head, 28u, static_cast<std::int32_t>(effect.effectType));
+    if (!writeChecked(head.data(), head.size()))
+        return false;
+
+    // 0xfc + 0x38 = 308-byte parameter + trajectory block (+0x2c..+0x15f).
+    std::vector<std::uint8_t> fc(308u, 0u);
+    if (effect.rawFc)
+        std::copy(effect.rawFc->begin(), effect.rawFc->end(), fc.begin());
+    putI32(fc, 0x00u, effect.fineX);
+    putI32(fc, 0x04u, effect.fineY);
+    putI32(fc, 0x08u, effect.fineZ);
+    putI32(fc, 0x0cu, effect.dstFineX);
+    putI32(fc, 0x10u, effect.dstFineY);
+    putI32(fc, 0x14u, effect.dstFineZ);
+    putI32(fc, 0x18u, effect.sourceCreatureId);
+    putI32(fc, 0x1cu, effect.targetCreatureId);
+    putI32(fc, 0x20u, effect.spellId);
+    putI32(fc, 0x24u, effect.owner);
+    const std::int32_t word58 =
+        (effect.tileKind58 != 0u && effect.aux58 == 0)
+            ? static_cast<std::int32_t>(effect.tileKind58)
+            : effect.aux58;
+    putI32(fc, 0x2cu, word58);
+    putI32(fc, 0x30u, static_cast<std::int32_t>(effect.flag5c));
+    putI32(fc, 0x34u, effect.aux60);
+    putI32(fc, 0x38u, effect.originY64);
+    putI32(fc, 0x3cu, effect.originZ68);
+    putI32(fc, 0x40u, static_cast<std::int32_t>(effect.velBits6c[0]));
+    putI32(fc, 0x44u, static_cast<std::int32_t>(effect.velBits6c[1]));
+    putI32(fc, 0x48u, static_cast<std::int32_t>(effect.velBits6c[2]));
+    putI32(fc, 0x4cu, effect.frame78);
+    for (std::size_t ti = 0u; ti < 14u; ++ti)
+        putI32(fc, 0xfcu + ti * 4u, static_cast<std::int32_t>(effect.trajectory128[ti]));
+    if (!writeChecked(fc.data(), fc.size()))
+        return false;
+
+    // +0x168 attached animation block.
+    if (!writeU32(effect.attached))
+        return false;
+    if (effect.attached != 0u) {
+        if (!writeU32(static_cast<std::uint32_t>(effect.aniResourceIdx)))
+            return false;
+        if (!writeAnim(effect.anim))
+            return false;
+    }
+
+    // 0x9a = 154-byte tail (+0x190..+0x22d).
+    std::vector<std::uint8_t> tail(0x9au, 0u);
+    if (effect.rawTail9a) {
+        std::copy(effect.rawTail9a->begin(), effect.rawTail9a->end(), tail.begin());
+    } else {
+        // PE32 Effect constructor default: +0x212 (tail+0x7e) = -1, +0x216 (tail+0x82) = 0xff.
+        putI32(tail, 0x82u, 0xff);
+    }
+    putI32(tail, 0x00u, effect.effectTableIdx190);
+    putI32(tail, 0x04u, effect.mapCellOrdinal194);
+    putI32(tail, 0x08u, effect.linkedObjId198);
+    tail[0x0cu] = static_cast<std::uint8_t>(effect.field1a0 & 0xffu);
+    tail[0x0du] = static_cast<std::uint8_t>((effect.field1a0 >> 8u) & 0xffu);
+    putI32(tail, 0x0eu, effect.aux1a2);
+    putI32(tail, 0x3au, effect.accDist1ce);
+    putI32(tail, 0x3eu, effect.remainingTicks);
+    putI32(tail, 0x42u, effect.aux1d6);
+    putI32(tail, 0x46u, effect.aux1da);
+    putI32(tail, 0x4au, effect.launchOrigin1de[0]);
+    putI32(tail, 0x4eu, effect.launchOrigin1de[1]);
+    putI32(tail, 0x52u, effect.launchOrigin1de[2]);
+    putI32(tail, 0x62u, effect.lastBlast1f6[0]);
+    putI32(tail, 0x66u, effect.lastBlast1f6[1]);
+    putI32(tail, 0x6au, effect.lastBlast1f6[2]);
+    putI32(tail, 0x6eu, effect.prevCell202[0]);
+    putI32(tail, 0x72u, effect.prevCell202[1]);
+    putI32(tail, 0x76u, effect.prevCell202[2]);
+    putI32(tail, 0x7eu, effect.armyOwner212);
+    putI32(tail, 0x8eu, static_cast<std::int32_t>(effect.gravityArmed222));
+    putI32(tail, 0x92u, static_cast<std::int32_t>(effect.fallSpeed226));
+    return writeChecked(tail.data(), tail.size());
+}
+
+PersistenceResult<SavedWorldEffect> decodeSavedWorldEffect(
+    const Bytes& bytes, const WorldLimits& limits) {
+    return persistence_detail::guarded<SavedWorldEffect>([&] {
+        Reader reader(bytes, limits);
+        reader.missile();
+        if (reader.c.p != reader.c.b.size())
+            fail(PersistenceErrorCode::malformedData, reader.c.p,
+                 "Unexpected trailing bytes in effect record");
+        if (reader.result.effects.empty()) {
+            SavedWorldEffect inactive{};
+            inactive.effectId = reader.lastEffectId;
+            inactive.active = reader.lastEffectActive;
+            return inactive;
+        }
+        return std::move(reader.result.effects.front());
+    });
+}
+
+bool encodeSavedWorldObject(
+    const SavedWorldObject& object,
+    const std::function<bool(const void*, std::size_t)>& writeChecked,
+    bool active) {
+    if (!writeChecked)
+        return false;
+    auto writeU32 = [&](std::uint32_t v) -> bool {
+        const std::uint8_t le[4] = {
+            static_cast<std::uint8_t>(v & 0xffu),
+            static_cast<std::uint8_t>((v >> 8) & 0xffu),
+            static_cast<std::uint8_t>((v >> 16) & 0xffu),
+            static_cast<std::uint8_t>((v >> 24) & 0xffu),
+        };
+        return writeChecked(le, 4u);
+    };
+    auto writeAnim = [&](const SavedWorldAnimRef& ref) -> bool {
+        if (!ref.present())
+            return writeU32(0xffffffffu);
+        return writeU32(ref.animId) && writeU32(ref.field20) &&
+               writeU32(ref.field24) && writeU32(ref.frameIndex);
+    };
+    const bool effectiveActive = active && object.active;
+    if (!writeU32(object.objectId))
+        return false;
+    if (!writeU32(effectiveActive ? 1u : 0u))
+        return false;
+    if (!effectiveActive)
+        return true;
+
+    // 7*4 + 2 = 30-byte header (+0x08..+0x20, +0x28).
+    if (!writeU32(static_cast<std::uint32_t>(object.tileX)) ||
+        !writeU32(static_cast<std::uint32_t>(object.tileY)) ||
+        !writeU32(static_cast<std::uint32_t>(object.tileZ)) ||
+        !writeU32(static_cast<std::uint32_t>(object.worldX)) ||
+        !writeU32(static_cast<std::uint32_t>(object.worldY)) ||
+        !writeU32(static_cast<std::uint32_t>(object.worldZ)) ||
+        !writeU32(object.facing))
+        return false;
+    const std::uint8_t f28[2] = {
+        static_cast<std::uint8_t>(object.field28 & 0xffu),
+        static_cast<std::uint8_t>((object.field28 >> 8u) & 0xffu),
+    };
+    if (!writeChecked(f28, 2u))
+        return false;
+    if (!writeU32(object.objectType))
+        return false;
+    if (object.objectType != 0x32u && object.objectType != 0x3du) {
+        if (!writeAnim(object.anim))
+            return false;
+    }
+    // 0x1c = 28-byte tail (+0x62..+0x7a).
+    return writeU32(object.field62) &&
+           writeU32(static_cast<std::uint32_t>(object.linkedEffect)) &&
+           writeU32(static_cast<std::uint32_t>(object.dataA)) &&
+           writeU32(static_cast<std::uint32_t>(object.dataB)) &&
+           writeU32(static_cast<std::uint32_t>(object.dataC)) &&
+           writeU32(static_cast<std::uint32_t>(object.charges)) &&
+           writeU32(static_cast<std::uint32_t>(object.dataE));
+}
+
+PersistenceResult<SavedWorldObject> decodeSavedWorldObject(
+    const Bytes& bytes, const WorldLimits& limits) {
+    return persistence_detail::guarded<SavedWorldObject>([&] {
+        Reader reader(bytes, limits);
+        reader.effect();
+        if (reader.c.p != reader.c.b.size())
+            fail(PersistenceErrorCode::malformedData, reader.c.p,
+                 "Unexpected trailing bytes in world object record");
+        if (reader.result.worldObjects.empty()) {
+            SavedWorldObject inactive{};
+            inactive.objectId = reader.lastObjectId;
+            inactive.active = reader.lastObjectActive;
+            return inactive;
+        }
+        return std::move(reader.result.worldObjects.front());
     });
 }
 }

@@ -7709,6 +7709,96 @@ def generate_motif_cases() -> list[FuzzCase]:
     ]
 
 
+def generate_native_to_wine_sav_motifs() -> list[FuzzCase]:
+    """Mid-battle Native->Wine .sav cutover motifs under active combat.
+
+    Each case runs Native (`native-sav-export-live`) through active pre-cutover
+    combat, spells, statuses, artifacts/inventories, summons, and live effects,
+    exports Native's live mid-battle `.sav` at `sav_save_tick`, and loads that
+    Native-written `.sav` into BOTH live Wine `Chaos.exe` and Native to verify
+    exact load fidelity (statuses, inventories, summons, live effects) and
+    tick-by-tick forward lockstep through `ticks`.
+    """
+    return [
+        FuzzCase(
+            name="motif_n2w_combat_buffs_statuses",
+            arena="skirmish_mixed",
+            seed=6201,
+            ticks=88,
+            sav_save_tick=44,
+            commands=(
+                "reseed 1 6201",
+                _fmt_cast(4, 74, 0, 1, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(12, 82, 0, 2, (10, 71, 4), (8, 67, 4)),
+                _fmt_cast(20, 42, 0, 1, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(28, 85, 0, 0, (10, 71, 4), (10, 71, 4)),
+                "save 44 0 0 1",
+                "reseed 44 16201",
+                "attack 48 1 3",
+                _fmt_cast(56, 41, 0, 1, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(66, 71, 0, 3, (10, 71, 4), (11, 64, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_n2w_debuffs_status_combat",
+            arena="spell_combo_lab",
+            seed=6202,
+            ticks=88,
+            sav_save_tick=44,
+            commands=(
+                "reseed 1 6202",
+                _fmt_cast(4, 44, 0, 3, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(14, 46, 0, 2, (10, 71, 4), (8, 67, 4)),
+                _fmt_cast(24, 65, 0, -1, (10, 71, 4), (8, 67, 4)),
+                "save 44 0 0 1",
+                "reseed 44 16202",
+                _fmt_cast(48, 43, 0, 2, (10, 71, 4), (8, 67, 4)),
+                "attack 56 1 2",
+                _fmt_cast(66, 71, 0, 2, (10, 71, 4), (8, 67, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_n2w_inventory_and_artifacts",
+            arena="skirmish_mixed",
+            seed=6203,
+            ticks=82,
+            sav_save_tick=36,
+            commands=(
+                "reseed 1 6203",
+                "give_item 2 0 0",
+                "give_item 4 0 1",
+                "give_item 6 0 2",
+                _fmt_cast(8, 74, 0, 0, (10, 71, 4), (10, 71, 4)),
+                "use_item 16 0 0",
+                "attack 20 1 3",
+                "save 36 0 0 1",
+                "reseed 36 16203",
+                "use_item 42 0 1",
+                _fmt_cast(52, 71, 0, 3, (10, 71, 4), (11, 64, 4)),
+                "attack 62 2 4",
+            ),
+        ),
+        FuzzCase(
+            name="motif_n2w_effects_and_summons",
+            arena="skirmish_mixed",
+            seed=6204,
+            ticks=92,
+            sav_save_tick=48,
+            commands=(
+                "reseed 1 6204",
+                _fmt_cast(4, 10, 0, -1, (10, 71, 4), (12, 71, 4)),
+                _fmt_cast(16, 33, 0, -1, (10, 71, 4), (11, 70, 4)),
+                _fmt_cast(28, 69, 0, -1, (10, 71, 4), (9, 71, 4)),
+                _fmt_cast(38, 74, 0, 0, (10, 71, 4), (10, 71, 4)),
+                "save 48 0 0 1",
+                "reseed 48 16204",
+                _fmt_cast(54, 72, 0, 3, (10, 71, 4), (11, 64, 4)),
+                "attack 64 1 3",
+            ),
+        ),
+    ]
+
+
 def generate_sav_continue_motifs() -> list[FuzzCase]:
     """Mid-battle retail Chaos.exe .sav load-and-continue parity motifs.
 
@@ -9209,6 +9299,54 @@ def _merge_pre_cutover_diff(pre_diff: dict, post_diff: dict) -> dict:
     return merged
 
 
+def _resolve_export_bin(explicit: Path | None) -> Path:
+    if explicit is not None:
+        p = explicit.resolve()
+        if not p.is_file():
+            raise FileNotFoundError(f"native-sav-export-live not found: {p}")
+        return p
+    for base in (REPO, v4.find_main_repo(), v4.MAIN_REPO):
+        cand = base / "working" / "build" / "native-encounter" / "native-sav-export-live"
+        if cand.is_file():
+            return cand
+    raise FileNotFoundError("Could not locate native-sav-export-live; pass --export-bin")
+
+
+def _partition_commands_at_cutover(
+    commands: tuple[str, ...],
+    save_tick: int,
+    fallback_post_seed: int,
+) -> tuple[str, str]:
+    """Split a FuzzCase command list into pre-cutover Native export commands and
+    post-cutover Wine/Native continuation commands around `save_tick`."""
+    pre: list[str] = []
+    post: list[str] = []
+    has_post_reseed = False
+    for line in commands:
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        toks = s.split()
+        if len(toks) < 2:
+            continue
+        kind = toks[0]
+        try:
+            t = int(toks[1])
+        except ValueError:
+            continue
+        if kind == "save":
+            continue
+        if t < save_tick:
+            pre.append(s)
+        else:
+            if kind == "reseed" and t == save_tick:
+                has_post_reseed = True
+            post.append(s)
+    if not has_post_reseed:
+        post.insert(0, f"reseed {save_tick} {fallback_post_seed}")
+    return ("\n".join(pre) + ("\n" if pre else ""), "\n".join(post) + "\n")
+
+
 def run_paired_case(
     case: FuzzCase,
     *,
@@ -9231,6 +9369,8 @@ def run_paired_case(
     compare_evt: bool = False,
     compare_brain_prng: bool = False,
     compare_fow: bool = False,
+    sav_direction: str = "wine-to-native",
+    export_bin: Path | None = None,
     timeout_s: int = 120,
     out_dir: Path | None = None,
 ) -> dict:
@@ -9244,9 +9384,136 @@ def run_paired_case(
     sav_file: Path | None = None
     actual_save_tick: int | None = None
     n_pre_trace: dict | None = None
+    n2w_meta: dict | None = None
+    n2w_load_check: dict | None = None
     tmp_sav_dir_obj = None
     try:
-        if is_real_mission:
+        if sav_direction == "native-to-wine" and case.sav_save_tick is not None:
+            if out_dir is not None:
+                save_out_dir = out_dir / "n2w_saves" / case.name
+                save_out_dir.mkdir(parents=True, exist_ok=True)
+            else:
+                tmp_sav_dir_obj = tempfile.TemporaryDirectory(prefix="pe32-n2w-sav-")
+                save_out_dir = Path(tmp_sav_dir_obj.name)
+
+            eff_export_bin = _resolve_export_bin(export_bin)
+            eff_clean_dir = v4.resolve_media_dir(clean_dir, "game-nocd")
+            actual_save_tick = int(case.sav_save_tick)
+
+            if is_real_mission:
+                assert case.load_sav_path is not None
+                template_sav = Path(case.load_sav_path).resolve()
+            else:
+                assert arena is not None
+                boot_dir = save_out_dir / "boot"
+                boot_dir.mkdir(parents=True, exist_ok=True)
+                boot_cmds = f"reseed 1 {case.seed}\nsave 1 0 0 1\n"
+                boot_trace = v4.run_wine_pe32_headless(
+                    name=f"n2w_boot_{case.name}",
+                    realm=realm,
+                    region_id=region_id,
+                    difficulty=case.difficulty,
+                    nocd_dir=nocd_dir,
+                    custom_script=arena.script,
+                    player_wzd=eff_player_wzd,
+                    init_dump=False,
+                    prng_seed=case.seed,
+                    log_prng=False,
+                    command_script=boot_cmds,
+                    auto_dismiss_dialogue=arena.auto_dismiss_dialogue,
+                    stop_tick=4,
+                    timeout_s=timeout_s,
+                    save_out_dir=boot_dir,
+                )
+                picked_boot = _pick_saved_milestone_sav(boot_trace.get("savedFiles") or [])
+                if picked_boot is None:
+                    raise RuntimeError(
+                        f"[{case.name}] Wine tick-1 bootstrap failed to produce template .sav"
+                    )
+                template_sav = picked_boot
+
+            pre_cmd_text, post_cmd_text = _partition_commands_at_cutover(
+                case.commands,
+                actual_save_tick,
+                fallback_post_seed=((case.seed ^ 0x2222) & 0x7FFF) or 29,
+            )
+            pre_cmd_file = save_out_dir / "pre_commands.txt"
+            pre_cmd_file.write_text(pre_cmd_text, encoding="utf-8")
+            exported_sav = save_out_dir / f"native_cutover_t{actual_save_tick}.sav"
+
+            exp_cmd = [
+                str(eff_export_bin),
+                "--install", str(eff_clean_dir),
+                "--realm", realm,
+                "--region", str(region_id),
+                "--difficulty", str(case.difficulty),
+                "--load-sav", str(template_sav),
+                "--out", str(exported_sav),
+                "--seed", str(case.seed),
+                "--until-tick", str(actual_save_tick),
+                "--commands", str(pre_cmd_file),
+                "--command-delay", str(command_delay_ticks),
+            ]
+            if not is_real_mission and arena is not None:
+                script_file = save_out_dir / "arena_script.cfg"
+                script_file.write_text(arena.script, encoding="utf-8")
+                exp_cmd += ["--script", str(script_file)]
+                if eff_player_wzd:
+                    exp_cmd += ["--player-wzd", eff_player_wzd]
+
+            exp_res = subprocess.run(exp_cmd, capture_output=True, text=True)
+            if exp_res.returncode != 0:
+                raise RuntimeError(
+                    f"[{case.name}] native-sav-export-live failed: {exp_res.stderr or exp_res.stdout}"
+                )
+            n2w_meta = json.loads(exp_res.stdout.strip().splitlines()[-1])
+            actual_save_tick = int(n2w_meta["exportTick"])
+            sav_file = exported_sav
+
+            # Load Native's live mid-battle .sav in BOTH live Wine Chaos.exe and Native!
+            w_trace = v4.run_wine_pe32_headless(
+                name=f"n2w_wine_{case.name}",
+                realm=realm,
+                region_id=region_id,
+                difficulty=case.difficulty,
+                nocd_dir=nocd_dir,
+                custom_script=None if is_real_mission else arena.script,
+                player_wzd=None if is_real_mission else eff_player_wzd,
+                init_dump=False,
+                prng_seed=None,
+                log_prng=True,
+                unbounded_log=True,
+                command_script=post_cmd_text,
+                auto_dismiss_dialogue=True if is_real_mission else arena.auto_dismiss_dialogue,
+                load_sav_path=exported_sav,
+                stop_tick=case.ticks + 2,
+                timeout_s=timeout_s,
+            )
+            n_trace = v4.run_native_micro_diff(
+                clean_dir=clean_dir,
+                dump_bin=dump_bin,
+                realm=realm,
+                region_id=region_id,
+                difficulty=case.difficulty,
+                seed=case.seed,
+                ticks=case.ticks,
+                command_delay_ticks=command_delay_ticks,
+                script_override=None if is_real_mission else arena.script,
+                player_wzd=None if is_real_mission else eff_player_wzd,
+                command_script=post_cmd_text,
+                sav_path=exported_sav,
+                sav_base_tick=actual_save_tick,
+            )
+            rt_mod = v4.load_tool_module("verify_pe32_sav_roundtrip", "tools/verify-pe32-sav-roundtrip.py")
+            n2w_load_check = rt_mod.verify_wine_loaded_native_export(
+                n2w_meta,
+                w_trace,
+                export_tick=actual_save_tick,
+                expect_inventory_check=("inventory" in case.name),
+                expect_summon_check=("summon" in case.name),
+                expect_effect_check=("effects" in case.name),
+            )
+        elif is_real_mission:
             assert case.load_sav_path is not None
             anchor_sav = Path(case.load_sav_path).resolve()
             save_out_dir: Path | None = None
@@ -9484,6 +9751,28 @@ def run_paired_case(
             diff["savPath"] = str(sav_file)
         if "savImport" in n_trace:
             diff["savImport"] = n_trace["savImport"]
+    if n2w_meta is not None and n2w_load_check is not None:
+        diff["nativeToWineSav"] = {
+            "exportTick": actual_save_tick,
+            "commandsExecuted": n2w_meta.get("commandsExecuted", 0),
+            "activeCreaturesCount": n2w_meta.get("activeCreaturesCount", 0),
+            "activeEffectsCount": n2w_meta.get("activeEffectsCount", 0),
+            "activeWorldObjectsCount": n2w_meta.get("activeWorldObjectsCount", 0),
+            "loadCheck": n2w_load_check,
+        }
+        if not n2w_load_check.get("passed", False):
+            diff["exactMatch"] = False
+            if diff.get("firstDivergence") is None:
+                diff["firstDivergence"] = {
+                    "tick": actual_save_tick,
+                    "category": "native_to_wine_sav_load",
+                    "field": "loadCheck",
+                    "wine": n2w_load_check.get("failures", [])[:3],
+                    "native": "exact_export",
+                }
+            diff["totalDivergences"] = int(diff.get("totalDivergences", 0)) + len(
+                n2w_load_check.get("failures") or []
+            )
     if is_real_mission:
         diff["mode"] = "real_mission"
         diff["realm"] = realm
@@ -9573,6 +9862,7 @@ def main() -> int:
                 "ai-duels",
                 "spell-gaps",
                 "sav-continue",
+                "native-to-wine-sav",
                 "diff-pickup-ally",
                 "artifact-use",
                 "statue-pickup",
@@ -9645,6 +9935,13 @@ def main() -> int:
         sp.add_argument("--nocd-dir", type=Path, default=None)
         sp.add_argument("--clean-dir", type=Path, default=None)
         sp.add_argument("--dump-bin", type=Path, default=None)
+        sp.add_argument("--export-bin", type=Path, default=None, help="Path to native-sav-export-live for --sav-direction native-to-wine")
+        sp.add_argument(
+            "--sav-direction",
+            choices=("wine-to-native", "native-to-wine"),
+            default="wine-to-native",
+            help="Direction of mid-battle .sav cutover (default: wine-to-native)",
+        )
         sp.add_argument("--command-delay-ticks", type=int, default=2)
         sp.add_argument("--compare-fine", action="store_true", default=True)
         sp.add_argument("--no-compare-fine", dest="compare_fine", action="store_false")
@@ -9769,6 +10066,22 @@ def main() -> int:
                         num_commands=args.commands,
                         sav_cutover_prob=args.sav_cutover_prob,
                         artifact_seed_prob=args.artifact_seed_prob,
+                    )
+                )
+    if args.suite == "native-to-wine-sav":
+        args.sav_direction = "native-to-wine"
+        filter_terms = [t.strip() for t in args.filter.split(",") if t.strip()]
+        for mc in generate_native_to_wine_sav_motifs():
+            if not filter_terms or any(t in mc.name for t in filter_terms):
+                cases.append(mc)
+        if args.count > 0 and not filter_terms:
+            for i in range(args.count):
+                cases.append(
+                    generate_random_sav_continue_case(
+                        args.start_seed + i,
+                        arena_name=args.arena,
+                        ticks=max(args.ticks, 80),
+                        num_commands=args.commands,
                     )
                 )
     if args.suite == "sav-continue":
@@ -10103,7 +10416,7 @@ def main() -> int:
     eff_compare_inventory = (
         args.compare_inventory
         if args.compare_inventory is not None
-        else (args.suite in ("artifact-use", "statue-pickup", "real-mission"))
+        else (args.suite in ("artifact-use", "statue-pickup", "real-mission", "native-to-wine-sav"))
     )
 
     for case in cases:
@@ -10128,6 +10441,8 @@ def main() -> int:
             compare_fow=args.compare_fow,
             compare_inventory=eff_compare_inventory,
             compare_evt=compare_evt,
+            sav_direction=args.sav_direction,
+            export_bin=args.export_bin,
             timeout_s=args.timeout_s,
             out_dir=args.out / "traces",
         )

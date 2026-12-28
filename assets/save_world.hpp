@@ -253,9 +253,11 @@ struct SavedWorldMapCell {
 // Portal effects carry effectType == 62 (0x3e, standard exit portal) or 65 (0x41, character-capture portal).
 struct SavedWorldEffect {
     std::uint32_t effectId=0;       // +0x00 pool slot ID
+    bool active=true;               // +0x04 active flag (0 = 8-byte inactive record)
     std::uint32_t effectType=0;     // +0x28 PE32 EffectType (0..88)
     std::int32_t tileX=0,tileY=0,tileZ=0;    // +0x08..+0x10
     std::int32_t worldX=0,worldY=0,worldZ=0; // +0x14..+0x1c
+    std::uint32_t field20=0u;       // +0x20 orientation / misc word
     std::int32_t fineX=0,fineY=0,fineZ=0;    // +0x2c..+0x34
     std::int32_t dstFineX=0,dstFineY=0,dstFineZ=0; // +0x38..+0x40 (fcOff+0x0c..+0x14)
     std::int32_t sourceCreatureId=-1; // +0x44 (fcOff+0x18)
@@ -272,7 +274,13 @@ struct SavedWorldEffect {
     std::int32_t frame78=0;         // +0x78 (fcOff+0x4c: ballistic frame counter)
     std::array<std::uint32_t,14> trajectory128{}; // +0x128..+0x15f (fcOff+0xfc..+0x133: 3D Bresenham EffectTrajectory)
     bool hasTrajectory128=false;
+    std::uint32_t attached=0u;      // +0x168 nonzero when aniResourceIdx + anim follow
+    std::int32_t aniResourceIdx=-1; // +0x17c resource ordinal in EffectManager+0x08 table
     SavedWorldAnimRef anim{};       // +0x160 (when attached != 0)
+    std::int32_t effectTableIdx190=-1; // +0x190 (tail9a+0x00)
+    std::int32_t mapCellOrdinal194=-1; // +0x194 (tail9a+0x04)
+    std::int32_t linkedObjId198=-1;    // +0x198 (tail9a+0x08)
+    std::uint16_t field1a0=0xffffu;    // +0x1a0 (tail9a+0x0c)
     std::int32_t aux1a2=0;          // +0x1a2 (tail9a+0x0e)
     std::int32_t accDist1ce=0;      // +0x1ce (tail9a+0x3a: accumulated ray distance)
     std::int32_t remainingTicks=0;  // +0x1d2 (tail9a+0x3e) remaining lifetime ticks
@@ -284,15 +292,21 @@ struct SavedWorldEffect {
     std::int32_t armyOwner212=-1;                 // +0x212 (tail9a+0x7e): PE32 army owner index (0..7 or -1)
     std::uint32_t gravityArmed222=0;              // +0x222 (tail9a+0x8e: ET 23 gravity armed)
     std::uint32_t fallSpeed226=0;                 // +0x226 (tail9a+0x92: ET 23 fall speed)
+    // Complete PE32 Effect::Save (0x0049aa90) round-trip baseline slices:
+    std::optional<std::array<std::uint8_t,308>> rawFc;     // 0xfc + 0x38 bytes
+    std::optional<std::array<std::uint8_t,0x9a>> rawTail9a; // 0x9a = 154 bytes
 };
 // Semantic PE32 active world object extracted from ObjectManager::Save (0x00544ee0 / 0x00544350).
 struct SavedWorldObject {
     std::uint32_t objectId=0;       // +0x00 pool slot ID
+    bool active=true;               // +0x04 active flag (0 = 8-byte inactive record)
     std::uint32_t objectType=0;     // +0x2a (0..122: food, 19=ManaSprite, 50=Chest, 51/52=Keys, 53..56=Scrolls, 61=PoP, 97..117=Ingredients, 118..122=Relics)
     std::int32_t tileX=0,tileY=0,tileZ=0;    // +0x08..+0x10
     std::int32_t worldX=0,worldY=0,worldZ=0; // +0x14..+0x1c
     std::uint32_t facing=0;         // +0x20
-    std::int32_t linkedEffect=-1;   // +0x66
+    std::uint16_t field28=0u;       // +0x28 u16 flags/aux
+    std::uint32_t field62=0u;       // +0x62 (tailOff+0x00)
+    std::int32_t linkedEffect=-1;   // +0x66 (tailOff+0x04)
     std::int32_t dataA=0;           // +0x6a (chest payload / scroll index / pedestal artefact / magnitude)
     std::int32_t dataB=0;           // +0x6e (chest lock key: -1=unlocked, else key objectId)
     std::int32_t dataC=0;           // +0x72
@@ -444,6 +458,22 @@ bool encodeSavedWorldCreature(
     const std::function<bool(const void*, std::size_t)>& writeChecked,
     bool active = true);
 PersistenceResult<SavedWorldCreature> decodeSavedWorldCreature(
+    const Bytes& bytes, const WorldLimits& limits = {});
+
+// Exact Chaos.exe Effect::Save (0x0049aa90) / Object::Save (0x00544020) serializers
+// and single-record decoders for bidirectional Native <-> PE32 .sav round-trips.
+bool encodeSavedWorldEffect(
+    const SavedWorldEffect& effect,
+    const std::function<bool(const void*, std::size_t)>& writeChecked,
+    bool active = true);
+PersistenceResult<SavedWorldEffect> decodeSavedWorldEffect(
+    const Bytes& bytes, const WorldLimits& limits = {});
+
+bool encodeSavedWorldObject(
+    const SavedWorldObject& object,
+    const std::function<bool(const void*, std::size_t)>& writeChecked,
+    bool active = true);
+PersistenceResult<SavedWorldObject> decodeSavedWorldObject(
     const Bytes& bytes, const WorldLimits& limits = {});
 
 // Semantic original No-CD campaign save reader (version-20 envelope blocks).

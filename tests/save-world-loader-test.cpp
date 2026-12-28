@@ -1,5 +1,6 @@
 #include "save_roundtrip.hpp"
 #include "save_world.hpp"
+#include "save_roundtrip.hpp"
 #include <cstring>
 #include <fstream>
 #include <iostream>
@@ -792,6 +793,28 @@ int main(int argc, char** argv) try {
               w.events[2].eventId == 3 && w.events[2].state == 1 &&
               w.events[2].remainingActions == -1 && w.events[2].prePause == 0 &&
               w.events[2].postPause == 2200);
+
+        // Multi-section applySavedWorldLivePatch (worldTick + scheduler + effects + worldObjects).
+        auto modEffects = w.effects;
+        modEffects[1].remainingTicks = 77;
+        auto modObjects = w.worldObjects;
+        modObjects[0].active = false;
+        SavedWorldLivePatch livePatch{};
+        livePatch.worldTick = 1234u;
+        livePatch.effects = &modEffects;
+        livePatch.worldObjects = &modObjects;
+        livePatch.creatureScheduler = SavedWorldCreatureSchedulerPatch{2u, 7u, 11u, 19u, true};
+        const auto patchedRes = applySavedWorldLivePatch(w, livePatch);
+        check(std::holds_alternative<WorldReencodeResult>(patchedRes));
+        const auto& pr = std::get<WorldReencodeResult>(patchedRes);
+        const auto reparsed = decodeWorldState(pr.worldTail);
+        check(std::holds_alternative<SavedWorld>(reparsed));
+        const auto& rw = std::get<SavedWorld>(reparsed);
+        check(rw.counter == 1234u);
+        check(rw.schedulerCursor == 2u && rw.schedulerPhase20 == 7u &&
+              rw.schedulerVisPhase == 11u && rw.schedulerPhase90 == 19u);
+        check(rw.effects.size() == 2u && rw.effects[1].remainingTicks == 77);
+        check(rw.worldObjects.size() == 1u && rw.worldObjects[0].objectType == 50u);
     }
 
     // Bidirectional .sav round-trip encoders: encodePackedContainer (all 4 length mod-4
@@ -841,6 +864,54 @@ int main(int argc, char** argv) try {
                 (std::uint32_t((*decWiz.rawS737)[off + 3u]) << 24u);
             check(v == 100u);
         }
+
+        // SavedWorldEffect & SavedWorldObject round-trip encoding (active + inactive + attached anim).
+        SavedWorldEffect eff{};
+        eff.effectId = 126u;
+        eff.active = true;
+        eff.effectType = 33u;
+        eff.tileX = 14; eff.tileY = 22; eff.tileZ = 4;
+        eff.worldX = 448; eff.worldY = 704; eff.worldZ = 64;
+        eff.fineX = 464; eff.fineY = 720; eff.fineZ = 64;
+        eff.sourceCreatureId = 0; eff.targetCreatureId = -1;
+        eff.spellId = 65; eff.owner = 0; eff.armyOwner212 = 0;
+        eff.attached = 1u; eff.aniResourceIdx = 7;
+        eff.anim = {4u, 0u, 0u, 9u};
+        eff.remainingTicks = 240;
+        eff.aux1d6 = 12;
+        Bytes effBytes;
+        check(encodeSavedWorldEffect(eff, [&](const void* data, std::size_t n) {
+            const auto* p = static_cast<const std::uint8_t*>(data);
+            effBytes.insert(effBytes.end(), p, p + n);
+            return true;
+        }));
+        const auto rtEff = decodeSavedWorldEffect(effBytes);
+        check(std::holds_alternative<SavedWorldEffect>(rtEff));
+        const auto& decEff = std::get<SavedWorldEffect>(rtEff);
+        check(decEff.effectId == 126u && decEff.active && decEff.effectType == 33u &&
+              decEff.spellId == 65 && decEff.remainingTicks == 240 &&
+              decEff.attached == 1u && decEff.aniResourceIdx == 7 &&
+              decEff.anim == eff.anim && decEff.armyOwner212 == 0);
+
+        SavedWorldObject obj{};
+        obj.objectId = 5u;
+        obj.active = true;
+        obj.objectType = 19u;
+        obj.tileX = 11; obj.tileY = 18; obj.tileZ = 4;
+        obj.worldX = 368; obj.worldY = 592; obj.worldZ = 64;
+        obj.anim = {2u, 0u, 0u, 3u};
+        obj.dataA = 30; obj.charges = 1;
+        Bytes objBytes;
+        check(encodeSavedWorldObject(obj, [&](const void* data, std::size_t n) {
+            const auto* p = static_cast<const std::uint8_t*>(data);
+            objBytes.insert(objBytes.end(), p, p + n);
+            return true;
+        }));
+        const auto rtObj = decodeSavedWorldObject(objBytes);
+        check(std::holds_alternative<SavedWorldObject>(rtObj));
+        const auto& decObj = std::get<SavedWorldObject>(rtObj);
+        check(decObj.objectId == 5u && decObj.active && decObj.objectType == 19u &&
+              decObj.dataA == 30 && decObj.charges == 1 && decObj.anim == obj.anim);
     }
 
     std::cout<<"world ownership, ranges, truncation, budgets and envelope checks passed\n";

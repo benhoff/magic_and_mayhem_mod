@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Offline unit tests for tools/verify-pe32-sav-roundtrip.py and mnm-sav-roundtrip."""
+"""Offline unit tests for tools/verify-pe32-sav-roundtrip.py, mnm-sav-roundtrip,
+and Native->Wine .sav cutover helpers in tools/fuzz-pe32-micro-diff.py."""
 from __future__ import annotations
 
 import json
@@ -14,6 +15,7 @@ sys.path.insert(0, str(REPO / "tools"))
 import pe32_oracle_v4 as oracle_v4  # noqa: E402
 
 rt = oracle_v4.load_tool_module("verify_pe32_sav_roundtrip", "tools/verify-pe32-sav-roundtrip.py")
+fuzz = oracle_v4.load_tool_module("fuzz_pe32_micro_diff", "tools/fuzz-pe32-micro-diff.py")
 
 
 def test_diff_wine_vs_wine_exact_and_mismatch() -> None:
@@ -23,14 +25,20 @@ def test_diff_wine_vs_wine_exact_and_mismatch() -> None:
             {
                 "slot": 0, "species": 0, "owner": 0, "hp": 200, "manaFp8": 10240,
                 "fine": [320, 640, 64], "cell": [10, 20, 4], "behavior": 1, "action": 1,
-                "statusMask": 0, "flying": 0, "invisibility": 0, "mitigation": 0,
-                "bloodLust": 0, "stone": 0, "earthbind": 0, "pestilence": 0,
-                "poison": 0, "mr": 30,
+                "statusMask": 2, "flying": 0, "magicResist": 30,
+                "statuses": {
+                    "magicResist": 30, "stone": 0, "invisibility": 0, "ironSkin": 180,
+                    "bloodLust": 0, "earthbind": 0, "onFire": 0, "haste": 0, "slow": 0,
+                    "fear": 0, "levitate": 0, "poison": 0, "pestilence": False, "lucifer": False,
+                },
             }
         ],
     }
     base = {
         "simSnapshots": [snap0],
+        "playerItems": [
+            {"tick": 100, "source": "inventory", "slotOrIndex": 1, "itemId": 0, "charges": 2},
+        ],
         "prngDraws": [
             {"tick": 100, "instance": "0x006e1ac8", "callerVa": "0x0051687a", "value": 42},
             {"tick": 100, "instance": "0x006a29d8", "callerVa": "0x00423a2b", "value": 99},
@@ -48,6 +56,18 @@ def test_diff_wine_vs_wine_exact_and_mismatch() -> None:
     bad_hp["simSnapshots"][0]["creatures"][0]["hp"] = 199
     d_hp = rt.diff_wine_vs_wine_traces(base, bad_hp, tick_start=100, tick_end=100)
     assert not d_hp["exact"] and d_hp["firstDiff"]["channel"] == "creature.hp", d_hp
+
+    # Verify nested status timer mismatch detection
+    bad_st = json.loads(json.dumps(base))
+    bad_st["simSnapshots"][0]["creatures"][0]["statuses"]["ironSkin"] = 179
+    d_st = rt.diff_wine_vs_wine_traces(base, bad_st, tick_start=100, tick_end=100)
+    assert not d_st["exact"] and d_st["firstDiff"]["channel"] == "creature.statuses.ironSkin", d_st
+
+    # Verify playerItems inventory mismatch detection
+    bad_inv = json.loads(json.dumps(base))
+    bad_inv["playerItems"][0]["charges"] = 1
+    d_inv = rt.diff_wine_vs_wine_traces(base, bad_inv, tick_start=100, tick_end=100)
+    assert not d_inv["exact"] and d_inv["firstDiff"]["channel"] == "playerItems", d_inv
 
     # Verify SIM PRNG mismatch detection
     bad_prng = json.loads(json.dumps(base))
@@ -68,6 +88,98 @@ def test_diff_wine_vs_wine_exact_and_mismatch() -> None:
     assert not d_fow["exact"] and d_fow["firstDiff"]["channel"] == "fow", d_fow
 
 
+def test_verify_wine_loaded_native_export() -> None:
+    exp_meta = {
+        "exportTick": 48,
+        "playerCell": [10, 71, 4],
+        "playerFine": [320, 2272, 64],
+        "playerHp": 180,
+        "playerManaFp8": 7680,
+        "creatures": [
+            {
+                "slot": 0, "species": 0, "owner": 0, "hp": 180, "manaFp8": 7680,
+                "cell": [10, 71, 4], "fine": [320, 2272, 64],
+                "invisibility": 0, "mitigation": 200, "bloodLust": 0, "earthbind": 0,
+                "pestilence": 0, "onFire": 0, "haste": 150, "sloth": 0, "stone": 0,
+                "poison": 0, "mr": 50,
+                "inventory": [{"slot": 1, "objectType": 2, "charges": 1}],
+            },
+            {
+                "slot": 5, "species": 10, "owner": 0, "hp": 110, "manaFp8": 0,
+                "cell": [12, 71, 4], "fine": [384, 2272, 64],
+                "invisibility": 0, "mitigation": 0, "bloodLust": 0, "earthbind": 0,
+                "pestilence": 0, "onFire": 0, "haste": 0, "sloth": 0, "stone": 0,
+                "poison": 0, "mr": 9, "inventory": [],
+            },
+        ],
+        "effects": [
+            {"effectId": 0, "effectType": 26, "spellId": 33, "cell": [11, 70, 4], "remainingTicks": 420},
+        ],
+    }
+    wine_trace = {
+        "simSnapshots": [{
+            "tick": 48,
+            "creatures": [
+                {
+                    "slot": 0, "species": 0, "owner": 0, "hp": 180, "manaFp8": 7680,
+                    "cell": [10, 71, 4], "fine": [320, 2272, 64],
+                    "statuses": {
+                        "magicResist": 50, "stone": 0, "invisibility": 0, "ironSkin": 200,
+                        "bloodLust": 0, "earthbind": 0, "onFire": 0, "haste": 150, "slow": 0,
+                        "fear": 0, "levitate": 0, "poison": 0, "pestilence": False, "lucifer": False,
+                    },
+                },
+                {
+                    "slot": 5, "species": 10, "owner": 0, "hp": 110, "manaFp8": 0,
+                    "cell": [12, 71, 4], "fine": [384, 2272, 64],
+                    "statuses": {
+                        "magicResist": 9, "stone": 0, "invisibility": 0, "ironSkin": 0,
+                        "bloodLust": 0, "earthbind": 0, "onFire": 0, "haste": 0, "slow": 0,
+                        "fear": 0, "levitate": 0, "poison": 0, "pestilence": False, "lucifer": False,
+                    },
+                },
+            ],
+        }],
+        "playerItems": [
+            {"tick": 48, "source": "inventory", "slotOrIndex": 1, "itemId": 2, "charges": 1},
+        ],
+    }
+    ok = rt.verify_wine_loaded_native_export(
+        exp_meta,
+        wine_trace,
+        export_tick=48,
+        expect_nonzero_statuses=("ironSkin", "haste"),
+        expect_inventory_check=True,
+        expect_summon_check=True,
+        expect_effect_check=True,
+    )
+    assert ok["passed"] and ok["summonedSlotsVerified"] == [5] and len(ok["exportedCombatEffects"]) == 1, ok
+
+    # Verify inventory mismatch fails check
+    bad_wine = json.loads(json.dumps(wine_trace))
+    bad_wine["playerItems"] = []
+    fail_inv = rt.verify_wine_loaded_native_export(
+        exp_meta, bad_wine, export_tick=48, expect_inventory_check=True,
+    )
+    assert not fail_inv["passed"] and any("playerInventory" in f for f in fail_inv["failures"]), fail_inv
+
+
+def test_partition_commands_at_cutover() -> None:
+    cmds = (
+        "reseed 1 6201",
+        "give_item 2 0 1",
+        "cast 10 74 0 0 10 71 4 10 71 4",
+        "save 36 0 0 1",
+        "reseed 36 16201",
+        "use_item 40 0 0",
+    )
+    pre, post = fuzz._partition_commands_at_cutover(cmds, 36, 9999)
+    assert "reseed 1 6201" in pre and "give_item 2 0 1" in pre and "save 36" not in pre
+    assert post.startswith("reseed 36 16201\n") and "use_item 40 0 0" in post and "save 36" not in post
+    motifs = fuzz.generate_native_to_wine_sav_motifs()
+    assert len(motifs) >= 4 and all(m.sav_save_tick is not None for m in motifs)
+
+
 def test_offline_reencode_cli_if_built() -> None:
     try:
         rt_bin = rt.resolve_roundtrip_bin(None)
@@ -80,7 +192,7 @@ def test_offline_reencode_cli_if_built() -> None:
     with tempfile.TemporaryDirectory(prefix="mnm_sav_rt_test_") as td:
         out_sav = Path(td) / "out.sav"
         rep_path = Path(td) / "report.json"
-        res = subprocess.run(
+        subprocess.run(
             [str(rt_bin), "--in", str(sav_in), "--out", str(out_sav), "--report", str(rep_path), "--seed", "777"],
             capture_output=True,
             text=True,
@@ -90,12 +202,34 @@ def test_offline_reencode_cli_if_built() -> None:
         assert rep["sizeMismatchSlots"] == 0, rep
         assert rep["byteMismatchSlots"] == 0, rep
         assert rep["exactMatchSlots"] == rep["totalSlots"] == 125, rep
+        assert rep["effectSizeMismatchSlots"] == 0 and rep["effectByteMismatchSlots"] == 0, rep
+        assert rep["effectExactMatchSlots"] == rep["effectTotalSlots"] > 0, rep
+        assert rep["objectSizeMismatchSlots"] == 0 and rep["objectByteMismatchSlots"] == 0, rep
+        assert rep["objectExactMatchSlots"] == rep["objectTotalSlots"] > 0, rep
         assert rep["worldTick"] == 541, rep
         assert out_sav.is_file() and out_sav.stat().st_size == rep["packedOutBytes"]
+
+        # Verify status + inventory mutation CLI succeeds and self-decodes cleanly.
+        mut_sav = Path(td) / "mut.sav"
+        subprocess.run(
+            [
+                str(rt_bin), "--in", str(sav_in), "--out", str(mut_sav), "--seed", "888",
+                "--mutate-creature", "0", "--mutate-hp", "123", "--mutate-mana-fp8", "7680",
+                "--mutate-mitigation", "180", "--mutate-bloodlust", "140",
+                "--mutate-invisibility", "120", "--mutate-poison", "4",
+                "--mutate-give-item", "15", "0", "40", "2",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert mut_sav.is_file() and mut_sav.stat().st_size > 1000
 
 
 def main() -> int:
     test_diff_wine_vs_wine_exact_and_mismatch()
+    test_verify_wine_loaded_native_export()
+    test_partition_commands_at_cutover()
     test_offline_reencode_cli_if_built()
     print("test-pe32-sav-roundtrip: PASS")
     return 0
