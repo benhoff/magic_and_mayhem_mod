@@ -1729,6 +1729,10 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
     disconnect(lockstepClient_, &mnm::net::QtLockstepPeerClient::rttUpdated, this, nullptr);
     connect(lockstepClient_, &mnm::net::QtLockstepPeerClient::rttUpdated, this,
             [this](quint32) { refreshNetworkOverlay(); });
+    disconnect(lockstepClient_, &mnm::net::QtLockstepPeerClient::activeTransportChanged, this,
+               nullptr);
+    connect(lockstepClient_, &mnm::net::QtLockstepPeerClient::activeTransportChanged, this,
+            [this](mnm::net::LockstepNetMode) { refreshNetworkOverlay(); });
     disconnect(lockstepClient_, &mnm::net::QtLockstepPeerClient::waitingOnPeersChanged, this,
                nullptr);
     connect(lockstepClient_, &mnm::net::QtLockstepPeerClient::waitingOnPeersChanged, this,

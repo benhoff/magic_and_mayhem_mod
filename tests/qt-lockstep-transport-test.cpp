@@ -688,6 +688,272 @@ void testDynamicSlotsKickAndRematch() {
     runMatch(15u);
 }
 
+void testHybridUdpFastPathAndTcpFallback() {
+    // Subtest A: Auto UDP fast-path upgrade + invalid token rejection + UDP drop resend recovery.
+    {
+        QtLockstepHostServer host(LockstepNetMode::Hybrid);
+        host.expectPeerSlot(1u, "HostWiz");
+        host.setDynamicSlotRange(2u, 4u);
+        LockstepHostFaultConfig faults;
+        faults.dropFrame = 15u;
+        faults.dropPeerSlot = 2u;
+        host.setFaultConfig(faults);
+
+        std::string err;
+        require(host.startListening(QHostAddress::LocalHost, 0, &err), "hybrid host listen");
+        require(host.isHybridUdpListening(), "hybrid host bound UDP on same port");
+
+        Pe32NetworkConfig cfg;
+        cfg.messageDelayFramesNet = 2;
+        cfg.messageResendDelayMs = 60;
+        QtLockstepPeerClient p1(1u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+        QtLockstepPeerClient p2(0u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+
+        require(p1.connectToHost(QHostAddress::LocalHost, host.listenPort(), &err), "p1 connect");
+        require(p2.connectToHost(QHostAddress::LocalHost, host.listenPort(), &err), "p2 connect");
+        require(waitUntil([&]() { return p1.isConnected() && p2.isConnected(); }), "hybrid connected");
+
+        require(p1.sendSessionSetup("HostWiz") && p2.sendSessionSetup("GuestWiz"), "hybrid setup");
+        require(waitUntil([&]() {
+                    return p2.peerSlot() == 2u &&
+                           p1.isUdpFastPathActive() && p2.isUdpFastPathActive() &&
+                           host.isPeerUsingUdpFastPath(1u) && host.isPeerUsingUdpFastPath(2u);
+                }),
+                "both peers auto-upgraded to authenticated UDP fast-path");
+
+        // Spoofed UDP probe with wrong token + raw unauthenticated frame must be rejected.
+        QUdpSocket attacker;
+        require(attacker.bind(QHostAddress::LocalHost, 0), "attacker UDP bind");
+        const auto rejBefore = host.stats().rejectedPackets;
+        Pe32LockstepPacket badProbe;
+        badProbe.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientResendNotify);
+        badProbe.senderSlot = 1u;
+        badProbe.text = "UPING:0000000000000000";
+        std::vector<std::uint8_t> raw;
+        require(encodeLockstepPacket(badProbe, raw), "encode badProbe");
+        attacker.writeDatagram(reinterpret_cast<const char*>(raw.data()),
+                               static_cast<qint64>(raw.size()), QHostAddress::LocalHost,
+                               host.listenPort());
+        Pe32LockstepPacket unauthFrame;
+        unauthFrame.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::LockstepFrame);
+        unauthFrame.senderSlot = 1u;
+        unauthFrame.targetFrame = 99u;
+        require(encodeLockstepPacket(unauthFrame, raw), "encode unauthFrame");
+        attacker.writeDatagram(reinterpret_cast<const char*>(raw.data()),
+                               static_cast<qint64>(raw.size()), QHostAddress::LocalHost,
+                               host.listenPort());
+        require(waitUntil([&]() { return host.stats().rejectedPackets >= rejBefore + 2u; }),
+                "host rejected invalid UDP token and unauthenticated UDP frame");
+
+        p1.primeInitialLookahead();
+        p2.primeInitialLookahead();
+        require(p1.sendLobbyReady() && p2.sendLobbyReady(), "hybrid ready");
+        require(waitUntil([&]() {
+                    return host.host().sessionStarted() && p1.client().sessionStarted() &&
+                           p2.client().sessionStarted();
+                }),
+                "hybrid session started");
+        require(p1.sendChatMessage("hybrid gl hf"), "hybrid TCP chat");
+
+        TestPeerSim s1, s2;
+        std::uint32_t f1 = 0u, f2 = 0u;
+        QElapsedTimer stall1, stall2;
+        stall1.start();
+        stall2.start();
+        while (f1 < 30u || f2 < 30u) {
+            if (f1 < 30u) {
+                if (p1.canAdvanceFrame(f1)) {
+                    require(p1.sendFramePacket(f1, s1.samplePrng()), "p1 hybrid frame");
+                    const auto r = p1.executeFrame(f1, [&](const Pe32LockstepEvent& ev) {
+                        s1.applyEvent(ev);
+                    });
+                    require(r.status == Pe32FrameExecuteStatus::Executed, "p1 hybrid exec");
+                    (void)s1.world.step();
+                    s1.advanceRng();
+                    ++f1;
+                    stall1.restart();
+                } else {
+                    p1.pollAndSendResendIfStalled(f1, static_cast<std::uint32_t>(stall1.elapsed()));
+                }
+            }
+            if (f2 < 30u) {
+                if (p2.canAdvanceFrame(f2)) {
+                    require(p2.sendFramePacket(f2, s2.samplePrng()), "p2 hybrid frame");
+                    const auto r = p2.executeFrame(f2, [&](const Pe32LockstepEvent& ev) {
+                        s2.applyEvent(ev);
+                    });
+                    require(r.status == Pe32FrameExecuteStatus::Executed, "p2 hybrid exec");
+                    (void)s2.world.step();
+                    s2.advanceRng();
+                    ++f2;
+                    stall2.restart();
+                } else {
+                    p2.pollAndSendResendIfStalled(f2, static_cast<std::uint32_t>(stall2.elapsed()));
+                }
+            }
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+        }
+        require(encodeSnapshot(s1.world.state()) == encodeSnapshot(s2.world.state()),
+                "hybrid UDP fast-path snapshots byte-identical");
+        require(p1.stats().udpTxPackets >= 25u && p2.stats().udpTxPackets >= 25u,
+                "battle frames transmitted over UDP fast-path");
+        require(host.stats().udpTxPackets >= 50u && host.host().resendReplyCount() >= 1u,
+                "host broadcast frames over UDP and recovered dropped frame 15");
+        require(waitUntil([&]() {
+                    return !p1.client().chatLog().empty() && !p2.client().chatLog().empty();
+                }),
+                "TCP lobby/battle chat delivered reliably alongside UDP frames");
+    }
+
+    // Subtest B: Mid-match sudden UDP blackout -> automatic seamless TCP fallback.
+    {
+        QtLockstepHostServer host(LockstepNetMode::Hybrid);
+        host.expectPeerSlot(1u, "HostWiz");
+        host.expectPeerSlot(2u, "GuestWiz");
+        std::string err;
+        require(host.startListening(QHostAddress::LocalHost, 0, &err), "fallback host listen");
+
+        Pe32NetworkConfig cfg;
+        cfg.messageDelayFramesNet = 2;
+        cfg.messageResendDelayMs = 60;
+        QtLockstepPeerClient p1(1u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+        QtLockstepPeerClient p2(2u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+        p1.setHybridUdpFallbackMs(180u);
+        p2.setHybridUdpFallbackMs(180u);
+
+        bool p1FellBack = false, p2FellBack = false;
+        QObject::connect(&p1, &QtLockstepPeerClient::activeTransportChanged,
+                         [&](LockstepNetMode m) { if (m == LockstepNetMode::Tcp) p1FellBack = true; });
+        QObject::connect(&p2, &QtLockstepPeerClient::activeTransportChanged,
+                         [&](LockstepNetMode m) { if (m == LockstepNetMode::Tcp) p2FellBack = true; });
+
+        require(p1.connectToHost(QHostAddress::LocalHost, host.listenPort(), &err), "p1 connect");
+        require(p2.connectToHost(QHostAddress::LocalHost, host.listenPort(), &err), "p2 connect");
+        require(waitUntil([&]() { return p1.isConnected() && p2.isConnected(); }), "connected");
+        require(p1.sendSessionSetup("HostWiz") && p2.sendSessionSetup("GuestWiz"), "setup");
+        require(waitUntil([&]() {
+                    return p1.isUdpFastPathActive() && p2.isUdpFastPathActive();
+                }),
+                "upgraded to UDP before mid-match blackout");
+
+        p1.primeInitialLookahead();
+        p2.primeInitialLookahead();
+        require(p1.sendLobbyReady() && p2.sendLobbyReady(), "ready");
+        require(waitUntil([&]() {
+                    return p1.client().sessionStarted() && p2.client().sessionStarted();
+                }),
+                "started");
+
+        TestPeerSim s1, s2;
+        std::uint32_t f1 = 0u, f2 = 0u;
+        QElapsedTimer stall1, stall2;
+        stall1.start();
+        stall2.start();
+        bool blackoutTriggered = false;
+        while (f1 < 30u || f2 < 30u) {
+            if (!blackoutTriggered && f1 >= 10u && f2 >= 10u) {
+                blackoutTriggered = true;
+                host.setHybridUdpDropAllForTests(true); // Sudden UDP blackout mid-match!
+            }
+            if (f1 < 30u) {
+                if (p1.canAdvanceFrame(f1)) {
+                    require(p1.sendFramePacket(f1, s1.samplePrng()), "p1 send");
+                    const auto r = p1.executeFrame(f1, [&](const Pe32LockstepEvent& ev) {
+                        s1.applyEvent(ev);
+                    });
+                    require(r.status == Pe32FrameExecuteStatus::Executed, "p1 exec");
+                    (void)s1.world.step();
+                    s1.advanceRng();
+                    ++f1;
+                    stall1.restart();
+                } else {
+                    p1.pollAndSendResendIfStalled(f1, static_cast<std::uint32_t>(stall1.elapsed()));
+                }
+            }
+            if (f2 < 30u) {
+                if (p2.canAdvanceFrame(f2)) {
+                    require(p2.sendFramePacket(f2, s2.samplePrng()), "p2 send");
+                    const auto r = p2.executeFrame(f2, [&](const Pe32LockstepEvent& ev) {
+                        s2.applyEvent(ev);
+                    });
+                    require(r.status == Pe32FrameExecuteStatus::Executed, "p2 exec");
+                    (void)s2.world.step();
+                    s2.advanceRng();
+                    ++f2;
+                    stall2.restart();
+                } else {
+                    p2.pollAndSendResendIfStalled(f2, static_cast<std::uint32_t>(stall2.elapsed()));
+                }
+            }
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+        }
+        require(p1FellBack && p2FellBack, "both peers automatically fell back to TCP");
+        require(p1.activeDataMode() == LockstepNetMode::Tcp &&
+                    p2.activeDataMode() == LockstepNetMode::Tcp,
+                "activeDataMode reflects TCP after fallback");
+        require(!host.isPeerUsingUdpFastPath(1u) && !host.isPeerUsingUdpFastPath(2u),
+                "host demoted both peers to TCP delivery");
+        require(encodeSnapshot(s1.world.state()) == encodeSnapshot(s2.world.state()),
+                "mid-match UDP->TCP fallback finished byte-identical with zero deadlock");
+    }
+
+    // Subtest C: UDP blocked from start (strict firewall) -> seamlessly runs on TCP.
+    {
+        QtLockstepHostServer host(LockstepNetMode::Hybrid);
+        host.setHybridUdpDropAllForTests(true);
+        host.expectPeerSlot(1u, "HostWiz");
+        host.expectPeerSlot(2u, "GuestWiz");
+        std::string err;
+        require(host.startListening(QHostAddress::LocalHost, 0, &err), "firewall host listen");
+
+        Pe32NetworkConfig cfg;
+        cfg.messageDelayFramesNet = 2;
+        QtLockstepPeerClient p1(1u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+        QtLockstepPeerClient p2(2u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+
+        require(p1.connectToHost(QHostAddress::LocalHost, host.listenPort(), &err), "p1 connect");
+        require(p2.connectToHost(QHostAddress::LocalHost, host.listenPort(), &err), "p2 connect");
+        require(waitUntil([&]() { return p1.isConnected() && p2.isConnected(); }), "connected");
+        require(p1.sendSessionSetup("HostWiz") && p2.sendSessionSetup("GuestWiz"), "setup");
+        p1.primeInitialLookahead();
+        p2.primeInitialLookahead();
+        require(p1.sendLobbyReady() && p2.sendLobbyReady(), "ready");
+        require(waitUntil([&]() {
+                    return p1.client().sessionStarted() && p2.client().sessionStarted();
+                }),
+                "started cleanly despite blocked UDP");
+
+        TestPeerSim s1, s2;
+        std::uint32_t f1 = 0u, f2 = 0u;
+        while (f1 < 20u || f2 < 20u) {
+            if (f1 < 20u && p1.canAdvanceFrame(f1)) {
+                require(p1.sendFramePacket(f1, s1.samplePrng()), "p1 tcp send");
+                require(p1.executeFrame(f1, [&](const Pe32LockstepEvent& ev) { s1.applyEvent(ev); })
+                                .status == Pe32FrameExecuteStatus::Executed,
+                        "p1 tcp exec");
+                (void)s1.world.step();
+                s1.advanceRng();
+                ++f1;
+            }
+            if (f2 < 20u && p2.canAdvanceFrame(f2)) {
+                require(p2.sendFramePacket(f2, s2.samplePrng()), "p2 tcp send");
+                require(p2.executeFrame(f2, [&](const Pe32LockstepEvent& ev) { s2.applyEvent(ev); })
+                                .status == Pe32FrameExecuteStatus::Executed,
+                        "p2 tcp exec");
+                (void)s2.world.step();
+                s2.advanceRng();
+                ++f2;
+            }
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+        }
+        require(p1.activeDataMode() == LockstepNetMode::Tcp &&
+                    p2.activeDataMode() == LockstepNetMode::Tcp,
+                "stayed cleanly in TCP mode when UDP is blocked");
+        require(encodeSnapshot(s1.world.state()) == encodeSnapshot(s2.world.state()),
+                "blocked-UDP hybrid match finished byte-identical over TCP");
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -701,6 +967,7 @@ int main(int argc, char** argv) {
     testThreePeerTcpCrashAndMalformedPeerKickRecovery();
     testServerHardeningAndTelemetry();
     testDynamicSlotsKickAndRematch();
+    testHybridUdpFastPathAndTcpFallback();
     std::cout << "qt-lockstep-transport-test: all checks passed\n";
     return 0;
 }

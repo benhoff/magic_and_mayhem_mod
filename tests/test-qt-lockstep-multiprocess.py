@@ -237,10 +237,24 @@ def main() -> int:
     assert p_udp4[1]["resend_requests"] >= 1 and p_udp4[3]["resend_requests"] >= 1
     assert {p["snapshot_sha256"] for p in p_udp4} == shas_4
 
+    # 10. 2-peer Hybrid (TCP control + automatic UDP fast-path) with frame 15 drop recovery
+    h_hyb, [p1_hyb, p2_hyb] = _run_scenario(
+        peer_bin, mode="hybrid", peer_count=2, frames=40, drop_frame=15, drop_peer=2
+    )
+    assert h_hyb["session_started"] is True
+    assert h_hyb["dropped_injected"] == 1 and h_hyb["resend_replies"] >= 1
+    assert h_hyb["udp_tx_packets"] > 0 and h_hyb["tcp_tx_packets"] > 0
+    assert p1_hyb["executed_frames"] == 40 and p2_hyb["executed_frames"] == 40
+    assert p1_hyb["active_data_mode"] == "udp" and p2_hyb["active_data_mode"] == "udp"
+    assert p1_hyb["snapshot_sha256"] == p1_udp["snapshot_sha256"]
+    assert p2_hyb["snapshot_sha256"] == p1_udp["snapshot_sha256"]
+    assert p1_hyb["chat_log"] == ["[Peer1]: gl hf"] and p2_hyb["chat_log"] == ["[Peer1]: gl hf"]
+
     print(
         "qt-lockstep-multiprocess PASS: "
         f"udp2={p1_udp['snapshot_sha256'][:10]} "
         f"tcp4={next(iter(shas_4))[:10]} "
+        f"hybrid2={p1_hyb['snapshot_sha256'][:10]} "
         f"crash4_survivors={next(iter(surv_shas))[:10]} "
         f"dc3_survivors={p_dc3[0]['snapshot_sha256'][:10]} "
         f"udp4_multidrop_resends={h_udp4['resend_replies']} "

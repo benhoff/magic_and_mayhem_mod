@@ -718,8 +718,8 @@ void PureNativeBattleWindow::refreshNetworkOverlay() {
     return;
   }
   const QString proto =
-      lockstepClient_->mode() == mnm::net::LockstepNetMode::Tcp ? QStringLiteral("TCP")
-                                                                : QStringLiteral("UDP");
+      lockstepClient_->activeDataMode() == mnm::net::LockstepNetMode::Udp ? QStringLiteral("UDP")
+                                                                          : QStringLiteral("TCP");
   const QString pingStr = lockstepClient_->lastRttMs().has_value()
                               ? QStringLiteral("%1 ms").arg(*lockstepClient_->lastRttMs())
                               : QStringLiteral("--");

@@ -2,9 +2,12 @@
 
 #include <QNetworkDatagram>
 #include <QPointer>
+#include <QRandomGenerator>
 
 #include <algorithm>
 #include <cstring>
+#include <iomanip>
+#include <sstream>
 
 namespace mnm::net {
 
@@ -228,6 +231,19 @@ bool QtLockstepHostServer::startListening(const QHostAddress& address,
         tcpServer_.reset();
         return false;
     }
+    if (mode_ == LockstepNetMode::Hybrid) {
+        const std::uint16_t boundPort = tcpServer_->serverPort();
+        udpSocket_ = std::make_unique<QUdpSocket>(this);
+        connect(udpSocket_.get(), &QUdpSocket::readyRead, this,
+                &QtLockstepHostServer::onUdpReadyRead);
+        if (udpSocket_->bind(address, boundPort)) {
+            hybridUdpListening_ = true;
+        } else {
+            // UDP bind failed (e.g. port in use): gracefully continue in TCP-only mode.
+            udpSocket_.reset();
+            hybridUdpListening_ = false;
+        }
+    }
     if (inactivityTimeoutMs_ > 0u) {
         const auto interval = std::clamp<std::uint32_t>(inactivityTimeoutMs_ / 4u, 25u, 1000u);
         inactivityTimer_.start(static_cast<int>(interval));
@@ -237,6 +253,7 @@ bool QtLockstepHostServer::startListening(const QHostAddress& address,
 
 void QtLockstepHostServer::stop() {
     inactivityTimer_.stop();
+    hybridUdpListening_ = false;
     if (udpSocket_) {
         udpSocket_->close();
         udpSocket_.reset();
@@ -254,6 +271,8 @@ void QtLockstepHostServer::stop() {
     udpPeers_.clear();
     peerLastSeenMs_.clear();
     peerRttMs_.clear();
+    peerUdpTokens_.clear();
+    peerUdpReady_.clear();
     if (tcpServer_) {
         tcpServer_->close();
         tcpServer_.reset();
@@ -265,6 +284,38 @@ bool QtLockstepHostServer::isListening() const {
         return udpSocket_ && udpSocket_->state() == QAbstractSocket::BoundState;
     }
     return tcpServer_ && tcpServer_->isListening();
+}
+
+bool QtLockstepHostServer::isPeerUsingUdpFastPath(std::uint8_t peerSlot) const {
+    if (mode_ == LockstepNetMode::Udp) {
+        return udpPeers_.find(peerSlot) != udpPeers_.end();
+    }
+    if (mode_ != LockstepNetMode::Hybrid) {
+        return false;
+    }
+    const auto it = peerUdpReady_.find(peerSlot);
+    return it != peerUdpReady_.end() && it->second &&
+           udpPeers_.find(peerSlot) != udpPeers_.end();
+}
+
+void QtLockstepHostServer::sendHybridUdpTokenToPeer(std::uint8_t peerSlot) {
+    if (mode_ != LockstepNetMode::Hybrid || !hybridUdpListening_ || !tcpServer_) {
+        return;
+    }
+    const std::uint64_t rawToken = QRandomGenerator::system()->generate64();
+    std::ostringstream oss;
+    oss << std::hex << std::setfill('0') << std::setw(16) << rawToken;
+    const std::string tokenHex = oss.str();
+    peerUdpTokens_[peerSlot] = tokenHex;
+    peerUdpReady_[peerSlot] = false;
+
+    Pe32LockstepPacket pkt;
+    pkt.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientResendNotify);
+    pkt.senderSlot = 0;
+    pkt.sequence = 0;
+    pkt.targetFrame = tcpServer_->serverPort();
+    pkt.text = "UDPTK:" + tokenHex;
+    (void)sendTcpPacketToPeer(peerSlot, pkt);
 }
 
 std::uint16_t QtLockstepHostServer::listenPort() const {
@@ -329,6 +380,9 @@ void QtLockstepHostServer::onUdpReadyRead() {
         if (!dg.isValid()) {
             continue;
         }
+        if (mode_ == LockstepNetMode::Hybrid && hybridUdpDropAll_) {
+            continue;
+        }
         const QByteArray data = dg.data();
         Pe32LockstepPacket pkt;
         std::string err;
@@ -340,6 +394,59 @@ void QtLockstepHostServer::onUdpReadyRead() {
         }
         ++stats_.rxPackets;
         const UdpEndpoint ep{dg.senderAddress(), static_cast<std::uint16_t>(dg.senderPort())};
+
+        if (mode_ == LockstepNetMode::Hybrid) {
+            // Hybrid UDP only accepts:
+            //  1) Authenticated UPING:<token> probes (to establish/keep-alive UDP fast-path)
+            //  2) LockstepFrame (1) & HostResendRequest (19) from an already-authenticated endpoint
+            if (pkt.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientResendNotify) &&
+                pkt.text.rfind("UPING:", 0) == 0) {
+                const std::string token = pkt.text.substr(6);
+                const auto tokIt = peerUdpTokens_.find(pkt.senderSlot);
+                if (pkt.senderSlot < 1u || pkt.senderSlot > kPe32LockstepMaxPeers ||
+                    tcpPeers_.find(pkt.senderSlot) == tcpPeers_.end() ||
+                    tokIt == peerUdpTokens_.end() || tokIt->second.empty() ||
+                    tokIt->second != token) {
+                    ++stats_.rejectedPackets;
+                    Q_EMIT packetRejected(QStringLiteral("invalid Hybrid UDP session token"));
+                    continue;
+                }
+                const bool wasReady = peerUdpReady_[pkt.senderSlot];
+                udpPeers_[pkt.senderSlot] = ep;
+                peerUdpReady_[pkt.senderSlot] = true;
+                peerLastSeenMs_[pkt.senderSlot] = serverClock_.elapsed();
+                if (pkt.targetFrame != 0xffffffffu) {
+                    peerRttMs_[pkt.senderSlot] = pkt.targetFrame;
+                    Q_EMIT peerRttUpdated(pkt.senderSlot, pkt.targetFrame);
+                }
+                std::uint32_t waitMask = 0u;
+                if (const auto oldest = host_.oldestPendingFrame()) {
+                    waitMask = host_.missingPeerMaskForFrame(*oldest);
+                }
+                Pe32LockstepPacket pong;
+                pong.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientResendNotify);
+                pong.senderSlot = 0;
+                pong.sequence = pkt.sequence;
+                pong.targetFrame = waitMask;
+                pong.text = "UPONG";
+                (void)sendUdpPacketToEndpoint(ep, pong);
+                if (!wasReady) {
+                    Q_EMIT peerUdpFastPathChanged(pkt.senderSlot, true);
+                }
+                continue;
+            }
+            const bool allowedUdpOpcode =
+                (pkt.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::LockstepFrame) ||
+                 pkt.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::HostResendRequest));
+            const auto epIt = udpPeers_.find(pkt.senderSlot);
+            if (!allowedUdpOpcode || !peerUdpReady_[pkt.senderSlot] ||
+                epIt == udpPeers_.end() || !(epIt->second == ep)) {
+                ++stats_.rejectedPackets;
+                Q_EMIT packetRejected(QStringLiteral("unauthenticated Hybrid UDP packet rejected"));
+                continue;
+            }
+        }
+
         handleIncomingPacket(pkt, ep, nullptr);
     }
 }
@@ -411,6 +518,8 @@ void QtLockstepHostServer::onTcpClientReadyRead() {
 void QtLockstepHostServer::synthesizePeerDisconnect(std::uint8_t slot, bool timedOut) {
     peerLastSeenMs_.erase(slot);
     peerRttMs_.erase(slot);
+    peerUdpTokens_.erase(slot);
+    peerUdpReady_.erase(slot);
     udpPeers_.erase(slot);
     if (const auto tcpIt = tcpPeers_.find(slot); tcpIt != tcpPeers_.end()) {
         QTcpSocket* sock = tcpIt->second;
@@ -607,6 +716,21 @@ void QtLockstepHostServer::handleIncomingPacket(const Pe32LockstepPacket& packet
         peerLastSeenMs_[effectivePacket.senderSlot] = serverClock_.elapsed();
     }
 
+    // In Hybrid mode, an explicit "UDPFB" control message over TCP tells the host
+    // that the peer intentionally fell back from UDP fast-path to TCP. (Pre-upgrade
+    // in-flight TCP LockstepFrames must NOT demote an already-upgraded UDP fast-path.)
+    if (mode_ == LockstepNetMode::Hybrid && tcpFrom != nullptr &&
+        effectivePacket.opcode ==
+            static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientResendNotify) &&
+        effectivePacket.text == "UDPFB") {
+        auto itReady = peerUdpReady_.find(effectivePacket.senderSlot);
+        if (itReady != peerUdpReady_.end() && itReady->second) {
+            itReady->second = false;
+            Q_EMIT peerUdpFastPathChanged(effectivePacket.senderSlot, false);
+        }
+        return;
+    }
+
     // Intercept transport-level heartbeat PING (ClientResendNotify with text "PING").
     if (effectivePacket.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientResendNotify) &&
         effectivePacket.text == "PING") {
@@ -643,6 +767,8 @@ void QtLockstepHostServer::handleIncomingPacket(const Pe32LockstepPacket& packet
 
     if (isDisconnect) {
         udpPeers_.erase(effectivePacket.senderSlot);
+        peerUdpTokens_.erase(effectivePacket.senderSlot);
+        peerUdpReady_.erase(effectivePacket.senderSlot);
         if (const auto tcpIt = tcpPeers_.find(effectivePacket.senderSlot); tcpIt != tcpPeers_.end()) {
             tcpSocketSlots_.erase(tcpIt->second);
             tcpPeers_.erase(tcpIt);
@@ -687,6 +813,9 @@ void QtLockstepHostServer::handleIncomingPacket(const Pe32LockstepPacket& packet
     }
 
     if (effectivePacket.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::SessionSetup)) {
+        if (mode_ == LockstepNetMode::Hybrid && tcpFrom != nullptr) {
+            sendHybridUdpTokenToPeer(effectivePacket.senderSlot);
+        }
         Q_EMIT peerSessionSetup(effectivePacket.senderSlot,
                                 QString::fromStdString(effectivePacket.text));
     } else if (effectivePacket.opcode ==
@@ -704,6 +833,59 @@ void QtLockstepHostServer::handleIncomingPacket(const Pe32LockstepPacket& packet
     if (!wasStarted && host_.sessionStarted()) {
         Q_EMIT sessionStarted();
     }
+}
+
+bool QtLockstepHostServer::sendUdpPacketToEndpoint(const UdpEndpoint& ep,
+                                                   const Pe32LockstepPacket& packet) {
+    if (!udpSocket_) {
+        return false;
+    }
+    if (mode_ == LockstepNetMode::Hybrid && hybridUdpDropAll_) {
+        return true;
+    }
+    std::vector<std::uint8_t> bytes;
+    std::string err;
+    if (!encodeLockstepPacket(packet, bytes, &err)) {
+        Q_EMIT errorOccurred(QString::fromStdString(err));
+        return false;
+    }
+    const qint64 written = udpSocket_->writeDatagram(
+        reinterpret_cast<const char*>(bytes.data()), static_cast<qint64>(bytes.size()),
+        ep.address, ep.port);
+    if (written != static_cast<qint64>(bytes.size())) {
+        Q_EMIT errorOccurred(udpSocket_->errorString());
+        return false;
+    }
+    ++stats_.txPackets;
+    ++stats_.udpTxPackets;
+    return true;
+}
+
+bool QtLockstepHostServer::sendTcpPacketToPeer(std::uint8_t peerSlot,
+                                               const Pe32LockstepPacket& packet) {
+    const auto it = tcpPeers_.find(peerSlot);
+    if (it == tcpPeers_.end() || !it->second ||
+        it->second->state() != QAbstractSocket::ConnectedState) {
+        return false;
+    }
+    QPointer<QTcpSocket> sock = it->second;
+    QByteArray framed;
+    std::string err;
+    if (!appendTcpFramedLockstepPacket(packet, framed, &err)) {
+        Q_EMIT errorOccurred(QString::fromStdString(err));
+        return false;
+    }
+    const qint64 written = sock->write(framed);
+    if (sock && sock->state() == QAbstractSocket::ConnectedState) {
+        sock->flush();
+    }
+    if (written != framed.size()) {
+        Q_EMIT errorOccurred(sock ? sock->errorString() : QStringLiteral("TCP socket closed"));
+        return false;
+    }
+    ++stats_.txPackets;
+    ++stats_.tcpTxPackets;
+    return true;
 }
 
 bool QtLockstepHostServer::sendPacketToPeer(std::uint8_t peerSlot,
@@ -729,48 +911,22 @@ bool QtLockstepHostServer::sendPacketToPeer(std::uint8_t peerSlot,
 
     if (mode_ == LockstepNetMode::Udp) {
         const auto it = udpPeers_.find(peerSlot);
-        if (!udpSocket_ || it == udpPeers_.end()) {
+        if (it == udpPeers_.end()) {
             return false;
         }
-        std::vector<std::uint8_t> bytes;
-        std::string err;
-        if (!encodeLockstepPacket(packet, bytes, &err)) {
-            Q_EMIT errorOccurred(QString::fromStdString(err));
-            return false;
-        }
-        const qint64 written = udpSocket_->writeDatagram(
-            reinterpret_cast<const char*>(bytes.data()), static_cast<qint64>(bytes.size()),
-            it->second.address, it->second.port);
-        if (written != static_cast<qint64>(bytes.size())) {
-            Q_EMIT errorOccurred(udpSocket_->errorString());
-            return false;
-        }
-        ++stats_.txPackets;
-        return true;
+        return sendUdpPacketToEndpoint(it->second, packet);
     }
 
-    const auto it = tcpPeers_.find(peerSlot);
-    if (it == tcpPeers_.end() || !it->second ||
-        it->second->state() != QAbstractSocket::ConnectedState) {
-        return false;
+    if (mode_ == LockstepNetMode::Hybrid &&
+        packet.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::LockstepFrame) &&
+        isPeerUsingUdpFastPath(peerSlot)) {
+        const auto it = udpPeers_.find(peerSlot);
+        if (it != udpPeers_.end()) {
+            return sendUdpPacketToEndpoint(it->second, packet);
+        }
     }
-    QPointer<QTcpSocket> sock = it->second;
-    QByteArray framed;
-    std::string err;
-    if (!appendTcpFramedLockstepPacket(packet, framed, &err)) {
-        Q_EMIT errorOccurred(QString::fromStdString(err));
-        return false;
-    }
-    const qint64 written = sock->write(framed);
-    if (sock && sock->state() == QAbstractSocket::ConnectedState) {
-        sock->flush();
-    }
-    if (written != framed.size()) {
-        Q_EMIT errorOccurred(sock ? sock->errorString() : QStringLiteral("TCP socket closed"));
-        return false;
-    }
-    ++stats_.txPackets;
-    return true;
+
+    return sendTcpPacketToPeer(peerSlot, packet);
 }
 
 void QtLockstepHostServer::broadcastPacket(const Pe32LockstepPacket& packet) {
@@ -808,10 +964,30 @@ QtLockstepPeerClient::QtLockstepPeerClient(std::uint8_t peerSlot,
     clientClock_.start();
     connect(&resendTimer_, &QTimer::timeout, this, &QtLockstepPeerClient::onResendTimerTick);
     connect(&heartbeatTimer_, &QTimer::timeout, this, &QtLockstepPeerClient::onHeartbeatTimerTick);
+    connect(&udpProbeRetryTimer_, &QTimer::timeout, this,
+            &QtLockstepPeerClient::onUdpProbeRetryTick);
 }
 
 QtLockstepPeerClient::~QtLockstepPeerClient() {
     disconnectFromHost();
+}
+
+LockstepNetMode QtLockstepPeerClient::activeDataMode() const {
+    if (mode_ == LockstepNetMode::Udp) {
+        return LockstepNetMode::Udp;
+    }
+    if (mode_ == LockstepNetMode::Hybrid && udpFastPathActive_) {
+        return LockstepNetMode::Udp;
+    }
+    return LockstepNetMode::Tcp;
+}
+
+bool QtLockstepPeerClient::isUdpFastPathActive() const {
+    return activeDataMode() == LockstepNetMode::Udp;
+}
+
+void QtLockstepPeerClient::setHybridUdpFallbackMs(std::uint32_t fallbackMs) {
+    udpFallbackMs_ = std::max<std::uint32_t>(100u, fallbackMs);
 }
 
 void QtLockstepPeerClient::setHeartbeatIntervalMs(std::uint32_t intervalMs) {
@@ -871,6 +1047,22 @@ bool QtLockstepPeerClient::connectToHost(const QHostAddress& hostAddress,
             &QtLockstepPeerClient::onTcpReadyRead);
     connect(tcpSocket_.get(), &QTcpSocket::errorOccurred, this,
             &QtLockstepPeerClient::onTcpErrorOccurred);
+    if (mode_ == LockstepNetMode::Hybrid) {
+        udpHostPort_ = hostPort;
+        udpSocket_ = std::make_unique<QUdpSocket>(this);
+        connect(udpSocket_.get(), &QUdpSocket::readyRead, this,
+                &QtLockstepPeerClient::onUdpReadyRead);
+        const QHostAddress bindAddr =
+            (hostAddress.protocol() == QAbstractSocket::IPv6Protocol)
+                ? QHostAddress::AnyIPv6
+                : QHostAddress::AnyIPv4;
+        if (udpSocket_->bind(bindAddr, 0)) {
+            udpConnected_ = true;
+        } else {
+            udpSocket_.reset();
+            udpConnected_ = false;
+        }
+    }
     tcpSocket_->connectToHost(hostAddress, hostPort);
     return true;
 }
@@ -878,7 +1070,13 @@ bool QtLockstepPeerClient::connectToHost(const QHostAddress& hostAddress,
 void QtLockstepPeerClient::disconnectFromHost() {
     stopStallResendWatcher();
     heartbeatTimer_.stop();
+    udpProbeRetryTimer_.stop();
     pendingPingsMs_.clear();
+    recentSentFrames_.clear();
+    udpSessionToken_.clear();
+    udpFastPathActive_ = false;
+    udpProbeAttempts_ = 0;
+    lastUdpRxMs_ = 0;
     waitingPeerMask_ = 0u;
     udpConnected_ = false;
     if (udpSocket_) {
@@ -915,6 +1113,7 @@ bool QtLockstepPeerClient::sendSessionSetup(std::string_view peerName) {
 
 void QtLockstepPeerClient::resetForNewMatch() {
     stopStallResendWatcher();
+    recentSentFrames_.clear();
     waitingPeerMask_ = 0u;
     client_.resetForNewMatch();
 }
@@ -968,9 +1167,34 @@ bool QtLockstepPeerClient::sendDisconnect(std::uint32_t currentFrame) {
     return sendPacket(pkt);
 }
 
+bool QtLockstepPeerClient::sendUdpProbe() {
+    if (mode_ != LockstepNetMode::Hybrid || !udpSocket_ || !udpConnected_ ||
+        udpSessionToken_.empty() || client_.peerSlot() == 0u) {
+        return false;
+    }
+    const std::uint32_t seq = nextPingSequence_++;
+    pendingPingsMs_[seq] = clientClock_.elapsed();
+    while (pendingPingsMs_.size() > 16u) {
+        pendingPingsMs_.erase(pendingPingsMs_.begin());
+    }
+    Pe32LockstepPacket pkt;
+    pkt.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientResendNotify);
+    pkt.senderSlot = client_.peerSlot();
+    pkt.sequence = seq;
+    pkt.targetFrame = lastRttMs_.value_or(0xffffffffu);
+    pkt.text = "UPING:" + udpSessionToken_;
+    return sendPacketOverUdp(pkt);
+}
+
 bool QtLockstepPeerClient::sendFramePacket(std::uint32_t currentFrame,
                                            std::uint32_t localPrngWord) {
     const Pe32LockstepPacket pkt = client_.buildClientFramePacket(currentFrame, localPrngWord);
+    if (mode_ == LockstepNetMode::Hybrid) {
+        recentSentFrames_.push_back(pkt);
+        while (recentSentFrames_.size() > 16u) {
+            recentSentFrames_.erase(recentSentFrames_.begin());
+        }
+    }
     return sendPacket(pkt);
 }
 
@@ -984,8 +1208,46 @@ Pe32FrameExecuteReport QtLockstepPeerClient::executeFrame(
     return rep;
 }
 
+void QtLockstepPeerClient::fallbackHybridToTcp(std::optional<std::uint32_t> stalledFrame) {
+    if (mode_ != LockstepNetMode::Hybrid || !udpFastPathActive_) {
+        return;
+    }
+    udpFastPathActive_ = false;
+    udpProbeRetryTimer_.stop();
+    Q_EMIT activeTransportChanged(LockstepNetMode::Tcp);
+
+    // Explicitly notify the host over TCP so host-to-peer delivery demotes to TCP immediately.
+    if (client_.peerSlot() >= 1u) {
+        Pe32LockstepPacket fb;
+        fb.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientResendNotify);
+        fb.senderSlot = client_.peerSlot();
+        fb.text = "UDPFB";
+        (void)sendPacketOverTcp(fb);
+    }
+
+    // Replay recent outgoing frames over TCP in case our own UDP frame packets were
+    // dropped by the blackout before reaching the host (host safely ignores duplicates).
+    for (const auto& cached : recentSentFrames_) {
+        (void)sendPacketOverTcp(cached);
+    }
+    if (stalledFrame.has_value() && client_.peerSlot() >= 1u) {
+        Pe32LockstepPacket req;
+        req.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::HostResendRequest);
+        req.senderSlot = client_.peerSlot();
+        req.targetFrame = *stalledFrame;
+        req.sequence = nextPingSequence_++;
+        (void)sendPacketOverTcp(req);
+    }
+}
+
 bool QtLockstepPeerClient::pollAndSendResendIfStalled(std::uint32_t currentFrame,
                                                       std::uint32_t elapsedStallMs) {
+    if (mode_ == LockstepNetMode::Hybrid && udpFastPathActive_ &&
+        elapsedStallMs >= udpFallbackMs_) {
+        fallbackHybridToTcp(currentFrame);
+        Q_EMIT resendRequested(currentFrame);
+        return true;
+    }
     const auto req = client_.pollResendRequest(currentFrame, elapsedStallMs);
     if (!req.has_value()) {
         return false;
@@ -1012,28 +1274,31 @@ void QtLockstepPeerClient::stopStallResendWatcher() {
     watchedFrame_.reset();
 }
 
-bool QtLockstepPeerClient::sendPacket(const Pe32LockstepPacket& packet) {
-    if (mode_ == LockstepNetMode::Udp) {
-        if (!udpSocket_ || !udpConnected_) {
-            return false;
-        }
-        std::vector<std::uint8_t> bytes;
-        std::string err;
-        if (!encodeLockstepPacket(packet, bytes, &err)) {
-            Q_EMIT errorOccurred(QString::fromStdString(err));
-            return false;
-        }
-        const qint64 written = udpSocket_->writeDatagram(
-            reinterpret_cast<const char*>(bytes.data()), static_cast<qint64>(bytes.size()),
-            hostAddress_, hostPort_);
-        if (written != static_cast<qint64>(bytes.size())) {
-            Q_EMIT errorOccurred(udpSocket_->errorString());
-            return false;
-        }
-        ++stats_.txPackets;
-        return true;
+bool QtLockstepPeerClient::sendPacketOverUdp(const Pe32LockstepPacket& packet) {
+    if (!udpSocket_ || !udpConnected_) {
+        return false;
     }
+    std::vector<std::uint8_t> bytes;
+    std::string err;
+    if (!encodeLockstepPacket(packet, bytes, &err)) {
+        Q_EMIT errorOccurred(QString::fromStdString(err));
+        return false;
+    }
+    const std::uint16_t destPort =
+        (mode_ == LockstepNetMode::Hybrid && udpHostPort_ != 0u) ? udpHostPort_ : hostPort_;
+    const qint64 written = udpSocket_->writeDatagram(
+        reinterpret_cast<const char*>(bytes.data()), static_cast<qint64>(bytes.size()),
+        hostAddress_, destPort);
+    if (written != static_cast<qint64>(bytes.size())) {
+        Q_EMIT errorOccurred(udpSocket_->errorString());
+        return false;
+    }
+    ++stats_.txPackets;
+    ++stats_.udpTxPackets;
+    return true;
+}
 
+bool QtLockstepPeerClient::sendPacketOverTcp(const Pe32LockstepPacket& packet) {
     if (!tcpSocket_ || tcpSocket_->state() != QAbstractSocket::ConnectedState) {
         return false;
     }
@@ -1050,7 +1315,20 @@ bool QtLockstepPeerClient::sendPacket(const Pe32LockstepPacket& packet) {
         return false;
     }
     ++stats_.txPackets;
+    ++stats_.tcpTxPackets;
     return true;
+}
+
+bool QtLockstepPeerClient::sendPacket(const Pe32LockstepPacket& packet) {
+    if (mode_ == LockstepNetMode::Udp) {
+        return sendPacketOverUdp(packet);
+    }
+    if (mode_ == LockstepNetMode::Hybrid && udpFastPathActive_ &&
+        (packet.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::LockstepFrame) ||
+         packet.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::HostResendRequest))) {
+        return sendPacketOverUdp(packet);
+    }
+    return sendPacketOverTcp(packet);
 }
 
 void QtLockstepPeerClient::onUdpReadyRead() {
@@ -1069,7 +1347,8 @@ void QtLockstepPeerClient::onUdpReadyRead() {
             continue;
         }
         ++stats_.rxPackets;
-        handleIncomingPacket(pkt);
+        lastUdpRxMs_ = clientClock_.elapsed();
+        handleIncomingPacket(pkt, /*fromUdp=*/true);
     }
 }
 
@@ -1081,6 +1360,7 @@ void QtLockstepPeerClient::onTcpConnected() {
 void QtLockstepPeerClient::onTcpDisconnected() {
     stopStallResendWatcher();
     heartbeatTimer_.stop();
+    udpProbeRetryTimer_.stop();
     Q_EMIT disconnected();
 }
 
@@ -1110,7 +1390,7 @@ void QtLockstepPeerClient::onTcpReadyRead() {
             break;
         }
         ++stats_.rxPackets;
-        handleIncomingPacket(pkt);
+        handleIncomingPacket(pkt, /*fromUdp=*/false);
     }
 }
 
@@ -1143,10 +1423,61 @@ void QtLockstepPeerClient::onHeartbeatTimerTick() {
         return;
     }
     (void)sendPing();
+    if (mode_ == LockstepNetMode::Hybrid && udpFastPathActive_) {
+        const qint64 silenceMs = clientClock_.elapsed() - lastUdpRxMs_;
+        const qint64 maxSilenceMs =
+            std::max<qint64>(udpFallbackMs_, static_cast<qint64>(heartbeatIntervalMs_) * 2);
+        if (silenceMs >= maxSilenceMs) {
+            fallbackHybridToTcp(watchedFrame_);
+        } else {
+            (void)sendUdpProbe();
+        }
+    }
 }
 
-void QtLockstepPeerClient::handleIncomingPacket(const Pe32LockstepPacket& packet) {
+void QtLockstepPeerClient::onUdpProbeRetryTick() {
+    if (mode_ != LockstepNetMode::Hybrid || udpFastPathActive_ || udpSessionToken_.empty() ||
+        udpProbeAttempts_ >= 3) {
+        udpProbeRetryTimer_.stop();
+        return;
+    }
+    ++udpProbeAttempts_;
+    (void)sendUdpProbe();
+}
+
+void QtLockstepPeerClient::handleIncomingPacket(const Pe32LockstepPacket& packet, bool fromUdp) {
     if (packet.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientResendNotify)) {
+        if (!fromUdp && mode_ == LockstepNetMode::Hybrid &&
+            packet.text.rfind("UDPTK:", 0) == 0) {
+            udpSessionToken_ = packet.text.substr(6);
+            if (packet.targetFrame >= 1u && packet.targetFrame <= 65535u) {
+                udpHostPort_ = static_cast<std::uint16_t>(packet.targetFrame);
+            }
+            udpProbeAttempts_ = 1;
+            (void)sendUdpProbe();
+            udpProbeRetryTimer_.start(250);
+            return;
+        }
+        if (fromUdp && mode_ == LockstepNetMode::Hybrid && packet.text == "UPONG") {
+            const auto it = pendingPingsMs_.find(packet.sequence);
+            if (it != pendingPingsMs_.end()) {
+                const auto rtt = static_cast<std::uint32_t>(
+                    std::max<qint64>(0, clientClock_.elapsed() - it->second));
+                pendingPingsMs_.erase(it);
+                lastRttMs_ = rtt;
+                Q_EMIT rttUpdated(rtt);
+            }
+            if (waitingPeerMask_ != packet.targetFrame) {
+                waitingPeerMask_ = packet.targetFrame;
+                Q_EMIT waitingOnPeersChanged(waitingPeerMask_);
+            }
+            udpProbeRetryTimer_.stop();
+            if (!udpFastPathActive_) {
+                udpFastPathActive_ = true;
+                Q_EMIT activeTransportChanged(LockstepNetMode::Udp);
+            }
+            return;
+        }
         if (packet.text == "PONG") {
             const auto it = pendingPingsMs_.find(packet.sequence);
             if (it != pendingPingsMs_.end()) {

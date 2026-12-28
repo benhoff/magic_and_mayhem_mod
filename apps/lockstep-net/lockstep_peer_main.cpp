@@ -196,12 +196,16 @@ int runHost(QCoreApplication& app,
     }
     QJsonObject report;
     report["role"] = "host";
-    report["mode"] = (mode == LockstepNetMode::Udp) ? "udp" : "tcp";
+    report["mode"] = (mode == LockstepNetMode::Udp)
+                         ? "udp"
+                         : (mode == LockstepNetMode::Hybrid ? "hybrid" : "tcp");
     report["port"] = static_cast<int>(server.listenPort());
     report["session_started"] = server.host().sessionStarted();
     report["resend_replies"] = static_cast<qint64>(server.host().resendReplyCount());
     report["rx_packets"] = static_cast<qint64>(server.stats().rxPackets);
     report["tx_packets"] = static_cast<qint64>(server.stats().txPackets);
+    report["udp_tx_packets"] = static_cast<qint64>(server.stats().udpTxPackets);
+    report["tcp_tx_packets"] = static_cast<qint64>(server.stats().tcpTxPackets);
     report["dropped_injected"] = static_cast<qint64>(server.stats().droppedInjectedPackets);
     report["rejected_packets"] = static_cast<qint64>(server.stats().rejectedPackets);
     report["disconnected_slots"] = dcArr;
@@ -373,7 +377,11 @@ int runPeer(QCoreApplication& app,
     QJsonObject report;
     report["role"] = "peer";
     report["slot"] = static_cast<int>(slot);
-    report["mode"] = (mode == LockstepNetMode::Udp) ? "udp" : "tcp";
+    report["mode"] = (mode == LockstepNetMode::Udp)
+                         ? "udp"
+                         : (mode == LockstepNetMode::Hybrid ? "hybrid" : "tcp");
+    report["active_data_mode"] =
+        (peer.activeDataMode() == LockstepNetMode::Udp) ? "udp" : "tcp";
     report["executed_frames"] = static_cast<qint64>(executedFrames);
     report["spells_cast"] = static_cast<qint64>(sim.spellsCast);
     report["snapshot_sha256"] = sim.snapshotSha256Hex();
@@ -384,6 +392,8 @@ int runPeer(QCoreApplication& app,
     report["dropped_peers"] = droppedArr;
     report["rx_packets"] = static_cast<qint64>(peer.stats().rxPackets);
     report["tx_packets"] = static_cast<qint64>(peer.stats().txPackets);
+    report["udp_tx_packets"] = static_cast<qint64>(peer.stats().udpTxPackets);
+    report["tcp_tx_packets"] = static_cast<qint64>(peer.stats().tcpTxPackets);
     std::cout << "REPORT "
               << QString::fromUtf8(QJsonDocument(report).toJson(QJsonDocument::Compact)).toStdString()
               << std::endl;
@@ -398,7 +408,7 @@ int main(int argc, char** argv) {
     parser.setApplicationDescription("Cross-platform Qt6::Network PE32 lockstep host/peer runner");
     parser.addHelpOption();
     parser.addOption({"role", "host or peer", "role", "peer"});
-    parser.addOption({"mode", "udp or tcp", "mode", "udp"});
+    parser.addOption({"mode", "udp, tcp, or hybrid", "mode", "udp"});
     parser.addOption({"host", "IP address", "host", "127.0.0.1"});
     parser.addOption({"port", "port (0 for ephemeral host)", "port", "0"});
     parser.addOption({"peers", "expected peer count (2..8)", "peers", "2"});
@@ -416,7 +426,10 @@ int main(int argc, char** argv) {
 
     const QString role = parser.value("role").toLower();
     const QString modeStr = parser.value("mode").toLower();
-    const LockstepNetMode mode = (modeStr == "tcp") ? LockstepNetMode::Tcp : LockstepNetMode::Udp;
+    const LockstepNetMode mode = (modeStr == "tcp")
+                                     ? LockstepNetMode::Tcp
+                                     : (modeStr == "hybrid" ? LockstepNetMode::Hybrid
+                                                            : LockstepNetMode::Udp);
     const QHostAddress addr(parser.value("host"));
     const auto port = static_cast<std::uint16_t>(parser.value("port").toUInt());
     const int peers = parser.value("peers").toInt();

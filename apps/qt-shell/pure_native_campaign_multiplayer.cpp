@@ -387,7 +387,7 @@ bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
                                 QStringLiteral("127.0.0.1"));
     barLayout->addWidget(mpCreateBindCombo_);
     barLayout->addWidget(
-        new QLabel(QStringLiteral("LAN IP: %1 (2-4P TCP Lockstep)").arg(detectLanIpv4Address()),
+        new QLabel(QStringLiteral("LAN IP: %1 (2-4P Auto UDP/TCP)").arg(detectLanIpv4Address()),
                    bar));
     barLayout->addStretch(1);
     root->addWidget(bar);
@@ -421,7 +421,7 @@ bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
                                                               : QHostAddress::AnyIPv4;
 
               mpHostServer_ = std::make_unique<mnm::net::QtLockstepHostServer>(
-                  mnm::net::LockstepNetMode::Tcp, nullptr);
+                  mnm::net::LockstepNetMode::Hybrid, nullptr);
               const QString hostName =
                   req.userName.trimmed().isEmpty() ? QStringLiteral("Host") : req.userName.trimmed();
               const QString gameName = req.gameName.trimmed().isEmpty()
@@ -722,7 +722,7 @@ bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
               netCfg.messageDelayFramesNet = 3;
               netCfg.messageDelayFramesLan = 3;
               mpPeerClient_ = std::make_unique<mnm::net::QtLockstepPeerClient>(
-                  1u, mnm::net::LockstepNetMode::Tcp, mnm::game::Pe32LockstepTransport::TcpIp,
+                  1u, mnm::net::LockstepNetMode::Hybrid, mnm::game::Pe32LockstepTransport::TcpIp,
                   netCfg, nullptr);
               connect(mpPeerClient_.get(), &mnm::net::QtLockstepPeerClient::connected, this,
                       [this, hostName] {
@@ -934,9 +934,9 @@ bool PureNativeCampaignWindow::openMultiplayerJoin(QString *error) {
               mnm::game::Pe32NetworkConfig netCfg;
               netCfg.messageDelayFramesNet = 3;
               netCfg.messageDelayFramesLan = 3;
-              // Request dynamic slot (2..4) from Host on SessionSetup.
+              // Request dynamic slot (2..4) from Host on SessionSetup (TCP control + auto UDP fast-path).
               mpPeerClient_ = std::make_unique<mnm::net::QtLockstepPeerClient>(
-                  0u, mnm::net::LockstepNetMode::Tcp, mnm::game::Pe32LockstepTransport::TcpIp,
+                  0u, mnm::net::LockstepNetMode::Hybrid, mnm::game::Pe32LockstepTransport::TcpIp,
                   netCfg, nullptr);
               connect(mpPeerClient_.get(), &mnm::net::QtLockstepPeerClient::connected, this,
                       [this, guestName, hostStr, port] {
@@ -972,10 +972,16 @@ bool PureNativeCampaignWindow::openMultiplayerJoin(QString *error) {
                       });
               connect(mpPeerClient_.get(), &mnm::net::QtLockstepPeerClient::rttUpdated, this,
                       [this](quint32 rttMs) {
-                        if (screen_ == Screen::MultiplayerLobby && mpHandshakeMismatchReason_.isEmpty()) {
+                        if (screen_ == Screen::MultiplayerLobby && mpHandshakeMismatchReason_.isEmpty() &&
+                            mpPeerClient_) {
+                          const QString tx =
+                              mpPeerClient_->activeDataMode() == mnm::net::LockstepNetMode::Udp
+                                  ? QStringLiteral("UDP")
+                                  : QStringLiteral("TCP");
                           statusBar()->showMessage(
-                              QStringLiteral("Slot %1 • Ping: %2 ms • Lockstep delay: %3 ticks (%4 ms)")
+                              QStringLiteral("Slot %1 • %2 • Ping: %3 ms • Lockstep delay: %4 ticks (%5 ms)")
                                   .arg(mpLocalSlot_ + 1)
+                                  .arg(tx)
                                   .arg(rttMs)
                                   .arg(mpDelayFrames_)
                                   .arg(mpDelayFrames_ * mnm::game::kPe32LockstepTickMs));

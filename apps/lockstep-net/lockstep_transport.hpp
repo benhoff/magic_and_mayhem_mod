@@ -26,8 +26,9 @@ namespace mnm::net {
 // (strictly <= mnm::game::kPe32LockstepFrameBufferBytes = 1024 bytes).
 // Zero POSIX/Win32 socket headers, zero Qt Widgets, zero Wine dependencies.
 enum class LockstepNetMode : std::uint8_t {
-    Udp = 0, // 1 UDP datagram = 1 encoded MNL1 packet (<= 1024 B)
-    Tcp = 1, // 2-byte big-endian length prefix + encoded MNL1 packet (<= 1024 B)
+    Udp = 0,    // 1 UDP datagram = 1 encoded MNL1 packet (<= 1024 B)
+    Tcp = 1,    // 2-byte big-endian length prefix + encoded MNL1 packet (<= 1024 B)
+    Hybrid = 2, // TCP control + automatic token-authenticated UDP battle fast-path with TCP fallback
 };
 
 // Length-prefixed TCP stream framing helpers (fail-closed on > 1024 B frames).
@@ -49,6 +50,7 @@ inline constexpr std::size_t kMaxTcpRxBufferBytes = 16384u;
 inline constexpr std::size_t kMaxTcpConnections = 16u;
 inline constexpr std::uint32_t kDefaultHeartbeatIntervalMs = 2000u;
 inline constexpr std::uint32_t kDefaultPeerInactivityTimeoutMs = 15000u;
+inline constexpr std::uint32_t kDefaultHybridUdpFallbackMs = 1500u;
 
 // Computes recommended lockstep lookahead delay frames (2..10) from max peer RTT.
 std::int32_t recommendedLockstepDelayFramesForRttMs(std::uint32_t maxRttMs);
@@ -56,6 +58,8 @@ std::int32_t recommendedLockstepDelayFramesForRttMs(std::uint32_t maxRttMs);
 struct LockstepTransportStats {
     std::uint64_t rxPackets = 0;
     std::uint64_t txPackets = 0;
+    std::uint64_t udpTxPackets = 0;
+    std::uint64_t tcpTxPackets = 0;
     std::uint64_t rejectedPackets = 0;
     std::uint64_t droppedInjectedPackets = 0;
 };
@@ -98,6 +102,9 @@ public:
     void stop();
 
     bool isListening() const;
+    bool isHybridUdpListening() const { return hybridUdpListening_; }
+    bool isPeerUsingUdpFastPath(std::uint8_t peerSlot) const;
+    void setHybridUdpDropAllForTests(bool dropAll) { hybridUdpDropAll_ = dropAll; }
     std::uint16_t listenPort() const;
     QHostAddress listenAddress() const;
 
@@ -118,6 +125,7 @@ Q_SIGNALS:
     void peerDisconnected(quint8 peerSlot);
     void peerTimedOut(quint8 peerSlot);
     void peerRttUpdated(quint8 peerSlot, quint32 rttMs);
+    void peerUdpFastPathChanged(quint8 peerSlot, bool active);
     void sessionStarted();
     void authoritativeFrameBroadcast(quint32 targetFrame);
     void resendReplySent(quint8 peerSlot, quint32 targetFrame);
@@ -148,6 +156,10 @@ private:
     void sendDirectRejectAndClose(const std::optional<UdpEndpoint>& udpFrom,
                                   QTcpSocket* tcpFrom,
                                   std::string_view reason);
+    void sendHybridUdpTokenToPeer(std::uint8_t peerSlot);
+    bool sendTcpPacketToPeer(std::uint8_t peerSlot, const mnm::game::Pe32LockstepPacket& packet);
+    bool sendUdpPacketToEndpoint(const UdpEndpoint& ep,
+                                 const mnm::game::Pe32LockstepPacket& packet);
     bool sendPacketToPeer(std::uint8_t peerSlot,
                           const mnm::game::Pe32LockstepPacket& packet,
                           bool isResendReply);
@@ -157,6 +169,8 @@ private:
     mnm::game::Pe32LockstepHost host_;
     std::uint8_t dynamicMinSlot_ = 0;
     std::uint8_t dynamicMaxSlot_ = 0;
+    bool hybridUdpListening_ = false;
+    bool hybridUdpDropAll_ = false;
     LockstepHostFaultConfig faults_;
     bool faultAlreadyDropped_ = false;
     std::set<std::pair<std::uint32_t, std::uint8_t>> droppedScheduledKeys_;
@@ -166,6 +180,8 @@ private:
     QTimer inactivityTimer_;
     std::map<std::uint8_t, qint64> peerLastSeenMs_;
     std::map<std::uint8_t, std::uint32_t> peerRttMs_;
+    std::map<std::uint8_t, std::string> peerUdpTokens_;
+    std::map<std::uint8_t, bool> peerUdpReady_;
 
     std::unique_ptr<QUdpSocket> udpSocket_;
     std::unique_ptr<QTcpServer> tcpServer_;
@@ -188,6 +204,8 @@ public:
     ~QtLockstepPeerClient() override;
 
     LockstepNetMode mode() const { return mode_; }
+    LockstepNetMode activeDataMode() const;
+    bool isUdpFastPathActive() const;
     std::uint8_t peerSlot() const { return client_.peerSlot(); }
 
     bool connectToHost(const QHostAddress& hostAddress,
@@ -206,6 +224,8 @@ public:
 
     // Heartbeat & RTT telemetry.
     void setHeartbeatIntervalMs(std::uint32_t intervalMs);
+    void setHybridUdpFallbackMs(std::uint32_t fallbackMs);
+    bool sendUdpProbe();
     std::optional<std::uint32_t> lastRttMs() const { return lastRttMs_; }
     std::uint32_t waitingPeerMask() const { return waitingPeerMask_; }
 
@@ -249,6 +269,7 @@ Q_SIGNALS:
     void chatReceived(const QString& formattedLine);
     void resendRequested(quint32 targetFrame);
     void rttUpdated(quint32 rttMs);
+    void activeTransportChanged(mnm::net::LockstepNetMode activeMode);
     void waitingOnPeersChanged(quint32 peerMask);
     void desyncDetected(const QString& diagnostic);
     void packetRejected(const QString& reason);
@@ -262,9 +283,13 @@ private Q_SLOTS:
     void onTcpErrorOccurred(QAbstractSocket::SocketError socketError);
     void onResendTimerTick();
     void onHeartbeatTimerTick();
+    void onUdpProbeRetryTick();
 
 private:
-    void handleIncomingPacket(const mnm::game::Pe32LockstepPacket& packet);
+    bool sendPacketOverTcp(const mnm::game::Pe32LockstepPacket& packet);
+    bool sendPacketOverUdp(const mnm::game::Pe32LockstepPacket& packet);
+    void fallbackHybridToTcp(std::optional<std::uint32_t> stalledFrame = std::nullopt);
+    void handleIncomingPacket(const mnm::game::Pe32LockstepPacket& packet, bool fromUdp);
     void startHeartbeatIfEnabled();
 
     LockstepNetMode mode_ = LockstepNetMode::Udp;
@@ -273,7 +298,15 @@ private:
 
     QHostAddress hostAddress_;
     std::uint16_t hostPort_ = 0;
+    std::uint16_t udpHostPort_ = 0;
     bool udpConnected_ = false;
+    bool udpFastPathActive_ = false;
+    std::string udpSessionToken_;
+    std::uint32_t udpFallbackMs_ = kDefaultHybridUdpFallbackMs;
+    qint64 lastUdpRxMs_ = 0;
+    int udpProbeAttempts_ = 0;
+    QTimer udpProbeRetryTimer_;
+    std::vector<mnm::game::Pe32LockstepPacket> recentSentFrames_;
 
     std::unique_ptr<QUdpSocket> udpSocket_;
     std::unique_ptr<QTcpSocket> tcpSocket_;
