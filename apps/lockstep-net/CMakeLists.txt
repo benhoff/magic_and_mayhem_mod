@@ -30,6 +30,8 @@ add_library(mnm-qt-lockstep-transport STATIC
     nat_port_mapper.hpp
     relay_server.cpp
     relay_server.hpp
+    tls_config.cpp
+    tls_config.hpp
     dedicated_server.cpp
     dedicated_server.hpp)
 target_include_directories(mnm-qt-lockstep-transport PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")

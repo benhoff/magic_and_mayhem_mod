@@ -1,6 +1,7 @@
 #pragma once
 
 #include "simulation/pe32_lockstep.hpp"
+#include "tls_config.hpp"
 
 #include <QByteArray>
 #include <QElapsedTimer>
@@ -113,6 +114,8 @@ public:
     void setRoomPassword(const QString& password) { roomPassword_ = password.trimmed(); }
     const QString& roomPassword() const { return roomPassword_; }
     bool isPasswordRequired() const { return !roomPassword_.isEmpty(); }
+    void setTlsConfig(const TlsServerConfig& cfg) { tlsConfig_ = cfg; }
+    bool isTlsEnabled() const { return tcpServer_ && tcpServer_->isTlsEnabled(); }
     std::optional<QHostAddress> peerAddress(std::uint8_t peerSlot) const;
     bool banAddress(const QHostAddress& address);
     bool unbanAddress(const QHostAddress& address);
@@ -249,7 +252,8 @@ private:
     };
 
     std::unique_ptr<QUdpSocket> udpSocket_;
-    std::unique_ptr<QTcpServer> tcpServer_;
+    TlsServerConfig tlsConfig_;
+    std::unique_ptr<TlsTcpServer> tcpServer_;
     std::map<std::uint8_t, UdpEndpoint> udpPeers_;
     std::map<std::uint8_t, QTcpSocket*> tcpPeers_;
     std::map<std::uint8_t, QTcpSocket*> reconnectingTcpPeers_;
@@ -282,6 +286,8 @@ public:
     LockstepNetMode mode() const { return mode_; }
     LockstepNetMode activeDataMode() const;
     bool isUdpFastPathActive() const;
+    void setTlsConfig(const TlsClientConfig& cfg) { tlsConfig_ = cfg; }
+    bool isTlsEncrypted() const { return isSocketEncrypted(tcpSocket_.get()); }
     std::uint8_t peerSlot() const { return client_.peerSlot(); }
 
     bool connectToHost(const QHostAddress& hostAddress,
@@ -420,6 +426,7 @@ private:
     std::vector<mnm::game::Pe32LockstepPacket> recentSentFrames_;
 
     std::unique_ptr<QUdpSocket> udpSocket_;
+    TlsClientConfig tlsConfig_;
     std::unique_ptr<QTcpSocket> tcpSocket_;
     QByteArray tcpRxBuffer_;
 

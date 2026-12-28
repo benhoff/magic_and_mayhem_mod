@@ -44,6 +44,8 @@ struct DedicatedServerConfig {
     QString relayHost;
     std::uint16_t relayPort = kDefaultRelayPort;
     QString preferredRoomCode;
+    TlsServerConfig tlsServer{};
+    TlsClientConfig relayTls{};
     QString password;
     QString bansFilePath;
     std::optional<std::uint16_t> statusHttpPort; // nullopt=disabled, 0=ephemeral, >0=exact port
@@ -72,6 +74,7 @@ public:
     void stop();
 
     bool isListening() const { return server_.isListening(); }
+    bool isTlsEnabled() const { return server_.isTlsEnabled(); }
     std::uint16_t listenPort() const { return server_.listenPort(); }
     std::uint16_t statusHttpPort() const;
     bool isHybridUdpListening() const { return server_.isHybridUdpListening(); }

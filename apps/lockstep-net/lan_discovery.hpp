@@ -30,6 +30,7 @@ struct LanDiscoveredGame {
     bool sp1Balance = false;
     bool dedicated = false;
     bool passwordRequired = false;
+    bool tlsRequired = false;
     bool inProgress = false;
     bool spectatable = false;
     int rejoinableSlots = 0;

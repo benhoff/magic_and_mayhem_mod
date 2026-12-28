@@ -1593,7 +1593,7 @@ void PureNativeCampaignWindow::startMultiplayerJoinConnection(const QString &gue
     connect(mpRelayGuestBridge_.get(), &mnm::net::QtRelayGuestBridge::readyToConnectLocally, this,
             [startPeerClient](quint16 localBridgePort) {
               startPeerClient(QHostAddress::LocalHost, localBridgePort,
-                              mnm::net::LockstepNetMode::Tcp);
+                              mnm::net::LockstepNetMode::Hybrid);
             });
     connect(mpRelayGuestBridge_.get(), &mnm::net::QtRelayGuestBridge::errorOccurred, this,
             [this](const QString &reason) {

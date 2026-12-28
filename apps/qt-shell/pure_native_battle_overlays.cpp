@@ -862,9 +862,11 @@ void PureNativeBattleWindow::refreshNetworkOverlay() {
     networkOverlay_->hide();
     return;
   }
-  const QString proto =
+  const QString baseProto =
       lockstepClient_->activeDataMode() == mnm::net::LockstepNetMode::Udp ? QStringLiteral("UDP")
                                                                           : QStringLiteral("TCP");
+  const QString proto =
+      lockstepClient_->isTlsEncrypted() ? (QStringLiteral("TLS+") + baseProto) : baseProto;
   const QString pingStr = lockstepClient_->lastRttMs().has_value()
                               ? QStringLiteral("%1 ms").arg(*lockstepClient_->lastRttMs())
                               : QStringLiteral("--");

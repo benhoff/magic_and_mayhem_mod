@@ -14,9 +14,12 @@
   "allow_spectators": true,
   "upnp": false,
   "password": "",
+  "tls_cert": "",
+  "tls_key": "",
   "bans_file": "/var/lib/mnm/bans.json",
   "status_host": "127.0.0.1",
   "status_port": 27965,
   "relay": "",
+  "relay_tls": false,
   "room_code": ""
 }

@@ -31,9 +31,9 @@ This directory contains hardened `systemd` service units for running:
 
 ## Firewall Ports
 
-- `27960/tcp` and `27960/udp`: Dedicated lockstep server (TCP control + automatic UDP fast-path)
+- `27960/tcp` and `27960/udp`: Dedicated lockstep server (TCP control — optionally TLS 1.2+ via `tls_cert`/`tls_key` — plus automatic UDP fast-path)
 - `27961/udp`: Optional LAN discovery beacon (set `"discovery_port": 0` for pure Internet servers)
-- `27962/tcp`: Optional NAT relay server (`mnm-relay-server`)
+- `27962/tcp` and `27962/udp`: Optional NAT relay server (`mnm-relay-server`, supports `--tls-cert`/`--tls-key` and automatic UDP relay fast-path on the same port; pass `--no-udp` for TCP-only)
 - `27965/tcp`: Optional HTTP/JSON status endpoint (binds `127.0.0.1` by default — put behind a reverse proxy or set `"status_host": "0.0.0.0"` if exposing publicly)
 
 ## Monitoring & Operations

@@ -3,6 +3,9 @@
 #include <QNetworkDatagram>
 #include <QPointer>
 #include <QRandomGenerator>
+#ifndef QT_NO_SSL
+#include <QSslSocket>
+#endif
 
 #include <algorithm>
 #include <cstring>
@@ -389,7 +392,20 @@ bool QtLockstepHostServer::startListening(const QHostAddress& address,
         return true;
     }
 
-    tcpServer_ = std::make_unique<QTcpServer>(this);
+    tcpServer_ = std::make_unique<TlsTcpServer>(this);
+    if (tlsConfig_.enabled) {
+        QString tlsErr;
+        if (!tcpServer_->configureTls(tlsConfig_, &tlsErr)) {
+            if (error) {
+                *error = tlsErr.toStdString();
+            }
+            Q_EMIT errorOccurred(tlsErr);
+            tcpServer_.reset();
+            return false;
+        }
+    }
+    connect(tcpServer_.get(), &TlsTcpServer::tlsErrorOccurred, this,
+            [this](const QString& reason) { Q_EMIT errorOccurred(reason); });
     connect(tcpServer_.get(), &QTcpServer::newConnection, this,
             &QtLockstepHostServer::onTcpNewConnection);
     if (!tcpServer_->listen(address, port)) {
@@ -494,7 +510,11 @@ void QtLockstepHostServer::sendHybridUdpTokenToPeer(std::uint8_t peerSlot) {
     pkt.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientResendNotify);
     pkt.senderSlot = 0;
     pkt.sequence = 0;
-    pkt.targetFrame = tcpServer_->serverPort();
+    // Leave targetFrame == 0 when UDP shares the TCP listen port so clients behind
+    // NAT port-forwarding or relay bridges send UDP to their connected hostPort_.
+    pkt.targetFrame = (udpSocket_ && udpSocket_->localPort() != tcpServer_->serverPort())
+                          ? udpSocket_->localPort()
+                          : 0u;
     pkt.text = "UDPTK:" + tokenHex;
     (void)sendTcpPacketToPeer(peerSlot, pkt);
 }
@@ -1798,11 +1818,35 @@ bool QtLockstepPeerClient::connectToHost(const QHostAddress& hostAddress,
         return true;
     }
 
-    tcpSocket_ = std::make_unique<QTcpSocket>(this);
+    QString tlsErr;
+    tcpSocket_ = createClientTcpSocket(tlsConfig_, this, &tlsErr);
+    if (!tcpSocket_) {
+        if (error) {
+            *error = tlsErr.toStdString();
+        }
+        Q_EMIT errorOccurred(tlsErr);
+        return false;
+    }
     tcpSocket_->setSocketOption(QAbstractSocket::LowDelayOption, 1);
     tcpSocket_->setSocketOption(QAbstractSocket::KeepAliveOption, 1);
-    connect(tcpSocket_.get(), &QTcpSocket::connected, this,
-            &QtLockstepPeerClient::onTcpConnected);
+#ifndef QT_NO_SSL
+    if (tlsConfig_.enabled) {
+        if (auto* sslSock = qobject_cast<QSslSocket*>(tcpSocket_.get())) {
+            connect(sslSock, &QSslSocket::encrypted, this,
+                    &QtLockstepPeerClient::onTcpConnected);
+            connect(sslSock, &QSslSocket::sslErrors, this,
+                    [this](const QList<QSslError>& errs) {
+                        if (!tlsConfig_.allowSelfSigned && !errs.isEmpty()) {
+                            Q_EMIT errorOccurred(errs.front().errorString());
+                        }
+                    });
+        }
+    } else
+#endif
+    {
+        connect(tcpSocket_.get(), &QTcpSocket::connected, this,
+                &QtLockstepPeerClient::onTcpConnected);
+    }
     connect(tcpSocket_.get(), &QTcpSocket::disconnected, this,
             &QtLockstepPeerClient::onTcpDisconnected);
     connect(tcpSocket_.get(), &QTcpSocket::readyRead, this,
@@ -1825,7 +1869,7 @@ bool QtLockstepPeerClient::connectToHost(const QHostAddress& hostAddress,
             udpConnected_ = false;
         }
     }
-    tcpSocket_->connectToHost(hostAddress, hostPort);
+    connectClientTcpSocket(tcpSocket_.get(), tlsConfig_, hostAddress, hostPort);
     return true;
 }
 
@@ -1863,7 +1907,13 @@ bool QtLockstepPeerClient::isConnected() const {
         return udpConnected_ && udpSocket_ &&
                udpSocket_->state() == QAbstractSocket::BoundState;
     }
-    return tcpSocket_ && tcpSocket_->state() == QAbstractSocket::ConnectedState;
+    if (!tcpSocket_ || tcpSocket_->state() != QAbstractSocket::ConnectedState) {
+        return false;
+    }
+    if (tlsConfig_.enabled) {
+        return isSocketEncrypted(tcpSocket_.get());
+    }
+    return true;
 }
 
 bool QtLockstepPeerClient::sendSessionSetup(std::string_view peerName) {

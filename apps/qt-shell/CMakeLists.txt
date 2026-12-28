@@ -53,6 +53,8 @@ add_library(mnm-qt-lockstep-transport STATIC
     ../lockstep-net/nat_port_mapper.hpp
     ../lockstep-net/relay_server.cpp
     ../lockstep-net/relay_server.hpp
+    ../lockstep-net/tls_config.cpp
+    ../lockstep-net/tls_config.hpp
     ../lockstep-net/dedicated_server.cpp
     ../lockstep-net/dedicated_server.hpp
     ../../game/simulation/pe32_lockstep.cpp)
@@ -205,6 +207,8 @@ if(BUILD_TESTING)
         ../lockstep-net/nat_port_mapper.hpp
         ../lockstep-net/relay_server.cpp
         ../lockstep-net/relay_server.hpp
+        ../lockstep-net/tls_config.cpp
+        ../lockstep-net/tls_config.hpp
         ../lockstep-net/dedicated_server.cpp
         ../lockstep-net/dedicated_server.hpp
         ../../game/simulation/pe32_lockstep.cpp)

@@ -43,6 +43,11 @@ int main(int argc, char** argv) {
     parser.addOption({"upnp", "Attempt automatic UPnP IGD / NAT-PMP port mapping"});
     parser.addOption({"relay", "Optional NAT relay server host[:port] (default port 27962)", "addr", ""});
     parser.addOption({"room-code", "Optional preferred room code when using --relay", "code", ""});
+    parser.addOption({"tls-cert", "Optional PEM certificate file to enable TLS 1.2+ on TCP control", "path", ""});
+    parser.addOption({"tls-key", "Optional PEM private key file (required with --tls-cert)", "path", ""});
+    parser.addOption({"relay-tls", "Use TLS when connecting to --relay"});
+    parser.addOption({"relay-ca-cert", "Optional PEM CA certificate for verifying --relay TLS", "path", ""});
+    parser.addOption({"relay-insecure-tls", "Allow self-signed TLS certificate on --relay"});
     parser.addOption({"password", "Require a room password to join or spectate", "secret", ""});
     parser.addOption({"bans-file", "Persistent JSON file for banned IP addresses", "path", ""});
     parser.addOption({"status-port", "Enable HTTP/JSON status endpoint on port (0=ephemeral)", "port", ""});
@@ -133,6 +138,24 @@ int main(int argc, char** argv) {
     if (parser.isSet("room-code")) {
         cfg.preferredRoomCode = parser.value("room-code").trimmed();
     }
+    if (parser.isSet("tls-cert")) {
+        cfg.tlsServer.certPath = parser.value("tls-cert").trimmed();
+    }
+    if (parser.isSet("tls-key")) {
+        cfg.tlsServer.keyPath = parser.value("tls-key").trimmed();
+    }
+    if (!cfg.tlsServer.certPath.isEmpty() || !cfg.tlsServer.keyPath.isEmpty()) {
+        cfg.tlsServer.enabled = true;
+    }
+    if (parser.isSet("relay-tls")) {
+        cfg.relayTls.enabled = true;
+    }
+    if (parser.isSet("relay-ca-cert")) {
+        cfg.relayTls.caCertPath = parser.value("relay-ca-cert").trimmed();
+    }
+    if (parser.isSet("relay-insecure-tls")) {
+        cfg.relayTls.allowSelfSigned = true;
+    }
     if (parser.isSet("password")) {
         cfg.password = parser.value("password").trimmed();
     }
@@ -183,6 +206,7 @@ int main(int argc, char** argv) {
     }
 
     std::cout << "READY port=" << server.listenPort()
+              << " tls=" << (server.isTlsEnabled() ? 1 : 0)
               << " udp=" << (server.isHybridUdpListening() ? 1 : 0)
               << " discovery=" << cfg.lanDiscoveryPort
               << " status_http=" << server.statusHttpPort() << std::endl;

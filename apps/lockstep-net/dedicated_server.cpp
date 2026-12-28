@@ -189,6 +189,28 @@ bool loadDedicatedServerConfigFromJson(const QString& path,
     if (obj.contains(QStringLiteral("room_code"))) {
         cfg.preferredRoomCode = obj.value(QStringLiteral("room_code")).toString().trimmed();
     }
+    if (obj.contains(QStringLiteral("tls_cert"))) {
+        cfg.tlsServer.certPath = obj.value(QStringLiteral("tls_cert")).toString().trimmed();
+    }
+    if (obj.contains(QStringLiteral("tls_key"))) {
+        cfg.tlsServer.keyPath = obj.value(QStringLiteral("tls_key")).toString().trimmed();
+    }
+    if (obj.contains(QStringLiteral("tls_ca_cert"))) {
+        cfg.tlsServer.caCertPath = obj.value(QStringLiteral("tls_ca_cert")).toString().trimmed();
+    }
+    if (!cfg.tlsServer.certPath.isEmpty() && !cfg.tlsServer.keyPath.isEmpty()) {
+        cfg.tlsServer.enabled = true;
+    }
+    if (obj.contains(QStringLiteral("relay_tls"))) {
+        cfg.relayTls.enabled = obj.value(QStringLiteral("relay_tls")).toBool(cfg.relayTls.enabled);
+    }
+    if (obj.contains(QStringLiteral("relay_ca_cert"))) {
+        cfg.relayTls.caCertPath = obj.value(QStringLiteral("relay_ca_cert")).toString().trimmed();
+    }
+    if (obj.contains(QStringLiteral("relay_allow_self_signed"))) {
+        cfg.relayTls.allowSelfSigned = obj.value(QStringLiteral("relay_allow_self_signed"))
+                                           .toBool(cfg.relayTls.allowSelfSigned);
+    }
     if (obj.contains(QStringLiteral("password"))) {
         cfg.password = obj.value(QStringLiteral("password")).toString().trimmed();
     }
@@ -294,6 +316,7 @@ bool QtDedicatedLobbyServer::start(std::string* error) {
     server_.setPeerInactivityTimeoutMs(config_.inactivityTimeoutMs);
     server_.setWanImpairment(config_.wanImpairment);
     server_.setRoomPassword(config_.password);
+    server_.setTlsConfig(config_.tlsServer);
     if (!config_.bansFilePath.trimmed().isEmpty()) {
         (void)loadBansFromFile();
     }
@@ -339,14 +362,16 @@ bool QtDedicatedLobbyServer::start(std::string* error) {
         if (relayAddr.isNull()) {
             relayAddr = QHostAddress::LocalHost;
         }
+        relayBridge_.setTlsConfig(config_.relayTls);
         (void)relayBridge_.start(relayAddr, config_.relayPort, server_.listenPort(),
                                  config_.preferredRoomCode);
     }
     Q_EMIT logMessage(
-        QStringLiteral("Dedicated server '%1' listening on %2:%3 (UDP fast-path=%4, max=%5)")
+        QStringLiteral("Dedicated server '%1' listening on %2:%3 (TLS=%4, UDP fast-path=%5, max=%6)")
             .arg(config_.gameName, server_.listenAddress().toString())
             .arg(server_.listenPort())
-            .arg(server_.isHybridUdpListening() ? QStringLiteral("on") : QStringLiteral("off"))
+            .arg(server_.isTlsEnabled() ? QStringLiteral("on") : QStringLiteral("off"),
+                 server_.isHybridUdpListening() ? QStringLiteral("on") : QStringLiteral("off"))
             .arg(config_.maxPlayers));
     return true;
 }
@@ -451,6 +476,7 @@ QJsonObject QtDedicatedLobbyServer::buildStatusJson() const {
     obj.insert(QStringLiteral("state"),
                inMatch_ ? QStringLiteral("in_match") : QStringLiteral("lobby"));
     obj.insert(QStringLiteral("port"), int(listenPort()));
+    obj.insert(QStringLiteral("tls_enabled"), server_.isTlsEnabled());
     obj.insert(QStringLiteral("udp_fast_path"), isHybridUdpListening());
     obj.insert(QStringLiteral("protocol_version"), kDedicatedLobbyProtocolVersion);
     obj.insert(QStringLiteral("map_id"), config_.mapId);
@@ -672,6 +698,7 @@ void QtDedicatedLobbyServer::refreshLanBeacon() {
     info.sp1Balance = config_.sp1Balance;
     info.dedicated = true;
     info.passwordRequired = server_.isPasswordRequired();
+    info.tlsRequired = server_.isTlsEnabled();
     info.inProgress = inMatch_;
     info.rejoinableSlots = inMatch_ ? rejoinable : 0;
     info.spectatable = spectatable;

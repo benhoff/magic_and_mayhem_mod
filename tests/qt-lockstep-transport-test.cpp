@@ -13,6 +13,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcess>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -2781,6 +2782,379 @@ void testDedicatedConfigPersistencePasswordAndHttpStatus() {
     std::cout << "  [Config/Bans/Auth/HTTP] PASS: JSON config, room password, [Locked] beacon, persistent bans.json, HTTP /health & /status\n";
 }
 
+void testUdpRelayFastPathAndFallback() {
+    // Part 1: Hybrid Guest over UDP-enabled NAT relay automatically upgrades to UDP fast-path.
+    {
+        QtNatRelayServer relay;
+        QString relayErr;
+        require(relay.startListening(QHostAddress::LocalHost, 0, &relayErr),
+                "start UDP-enabled relay: " + relayErr.toStdString());
+        require(relay.isUdpRelayListening() && relay.udpRelayPort() == relay.listenPort(),
+                "relay bound UDP fast-path on same port as TCP");
+
+        QtLockstepHostServer host(LockstepNetMode::Hybrid);
+        host.expectPeerSlot(1u, "Alice");
+        host.expectPeerSlot(2u, "Bob");
+        std::string err;
+        require(host.startListening(QHostAddress::LocalHost, 0, &err), "start host: " + err);
+        require(host.isHybridUdpListening(), "host hybrid UDP listening");
+
+        QtRelayHostBridge hostBridge;
+        QString roomCode;
+        QObject::connect(&hostBridge, &QtRelayHostBridge::roomCreated,
+                         [&](const QString& code) { roomCode = code; });
+        require(hostBridge.start(QHostAddress::LocalHost, relay.listenPort(), host.listenPort()),
+                "start host relay bridge");
+        require(waitUntil([&]() { return !roomCode.isEmpty() && hostBridge.isUdpFastPathReady(); },
+                          3000),
+                "host relay bridge registered TCP room + UDP fast-path");
+
+        QtRelayGuestBridge guestBridge;
+        std::uint16_t localBridgePort = 0;
+        QObject::connect(&guestBridge, &QtRelayGuestBridge::readyToConnectLocally,
+                         [&](quint16 p) { localBridgePort = p; });
+        require(guestBridge.start(QHostAddress::LocalHost, relay.listenPort(), roomCode),
+                "start guest relay bridge");
+        require(waitUntil([&]() {
+                    return localBridgePort != 0u && guestBridge.isUdpFastPathReady();
+                }, 3000),
+                "guest relay bridge joined room + registered UDP fast-path");
+
+        Pe32NetworkConfig cfg;
+        cfg.messageDelayFramesLan = 2;
+        cfg.messageDelayFramesNet = 2;
+        QtLockstepPeerClient p1(1u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+        QtLockstepPeerClient p2(2u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+        require(p1.connectToHost(QHostAddress::LocalHost, host.listenPort(), &err), "p1 connect");
+        require(p2.connectToHost(QHostAddress::LocalHost, localBridgePort, &err),
+                "p2 connect via relay guest bridge");
+        require(waitUntil([&]() { return p1.isConnected() && p2.isConnected(); }, 3000),
+                "both peers connected");
+        require(p1.sendSessionSetup("Alice") && p2.sendSessionSetup("Bob"), "setup");
+        require(waitUntil([&]() {
+                    return p1.isUdpFastPathActive() && p2.isUdpFastPathActive() &&
+                           host.isPeerUsingUdpFastPath(2u);
+                }, 3000),
+                "relayed Guest automatically upgraded to UDP fast-path");
+        require(relay.udpPacketsRelayed() >= 2u, "UDP probe/pong actually flowed through relay");
+
+        require(p1.sendLobbyReady() && p2.sendLobbyReady(), "ready");
+        require(waitUntil([&]() {
+                    return p1.client().sessionStarted() && p2.client().sessionStarted();
+                }, 3000),
+                "session started");
+
+        TestPeerSim sim1, sim2;
+        p1.primeInitialLookahead();
+        p2.primeInitialLookahead();
+        for (std::uint32_t f = 0; f < 20u; ++f) {
+            if (f == 4u) {
+                Pe32LockstepEvent mv;
+                mv.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::BattleOrderMove);
+                mv.arg1 = 4;
+                mv.arg2 = 6;
+                p1.queueLocalEvent(mv);
+            }
+            if (f == 7u) {
+                Pe32LockstepEvent mv;
+                mv.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::BattleOrderMove);
+                mv.arg1 = 5;
+                mv.arg2 = 3;
+                p2.queueLocalEvent(mv);
+            }
+            require(p1.sendFramePacket(f, sim1.samplePrng()), "p1 frame");
+            require(p2.sendFramePacket(f, sim2.samplePrng()), "p2 frame");
+            require(waitUntil([&]() { return p1.canAdvanceFrame(f) && p2.canAdvanceFrame(f); },
+                              3000),
+                    "UDP relayed frame " + std::to_string(f) + " ready");
+            auto r1 = p1.executeFrame(f, [&](const Pe32LockstepEvent& ev) { sim1.applyEvent(ev); });
+            auto r2 = p2.executeFrame(f, [&](const Pe32LockstepEvent& ev) { sim2.applyEvent(ev); });
+            require(r1.status == Pe32FrameExecuteStatus::Executed &&
+                        r2.status == Pe32FrameExecuteStatus::Executed,
+                    "UDP relayed frame executed");
+            (void)sim1.world.step();
+            (void)sim2.world.step();
+            sim1.advanceRng();
+            sim2.advanceRng();
+        }
+        require(encodeSnapshot(sim1.world.state()) == encodeSnapshot(sim2.world.state()),
+                "UDP relayed 2P match produced byte-identical worlds");
+        require(relay.udpPacketsRelayed() >= 30u,
+                "battle frames flowed over UDP relay (got " +
+                    std::to_string(relay.udpPacketsRelayed()) + ")");
+        std::cout << "  [UDP Relay Fast-Path] PASS: room=" << roomCode.toStdString()
+                  << " udpRelayed=" << relay.udpPacketsRelayed()
+                  << " byte-identical 20 frames\n";
+    }
+
+    // Part 2: Relay with UDP disabled (--no-udp) transparently falls back to TCP for Hybrid Guest.
+    {
+        QtNatRelayServer tcpOnlyRelay;
+        tcpOnlyRelay.setUdpRelayEnabled(false);
+        QString relayErr;
+        require(tcpOnlyRelay.startListening(QHostAddress::LocalHost, 0, &relayErr),
+                "start TCP-only relay");
+        require(!tcpOnlyRelay.isUdpRelayListening(), "UDP disabled on TCP-only relay");
+
+        QtLockstepHostServer host(LockstepNetMode::Hybrid);
+        host.expectPeerSlot(1u, "Alice");
+        host.expectPeerSlot(2u, "Bob");
+        std::string err;
+        require(host.startListening(QHostAddress::LocalHost, 0, &err), "start host");
+
+        QtRelayHostBridge hostBridge;
+        QString roomCode;
+        QObject::connect(&hostBridge, &QtRelayHostBridge::roomCreated,
+                         [&](const QString& code) { roomCode = code; });
+        require(hostBridge.start(QHostAddress::LocalHost, tcpOnlyRelay.listenPort(),
+                                 host.listenPort()),
+                "start hostBridge TCP-only");
+        require(waitUntil([&]() { return !roomCode.isEmpty(); }, 3000), "room created");
+
+        QtRelayGuestBridge guestBridge;
+        std::uint16_t localBridgePort = 0;
+        QObject::connect(&guestBridge, &QtRelayGuestBridge::readyToConnectLocally,
+                         [&](quint16 p) { localBridgePort = p; });
+        require(guestBridge.start(QHostAddress::LocalHost, tcpOnlyRelay.listenPort(), roomCode),
+                "start guestBridge TCP-only");
+        require(waitUntil([&]() { return localBridgePort != 0u; }, 3000), "guest joined");
+
+        Pe32NetworkConfig cfg;
+        cfg.messageDelayFramesLan = 2;
+        cfg.messageDelayFramesNet = 2;
+        QtLockstepPeerClient p1(1u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+        QtLockstepPeerClient p2(2u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+        require(p1.connectToHost(QHostAddress::LocalHost, host.listenPort(), &err), "p1 connect");
+        require(p2.connectToHost(QHostAddress::LocalHost, localBridgePort, &err), "p2 connect");
+        require(waitUntil([&]() { return p1.isConnected() && p2.isConnected(); }, 3000),
+                "connected");
+        require(p1.sendSessionSetup("Alice") && p2.sendSessionSetup("Bob"), "setup");
+        require(p1.sendLobbyReady() && p2.sendLobbyReady(), "ready");
+        require(waitUntil([&]() {
+                    return p1.client().sessionStarted() && p2.client().sessionStarted();
+                }, 3000),
+                "TCP-only relayed session started");
+        require(!p2.isUdpFastPathActive(), "Hybrid Guest stays on TCP when relay disables UDP");
+
+        TestPeerSim sim1, sim2;
+        p1.primeInitialLookahead();
+        p2.primeInitialLookahead();
+        for (std::uint32_t f = 0; f < 10u; ++f) {
+            require(p1.sendFramePacket(f, sim1.samplePrng()), "p1 frame");
+            require(p2.sendFramePacket(f, sim2.samplePrng()), "p2 frame");
+            require(waitUntil([&]() { return p1.canAdvanceFrame(f) && p2.canAdvanceFrame(f); },
+                              3000),
+                    "TCP-fallback relayed frame ready");
+            (void)p1.executeFrame(f, [&](const Pe32LockstepEvent& ev) { sim1.applyEvent(ev); });
+            (void)p2.executeFrame(f, [&](const Pe32LockstepEvent& ev) { sim2.applyEvent(ev); });
+            (void)sim1.world.step();
+            (void)sim2.world.step();
+            sim1.advanceRng();
+            sim2.advanceRng();
+        }
+        require(encodeSnapshot(sim1.world.state()) == encodeSnapshot(sim2.world.state()),
+                "TCP-fallback relayed match identical");
+        std::cout << "  [UDP Relay Fallback] PASS: Hybrid Guest gracefully fell back to TCP when relay disabled UDP\n";
+    }
+}
+
+void testTlsEncryptedLockstepAndTlsRelay() {
+    if (!isTlsRuntimeSupported()) {
+        std::cout << "  [TLS Transport] SKIP: Qt SSL backend unavailable\n";
+        return;
+    }
+    QTemporaryDir tmp;
+    require(tmp.isValid(), "temp dir for TLS cert generation");
+    const QString certPath = tmp.filePath(QStringLiteral("server.crt"));
+    const QString keyPath = tmp.filePath(QStringLiteral("server.key"));
+    const int genRc = QProcess::execute(
+        QStringLiteral("openssl"),
+        {QStringLiteral("req"), QStringLiteral("-x509"), QStringLiteral("-newkey"),
+         QStringLiteral("ec"), QStringLiteral("-pkeyopt"),
+         QStringLiteral("ec_paramgen_curve:prime256v1"), QStringLiteral("-nodes"),
+         QStringLiteral("-days"), QStringLiteral("1"), QStringLiteral("-subj"),
+         QStringLiteral("/CN=127.0.0.1"), QStringLiteral("-addext"),
+         QStringLiteral("subjectAltName=IP:127.0.0.1,DNS:localhost"), QStringLiteral("-keyout"),
+         keyPath, QStringLiteral("-out"), certPath});
+    require(genRc == 0 && QFile::exists(certPath) && QFile::exists(keyPath),
+            "generated ephemeral test TLS cert & key via openssl");
+
+    TlsServerConfig srvTls;
+    srvTls.enabled = true;
+    srvTls.certPath = certPath;
+    srvTls.keyPath = keyPath;
+
+    TlsClientConfig cliTls;
+    cliTls.enabled = true;
+    cliTls.caCertPath = certPath;
+    cliTls.allowSelfSigned = false; // Strict verification against our temp cert as CA!
+
+    // Part 1: Direct TLS 1.2+ Dedicated Server + Hybrid UDP Fast-Path + [TLS] beacon + /status.
+    {
+        QUdpSocket probeUdp;
+        require(probeUdp.bind(QHostAddress::LocalHost, 0), "probe disc port");
+        const std::uint16_t discPort = probeUdp.localPort();
+        probeUdp.close();
+
+        DedicatedServerConfig dcfg;
+        dcfg.bindAddress = QHostAddress::LocalHost;
+        dcfg.port = 0u;
+        dcfg.gameName = QStringLiteral("TLS Arena");
+        dcfg.lanDiscoveryPort = discPort;
+        dcfg.tlsServer = srvTls;
+        dcfg.statusHttpPort = 0u;
+
+        QtDedicatedLobbyServer server(dcfg);
+        std::string err;
+        require(server.start(&err), "start TLS dedicated server: " + err);
+        require(server.isTlsEnabled() && server.isHybridUdpListening(),
+                "dedicated server has TLS + Hybrid UDP active");
+        require(server.buildStatusJson().value(QStringLiteral("tls_enabled")).toBool(false),
+                "status JSON reports tls_enabled=true");
+
+        QtLanDiscoveryBrowser browser;
+        require(browser.start(discPort), "start LAN browser for TLS beacon");
+        require(waitUntil([&]() {
+                    const auto gs = browser.games();
+                    return !gs.isEmpty() && gs.front().tlsRequired &&
+                           gs.front().displayLabel().contains(QStringLiteral("[TLS]"));
+                }, 3000),
+                "LAN beacon advertises [TLS]");
+        browser.stop();
+
+        Pe32NetworkConfig cfg;
+        cfg.messageDelayFramesLan = 2;
+        cfg.messageDelayFramesNet = 2;
+        QtLockstepPeerClient p1(0u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+        QtLockstepPeerClient p2(0u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+        p1.setTlsConfig(cliTls);
+        p2.setTlsConfig(cliTls);
+
+        require(p1.connectToHost(QHostAddress::LocalHost, server.listenPort(), &err),
+                "TLS p1 connect");
+        require(p2.connectToHost(QHostAddress::LocalHost, server.listenPort(), &err),
+                "TLS p2 connect");
+        require(waitUntil([&]() {
+                    return p1.isConnected() && p2.isConnected() &&
+                           p1.isTlsEncrypted() && p2.isTlsEncrypted();
+                }, 4000),
+                "both clients completed strict TLS 1.2+ handshake");
+
+        require(p1.sendSessionSetup("AliceTls") && p2.sendSessionSetup("BobTls"), "TLS setup");
+        require(waitUntil([&]() {
+                    return p1.peerSlot() == 1u && p2.peerSlot() == 2u &&
+                           p1.isUdpFastPathActive() && p2.isUdpFastPathActive();
+                }, 4000),
+                "TLS clients assigned slots + upgraded to Hybrid UDP fast-path");
+        require(p1.sendLobbyReady() && p2.sendLobbyReady(), "TLS ready");
+        require(waitUntil([&]() {
+                    return p1.client().sessionStarted() && p2.client().sessionStarted();
+                }, 4000),
+                "TLS session started");
+
+        TestPeerSim sim1, sim2;
+        p1.primeInitialLookahead();
+        p2.primeInitialLookahead();
+        for (std::uint32_t f = 0; f < 15u; ++f) {
+            require(p1.sendFramePacket(f, sim1.samplePrng()), "TLS p1 frame");
+            require(p2.sendFramePacket(f, sim2.samplePrng()), "TLS p2 frame");
+            require(waitUntil([&]() { return p1.canAdvanceFrame(f) && p2.canAdvanceFrame(f); },
+                              3000),
+                    "TLS frame ready");
+            (void)p1.executeFrame(f, [&](const Pe32LockstepEvent& ev) { sim1.applyEvent(ev); });
+            (void)p2.executeFrame(f, [&](const Pe32LockstepEvent& ev) { sim2.applyEvent(ev); });
+            (void)sim1.world.step();
+            (void)sim2.world.step();
+            sim1.advanceRng();
+            sim2.advanceRng();
+        }
+        require(encodeSnapshot(sim1.world.state()) == encodeSnapshot(sim2.world.state()),
+                "TLS+UDP 2P match byte-identical");
+    }
+
+    // Part 2: TLS-encrypted NAT Relay + UDP Relay Fast-Path end-to-end!
+    {
+        QtNatRelayServer relay;
+        relay.setTlsConfig(srvTls);
+        QString relayErr;
+        require(relay.startListening(QHostAddress::LocalHost, 0, &relayErr),
+                "start TLS relay: " + relayErr.toStdString());
+        require(relay.isTlsEnabled() && relay.isUdpRelayListening(),
+                "relay has TLS + UDP fast-path enabled");
+
+        QtLockstepHostServer host(LockstepNetMode::Hybrid);
+        host.expectPeerSlot(1u, "Alice");
+        host.expectPeerSlot(2u, "Bob");
+        std::string err;
+        require(host.startListening(QHostAddress::LocalHost, 0, &err), "start host");
+
+        QtRelayHostBridge hostBridge;
+        hostBridge.setTlsConfig(cliTls);
+        QString roomCode;
+        QObject::connect(&hostBridge, &QtRelayHostBridge::roomCreated,
+                         [&](const QString& code) { roomCode = code; });
+        require(hostBridge.start(QHostAddress::LocalHost, relay.listenPort(), host.listenPort()),
+                "start TLS hostBridge");
+        require(waitUntil([&]() {
+                    return !roomCode.isEmpty() && hostBridge.isTlsEncrypted() &&
+                           hostBridge.isUdpFastPathReady();
+                }, 4000),
+                "hostBridge connected over strict TLS + UDP fast-path");
+
+        QtRelayGuestBridge guestBridge;
+        guestBridge.setTlsConfig(cliTls);
+        std::uint16_t localPort = 0;
+        QObject::connect(&guestBridge, &QtRelayGuestBridge::readyToConnectLocally,
+                         [&](quint16 p) { localPort = p; });
+        require(guestBridge.start(QHostAddress::LocalHost, relay.listenPort(), roomCode),
+                "start TLS guestBridge");
+        require(waitUntil([&]() {
+                    return localPort != 0u && guestBridge.isTlsEncrypted() &&
+                           guestBridge.isUdpFastPathReady();
+                }, 4000),
+                "guestBridge connected over strict TLS + UDP fast-path");
+
+        Pe32NetworkConfig cfg;
+        cfg.messageDelayFramesLan = 2;
+        cfg.messageDelayFramesNet = 2;
+        QtLockstepPeerClient p1(1u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+        QtLockstepPeerClient p2(2u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+        require(p1.connectToHost(QHostAddress::LocalHost, host.listenPort(), &err), "p1 connect");
+        require(p2.connectToHost(QHostAddress::LocalHost, localPort, &err), "p2 connect");
+        require(waitUntil([&]() { return p1.isConnected() && p2.isConnected(); }, 3000),
+                "peers connected via TLS relay");
+        require(p1.sendSessionSetup("Alice") && p2.sendSessionSetup("Bob"), "setup");
+        require(waitUntil([&]() { return p2.isUdpFastPathActive(); }, 3000),
+                "TLS-relayed Guest upgraded to UDP fast-path");
+        require(p1.sendLobbyReady() && p2.sendLobbyReady(), "ready");
+        require(waitUntil([&]() {
+                    return p1.client().sessionStarted() && p2.client().sessionStarted();
+                }, 3000),
+                "TLS-relayed session started");
+
+        TestPeerSim sim1, sim2;
+        p1.primeInitialLookahead();
+        p2.primeInitialLookahead();
+        for (std::uint32_t f = 0; f < 15u; ++f) {
+            require(p1.sendFramePacket(f, sim1.samplePrng()), "p1 frame");
+            require(p2.sendFramePacket(f, sim2.samplePrng()), "p2 frame");
+            require(waitUntil([&]() { return p1.canAdvanceFrame(f) && p2.canAdvanceFrame(f); },
+                              3000),
+                    "TLS-relayed frame ready");
+            (void)p1.executeFrame(f, [&](const Pe32LockstepEvent& ev) { sim1.applyEvent(ev); });
+            (void)p2.executeFrame(f, [&](const Pe32LockstepEvent& ev) { sim2.applyEvent(ev); });
+            (void)sim1.world.step();
+            (void)sim2.world.step();
+            sim1.advanceRng();
+            sim2.advanceRng();
+        }
+        require(encodeSnapshot(sim1.world.state()) == encodeSnapshot(sim2.world.state()),
+                "TLS+UDP relayed match byte-identical");
+        std::cout << "  [TLS Transport & TLS+UDP Relay] PASS: strict TLS 1.2+ dedicated + TLS/UDP relay ("
+                  << relay.udpPacketsRelayed() << " UDP pkts), byte-identical\n";
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2806,6 +3180,8 @@ int main(int argc, char** argv) {
     testTeamChatIsolationAndAlliedMinimapPings();
     testDedicatedAdminConsoleBanAndSpectatorModeration();
     testDedicatedConfigPersistencePasswordAndHttpStatus();
+    testUdpRelayFastPathAndFallback();
+    testTlsEncryptedLockstepAndTlsRelay();
     std::cout << "qt-lockstep-transport-test: all checks passed\n";
     return 0;
 }
