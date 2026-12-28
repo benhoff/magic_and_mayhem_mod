@@ -177,6 +177,26 @@ DEFAULT_LIVE_CASES: list[dict[str, Any]] = [
         "expect_effect_check": True,
     },
     {
+        "name": "live_evt_fow_shroud",
+        "realm": "Celtic",
+        "region": 9,
+        "difficulty": 1,
+        "sav": "working/milestone-sav/Celtic_R9/saves/ms_0.sav",
+        "pre_ticks": 50,
+        "post_ticks": 40,
+        "seed": 42104,
+        "move_player": (25, 55, 4),
+        "move_tick": 2,
+        "pre_commands": [],
+        "post_commands": [],
+        "expect_nonzero_statuses": (),
+        "expect_inventory_check": False,
+        "expect_summon_check": False,
+        "expect_effect_check": False,
+        "expect_shroud_check": True,
+        "expect_evt_check": True,
+    },
+    {
         "name": "live_baseline_march",
         "realm": "Celtic",
         "region": 1,
@@ -193,6 +213,8 @@ DEFAULT_LIVE_CASES: list[dict[str, Any]] = [
         "expect_inventory_check": False,
         "expect_summon_check": False,
         "expect_effect_check": False,
+        "expect_shroud_check": True,
+        "expect_evt_check": False,
     },
 ]
 
@@ -696,9 +718,11 @@ def verify_wine_loaded_native_export(
     expect_inventory_check: bool = False,
     expect_summon_check: bool = False,
     expect_effect_check: bool = False,
+    expect_shroud_check: bool = False,
+    expect_evt_check: bool = False,
 ) -> dict[str, Any]:
     """Verify live Wine Chaos.exe loaded Native's exported creatures, statuses, inventories,
-    newly summoned units, and live effects at `export_tick`."""
+    newly summoned units, live effects, FOW shroud grid, and EVT script states at `export_tick`."""
     snaps = wine_run.get("simSnapshots") or []
     ws0 = next((s for s in snaps if int(s["tick"]) == export_tick), None)
     failures: list[str] = []
@@ -791,6 +815,76 @@ def verify_wine_loaded_native_export(
     if expect_effect_check and not exported_combat_effects:
         failures.append("Expected at least one live combat effect (ET 14/25/26/33/56) exported to .sav")
 
+    # Verify persistent 3D FOW shroud grid loaded identically by Wine at exportTick.
+    # Chaos.exe Map::Load runs an immediate force-refresh FOW sweep at exportTick, so
+    # compare against postLoadShroudHash/postLoadShroudExplored when exported.
+    modified_shroud_cells = int(exp_meta.get("modifiedShroudCellsCount", 0))
+    native_shroud_hash = str(
+        exp_meta.get("postLoadShroudHash") or exp_meta.get("shroudHash", "")
+    ).lower()
+    native_shroud_explored = int(
+        exp_meta.get("postLoadShroudExplored", exp_meta.get("shroudExplored", -1))
+    )
+    wf0 = next((f for f in (wine_run.get("fowHashes") or []) if int(f.get("tick", -1)) == export_tick), None)
+    shroud_checked = False
+    if expect_shroud_check and modified_shroud_cells <= 0:
+        failures.append(f"Expected modifiedShroudCellsCount > 0 when expect_shroud_check=True, got {modified_shroud_cells}")
+    if expect_shroud_check and wf0 is None:
+        failures.append(f"Wine trace missing fowHashes entry at exportTick {export_tick}")
+    if wf0 is not None and native_shroud_hash:
+        shroud_checked = True
+        w_sh = str(wf0.get("shroudHash", "")).lower()
+        w_exp = int(wf0.get("shroudExplored", -1))
+        if w_sh != native_shroud_hash or (native_shroud_explored >= 0 and w_exp != native_shroud_explored):
+            failures.append(
+                f"shroud mismatch at exportTick {export_tick}: "
+                f"W=({w_sh}, explored={w_exp}) N=({native_shroud_hash}, explored={native_shroud_explored})"
+            )
+
+    # Verify live EVT state transitions persisted into Wine:
+    # 1. At tick == export_tick, MnmOracle logs every loaded non-zero EVT (1-based `index == eventId`)
+    #    with prevState=0 -> loaded state/remainingActions/prePause/postPause; verify exact match!
+    # 2. At tick > export_tick, no completed EVT (state == 2) may spuriously re-fire from idle (prevState == 0).
+    modified_events = list(exp_meta.get("modifiedEvents") or [])
+    modified_events_count = int(exp_meta.get("modifiedEventsCount", len(modified_events)))
+    completed_event_ids = sorted(
+        int(me["eventId"]) for me in modified_events if int(me.get("state", -1)) == 2
+    )
+    if expect_evt_check and modified_events_count <= 0:
+        failures.append(f"Expected modifiedEventsCount > 0 when expect_evt_check=True, got {modified_events_count}")
+    wine_evts_at_load = {
+        int(tev["index"]): tev
+        for tev in (wine_run.get("evtTransitions") or [])
+        if int(tev.get("tick", -1)) == export_tick
+    }
+    if expect_evt_check:
+        for me in modified_events:
+            eid = int(me["eventId"])
+            exp_st = int(me.get("state", 0))
+            if exp_st == 0:
+                continue
+            wev = wine_evts_at_load.get(eid)
+            if wev is None:
+                failures.append(f"Wine missing loaded EVT {eid} (expected state={exp_st}) at exportTick {export_tick}")
+                continue
+            for field in ("state", "remainingActions", "prePause", "postPause"):
+                if field in me and int(wev.get(field, -999999)) != int(me[field]):
+                    failures.append(
+                        f"Loaded EVT {eid} {field} mismatch at exportTick {export_tick}: "
+                        f"W={wev.get(field)} N={me[field]}"
+                    )
+    if completed_event_ids:
+        completed_set = set(completed_event_ids)
+        for tev in wine_run.get("evtTransitions") or []:
+            if int(tev.get("tick", -1)) <= export_tick:
+                continue
+            eid = int(tev.get("index", -1))
+            if eid in completed_set and int(tev.get("prevState", -1)) == 0:
+                failures.append(
+                    f"Completed EVT {eid} spuriously re-fired in Wine at tick {tev.get('tick')} "
+                    f"(prevState={tev.get('prevState')} -> state={tev.get('state')})"
+                )
+
     return {
         "passed": len(failures) == 0,
         "failures": failures,
@@ -799,6 +893,10 @@ def verify_wine_loaded_native_export(
         "nativeInventory": {str(k): list(v) for k, v in sorted(native_inv.items())},
         "summonedSlotsVerified": summoned_slots_verified,
         "exportedCombatEffects": exported_combat_effects,
+        "shroudChecked": shroud_checked,
+        "modifiedShroudCellsCount": modified_shroud_cells,
+        "modifiedEventsCount": modified_events_count,
+        "completedEventIds": completed_event_ids,
     }
 
 
@@ -918,6 +1016,8 @@ def run_live_native_export_case(
         expect_inventory_check=bool(case.get("expect_inventory_check", False)),
         expect_summon_check=bool(case.get("expect_summon_check", False)),
         expect_effect_check=bool(case.get("expect_effect_check", False)),
+        expect_shroud_check=bool(case.get("expect_shroud_check", False)),
+        expect_evt_check=bool(case.get("expect_evt_check", False)),
     )
 
     wine_ticks_run = len(wine_run.get("simSnapshots") or [])
@@ -932,6 +1032,7 @@ def run_live_native_export_case(
         compare_evt=True,
         compare_inventory=True,
         compare_effects=bool(case.get("expect_effect_check", False)),
+        compare_fow=bool(case.get("expect_shroud_check", False)),
     )
     ticks_compared = int(diff.get("ticksCompared", 0))
     first_div = diff.get("firstDivergence")
@@ -956,6 +1057,8 @@ def run_live_native_export_case(
         "activeWorldObjectsCount": int(exp_meta.get("activeWorldObjectsCount", 0)),
         "removedWorldObjectsCount": int(exp_meta.get("removedWorldObjectsCount", 0)),
         "modifiedCellsCount": int(exp_meta.get("modifiedCellsCount", 0)),
+        "modifiedShroudCellsCount": int(exp_meta.get("modifiedShroudCellsCount", 0)),
+        "modifiedEventsCount": int(exp_meta.get("modifiedEventsCount", 0)),
         "loadCheck": load_check,
         "wineTicksRun": wine_ticks_run,
         "savLoadExact": sav_load_exact,
@@ -1042,6 +1145,8 @@ def main() -> int:
                 f"statuses={lc.get('observedNonzeroStatuses', [])} "
                 f"effs={len(lc.get('exportedCombatEffects', []))} "
                 f"summons={len(lc.get('summonedSlotsVerified', []))} "
+                f"shroudMod={r.get('modifiedShroudCellsCount', 0)} "
+                f"evtMod={r.get('modifiedEventsCount', 0)} "
                 f"firstDiv={r.get('firstDivergence')} [{r.get('elapsedSeconds', 0.0):.2f}s]",
                 flush=True,
             )

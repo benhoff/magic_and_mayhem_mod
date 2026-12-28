@@ -98,6 +98,7 @@ PersistenceResult<WorldReencodeResult> applySavedWorldLivePatch(
                 putU32(base, off + 0x0cu, static_cast<std::uint32_t>(ev.remainingActions));
                 putU32(base, off + 0x10u, static_cast<std::uint32_t>(ev.prePause));
                 putU32(base, off + 0x18u, static_cast<std::uint32_t>(ev.postPause));
+                putU32(base, off + 0x24u, static_cast<std::uint32_t>(ev.artefactTriggerCount));
             }
         }
 

@@ -333,6 +333,7 @@ struct SavedWorldEvent {
     std::int32_t remainingActions=0;// +0x00c (-1=repeating, 0=exhausted, >0=remaining)
     std::int32_t prePause=0;        // +0x010 live prePauseRemaining (+0x014 is config prePause)
     std::int32_t postPause=0;       // +0x018 live postPauseRemaining (+0x01c is config postPause)
+    std::int32_t artefactTriggerCount=0; // +0x024 artefact picked-up/used trigger counter
 };
 // Semantic PE32 navigation region node extracted from RegionManager::Save (0x006eaf08, stride 0x294 = 660 B).
 struct SavedWorldNavigationConnection {

@@ -443,6 +443,7 @@ void Reader::parse() {
                 ev.remainingActions=persistence_detail::signedWord(c.b,off+0x0c);
                 ev.prePause=persistence_detail::signedWord(c.b,off+0x10);
                 ev.postPause=persistence_detail::signedWord(c.b,off+0x18);
+                ev.artefactTriggerCount=persistence_detail::signedWord(c.b,off+0x24);
                 result.events.push_back(ev);
             }
             skip(0x19c);

@@ -1,13 +1,17 @@
 #include "campaign_mission.hpp"
+#include "pe32_fow_driver.hpp"
 #include "simulation/pe32_spell_parity.hpp"
 #include "../../assets/persistence.hpp"
 #include "../../assets/save_roundtrip.hpp"
 #include "../../assets/save_world.hpp"
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -120,6 +124,48 @@ bool isWizardSpecies(std::uint32_t sp) {
   return sp == 0u || sp == 24u || sp == 25u || sp == 26u;
 }
 
+std::string asciiLowerStr(std::string_view sv) {
+  std::string out;
+  out.reserve(sv.size());
+  for (unsigned char ch : sv)
+    out.push_back(static_cast<char>(std::tolower(ch)));
+  return out;
+}
+
+std::uint32_t fnv1a32FowGrid(const std::vector<std::int8_t> &grid, std::uint32_t &outExplored) {
+  outExplored = 0u;
+  if (grid.empty())
+    return 0u;
+  std::uint32_t h = 2166136261u;
+  for (std::int8_t sv : grid) {
+    const std::uint8_t b = static_cast<std::uint8_t>(sv);
+    h ^= static_cast<std::uint32_t>(b);
+    h *= 16777619u;
+    if (sv > -127)
+      ++outExplored;
+  }
+  return h;
+}
+
+void putLe32(assets::Bytes &b, std::size_t off, std::uint32_t v) {
+  b[off + 0u] = static_cast<std::uint8_t>(v & 0xffu);
+  b[off + 1u] = static_cast<std::uint8_t>((v >> 8u) & 0xffu);
+  b[off + 2u] = static_cast<std::uint8_t>((v >> 16u) & 0xffu);
+  b[off + 3u] = static_cast<std::uint8_t>((v >> 24u) & 0xffu);
+}
+
+bool runnerSlotEqual(const game::ScenarioEventSlotSnapshot &a,
+                     const game::ScenarioEventSlotSnapshot &b) {
+  return a.actionsExecuted == b.actionsExecuted &&
+         a.prePauseRemaining == b.prePauseRemaining &&
+         a.postPauseRemaining == b.postPauseRemaining &&
+         a.completed == b.completed &&
+         a.activeCommand == b.activeCommand &&
+         a.activeDialogue == b.activeDialogue &&
+         a.artefactTriggerCount == b.artefactTriggerCount &&
+         a.dialogueDismissRemaining == b.dialogueDismissRemaining;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -140,6 +186,8 @@ int main(int argc, char **argv) {
   unsigned moveAtTick = 2u;
   bool exportEffects = true;
   bool exportObjects = true;
+  bool exportEvents = true;
+  bool exportShroud = true;
 
   for (int i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
@@ -177,6 +225,10 @@ int main(int argc, char **argv) {
       exportEffects = false;
     } else if (arg == "--no-export-objects") {
       exportObjects = false;
+    } else if (arg == "--no-export-events") {
+      exportEvents = false;
+    } else if (arg == "--no-export-shroud") {
+      exportShroud = false;
     } else {
       std::cerr << "Unknown argument: " << arg << "\n";
       return 2;
@@ -291,6 +343,57 @@ int main(int argc, char **argv) {
   (void)mission.applyOriginalSavedWorld(savedWorld, savedCampaign);
   const unsigned startTick = savedWorld.counter;
   mission.setSimulationTick(startTick);
+
+  const auto initRunnerSnap = mission.runner().snapshot();
+
+  // Exact PE32 5-buffer 3D toroidal FOW compositor (0x004f27a0) driven via the shared
+  // Pe32FowDriver so exported Map+0x7dc persistent shroud tracks all exploration,
+  // summons, teleports, and Illuminate=True dialogue reveals executed pre-export.
+  std::optional<mnm::render::Pe32LightFowGrid> fowGrid;
+  enc::Pe32FowDriver fowDriver;
+  {
+    const auto &initC = mission.continuation();
+    const auto dims = initC.world.dimensions;
+    const int localOwner =
+        (initC.world.localOwner >= 0 && initC.world.localOwner < 8) ? initC.world.localOwner : 0;
+    if (dims.x > 0 && dims.y > 0 && dims.z > 0) {
+      fowGrid.emplace(dims.x, dims.y, dims.z, mnm::render::Pe32LightConfig::retailDefaults());
+      const auto &savedShroud = mission.savedFowShroudGrid();
+      const std::size_t expectedShroud =
+          std::size_t(dims.x) * std::size_t(dims.y) * std::size_t(fowGrid->halfDepth());
+      if (savedShroud.size() == expectedShroud) {
+        fowGrid->loadShroudGrid(savedShroud);
+        if (mission.savedWorldCounter() > 0u) {
+          fowGrid->setFowSubTick(int(
+              (mission.savedWorldCounter() + startTick) %
+              std::uint32_t(mnm::render::kPe32FowAmortizedTicks)));
+        }
+      }
+    }
+    fowDriver.seed(initC, localOwner, /*spectatorPostDeath=*/false);
+  }
+  std::size_t consumedFowStamps = mission.illuminationStamps().size();
+  std::size_t prevDialogueCount = mission.dialogueHistory().size();
+  auto stepFowGridFor = [&](const cs::Continuation &snapC, bool detectSpawns,
+                            bool suppressHermesFallback = false) {
+    if (!fowGrid)
+      return;
+    const int localOwner =
+        (snapC.world.localOwner >= 0 && snapC.world.localOwner < 8) ? snapC.world.localOwner : 0;
+    enc::Pe32FowDriver::StepOptions fowOpts{};
+    fowOpts.localOwner = localOwner;
+    fowOpts.detectSpawnsAndTeleports = detectSpawns;
+    fowOpts.suppressHermesFallback = suppressHermesFallback;
+    fowOpts.strictPe32ImmediateReveal = true;
+    (void)fowDriver.step(*fowGrid, snapC, fowOpts,
+                         &mission.illuminationStamps(),
+                         &mission.illuminationStampPreFow(),
+                         &consumedFowStamps);
+  };
+  if (fowGrid && fowGrid->forceRefreshPending()) {
+    // Mirror Chaos.exe Map::Load force-refresh immediately at startTick.
+    stepFowGridFor(mission.continuation(), /*detectSpawns=*/false);
+  }
 
   const unsigned targetSteps = untilTick
                                    ? (*untilTick > startTick ? (*untilTick - startTick) : 0u)
@@ -465,6 +568,18 @@ int main(int argc, char **argv) {
       }
     }
     (void)mission.step({});
+    const auto &afterC = mission.continuation();
+    const bool dialogueFiredThisTick = (mission.dialogueHistory().size() > prevDialogueCount);
+    if (dialogueFiredThisTick)
+      prevDialogueCount = mission.dialogueHistory().size();
+    bool hadPreFowIllum = false;
+    if (fowGrid) {
+      hadPreFowIllum = enc::Pe32FowDriver::applyPreFowIlluminationStamps(
+          *fowGrid, mission.illuminationStamps(), mission.illuminationStampPreFow(),
+          consumedFowStamps, /*strictPe32ImmediateReveal=*/true);
+      stepFowGridFor(afterC, /*detectSpawns=*/true,
+                     /*suppressHermesFallback=*/hadPreFowIllum || dialogueFiredThisTick);
+    }
   }
 
   // Export Native's live state back into SavedWorld (creatures, effects, objects, cells, tick).
@@ -973,10 +1088,193 @@ int main(int argc, char **argv) {
     }
   }
 
+  // Export live persistent 3D FOW explored shroud grid (Map+0x7dc, map-byte-state).
+  std::vector<std::int8_t> exportedShroud;
+  std::uint32_t exportedShroudHash = 0u;
+  std::uint32_t exportedShroudExplored = 0u;
+  std::uint32_t postLoadShroudHash = 0u;
+  std::uint32_t postLoadShroudExplored = 0u;
+  std::size_t modifiedShroudCellsCount = 0u;
+  if (exportShroud && fowGrid && !savedWorld.mapShroudGrid.empty() &&
+      fowGrid->shroudGrid().size() == savedWorld.mapShroudGrid.size()) {
+    exportedShroud = fowGrid->shroudGrid();
+    for (std::size_t i = 0u; i < exportedShroud.size(); ++i) {
+      if (exportedShroud[i] != savedWorld.mapShroudGrid[i])
+        ++modifiedShroudCellsCount;
+    }
+    exportedShroudHash = fnv1a32FowGrid(exportedShroud, exportedShroudExplored);
+    // Exact Chaos.exe LoadGame -> Map::Load (0x00501e00): loading a .sav restores
+    // Map+0x7dc from map-byte-state and immediately runs a full force-refresh FOW
+    // sweep on all living allied creatures at exportTick before emitting FOW_HASH.
+    auto postLoadGrid = *fowGrid;
+    postLoadGrid.requestForceRefresh();
+    enc::Pe32FowDriver postLoadDriver;
+    enc::Pe32FowDriver::StepOptions plOpts{};
+    plOpts.localOwner =
+        (c.world.localOwner >= 0 && c.world.localOwner < 8) ? c.world.localOwner : 0;
+    plOpts.detectSpawnsAndTeleports = false;
+    plOpts.suppressHermesFallback = true;
+    plOpts.strictPe32ImmediateReveal = true;
+    (void)postLoadDriver.step(postLoadGrid, c, plOpts);
+    postLoadShroudHash = fnv1a32FowGrid(postLoadGrid.shroudGrid(), postLoadShroudExplored);
+  } else if (!savedWorld.mapShroudGrid.empty()) {
+    exportedShroudHash = fnv1a32FowGrid(savedWorld.mapShroudGrid, exportedShroudExplored);
+    postLoadShroudHash = exportedShroudHash;
+    postLoadShroudExplored = exportedShroudExplored;
+  }
+
+  // Export live EVT script states (EventManager::Save records-1148), campaign EVT
+  // boolean flags (0x006f3808 at save.scriptState[0x3200..0x323b]), and ScriptState
+  // character roster statuses/creatureIds (0x006f37f8 at save.scriptState[0..0x31ff]).
+  const auto afterRunnerSnap = mission.runner().snapshot();
+  std::vector<assets::SavedWorldEvent> exportedEvents;
+  std::vector<assets::SavedWorldEvent> modifiedEventsList;
+  std::size_t modifiedEventsCount = 0u;
+  if (exportEvents && !savedWorld.events.empty()) {
+    exportedEvents = savedWorld.events;
+    std::unordered_map<std::uint32_t, std::size_t> evIdxById;
+    evIdxById.reserve(exportedEvents.size());
+    for (std::size_t i = 0u; i < exportedEvents.size(); ++i)
+      evIdxById[exportedEvents[i].eventId] = i;
+
+    const auto &scriptEvents = mission.runner().script().events;
+    for (std::size_t i = 0u;
+         i < scriptEvents.size() && i < afterRunnerSnap.slots.size() &&
+         i < initRunnerSnap.slots.size();
+         ++i) {
+      const auto &ev = scriptEvents[i];
+      const auto it = evIdxById.find(ev.id);
+      if (it == evIdxById.end())
+        continue;
+      const auto &initSlot = initRunnerSnap.slots[i];
+      const auto &curSlot = afterRunnerSnap.slots[i];
+      if (runnerSlotEqual(initSlot, curSlot))
+        continue; // Preserve untouched original .sav event bytes verbatim.
+
+      auto &se = exportedEvents[it->second];
+      const auto origSe = se;
+      const std::int32_t limit = ev.numberOfActions.value_or(1);
+      se.valid = ev.valid;
+      se.artefactTriggerCount = curSlot.artefactTriggerCount;
+
+      if (curSlot.completed) {
+        se.state = 2u;
+        se.remainingActions = 0;
+        se.prePause = 0;
+        se.postPause = 0;
+      } else if (curSlot.prePauseRemaining >= 0) {
+        se.state = 1u;
+        se.prePause = curSlot.prePauseRemaining;
+        se.postPause = 0;
+        se.remainingActions =
+            (limit <= 0) ? -1
+                         : std::max<std::int32_t>(0, limit - int(curSlot.actionsExecuted));
+      } else if (curSlot.postPauseRemaining > 0) {
+        se.state = 1u;
+        se.prePause = 0;
+        se.postPause = curSlot.postPauseRemaining;
+        se.remainingActions =
+            (limit <= 0) ? -1
+                         : std::clamp<std::int32_t>(limit - int(curSlot.actionsExecuted) + 1, 1,
+                                                    limit);
+      } else if (curSlot.activeCommand) {
+        se.state = 1u;
+        se.prePause = 0;
+        se.postPause = 0;
+        se.remainingActions =
+            (limit <= 0) ? -1
+                         : std::clamp<std::int32_t>(limit - int(curSlot.actionsExecuted) + 1, 1,
+                                                    limit);
+      } else if (curSlot.activeDialogue || curSlot.dialogueDismissRemaining > 0) {
+        se.state = 1u;
+        se.prePause = 0;
+        se.postPause = 0;
+        se.remainingActions =
+            (limit <= 0) ? -1
+                         : std::max<std::int32_t>(0, limit - int(curSlot.actionsExecuted));
+      } else {
+        se.state = 0u;
+        se.remainingActions =
+            (limit <= 0) ? -1
+                         : std::max<std::int32_t>(0, limit - int(curSlot.actionsExecuted));
+        se.prePause = (origSe.state == 0u) ? origSe.prePause : 0;
+        se.postPause = (origSe.state == 0u) ? origSe.postPause : 0;
+      }
+
+      if (se.valid != origSe.valid || se.state != origSe.state ||
+          se.remainingActions != origSe.remainingActions || se.prePause != origSe.prePause ||
+          se.postPause != origSe.postPause ||
+          se.artefactTriggerCount != origSe.artefactTriggerCount) {
+        ++modifiedEventsCount;
+        modifiedEventsList.push_back(se);
+      }
+    }
+  }
+
+  // Sync live campaign EVT boolean flags (0x006f3808) & ScriptState character roster
+  // (0x006f37f8) into save.scriptState (size 0x3268 = 200*0x40 + 60 flags + 44 region flags).
+  if (exportEvents && save.scriptState.size() == 0x3268u) {
+    constexpr std::size_t kScriptCharCount = 200u;
+    constexpr std::size_t kScriptCharStride = 0x40u;
+    constexpr std::size_t kScriptFlagsOff = kScriptCharCount * kScriptCharStride; // 0x3200
+    constexpr std::size_t kScriptFlagsLen = 60u;
+    std::fill(save.scriptState.begin() + static_cast<std::ptrdiff_t>(kScriptFlagsOff),
+              save.scriptState.begin() + static_cast<std::ptrdiff_t>(kScriptFlagsOff + kScriptFlagsLen),
+              std::uint8_t(0u));
+    for (std::int32_t flagId : afterRunnerSnap.activeFlags) {
+      if (flagId >= 0 && static_cast<std::size_t>(flagId) < kScriptFlagsLen)
+        save.scriptState[kScriptFlagsOff + static_cast<std::size_t>(flagId)] = 1u;
+    }
+
+    // Update ScriptState roster entries for named actors deployed/killed/exited pre-export.
+    std::unordered_map<std::string, std::pair<std::int32_t, std::int32_t>> actorStatusByLower;
+    for (const auto &b : mission.actors()) {
+      if (b.name.empty())
+        continue;
+      std::int32_t peId = -1;
+      if (auto it = nativeSlotToPe32Id.find(b.slot); it != nativeSlotToPe32Id.end())
+        peId = static_cast<std::int32_t>(it->second);
+      std::int32_t status = 1; // 1 = ALIVE_IN_BATTLE
+      if (b.exited) {
+        status = 4; // 4 = EXITED_FROM_BATTLE
+        peId = -1;
+      } else if (b.slot < c.world.creatures.size()) {
+        const auto &cr = c.world.creatures[b.slot];
+        if (!cr.ai.active || cr.ai.health == 0u)
+          status = 2; // 2 = DEAD_IN_BATTLE
+      }
+      actorStatusByLower[asciiLowerStr(b.name)] = {status, peId};
+    }
+    for (std::size_t s = 0u; s < kScriptCharCount; ++s) {
+      const std::size_t off = s * kScriptCharStride;
+      const std::uint32_t valid =
+          std::uint32_t(save.scriptState[off + 0u]) |
+          (std::uint32_t(save.scriptState[off + 1u]) << 8u) |
+          (std::uint32_t(save.scriptState[off + 2u]) << 16u) |
+          (std::uint32_t(save.scriptState[off + 3u]) << 24u);
+      if (valid == 0u)
+        continue;
+      std::size_t len = 0u;
+      while (len < 32u && save.scriptState[off + 0x04u + len] != 0u)
+        ++len;
+      const std::string name(reinterpret_cast<const char *>(save.scriptState.data() + off + 0x04u),
+                             len);
+      if (const auto it = actorStatusByLower.find(asciiLowerStr(name));
+          it != actorStatusByLower.end()) {
+        putLe32(save.scriptState, off + 0x24u, static_cast<std::uint32_t>(it->second.first));
+        putLe32(save.scriptState, off + 0x28u, static_cast<std::uint32_t>(it->second.second));
+      }
+    }
+  }
+
   assets::SavedWorldLivePatch patch{};
   patch.worldTick = c.native.tick;
   if (!exportedCells.empty())
     patch.mapCells = &exportedCells;
+  if (!exportedShroud.empty())
+    patch.mapShroudGrid = &exportedShroud;
+  if (!exportedEvents.empty())
+    patch.events = &exportedEvents;
   patch.creatures = &exportedCreatures;
   if (exportEffects)
     patch.effects = &exportedEffects;
@@ -1023,6 +1321,11 @@ int main(int argc, char **argv) {
     return nullptr;
   }();
 
+  char shroudHashBuf[16];
+  std::snprintf(shroudHashBuf, sizeof(shroudHashBuf), "0x%08x", exportedShroudHash);
+  char postLoadShroudHashBuf[16];
+  std::snprintf(postLoadShroudHashBuf, sizeof(postLoadShroudHashBuf), "0x%08x", postLoadShroudHash);
+
   std::cout << "{\"startTick\": " << startTick
             << ", \"exportTick\": " << c.native.tick
             << ", \"commandsExecuted\": " << commandsExecuted
@@ -1040,7 +1343,32 @@ int main(int argc, char **argv) {
             << ", \"activeWorldObjectsCount\": " << exportedObjects.size()
             << ", \"removedWorldObjectsCount\": " << removedWorldObjectsCount
             << ", \"modifiedCellsCount\": " << modifiedCellsCount
-            << ", \"creatures\": [";
+            << ", \"shroudHash\": \"" << shroudHashBuf << "\""
+            << ", \"shroudExplored\": " << exportedShroudExplored
+            << ", \"postLoadShroudHash\": \"" << postLoadShroudHashBuf << "\""
+            << ", \"postLoadShroudExplored\": " << postLoadShroudExplored
+            << ", \"modifiedShroudCellsCount\": " << modifiedShroudCellsCount
+            << ", \"exportedEventsCount\": " << exportedEvents.size()
+            << ", \"modifiedEventsCount\": " << modifiedEventsCount
+            << ", \"activeFlags\": [";
+  for (std::size_t fi = 0u; fi < afterRunnerSnap.activeFlags.size(); ++fi) {
+    if (fi > 0u)
+      std::cout << ", ";
+    std::cout << afterRunnerSnap.activeFlags[fi];
+  }
+  std::cout << "], \"modifiedEvents\": [";
+  for (std::size_t ei = 0u; ei < modifiedEventsList.size(); ++ei) {
+    const auto &me = modifiedEventsList[ei];
+    if (ei > 0u)
+      std::cout << ", ";
+    std::cout << "{\"eventId\": " << me.eventId
+              << ", \"state\": " << me.state
+              << ", \"remainingActions\": " << me.remainingActions
+              << ", \"prePause\": " << me.prePause
+              << ", \"postPause\": " << me.postPause
+              << ", \"artefactTriggerCount\": " << me.artefactTriggerCount << "}";
+  }
+  std::cout << "], \"creatures\": [";
   for (std::size_t i = 0u; i < exportedCreatures.size(); ++i) {
     const auto &cr = exportedCreatures[i];
     std::uint32_t smask = 0u;

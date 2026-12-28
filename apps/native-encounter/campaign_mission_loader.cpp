@@ -3978,6 +3978,8 @@ std::set<std::uint32_t> CampaignMissionSession::restoreSavedEventsAndDiplomacy(
       if (it == evById.end())
         continue;
       const auto &se = *it->second;
+      if (se.artefactTriggerCount > 0)
+        snap.slots[i].artefactTriggerCount = se.artefactTriggerCount;
       const std::int32_t limit = ev.numberOfActions.value_or(1);
       if (se.state == 2u) {
         snap.slots[i].completed = true;

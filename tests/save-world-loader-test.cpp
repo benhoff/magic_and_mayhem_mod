@@ -794,13 +794,29 @@ int main(int argc, char** argv) try {
               w.events[2].remainingActions == -1 && w.events[2].prePause == 0 &&
               w.events[2].postPause == 2200);
 
-        // Multi-section applySavedWorldLivePatch (worldTick + scheduler + effects + worldObjects).
+        // Multi-section applySavedWorldLivePatch (worldTick + scheduler + shroud + events + effects + worldObjects).
         auto modEffects = w.effects;
         modEffects[1].remainingTicks = 77;
         auto modObjects = w.worldObjects;
         modObjects[0].active = false;
+        auto modShroud = w.mapShroudGrid;
+        if (!modShroud.empty()) {
+            modShroud[0] = -64;
+            if (modShroud.size() > 1u)
+                modShroud[1] = 0;
+        }
+        auto modEvents = w.events;
+        modEvents[1].state = 2u;
+        modEvents[1].remainingActions = 0;
+        modEvents[1].prePause = 0;
+        modEvents[1].postPause = 0;
+        modEvents[1].artefactTriggerCount = 3;
+        modEvents[2].postPause = 123;
         SavedWorldLivePatch livePatch{};
         livePatch.worldTick = 1234u;
+        if (!modShroud.empty())
+            livePatch.mapShroudGrid = &modShroud;
+        livePatch.events = &modEvents;
         livePatch.effects = &modEffects;
         livePatch.worldObjects = &modObjects;
         livePatch.creatureScheduler = SavedWorldCreatureSchedulerPatch{2u, 7u, 11u, 19u, true};
@@ -813,6 +829,11 @@ int main(int argc, char** argv) try {
         check(rw.counter == 1234u);
         check(rw.schedulerCursor == 2u && rw.schedulerPhase20 == 7u &&
               rw.schedulerVisPhase == 11u && rw.schedulerPhase90 == 19u);
+        check(rw.mapShroudGrid == modShroud);
+        check(rw.events.size() == 3u &&
+              rw.events[1].state == 2u && rw.events[1].remainingActions == 0 &&
+              rw.events[1].prePause == 0 && rw.events[1].artefactTriggerCount == 3 &&
+              rw.events[2].state == 1u && rw.events[2].postPause == 123);
         check(rw.effects.size() == 2u && rw.effects[1].remainingTicks == 77);
         check(rw.worldObjects.size() == 1u && rw.worldObjects[0].objectType == 50u);
     }

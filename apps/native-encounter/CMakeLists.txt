@@ -365,6 +365,7 @@ add_executable(native-sav-export-live
   ../../assets/save_loader.cpp
   ../../assets/save_world.cpp
   ../../assets/save_campaign.cpp
-  ../../assets/save_roundtrip.cpp)
+  ../../assets/save_roundtrip.cpp
+  ../../renderer/scenes/pe32_light_fow_mist.cpp)
 target_link_libraries(native-sav-export-live PRIVATE mnm-native-encounter)
 target_compile_options(native-sav-export-live PRIVATE -Wall -Wextra -Werror -pedantic -ffunction-sections -fdata-sections)

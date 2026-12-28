@@ -163,6 +163,55 @@ def test_verify_wine_loaded_native_export() -> None:
     )
     assert not fail_inv["passed"] and any("playerInventory" in f for f in fail_inv["failures"]), fail_inv
 
+    # Verify live FOW shroud hash & EVT completion persistence checks
+    exp_evt_shroud = json.loads(json.dumps(exp_meta))
+    exp_evt_shroud["shroudHash"] = "0x11112222"
+    exp_evt_shroud["shroudExplored"] = 4190
+    exp_evt_shroud["postLoadShroudHash"] = "0x1234abcd"
+    exp_evt_shroud["postLoadShroudExplored"] = 4200
+    exp_evt_shroud["modifiedShroudCellsCount"] = 640
+    exp_evt_shroud["modifiedEventsCount"] = 2
+    exp_evt_shroud["modifiedEvents"] = [
+        {"eventId": 1, "state": 2, "remainingActions": 0, "prePause": 0, "postPause": 0},
+        {"eventId": 4, "state": 1, "remainingActions": 1, "prePause": 0, "postPause": 5},
+    ]
+    wine_evt_shroud = json.loads(json.dumps(wine_trace))
+    wine_evt_shroud["fowHashes"] = [{"tick": 48, "shroudHash": "0x1234abcd", "shroudExplored": 4200}]
+    wine_evt_shroud["evtTransitions"] = [
+        {"tick": 48, "index": 1, "prevState": 0, "state": 2, "remainingActions": 0, "prePause": 0, "postPause": 0},
+        {"tick": 48, "index": 4, "prevState": 0, "state": 1, "remainingActions": 1, "prePause": 0, "postPause": 5},
+        {"tick": 53, "index": 4, "prevState": 1, "state": 2, "remainingActions": 0, "prePause": 0, "postPause": 0},
+    ]
+    ok_ef = rt.verify_wine_loaded_native_export(
+        exp_evt_shroud, wine_evt_shroud, export_tick=48,
+        expect_shroud_check=True, expect_evt_check=True,
+    )
+    assert ok_ef["passed"] and ok_ef["shroudChecked"] and ok_ef["completedEventIds"] == [1], ok_ef
+
+    # Shroud hash mismatch must fail
+    bad_shroud = json.loads(json.dumps(wine_evt_shroud))
+    bad_shroud["fowHashes"][0]["shroudHash"] = "0xdeadbeef"
+    fail_sh = rt.verify_wine_loaded_native_export(
+        exp_evt_shroud, bad_shroud, export_tick=48, expect_shroud_check=True,
+    )
+    assert not fail_sh["passed"] and any("shroud mismatch" in f for f in fail_sh["failures"]), fail_sh
+
+    # Loaded EVT field mismatch at exportTick must fail
+    bad_evt_load = json.loads(json.dumps(wine_evt_shroud))
+    bad_evt_load["evtTransitions"][1]["postPause"] = 99
+    fail_evl = rt.verify_wine_loaded_native_export(
+        exp_evt_shroud, bad_evt_load, export_tick=48, expect_evt_check=True,
+    )
+    assert not fail_evl["passed"] and any("Loaded EVT 4 postPause mismatch" in f for f in fail_evl["failures"]), fail_evl
+
+    # Completed EVT spuriously re-firing from idle (prevState=0) after exportTick must fail
+    bad_evt = json.loads(json.dumps(wine_evt_shroud))
+    bad_evt["evtTransitions"].append({"tick": 49, "index": 1, "prevState": 0, "state": 2})
+    fail_ev = rt.verify_wine_loaded_native_export(
+        exp_evt_shroud, bad_evt, export_tick=48, expect_evt_check=True,
+    )
+    assert not fail_ev["passed"] and any("Completed EVT 1 spuriously re-fired" in f for f in fail_ev["failures"]), fail_ev
+
 
 def test_partition_commands_at_cutover() -> None:
     cmds = (
