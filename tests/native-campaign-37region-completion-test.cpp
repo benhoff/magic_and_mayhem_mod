@@ -201,7 +201,7 @@ int main(int argc, char **argv) {
             : ((s.realm == "Medieval" && s.regionId == 10)
                    ? 36000u
                    : (((s.realm == "Medieval" && s.regionId == 12) ||
-                       (s.realm == "Greek" && s.regionId == 4))
+                       (s.realm == "Greek" && (s.regionId == 4 || s.regionId == 10)))
                           ? 26000u
                           : 18000u)));
     auto runOne = [&]() {

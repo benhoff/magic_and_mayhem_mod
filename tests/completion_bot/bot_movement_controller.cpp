@@ -116,6 +116,27 @@ std::optional<cs::model::Cell> selectSafeUnstickWaypoint(
     bool lowerFloorOscillating,
     bool popCliffRidgeStuck) {
   const auto dims = session.continuation().world.dimensions;
+  // When stuck on a cliff edge or canyon rim (e.g. Greek R4 Delphi (69,15,8) -> Gaea (50,46,6)),
+  // prefer a concrete waypoint along a static walkable BFS detour around the cliff before trying
+  // radial ring guesses.
+  const auto &scMove = session.continuation();
+  const unsigned wizMaxMana =
+      (scMove.native.wizards && !scMove.native.wizards->controllers.empty())
+          ? scMove.native.wizards->controllers[0].maximumMana
+          : 100u;
+  if (!allowAir && policy.enableStaticTerrainBfsFallback &&
+      (wizMaxMana <= 600u || policy.overlordFlyKite) && state.stagnantMoveTicks >= 32u) {
+    bool staticOk = false;
+    auto path = findWalkablePath(session, 0u, wizPos, goalCell, 20000, &staticOk, true);
+    if (staticOk && path.size() >= 3u) {
+      const std::size_t stepIdx = std::min<std::size_t>(path.size() - 1u, 10u);
+      const auto cand = path[stepIdx];
+      if (!(cand == wizPos) &&
+          !(policy.enableStuckCellBlacklist && isCellBlacklisted(state, cand))) {
+        return cand;
+      }
+    }
+  }
   static constexpr int kDirs[8][2] = {
       {0, -8}, {8, 0}, {0, 8}, {-8, 0}, {6, -6}, {6, 6}, {-6, 6}, {-6, -6}};
   const int scale = lowerFloorOscillating ? 3 : (popCliffRidgeStuck ? 2 : 1);

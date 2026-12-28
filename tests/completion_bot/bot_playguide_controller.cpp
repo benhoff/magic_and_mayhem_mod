@@ -71,10 +71,21 @@ BossHoardBurstPlan assessBossHoardBurst(const enc::CampaignMissionSession &sessi
   }
 
   plan.focusBossSlot = squad.focusTargetSlot;
-  const unsigned hoardCap = policy.strictBossHoardFloor ? 340u : 360u;
+  const std::size_t mapPopCount =
+      session.profile().mps ? session.profile().mps->powerPoints.size() : 0u;
+  const bool isGreek5PoP = (maxMana <= 600u && mapPopCount == 5u && boss.ai.maximumHealth <= 750u);
+  const unsigned hoardCap =
+      policy.strictBossHoardFloor
+          ? ((maxMana <= 600u && mapPopCount <= 2u)
+                 ? 225u
+                 : (isGreek5PoP ? 325u : ((maxMana > 600u && mapPopCount == 8u) ? 400u : 340u)))
+          : 360u;
   const unsigned hoardFloor =
       policy.strictBossHoardFloor
-          ? std::min<unsigned>(maxMana * 50u / 100u, hoardCap)
+          ? std::min<unsigned>(
+                maxMana * (isGreek5PoP ? 59u : ((maxMana > 600u && mapPopCount == 8u) ? 58u : 50u)) /
+                    100u,
+                hoardCap)
           : std::min<unsigned>(maxMana * 70u / 100u, hoardCap);
   const unsigned minFloor = std::min<unsigned>(maxMana * 55u / 100u, 220u);
   plan.burstManaFloor = (policy.strictBossHoardFloor || squad.bossRegenDetected ||
@@ -94,16 +105,33 @@ BossHoardBurstPlan assessBossHoardBurst(const enc::CampaignMissionSession &sessi
         (boss.ai.maximumHealth > 0u && boss.ai.health * 100u <= boss.ai.maximumHealth * 16u)));
 
   // On strictBossHoardFloor, never carry a stale burst window from t=1 into a late boss fight
-  // at low mana (e.g. Medieval R14 marching on Mordred at 281 mp); cancel if far away & low mana.
+  // at low mana (e.g. Medieval R14 marching on Mordred at 281 mp); cancel if far away & low mana,
+  // but do NOT abort mid-march with >= 160 mp on 1500+ HP Overlords (Medieval R16 ChaosOverlord!).
   if (policy.strictBossHoardFloor && state.squadBurstActive && bossDist > 14 &&
-      curMana + 100u < plan.burstManaFloor && !bossLowHp) {
+      (boss.ai.maximumHealth >= 1500u
+           ? (curMana < std::min<unsigned>(160u, plan.burstManaFloor / 2u))
+           : (curMana + 100u < plan.burstManaFloor)) &&
+      !bossLowHp) {
     state.squadBurstActive = false;
   }
 
   // Stay in active burst window until timer expires or mana drops below emergency reserve.
+  const unsigned burstStopMana =
+      (policy.strictBossHoardFloor && boss.ai.maximumHealth >= 2800u &&
+       boss.ai.health > 400u)
+          ? 110u
+          : 30u;
+  if (policy.strictBossHoardFloor && state.squadBurstActive && curMana < burstStopMana &&
+      !bossLowHp) {
+    state.squadBurstActive = false;
+  }
   if (bossExecuteRange || (state.squadBurstActive && state.tick < state.squadBurstUntilTick &&
-                           (curMana >= 30u || bossLowHp))) {
-    if (policy.strictBossHoardFloor && bossDist > 14 && curMana + 100u >= plan.burstManaFloor &&
+                           (curMana >= burstStopMana || bossLowHp))) {
+    if (policy.strictBossHoardFloor &&
+        ((bossDist > 14 &&
+          (boss.ai.maximumHealth < 2200u ? (curMana + 100u >= plan.burstManaFloor)
+                                         : (curMana >= plan.burstManaFloor / 2u))) ||
+         (boss.ai.maximumHealth >= 2200u && bossDist <= 14 && curMana >= 85u)) &&
         state.tick + 120u > state.squadBurstUntilTick) {
       state.squadBurstUntilTick = state.tick + 260u;
     }
@@ -113,13 +141,21 @@ BossHoardBurstPlan assessBossHoardBurst(const enc::CampaignMissionSession &sessi
     return plan;
   }
 
-  // Trigger a fresh 220-tick burst window once mana + sprites reach hoard floor (or boss <= 35% HP).
+  // Trigger a fresh 220-tick burst window once mana + sprites reach hoard floor (or boss <= 35% HP,
+  // or Cornelius already commands a 4+ summon combat army with >= 200 mp ready to push).
+  const bool readyWithArmy =
+      (!policy.strictBossHoardFloor && maxMana <= 600u && squad.combatSummons.size() >= 4u &&
+       effectiveBurstMana >= std::min<unsigned>(plan.burstManaFloor, 200u));
   const bool readyToBurst =
-      bossLowHp || (effectiveBurstMana >= plan.burstManaFloor &&
-                    (squad.combatSummons.size() >= 1u || curMana >= plan.burstManaFloor));
+      bossLowHp || readyWithArmy ||
+      (effectiveBurstMana >= plan.burstManaFloor &&
+       (squad.combatSummons.size() >= 1u || curMana >= plan.burstManaFloor));
   if (readyToBurst) {
     state.squadBurstActive = true;
-    state.squadBurstUntilTick = state.tick + 220u;
+    state.squadBurstUntilTick =
+        state.tick +
+        ((policy.strictBossHoardFloor && boss.ai.maximumHealth >= 2200u && bossDist > 14) ? 600u
+                                                                                          : 220u);
     state.bossHoardActive = false;
     plan.burstWindowActive = true;
     plan.popSpriteMidBurst = (curMana + 15u <= maxMana && curMana * 100u < maxMana * 70u);
@@ -127,7 +163,10 @@ BossHoardBurstPlan assessBossHoardBurst(const enc::CampaignMissionSession &sessi
   }
 
   // Otherwise enter hoard mode if not under lethal point-blank melee.
-  if (nearestHostileDist > 5 && bossDist > 5 && curMana < plan.burstManaFloor) {
+  if ((nearestHostileDist > 5 ||
+       (policy.strictBossHoardFloor && maxMana <= 600u && nearestHostileDist > 1 &&
+        bossDist > 12)) &&
+      bossDist > 5 && curMana < plan.burstManaFloor) {
     state.bossHoardActive = true;
     plan.hoardMana = true;
   } else {
@@ -166,9 +205,31 @@ std::optional<ControlSpellAction> evaluatePlayguideControlCast(
 
   // (a) Disenchant (43): strip enemy Iron Skin (mitigation90) or Fire Immunity (protection8c9)
   //     from hostile wizards or high-HP monsters within THROWCAST range.
-  if (isSpellLearnedOnWizard(c, 43u) &&
-      (state.lastDisenchantTick == 0u || tick >= state.lastDisenchantTick + 140u) &&
-      curMana >= spellManaCost(c, 43u) + std::max(25u, survivalReserve)) {
+  const bool lawBossIronSkinned = [&]() {
+    if (!policy.strictBossHoardFloor || rechargingMana || curMana < 110u)
+      return false;
+    for (unsigned h : curHostiles) {
+      if (h < c.world.creatures.size() && isLiving(c.world.creatures[h]) &&
+          c.world.creatures[h].ai.type == 0u &&
+          c.world.creatures[h].ai.maximumHealth >= 2800u &&
+          c.world.creatures[h].ai.maximumHealth < 5000u &&
+          h < c.execution.size() && c.execution[h].mitigation90 > 0u &&
+          chebDistXY(wizPos, c.world.creatures[h].ai.position, dims) <= 12)
+        return true;
+    }
+    return false;
+  }();
+  const unsigned disenchantCooldown = lawBossIronSkinned ? 28u : 140u;
+  const std::size_t ctrlPopCountDis =
+      session.profile().mps ? session.profile().mps->powerPoints.size() : 0u;
+  const unsigned disenchantMinMana =
+      spellManaCost(c, 43u) +
+      ((policy.strictBossHoardFloor && (maxMana <= 600u || ctrlPopCountDis >= 8u))
+           ? 20u
+           : std::max(25u, survivalReserve));
+  if (!rechargingMana && isSpellLearnedOnWizard(c, 43u) &&
+      (state.lastDisenchantTick == 0u || tick >= state.lastDisenchantTick + disenchantCooldown) &&
+      curMana >= disenchantMinMana) {
     unsigned bestTarget = UINT32_MAX;
     int bestScore = INT32_MIN;
     for (unsigned h : curHostiles) {
@@ -181,10 +242,25 @@ std::optional<ControlSpellAction> evaluatePlayguideControlCast(
         continue;
       const int d = chebDistXY(wizPos, cr.ai.position, dims);
       const int dz = std::abs(wizPos.z - cr.ai.position.z);
-      if (d > 12 || dz > 3)
+      const int maxDz =
+          (cr.ai.type == 0u && policy.strictBossHoardFloor &&
+           (maxMana <= 600u || ctrlPopCountDis >= 8u))
+              ? 6
+              : 3;
+      if (d > 12 || dz > maxDz)
         continue;
-      // Do not Disenchant right on top of Cornelius or a protected buffed ally.
-      if (d <= 2)
+      if (cr.ai.type != 0u && curMana < spellManaCost(c, 43u) + std::max(25u, survivalReserve))
+        continue;
+      if (policy.strictBossHoardFloor && cr.ai.type == 0u && cr.ai.maximumHealth >= 2800u &&
+          cr.ai.health > 400u && curMana < 110u)
+        continue;
+      // Do not Disenchant right on top of Cornelius or a protected buffed ally (unless Cornelius
+      // himself is not Iron-Skinned, has no protected key allies, and is stripping a close boss).
+      const bool safeCloseBossStrip =
+          (policy.strictBossHoardFloor && cr.ai.type == 0u &&
+           (protectedKeySlots.empty() || cr.ai.maximumHealth >= 2800u) &&
+           (c.execution.empty() || c.execution[0].mitigation90 == 0u));
+      if (d <= 2 && !safeCloseBossStrip)
         continue;
       int sc = (cr.ai.type == 0u ? 100 : 20) + (hasIronSkin ? 60 : 30) - d * 3;
       if (sc > bestScore) {
@@ -200,9 +276,14 @@ std::optional<ControlSpellAction> evaluatePlayguideControlCast(
 
   // (b) Tangle Vine (35): root approaching hostile wizards or heavy melee threats (AoE-safe).
   //     During active mana hoarding/recharging, hold Tangle Vine except for close threats (d <= 4).
+  const std::size_t ctrlPopCount =
+      session.profile().mps ? session.profile().mps->powerPoints.size() : 0u;
+  const bool skipKnossosOpeningTangle =
+      (policy.strictBossHoardFloor && maxMana <= 600u && ctrlPopCount == 4u &&
+       !protectedKeySlots.empty() && tick < 700u);
   const bool holdTangleForHoard =
       (state.bossHoardActive || (rechargingMana && curMana < 140u));
-  if (isSpellLearnedOnWizard(c, 35u) &&
+  if (!skipKnossosOpeningTangle && isSpellLearnedOnWizard(c, 35u) &&
       (state.lastTangleTick == 0u || tick >= state.lastTangleTick + 160u) &&
       curMana >= spellManaCost(c, 35u) + std::max(25u, survivalReserve)) {
     unsigned bestTarget = UINT32_MAX;
@@ -212,6 +293,20 @@ std::optional<ControlSpellAction> evaluatePlayguideControlCast(
         continue;
       const auto &cr = c.world.creatures[h];
       if (cr.ai.flying != 0 || cr.ai.behavior == 6)
+        continue;
+      const bool lawOverlordAlive = [&]() {
+        if (ctrlPopCount < 9u)
+          return false;
+        for (unsigned h2 : curHostiles) {
+          if (h2 < c.world.creatures.size() && isLiving(c.world.creatures[h2]) &&
+              c.world.creatures[h2].ai.type == 0u &&
+              c.world.creatures[h2].ai.maximumHealth >= 2800u &&
+              c.world.creatures[h2].ai.maximumHealth < 5000u)
+            return true;
+        }
+        return false;
+      }();
+      if (policy.strictBossHoardFloor && (maxMana <= 600u || lawOverlordAlive) && cr.ai.type != 0u)
         continue;
       const bool highValue = (cr.ai.type == 0u || cr.ai.maximumHealth >= 140u);
       if (!highValue)
@@ -283,20 +378,27 @@ std::optional<ControlSpellAction> evaluatePlayguideControlCast(
       curMana * 100u >= maxMana * 65u) {
     unsigned nearHostileCount = 0u;
     bool toughHostileNearWiz = false;
+    unsigned closeHostileCount = 0u;
     for (unsigned h : curHostiles) {
       if (h < c.world.creatures.size() && isLiving(c.world.creatures[h])) {
         const auto &hc = c.world.creatures[h];
         const int hd = chebDistXY(wizPos, hc.ai.position, dims);
         if (hd <= 14) {
           ++nearHostileCount;
-          if (hd <= 10 && (hc.ai.type == 0u || hc.ai.maximumHealth >= 250u))
+          if (hd <= 7)
+            ++closeHostileCount;
+          if ((hc.ai.type == 0u && hd <= (maxMana <= 600u ? 14 : 10)) ||
+              (hd <= 10 && hc.ai.maximumHealth >= 250u))
             toughHostileNearWiz = true;
         }
       }
     }
     const bool hostileNearWiz =
         (maxMana <= 600u)
-            ? (nearHostileCount >= 1u)
+            ? (policy.strictBossHoardFloor
+                   ? false
+                   : ((closeHostileCount >= 1u || toughHostileNearWiz) ||
+                      (tick >= 20u && nearHostileCount >= 1u)))
             : (tick >= 120u && (nearHostileCount >= 3u || toughHostileNearWiz));
     if (hostileNearWiz && isSpellLearnedOnWizard(c, 91u) &&
         curMana >= spellManaCost(c, 91u) + std::max(70u, survivalReserve)) {
@@ -317,6 +419,7 @@ std::optional<ControlSpellAction> evaluatePlayguideControlCast(
       }
     }
     if (alliedGroupInjured && isSpellLearnedOnWizard(c, 69u) &&
+        !(policy.strictBossHoardFloor && maxMana <= 600u) &&
         curMana >= spellManaCost(c, 69u) + std::max(80u, survivalReserve)) {
       if (auto spot = findLegalStandNearCell(session, 0u, wizPos, 3, false, 1)) {
         return ControlSpellAction{69u, std::nullopt, game::Point{spot->x, spot->y, spot->z}};

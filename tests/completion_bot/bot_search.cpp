@@ -444,6 +444,10 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
         lastVisited = curVisited;
         lastProgressTick = runner.state().tick;
       }
+      if (maxTicks >= 26000u && runner.state().rechargingMana &&
+          runner.policy().strictBossHoardFloor) {
+        lastProgressTick = std::max(lastProgressTick, runner.state().tick);
+      }
 
       const bool critMilestone = (curCrit > lastSavedCrit);
       const bool portalMilestone = (curOpenPortals > lastSavedPortals);
@@ -504,14 +508,16 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
           runner.state().tick >= 4000u) {
         break;
       }
-      const double extendedDeadlineMs =
-          std::min(hardPhaseDeadlineMs,
-                   budgetDeadlineMs + (runner.policy().strictBossHoardFloor ? 80000.0 : 35000.0));
+      const double extendedDeadlineMs = std::min(
+          hardPhaseDeadlineMs,
+          budgetDeadlineMs +
+              ((runner.policy().strictBossHoardFloor && maxTicks >= 26000u) ? 75000.0 : 35000.0));
       const double activeDeadlineMs =
           (hardPhaseDeadlineMs > budgetDeadlineMs &&
            (curOpenPortals > 0u || bestBossPct < 35u ||
-            (runner.policy().strictBossHoardFloor && runner.state().tick >= 12000u &&
-             bestBossPct < 65u)))
+            (runner.policy().strictBossHoardFloor &&
+             ((maxTicks >= 26000u && runner.state().rechargingMana) ||
+              (runner.state().tick >= 12000u && bestBossPct < 65u)))))
               ? extendedDeadlineMs
               : budgetDeadlineMs;
       if (chargeTickBudget && !hasSearchBudget(activeDeadlineMs))
@@ -602,10 +608,12 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
       switch (cat) {
       case FailureCategory::BossRegenStall:
         if (p.strictBossHoardFloor) return 0;
-        if (p.enableBossHoardBurst && p.enablePlayguideControlSpells && !p.strictBossHoardFloor) return 1;
-        if (p.enableSquadRallyBurst) return 2;
-        if (p.overlordFlyKite) return 3;
-        if (p.popSniperClearHarasser) return 4;
+        if (p.enableBossHoardBurst && p.enablePlayguideControlSpells && !p.strictBossHoardFloor &&
+            !p.enablePreAggroStaging) return 1;
+        if (p.enableBossHoardBurst && p.enablePlayguideControlSpells) return 2;
+        if (p.enableSquadRallyBurst) return 3;
+        if (p.overlordFlyKite) return 4;
+        if (p.popSniperClearHarasser) return 5;
         return 10 + int(ai);
       case FailureCategory::EscortDied:
         if (p.strictBossHoardFloor) return 0;
@@ -837,7 +845,9 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
       break;
     ++branchesExplored;
     const double thisArmSliceMs =
-        (phase1bArmRank < 3u) ? std::max(55000.0, basePerArmSliceMs) : basePerArmSliceMs;
+        (arms[ai].strictBossHoardFloor && maxTicks >= 26000u)
+            ? std::max(95000.0, basePerArmSliceMs)
+            : ((phase1bArmRank < 3u) ? std::max(55000.0, basePerArmSliceMs) : basePerArmSliceMs);
     ++phase1bArmRank;
     const double armDeadlineMs = std::min(phase1bDeadlineMs, elapsedMs() + thisArmSliceMs);
     auto trace = runArmWithCheckpoints(
