@@ -2233,10 +2233,48 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
             if (const auto *tgt = findActor(*ev.command.destinationCharacter);
                 tgt && !tgt->exited && tgt->slot < curC.world.creatures.size() &&
                 isLiving(curC.world.creatures[tgt->slot])) {
+              // Exact Chaos.exe 0x00440d00 (owner_campaign_interaction.cpp:54..61):
+              // offset target cell by +/-1 toward actor along X and Y, then snap to ground.
               const auto &tcr = curC.world.creatures[tgt->slot];
-              const auto stand =
-                  findLegalStandNear(curC, cr, tcr.ai.position, canFly);
-              goal = stand ? *stand : tcr.ai.position;
+              auto towardActor = [](int targetCoord, int actorCoord, int extent) {
+                if (extent <= 0)
+                  return targetCoord;
+                const bool ahead =
+                    targetCoord < actorCoord
+                        ? (std::uint32_t(actorCoord - targetCoord) < unsigned(extent))
+                        : (std::uint32_t(targetCoord - actorCoord) >= unsigned(extent));
+                int v = (targetCoord + (ahead ? 1 : -1)) % extent;
+                return v < 0 ? v + extent : v;
+              };
+              const cs::model::Cell charGoal{
+                  towardActor(tcr.ai.position.x, cr.ai.position.x, dims.x),
+                  towardActor(tcr.ai.position.y, cr.ai.position.y, dims.y),
+                  tcr.ai.position.z};
+              cs::NativeCreatureGeometry geom(
+                  const_cast<cs::Continuation &>(curC), profile_.native);
+              if (charGoal.x >= 0 && charGoal.x < dims.x &&
+                  charGoal.y >= 0 && charGoal.y < dims.y &&
+                  charGoal.z >= 0 && charGoal.z < dims.z &&
+                  geom.legal(cr, charGoal) &&
+                  (canFly || geom.ground(cr, charGoal))) {
+                goal = charGoal;
+              } else {
+                if (!canFly && charGoal.x >= 0 && charGoal.x < dims.x &&
+                    charGoal.y >= 0 && charGoal.y < dims.y) {
+                  for (int tz = std::min(charGoal.z - 1, dims.z - 1); tz >= 0; --tz) {
+                    const cs::model::Cell dropCell{charGoal.x, charGoal.y, tz};
+                    if (geom.legal(cr, dropCell) && geom.ground(cr, dropCell)) {
+                      goal = dropCell;
+                      break;
+                    }
+                  }
+                }
+                if (!goal) {
+                  const auto stand =
+                      findLegalStandNear(curC, cr, charGoal, canFly);
+                  goal = stand ? *stand : charGoal;
+                }
+              }
             }
           } else if (dt == "artefact" && ev.command.commandArtefact.has_value()) {
             const std::uint32_t wantType =
@@ -2314,7 +2352,7 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
       const int delay = cand.prePause + cand.postPause;
       return std::max(1, cand.duration + 50 + delay);
     };
-    cmdBridge.executeCommand = [&](const Pe32DualBrainCommandCandidate &cand,
+    cmdBridge.executeCommand = [&](Pe32DualBrainCommandCandidate &cand,
                                    int tick, int &delay, int &lastTick,
                                    cs::Continuation &mut,
                                    cs::model::OwnedCreatureCommands &commands) -> bool {
@@ -2342,11 +2380,74 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
         }
         return true;
       }
-      const bool arrived =
-          (a.ai.position == cand.destination && a.ai.action != 2u) ||
-          (a.ai.behavior == 1u && a.ai.action != 2u &&
-           cs::model::creatureDistance(a.ai.position, cand.destination,
-                                       mut.world.dimensions) < 6);
+      const bool periodic = (tick % 20) == 0;
+      const auto dims = mut.world.dimensions;
+      bool arrived = (a.ai.position == cand.destination && a.ai.action != 2u);
+      // Exact Chaos.exe 0x004418d0..0x004419e8 (owner_campaign_interaction.cpp:299..313):
+      // on the 20-tick periodic cadence, Character-targeted COMMAND events re-snap
+      // the moving target character via Map::FindNearestWalkable (0x004f5230),
+      // complete when distance < 10, or update cand.destination + issue move when
+      // the target moved >= 10 units from cand.destination.
+      if (!arrived && periodic && cand.eventIndex < runner_.script().events.size()) {
+        const auto &ev = runner_.script().events[cand.eventIndex];
+        if (ev.command.destinationType &&
+            asciiLower(trim(*ev.command.destinationType)) == "character" &&
+            ev.command.destinationCharacter &&
+            !ev.command.destinationCharacter->empty()) {
+          if (const auto *tgt = findActor(*ev.command.destinationCharacter);
+              tgt && !tgt->exited && tgt->slot < mut.world.creatures.size() &&
+              isLiving(mut.world.creatures[tgt->slot])) {
+            const auto &tcr = mut.world.creatures[tgt->slot];
+            cs::model::Cell goalCell = tcr.ai.position;
+            const std::uint32_t cellSeed = std::uint32_t(
+                std::max(0, goalCell.z) * dims.y * dims.x +
+                std::max(0, goalCell.y) * dims.x +
+                std::max(0, goalCell.x));
+            auto localRng = cs::model::seedRandom(cellSeed);
+            game::Pe32NearestPlacementInput pin{};
+            pin.anchor = {goalCell.x, goalCell.y, goalCell.z};
+            pin.speciesId = int(a.ai.type);
+            pin.canFly = a.ai.flying != 0;
+            pin.movementKind = int(a.movementKind);
+            pin.waterLevel = int(profile_.waterLevel);
+            pin.mapWidthTiles = dims.x;
+            pin.mapHeightTiles = dims.y;
+            pin.mapDepthTiles = dims.z;
+            pin.wrapToroidal = profile_.navigationSeal.empty();
+            cs::NativeCreatureGeometry geom(mut, profile_.native);
+            auto mh = geom.movement();
+            const auto params =
+                reconstruction::creature_movement_parameters(geom.actor(a.ai.slot));
+            const auto placed = game::pe32FindNearestValidPlacement(
+                pin,
+                [&]() { return cs::model::nextRandom(localRng); },
+                [&](game::Pe32IntVec3 q) {
+                  return mh.check(reconstruction::MovementCheck::check_46b0,
+                                  {q.x, q.y, q.z}, params);
+                },
+                [&](game::Pe32IntVec3 q) {
+                  return mh.check(reconstruction::MovementCheck::check_41a0,
+                                  {q.x, q.y, q.z}, params);
+                },
+                [&](game::Pe32IntVec3 q) { return geom.ground(a, {q.x, q.y, q.z}); },
+                [&](game::Pe32IntVec3 q) { return geom.cell(a, {q.x, q.y, q.z}); });
+            if (placed.found)
+              goalCell = cs::model::Cell{placed.cell.x, placed.cell.y, placed.cell.z};
+            if (cs::model::creatureDistance(a.ai.position, goalCell, dims) < 10) {
+              arrived = true;
+              if (a.ai.behavior != 8u)
+                commands.reset(a);
+            } else if (cs::model::creatureDistance(cand.destination, goalCell, dims) >= 10) {
+              cand.destination = goalCell;
+              if (a.block7c == 0u && a.block723 == 0u && a.ai.behavior != 11u)
+                commands.move(a, cand.destination);
+            }
+          }
+        } else if (a.ai.behavior == 1u && a.ai.action != 2u &&
+                   cs::model::creatureDistance(a.ai.position, cand.destination, dims) < 6) {
+          arrived = true;
+        }
+      }
       if (arrived) {
         // Exact Chaos.exe 0x00441ce3 -> 0x00564d60 (owner_campaign_interaction.cpp:310):
         // completeActiveCommand transitions state 1->0 and arms PostPause;
@@ -2358,9 +2459,14 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
       // Exact owner_campaign_interaction.cpp:120..129 (continueMoving):
       // skip re-issuing move whenever queued destination already matches or actor
       // is movement-locked (transformed, block723, or autonomous retreat behavior 11).
-      if ((tick % 20) == 0 && !(a.destination == cand.destination) &&
-          a.block7c == 0u && a.block723 == 0u && a.ai.behavior != 11u) {
-        commands.move(a, cand.destination);
+      if (periodic && a.block7c == 0u && a.block723 == 0u && a.ai.behavior != 11u) {
+        if (a.ai.behavior == 1u &&
+            cs::model::creatureDistance(a.ai.position, cand.destination, dims) < 6) {
+          cand.destination = a.ai.position;
+          commands.move(a, cand.destination);
+        } else if (!(a.destination == cand.destination)) {
+          commands.move(a, cand.destination);
+        }
       }
       return true;
     };

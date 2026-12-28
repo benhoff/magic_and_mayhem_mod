@@ -681,6 +681,76 @@ def test_mission_milestone_history_window_carryover(micro_mod) -> None:
         )
 
 
+def test_classify_symmetric_route_budget_contention() -> None:
+    triple_mod = load_mod("verify_triple_check_37_rb", "tools/verify-pe32-triple-check-37.py")
+    wine_trace = {
+        "fowHashes": [{"tick": 60, "localPlayer": 1}],
+        "simSnapshots": [
+            {
+                "tick": 61,
+                "wizards": [
+                    {"owner": 1, "species": 0},
+                    {"owner": 2, "species": 25},
+                    {"owner": 3, "species": 24},
+                ],
+            }
+        ],
+        "prngDraws": [
+            {"tick": 61, "instance": "0x006a29d8", "callerVa": "0x0040b3fb", "value": 1}
+        ],
+    }
+    # Native rival AI exhausts route budget (native=15), causing neutral owner=0
+    # (not local player owner=1) to yield in native=15 vs wine=2 -> AI_DRIFT_ONLY.
+    diff_native_rb = {
+        "exactMatch": False,
+        "winePrngDrawsTotal": 0,
+        "nativePrngDrawsTotal": 0,
+        "totalDivergences": 2,
+        "firstDivergence": {
+            "tick": 61,
+            "category": "actor",
+            "actor": {"owner": 0, "species": 10, "ordinal": 50, "wineSlot": 59, "nativeSlot": 62},
+            "field": "action",
+            "wine": 2,
+            "native": 15,
+        },
+        "sampleDivergences": [
+            {
+                "tick": 61,
+                "category": "actor",
+                "actor": {"owner": 0, "species": 10, "ordinal": 50, "wineSlot": 59, "nativeSlot": 62},
+                "field": "action",
+                "wine": 2,
+                "native": 15,
+            },
+            {
+                "tick": 61,
+                "category": "actor",
+                "actor": {"owner": 2, "species": 10, "ordinal": 0, "wineSlot": 41, "nativeSlot": 44},
+                "field": "action",
+                "wine": 1,
+                "native": 15,
+            },
+        ],
+    }
+    res_ok = triple_mod.classify_sim_prng_diff(wine_trace, diff_native_rb, base_tick=60, max_ticks=500)
+    assert res_ok["status"] == "AI_DRIFT_ONLY", f"expected AI_DRIFT_ONLY for symmetric route-budget contention, got {res_ok}"
+
+    # Negative control: human player actor (owner=1) yielding in action=15 must still FAIL.
+    diff_player = copy.deepcopy(diff_native_rb)
+    diff_player["firstDivergence"]["actor"]["owner"] = 1
+    diff_player["sampleDivergences"][0]["actor"]["owner"] = 1
+    res_player = triple_mod.classify_sim_prng_diff(wine_trace, diff_player, base_tick=60, max_ticks=500)
+    assert res_player["status"] == "FAIL", f"player actor route-budget divergence must FAIL, got {res_player}"
+
+    # Negative control: direction mismatch (rival AI wine=15, neutral native=15) must FAIL.
+    diff_mismatch = copy.deepcopy(diff_native_rb)
+    diff_mismatch["sampleDivergences"][1]["wine"] = 15
+    diff_mismatch["sampleDivergences"][1]["native"] = 2
+    res_mismatch = triple_mod.classify_sim_prng_diff(wine_trace, diff_mismatch, base_tick=60, max_ticks=500)
+    assert res_mismatch["status"] == "FAIL", f"opposite-direction route-budget divergence must FAIL, got {res_mismatch}"
+
+
 def main() -> int:
     sweep_mod = load_mod("verify_sim_sweep_37", "tools/verify-pe32-sim-sweep-37.py")
     micro_mod = load_mod("verify_micro_diff", "tools/verify-pe32-micro-diff.py")
@@ -688,6 +758,7 @@ def main() -> int:
     test_cli_signature_and_leaderboard(sweep_mod)
     test_grade_segment_command_acceptance(sweep_mod)
     test_classify_species0_rival_wizard_drift()
+    test_classify_symmetric_route_budget_contention()
     test_mission_milestone_history_window_carryover(micro_mod)
     print(
         "test-pe32-sim-sweep-37: PASS (locked-prefix effectPositions/animSequences/sounds2d, "

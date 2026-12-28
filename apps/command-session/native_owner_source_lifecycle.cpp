@@ -73,11 +73,15 @@ void refreshMixedSourceStorage(Continuation &c) {
     auto &controller = sources.controllers.at(unsigned(a.ai.owner));
     const int savedController = controller;
     const unsigned savedFlag8e5 = sources.actorFlag8e5.at(slot);
-    // Exact Chaos.exe 0x004166c8..0x004166ec (Brain::RegisterCreature) +
+    // Exact Chaos.exe 0x004166c8..0x00416703 (Brain::RegisterCreature) +
     // 0x005064c5/0x005064f2: when an owner with a living wizard registers a
     // live creature after tick 0 and has < 20 active roots, Brain 0 draws a
-    // coin-flip from 0x006a29d8; non-illusion wizards also register into
+    // coin-flip from 0x006a29d8 (odd -> attach to nearest existing Brain 0
+    // root; even -> standalone root); non-illusion wizards also register into
     // Brain 1 (drawing a second 0x004166ec word).
+    if (s.actorAttachOnAdmit.size() < c.world.creatures.size())
+      s.actorAttachOnAdmit.resize(c.world.creatures.size(), 0u);
+    s.actorAttachOnAdmit[slot] = 0u;
     if (s.expandedPool && c.native.wizards &&
         c.native.wizards->economy.originalRules && c.native.tick > 0u &&
         savedController >= 0) {
@@ -92,9 +96,13 @@ void refreshMixedSourceStorage(Continuation &c) {
         }
       }
       if (ownedRoots < 20u) {
-        (void)model::nextRandom(sources.random);
+        const std::uint32_t draw = model::nextRandom(sources.random) & 0x7fffffffu;
+        if ((draw & 1u) != 0u)
+          s.actorAttachOnAdmit[slot] = 1u;
         if (isWizardControllerActor(c, slot) && !a.block7c)
           (void)model::nextRandom(sources.random);
+      } else {
+        s.actorAttachOnAdmit[slot] = 1u;
       }
     }
     controller = -1;

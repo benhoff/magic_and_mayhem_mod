@@ -497,10 +497,11 @@ model::OwnerPlannerActor campaignPlannerActor(const Continuation &c,
   const auto &type = p.types.at(a.ai.type);
   // Populate authentic Chaos.exe CreatureDef valuation fields when the session
   // profile left global ValuationEnvironment at zero defaults (e.g. realm battles):
-  //   +0x5c5 = MagicResist, +0x5a9/+0x5ad = BurnTime/BurnDamage, +0x84 = power,
+  //   +0x5c5 = Bravery (0x004f4846..0x004f48a5, Brain.dat idx 6),
+  //   +0x5a9/+0x5ad = BurnTime/BurnDamage, +0x84 = power,
   //   +0x589 = speed in Chaos.exe fine-scalar units (~300..1000, Brain.dat idx 7).
-  if (out.defense5c5 == 0 && type.magicResist > 0u)
-    out.defense5c5 = int(type.magicResist);
+  if (out.defense5c5 == 0 && a.ai.bravery > 0)
+    out.defense5c5 = a.ai.bravery;
   if (out.factor5a9 == 0 && (type.burnTime > 0u || type.burnDamage > 0u)) {
     out.factor5a9 = int(type.burnTime);
     out.factor5ad = int(type.burnDamage);
@@ -522,7 +523,10 @@ model::OwnerPlannerActor campaignPlannerActor(const Continuation &c,
     auto valuation = p.valuation;
     if (std::none_of(valuation.configured.begin(), valuation.configured.end(),
                      [](bool v) { return v; })) {
-      valuation.configured.fill(true);
+      // Exact Chaos.exe 0x00512ea6: configured[i] is CreatureDef[i].isUndead
+      // (used for anti-undead HTH/LRC valuation, NOT all 28 species).
+      for (std::size_t ti = 0; ti < valuation.configured.size() && ti < p.types.size(); ++ti)
+        valuation.configured[ti] = p.types[ti].isUndead;
     }
     if (valuation.factor5c5 == 0)
       valuation.factor5c5 = out.defense5c5;

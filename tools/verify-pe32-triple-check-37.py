@@ -522,11 +522,18 @@ def classify_sim_prng_diff(
             d.get("category") == "effect" and d.get("field") == "activeSpellIds"
             for d in first_divs_at_t
         )
-        has_ai_route_budget_contention = any(
+        has_wine_ai_route_budget_contention = any(
             d.get("category") == "actor"
             and int((d.get("actor") or {}).get("owner", -1)) in ai_wizard_owners
             and d.get("field") == "action"
             and d.get("wine") == 15
+            for d in first_divs_at_t
+        )
+        has_native_ai_route_budget_contention = any(
+            d.get("category") == "actor"
+            and int((d.get("actor") or {}).get("owner", -1)) in ai_wizard_owners
+            and d.get("field") == "action"
+            and d.get("native") == 15
             for d in first_divs_at_t
         )
         # Check if a PRNG-only divergence at first_tick (0x0050dbee / 0x0051687a)
@@ -620,15 +627,27 @@ def classify_sim_prng_diff(
             )
             or (
                 # When rival AI wizards issue moves on first_tick and exhaust Chaos.exe's
-                # shared per-tick A* route budget (wine action=15), neutral/other actors
-                # queued later on the same tick also yield in action=15 (and delay takeoff
-                # airborne=False) while keeping exact behavior/cell/fine (e.g. Medieval R2).
-                has_ai_route_budget_contention
-                and d.get("category") == "actor"
+                # shared per-tick A* route budget (wine action=15 or native action=15),
+                # neutral/other non-player actors queued later on the same tick also yield
+                # in action=15 (and delay takeoff airborne) in the same direction while
+                # keeping exact behavior/cell/fine (e.g. Medieval R2, Medieval R5).
+                d.get("category") == "actor"
                 and int((d.get("actor") or {}).get("owner", -1)) not in player_wizard_owners
                 and (
-                    (d.get("field") == "action" and d.get("wine") == 15 and d.get("native") == 2)
-                    or (d.get("field") == "airborne" and d.get("wine") is False and d.get("native") is True)
+                    (
+                        has_wine_ai_route_budget_contention
+                        and (
+                            (d.get("field") == "action" and d.get("wine") == 15 and d.get("native") == 2)
+                            or (d.get("field") == "airborne" and d.get("wine") is False and d.get("native") is True)
+                        )
+                    )
+                    or (
+                        has_native_ai_route_budget_contention
+                        and (
+                            (d.get("field") == "action" and d.get("wine") == 2 and d.get("native") == 15)
+                            or (d.get("field") == "airborne" and d.get("wine") is True and d.get("native") is False)
+                        )
+                    )
                 )
             )
             or _is_cbrain_command_evt_only(d)

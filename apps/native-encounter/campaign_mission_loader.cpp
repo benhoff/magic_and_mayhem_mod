@@ -3794,6 +3794,7 @@ void CampaignMissionSession::restoreSavedWorldObjects(
     obj.active = true;
     obj.objectType = so.objectType;
     obj.position = pos;
+    obj.region = so.dataE;
     if (so.objectType == 61u) {
       obj.category = cs::NativeWorldObjectKind::manaArtifact;
       obj.magnitude = 0u;
@@ -3859,8 +3860,65 @@ void CampaignMissionSession::restoreSavedWorldObjects(
     ++report.restoredWorldObjects;
   }
   if (!savedPowerPoints.empty()) {
-    if (c.native.wizards)
+    if (c.native.wizards) {
       c.native.wizards->strategic.powerPoints = savedPowerPoints;
+      if (!c.native.regions.empty()) {
+        // Rebind powerPointRegions directly against the restored c.native.regions
+        // (savedWorld.navigationRegions may have different region indices than the
+        // initial .MPS startup graph).
+        std::vector<int> rebound;
+        rebound.reserve(savedPowerPoints.size());
+        const cs::model::RegionalQuery ppQuery{{4, 1, 0, 1, 0, 0, 0}, false, false, false};
+        cs::NativeCreatureGeometry geom(c, profile_.native);
+        const auto graphSvc = cs::nativeRegionalGraphServices(c, profile_.native, geom);
+        cs::model::RegionalServices lookupSvc;
+        lookupSvc.legal = [&](cs::model::Cell q) {
+          return graphSvc.legal(q, ppQuery.movement);
+        };
+        lookupSvc.line = [&](cs::model::Cell a, cs::model::Cell b) {
+          return graphSvc.line ? graphSvc.line(a, b, ppQuery.movement) : false;
+        };
+        lookupSvc.boundedRoute = [&](cs::model::Cell a, cs::model::Cell b) {
+          int budget = 12;
+          const auto path = graphSvc.route(a, b, ppQuery.movement, budget);
+          return !path.empty() && path.back() == b;
+        };
+        lookupSvc.danger = [](int) { return 0; };
+        for (const auto &pt : savedPowerPoints) {
+          int matched = -1;
+          for (std::size_t ri = 0u; ri < c.native.regions.size(); ++ri) {
+            if (c.native.regions[ri].position == pt) {
+              matched = int(ri);
+              break;
+            }
+          }
+          if (matched < 0) {
+            matched = cs::model::lookupNavigationRegion(
+                c.native.regions, pt, ppQuery, dims, profile_.native.boundary, 0, 0,
+                lookupSvc);
+          }
+          if (matched < 0) {
+            int bestDist = std::numeric_limits<int>::max();
+            for (std::size_t ri = 0u; ri < c.native.regions.size(); ++ri) {
+              int dx = std::abs(pt.x - c.native.regions[ri].position.x);
+              int dy = std::abs(pt.y - c.native.regions[ri].position.y);
+              if (dims.x > 0)
+                dx = std::min(dx, dims.x - dx);
+              if (dims.y > 0)
+                dy = std::min(dy, dims.y - dy);
+              const int dz = pt.z - c.native.regions[ri].position.z;
+              const int d2 = dx * dx + dy * dy + dz * dz;
+              if (d2 < bestDist) {
+                bestDist = d2;
+                matched = int(ri);
+              }
+            }
+          }
+          rebound.push_back(matched);
+        }
+        c.native.wizards->strategic.powerPointRegions = std::move(rebound);
+      }
+    }
     if (profile_.mps)
       profile_.mps->powerPoints = savedPowerPoints;
   }

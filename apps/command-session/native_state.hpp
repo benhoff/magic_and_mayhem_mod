@@ -163,6 +163,9 @@ struct NativeOwnerSources {
   // v32: allow full-realm multi-unit armies (>3 per faction, up to 32 total)
   // in automatic split/merge source scheduling.
   bool expandedPool = false;
+  // Runtime-only: per-creature 0x004166ec coin-flip result recorded on spawn
+  // (1 = attach to nearest same-owner Brain 0 root, 0 = standalone root).
+  std::vector<std::uint8_t> actorAttachOnAdmit;
 };
 struct NativeCreatureProjectile {
   bool active = false;
@@ -187,6 +190,9 @@ struct NativeWorldObject {
   reconstruction::combat::Cell position;
   unsigned health = 0, maximumHealth = 0, magnitude = 0, spellGrant = 0;
   int owner = -1;
+  // Exact Chaos.exe WorldObject +0x7a (RegionManager::FindRegionForPos result
+  // saved in .sav dataE; -1 = unattached/unreachable, -2 = unpopulated).
+  int region = -2;
 };
 struct NativeObservationPoint {
   reconstruction::combat::Cell position;

@@ -124,7 +124,7 @@ struct Pe32DualBrainCommandBridge {
                     cs::Continuation &c,
                     cs::model::OwnedCreatureCommands &commands)>
       installCommand;
-  std::function<bool(const Pe32DualBrainCommandCandidate &cand, int tick,
+  std::function<bool(Pe32DualBrainCommandCandidate &cand, int tick,
                      int &delay, int &lastTick, cs::Continuation &c,
                      cs::model::OwnedCreatureCommands &commands)>
       executeCommand;
@@ -252,6 +252,7 @@ struct Pe32DualOwnerBrain {
     cs::model::OwnerSourceDecision decision;
     cs::model::OwnerTaskSelection selection;
     cs::model::OwnerSourceDecisionInputs decisionInputs;
+    std::vector<unsigned> decisionNodesSnapshot; // Exact Chaos.exe 0x11de5 snapshot at decision start.
     bool hasOther = false;
     unsigned otherRoot = 0u;
     EvaluatorBank evaluators;
