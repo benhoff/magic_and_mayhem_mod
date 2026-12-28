@@ -114,6 +114,11 @@ enum OracleRecordKind {
   ORACLE_REC_PLAYER_ITEM = 29u,
   ORACLE_REC_QB_PLAYER_STATE = 30u,
   ORACLE_REC_FOW_HASH = 31u,
+  ORACLE_REC_TERRAIN_HASH = 32u,
+  ORACLE_REC_WIZARD_STATE = 33u,
+  ORACLE_REC_CAMPAIGN_STATE = 34u,
+  ORACLE_REC_DIPLOMACY = 35u,
+  ORACLE_REC_DANGER_HASH = 36u,
 };
 
 /* Shared simulation status bitmask (matches native tools & Python decoders) */
@@ -205,6 +210,9 @@ static uint32_t g_last_sp_flags = 0xffffffffu;
 static uint32_t g_last_sp_event = 0xffffffffu;
 static uint32_t g_last_sim_snap_tick = 0xffffffffu;
 static uint32_t g_last_fow_hash_tick = 0xffffffffu;
+static uint32_t g_last_wiz_state_tick = 0xffffffffu;
+static uint32_t g_last_diplomacy_tick = 0xffffffffu;
+static uint32_t g_last_danger_hash_tick = 0xffffffffu;
 static uint32_t g_sim_records_written = 0;
 static uint32_t g_last_evt_scan_tick = 0xffffffffu;
 static uint32_t g_evt_last_state[256];
@@ -2216,6 +2224,19 @@ static void sample_sim_state_snapshot(uint32_t tick) {
   ++g_sim_records_written;
 }
 
+static uint32_t fnv1a_32_byte(uint32_t h, uint8_t b) {
+  h ^= (uint32_t)b;
+  return h * 16777619u;
+}
+
+static uint32_t fnv1a_32_u32(uint32_t h, uint32_t v) {
+  h = fnv1a_32_byte(h, (uint8_t)(v & 0xffu));
+  h = fnv1a_32_byte(h, (uint8_t)((v >> 8) & 0xffu));
+  h = fnv1a_32_byte(h, (uint8_t)((v >> 16) & 0xffu));
+  h = fnv1a_32_byte(h, (uint8_t)((v >> 24) & 0xffu));
+  return h;
+}
+
 static uint32_t fnv1a_32_fow_grid(uint32_t ptr, uint32_t byte_len, uint32_t *out_lit) {
   if (out_lit)
     *out_lit = 0u;
@@ -2304,7 +2325,8 @@ static void sample_world_deltas(uint32_t tick) {
     return;
   g_last_world_delta_tick = tick;
 
-  /* 1. Terrain cell mutations: g_map (0x006c5490), dims at +4/+8/+12, cells at +0x4c (stride 12). */
+  /* 1. Terrain cell mutations + per-tick full 3D terrain grid checksum (ORACLE_REC_TERRAIN_HASH).
+   *    g_map (0x006c5490), dims at +4/+8/+12, cells at +0x4c (stride 12). */
   uint32_t mw = read_u32_safe(0x006c5494u);
   uint32_t mh = read_u32_safe(0x006c5498u);
   uint32_t ml = read_u32_safe(0x006c549cu);
@@ -2313,6 +2335,14 @@ static void sample_world_deltas(uint32_t tick) {
       ml > 0u && ml <= 32u) {
     uint32_t total = mw * mh * ml;
     if (total > 0u && total <= 1048576u) {
+      uint32_t tile_defs = read_u32_safe(0x0065660cu);
+      uint32_t terrain_hash = 2166136261u;
+      uint32_t raw_hash = 2166136261u;
+      uint32_t non_empty_cells = 0u;
+      uint32_t flagged_cells = 0u;
+      uint32_t kind_sum = 0u;
+      uint32_t mutated_this_tick = 0u;
+
       if (!g_terrain_prev) {
         g_terrain_prev = (uint32_t *)VirtualAlloc(
             0, total * 4u, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
@@ -2325,8 +2355,26 @@ static void sample_world_deltas(uint32_t tick) {
             uint32_t cp = cells_base + idx * 12u;
             uint32_t kind = (uint32_t)read_u16_safe(cp);
             uint32_t flags10 = (uint32_t)read_u16_safe(cp + 10u);
-            g_terrain_prev[idx] =
+            uint32_t cur =
                 (kind & 0xffffu) | ((flags10 & ORACLE_TERRAIN_PACK_MASK) << 16);
+            g_terrain_prev[idx] = cur;
+            uint32_t tracked_flags = flags10 & ORACLE_TRACKED_TERRAIN_FLAGS;
+            uint32_t canon_kind = kind;
+            if (kind != 0u) {
+              ++non_empty_cells;
+              uint32_t cls94 = (kind < 4096u && tile_defs >= 0x00010000u)
+                                   ? read_u32_safe(tile_defs + kind * 0x164u + 0x94u)
+                                   : 0u;
+              if ((flags10 & ORACLE_ANIM_TILE_FLAG) != 0u || cls94 == 16u) {
+                canon_kind = 0x8000u | (cls94 & 0x7fffu);
+              }
+            }
+            if (tracked_flags != 0u)
+              ++flagged_cells;
+            kind_sum += canon_kind;
+            terrain_hash = fnv1a_32_u32(
+                terrain_hash, (canon_kind & 0xffffu) | (tracked_flags << 16));
+            raw_hash = fnv1a_32_u32(raw_hash, cur);
           }
         }
       } else if (total == g_terrain_total && mw == g_terrain_w && mh == g_terrain_h &&
@@ -2340,6 +2388,24 @@ static void sample_world_deltas(uint32_t tick) {
               uint32_t flags10 = (uint32_t)read_u16_safe(cp + 10u);
               uint32_t cur =
                   (kind & 0xffffu) | ((flags10 & ORACLE_TERRAIN_PACK_MASK) << 16);
+              uint32_t tracked_flags = flags10 & ORACLE_TRACKED_TERRAIN_FLAGS;
+              uint32_t canon_kind = kind;
+              if (kind != 0u) {
+                ++non_empty_cells;
+                uint32_t cls94 = (kind < 4096u && tile_defs >= 0x00010000u)
+                                     ? read_u32_safe(tile_defs + kind * 0x164u + 0x94u)
+                                     : 0u;
+                if ((flags10 & ORACLE_ANIM_TILE_FLAG) != 0u || cls94 == 16u) {
+                  canon_kind = 0x8000u | (cls94 & 0x7fffu);
+                }
+              }
+              if (tracked_flags != 0u)
+                ++flagged_cells;
+              kind_sum += canon_kind;
+              terrain_hash = fnv1a_32_u32(
+                  terrain_hash, (canon_kind & 0xffffu) | (tracked_flags << 16));
+              raw_hash = fnv1a_32_u32(raw_hash, cur);
+
               uint32_t prev = g_terrain_prev[idx];
               if (cur == prev)
                 continue;
@@ -2358,7 +2424,6 @@ static void sample_world_deltas(uint32_t tick) {
                   continue;
                 }
                 if (prev_kind != 0u && prev_kind < 4096u && kind < 4096u) {
-                  uint32_t tile_defs = read_u32_safe(0x0065660cu);
                   if (tile_defs >= 0x00010000u &&
                       read_u32_safe(tile_defs + prev_kind * 0x164u + 0x94u) == 16u &&
                       read_u32_safe(tile_defs + kind * 0x164u + 0x94u) == 16u) {
@@ -2366,6 +2431,7 @@ static void sample_world_deltas(uint32_t tick) {
                   }
                 }
               }
+              ++mutated_this_tick;
               if (g_unbounded_log_enabled || g_world_delta_records_written < 120000u) {
                 struct OracleRecord trec;
                 trec.kind = ORACLE_REC_TERRAIN_DELTA;
@@ -2384,6 +2450,20 @@ static void sample_world_deltas(uint32_t tick) {
             }
           }
         }
+      }
+
+      if (g_terrain_prev) {
+        struct OracleRecord threc;
+        threc.kind = ORACLE_REC_TERRAIN_HASH;
+        threc.tick = tick;
+        threc.a = terrain_hash;
+        threc.b = raw_hash;
+        threc.c = non_empty_cells;
+        threc.d = flagged_cells;
+        threc.e = kind_sum;
+        threc.f = (mw & 0xffu) | ((mh & 0xffu) << 8) | ((ml & 0xffu) << 16) |
+                  (clamp_u8(mutated_this_tick) << 24);
+        write_record(&threc);
       }
     }
   }
@@ -2905,6 +2985,339 @@ static void sample_qb_player_states(uint32_t tick) {
   }
 }
 
+static void sample_wizard_and_campaign_state(uint32_t tick) {
+  if (tick == 0u || tick == g_last_wiz_state_tick)
+    return;
+  g_last_wiz_state_tick = tick;
+
+  int32_t local_player = (int32_t)read_u32_safe(0x00644520u);
+  uint32_t cbase = read_u32_safe(0x006def58u);
+  uint32_t ccap = read_u32_safe(0x006def5cu);
+
+  /* SpellBox controller (0x006f2aa0): +0x84 talismanCounts[3], +0xb4 slots[63], +0x1b0 shelf[25]. */
+  uint32_t sb_base = 0x006f2aa0u;
+  uint32_t sb_tal[3];
+  uint32_t sb_populated = 0u;
+  uint32_t sb_ing_mask = 0u;
+  uint32_t sb_slots_hash = 2166136261u;
+  for (uint32_t a = 0u; a < 3u; ++a) {
+    sb_tal[a] = read_u32_safe(sb_base + 0x84u + a * 4u);
+    if (sb_tal[a] > 0u && sb_tal[a] <= 7u)
+      sb_populated = 1u;
+  }
+  for (uint32_t i = 0u; i < 63u; ++i) {
+    int32_t v = (int32_t)read_u32_safe(sb_base + 0xb4u + i * 4u);
+    uint32_t norm = (v >= 0 && v < 21) ? (uint32_t)v : 0xffffffffu;
+    if (norm < 21u) {
+      sb_populated = 1u;
+      sb_ing_mask |= (1u << norm);
+    }
+    sb_slots_hash = fnv1a_32_u32(sb_slots_hash, norm);
+  }
+  for (uint32_t i = 0u; i < 25u; ++i) {
+    int32_t v = (int32_t)read_u32_safe(sb_base + 0x1b0u + i * 4u);
+    if (v >= 0 && v < 21) {
+      sb_populated = 1u;
+      sb_ing_mask |= (1u << (uint32_t)v);
+    }
+  }
+
+  for (uint32_t o = 0u; o < 8u; ++o) {
+    uint32_t army = 0x00643a80u + o * 0x154u;
+    if (read_u32_safe(army + 0x00u) == 0u)
+      continue;
+    int32_t wiz_cslot = (int32_t)read_u32_safe(army + 0x0cu);
+    int32_t wiz_idx = (int32_t)read_u32_safe(army + 0x10u);
+    if (wiz_cslot < 0 && (wiz_idx < 0 || wiz_idx >= 80))
+      continue;
+
+    uint32_t control_limit = 0u;
+    uint32_t wizard_xp = 0u;
+    uint32_t ing_mask = 0u;
+    uint32_t tal_law = 0u, tal_neu = 0u, tal_cha = 0u;
+    uint32_t unique_spells = 0u;
+    uint8_t spell_bits[13];
+    for (uint32_t bi = 0u; bi < 13u; ++bi)
+      spell_bits[bi] = 0u;
+
+    if (wiz_idx >= 0 && wiz_idx < 80) {
+      uint32_t wrec = 0x0065b250u + (uint32_t)wiz_idx * 2362u;
+      control_limit = read_u32_safe(wrec + 0x44u);
+      wizard_xp = read_u32_safe(wrec + 0x58u);
+      for (uint32_t s = 0u; s < 25u; ++s) {
+        uint32_t id = read_u32_safe(wrec + 0x8cu + s * 4u);
+        if (id < 21u)
+          ing_mask |= (1u << id);
+      }
+      tal_law = read_u32_safe(wrec + 0xf0u);
+      tal_neu = read_u32_safe(wrec + 0xf4u);
+      tal_cha = read_u32_safe(wrec + 0xf8u);
+
+      uint32_t unlocked_cnt = read_u32_safe(wrec + 0x92au);
+      uint32_t allocated_cap = read_u32_safe(wrec + 0x92eu);
+      uint32_t spells_ptr = read_u32_safe(wrec + 0x932u);
+      uint32_t n = unlocked_cnt;
+      if (n > allocated_cap)
+        n = allocated_cap;
+      if (n > 104u)
+        n = 104u;
+      if (n > 0u && spells_ptr >= 0x00010000u && spells_ptr <= 0x7fff0000u - n * 4u) {
+        for (uint32_t k = 0u; k < n; ++k) {
+          uint32_t sp = read_u32_safe(spells_ptr + k * 4u);
+          if (sp < 104u) {
+            uint8_t bit = (uint8_t)(1u << (sp & 7u));
+            if ((spell_bits[sp >> 3] & bit) == 0u) {
+              spell_bits[sp >> 3] |= bit;
+              ++unique_spells;
+            }
+          }
+        }
+      }
+    }
+
+    uint32_t spells_hash = 2166136261u;
+    for (uint32_t bi = 0u; bi < 13u; ++bi)
+      spells_hash = fnv1a_32_byte(spells_hash, spell_bits[bi]);
+
+    uint32_t has_spellbox = 0u;
+    uint32_t talisman_slots_hash = 0u;
+    if ((int32_t)o == local_player && sb_populated != 0u) {
+      has_spellbox = 1u;
+      talisman_slots_hash = sb_slots_hash;
+      ing_mask |= sb_ing_mask;
+      if (tal_law == 0u && tal_neu == 0u && tal_cha == 0u) {
+        tal_law = sb_tal[0];
+        tal_neu = sb_tal[1];
+        tal_cha = sb_tal[2];
+      }
+    }
+
+    uint32_t wiz_slot_packed = 0xffu;
+    uint32_t ranged_cd_rem = 0u;
+    uint32_t action_cd = 0u;
+    uint32_t pain_cd = 0u;
+    if (cbase >= 0x00010000u && wiz_cslot >= 0 && (uint32_t)wiz_cslot < ccap && wiz_cslot < 512) {
+      uint32_t cp = cbase + (uint32_t)wiz_cslot * 0xe4bu;
+      if (read_u32_safe(cp + 0x04u) != 0u) {
+        wiz_slot_packed = (uint32_t)wiz_cslot & 0xffu;
+        uint32_t rdead = read_u32_safe(cp + 0x160u);
+        if (rdead > tick)
+          ranged_cd_rem = rdead - tick;
+        action_cd = read_u32_safe(cp + 0x66cu);
+        pain_cd = read_u32_safe(cp + 0x660u);
+      }
+    }
+
+    uint32_t tl = (tal_law > 7u) ? 7u : tal_law;
+    uint32_t tn = (tal_neu > 7u) ? 7u : tal_neu;
+    uint32_t tc = (tal_cha > 7u) ? 7u : tal_cha;
+
+    struct OracleRecord wrec;
+    wrec.kind = ORACLE_REC_WIZARD_STATE;
+    wrec.tick = tick;
+    wrec.a = (o & 0xffu) | ((wiz_slot_packed & 0xffu) << 8) |
+             (clamp_u8(unique_spells) << 16) | (clamp_u8(control_limit) << 24);
+    wrec.b = spells_hash;
+    wrec.c = (ing_mask & 0x1fffffu) | (tl << 21) | (tn << 24) | (tc << 27) |
+             ((has_spellbox & 1u) << 30);
+    wrec.d = talisman_slots_hash;
+    wrec.e = wizard_xp;
+    wrec.f = clamp_u16(ranged_cd_rem) | (clamp_u8(action_cd) << 16) |
+             (clamp_u8(pain_cd) << 24);
+    write_record(&wrec);
+  }
+
+  /* Campaign carry-over state across regions:
+   *  - 0x006e2034 g_campaignMaxPossibleXP_x4, 0x006e2038 g_campaignWeightedEarnedXP
+   *  - 0x006f3808[0..59] campaign EVT boolean flags, 0x006f3844[0..43] region completion flags
+   *  - 0x00657d44 g_worldBalance (Law -, Chaos +)
+   *  - 0x00656620 regionId, 0x00689924 difficulty, 0x00689920 gameMode, 0x006dde58 realmShortName */
+  uint32_t rating_max = read_u32_safe(0x006e2034u);
+  uint32_t rating_earned = read_u32_safe(0x006e2038u);
+  uint32_t flags_hash = 2166136261u;
+  uint32_t flags_cnt = 0u;
+  for (uint32_t i = 0u; i < 60u; ++i) {
+    uint8_t fl = (read_u8_safe(0x006f3808u + i) != 0u) ? 1u : 0u;
+    flags_hash = fnv1a_32_byte(flags_hash, fl);
+    flags_cnt += fl;
+  }
+  uint32_t regions_hash = 2166136261u;
+  uint32_t regions_cnt = 0u;
+  for (uint32_t i = 0u; i < 44u; ++i) {
+    uint8_t rf = (read_u8_safe(0x006f3844u + i) != 0u) ? 1u : 0u;
+    regions_hash = fnv1a_32_byte(regions_hash, rf);
+    regions_cnt += rf;
+  }
+  uint32_t world_balance = read_u32_safe(0x00657d44u);
+  uint32_t region_id = read_u32_safe(0x00656620u) & 0xffu;
+  uint32_t difficulty = read_u32_safe(0x00689924u) & 0x0fu;
+  uint32_t game_mode = read_u32_safe(0x00689920u) & 0x0fu;
+  uint8_t realm_ch = read_u8_safe(0x006dde58u);
+  uint32_t realm_code = 3u;
+  if (realm_ch == 'c' || realm_ch == 'C')
+    realm_code = 0u;
+  else if (realm_ch == 'g' || realm_ch == 'G')
+    realm_code = 1u;
+  else if (realm_ch == 'm' || realm_ch == 'M')
+    realm_code = 2u;
+
+  struct OracleRecord crec;
+  crec.kind = ORACLE_REC_CAMPAIGN_STATE;
+  crec.tick = tick;
+  crec.a = rating_max;
+  crec.b = rating_earned;
+  crec.c = flags_hash;
+  crec.d = regions_hash;
+  crec.e = world_balance;
+  crec.f = region_id | (difficulty << 8) | (game_mode << 12) |
+           ((flags_cnt & 0x3fu) << 16) | ((regions_cnt & 0x3fu) << 22) |
+           ((realm_code & 0x0fu) << 28);
+  write_record(&crec);
+}
+
+static void sample_diplomacy_matrix(uint32_t tick) {
+  if (tick == 0u || tick == g_last_diplomacy_tick)
+    return;
+  g_last_diplomacy_tick = tick;
+
+  /* Army[0..7] at 0x00643a80 (stride 0x154):
+   *   +0x00 active, +0x18 friendly[8], +0x20 canView[8], +0x28 allianceLocked[8],
+   *   +0x30 friendlyFireDamage[8] (DWORD[8]). */
+  uint32_t friendly_lo = 0u, friendly_hi = 0u;
+  uint32_t view_lo = 0u, view_hi = 0u;
+  uint32_t locked_hash = 2166136261u;
+  uint32_t dmg_hash = 2166136261u;
+  uint32_t active_mask = 0u;
+  uint8_t active_arr[8];
+
+  for (uint32_t o = 0u; o < 8u; ++o) {
+    uint32_t army = 0x00643a80u + o * 0x154u;
+    active_arr[o] = (read_u32_safe(army + 0x00u) != 0u) ? 1u : 0u;
+    if (active_arr[o])
+      active_mask |= (1u << o);
+  }
+
+  for (uint32_t o = 0u; o < 8u; ++o) {
+    uint32_t army = 0x00643a80u + o * 0x154u;
+    for (uint32_t k = 0u; k < 8u; ++k) {
+      uint32_t both_active = (active_arr[o] && active_arr[k]) ? 1u : 0u;
+      uint8_t fr = (both_active && read_u8_safe(army + 0x18u + k) != 0u) ? 1u : 0u;
+      uint8_t vw = (both_active && read_u8_safe(army + 0x20u + k) != 0u) ? 1u : 0u;
+      uint8_t lk = (both_active && read_u8_safe(army + 0x28u + k) != 0u) ? 1u : 0u;
+      uint32_t dmg = both_active ? read_u32_safe(army + 0x30u + k * 4u) : 0u;
+      if (fr) {
+        if (o < 4u)
+          friendly_lo |= (1u << (o * 8u + k));
+        else
+          friendly_hi |= (1u << ((o - 4u) * 8u + k));
+      }
+      if (vw) {
+        if (o < 4u)
+          view_lo |= (1u << (o * 8u + k));
+        else
+          view_hi |= (1u << ((o - 4u) * 8u + k));
+      }
+      locked_hash = fnv1a_32_byte(locked_hash, lk);
+      dmg_hash = fnv1a_32_u32(dmg_hash, dmg);
+    }
+  }
+
+  struct OracleRecord drec;
+  drec.kind = ORACLE_REC_DIPLOMACY;
+  drec.tick = tick;
+  drec.a = friendly_lo;
+  drec.b = friendly_hi;
+  drec.c = view_lo;
+  drec.d = view_hi;
+  drec.e = locked_hash;
+  drec.f = (active_mask & 0xffu) | ((dmg_hash & 0x00ffffffu) << 8);
+  write_record(&drec);
+}
+
+static void sample_regional_danger_hash(uint32_t tick) {
+  if (tick == 0u || tick == g_last_danger_hash_tick)
+    return;
+  g_last_danger_hash_tick = tick;
+
+  /* RegionManager at 0x006eaf08: +0x00 regions ptr (stride 0x294), +0x08 regionCount.
+   * Per NavigationRegion: +0x214 danger[8][7], +0x24c deductedDanger[8][7], +0x284 dangerBase.
+   * Per commander Creature (Army[o]+0x0c): +0x922 dangerTotal, +0x926 deductionTotal. */
+  uint32_t reg_base = read_u32_safe(0x006eaf08u);
+  uint32_t reg_cnt = read_u32_safe(0x006eaf10u);
+  uint32_t danger_hash = 0u;
+  uint32_t deduct_hash = 0u;
+  uint32_t nz_danger_regs = 0u;
+  uint32_t nz_deduct_regs = 0u;
+  uint32_t nz_base_regs = 0u;
+
+  if (reg_base >= 0x00010000u && reg_base <= 0x7fff0000u &&
+      reg_cnt > 0u && reg_cnt <= 4096u &&
+      reg_cnt * 0x294u <= (0x7fff0000u - reg_base)) {
+    danger_hash = 2166136261u;
+    deduct_hash = 2166136261u;
+    for (uint32_t r = 0u; r < reg_cnt; ++r) {
+      uint32_t rp = reg_base + r * 0x294u;
+      uint32_t any_d = 0u;
+      uint32_t any_k = 0u;
+      for (uint32_t o = 0u; o < 8u; ++o) {
+        for (uint32_t j = 0u; j < 7u; ++j) {
+          uint8_t dv = read_u8_safe(rp + 0x214u + o * 7u + j);
+          danger_hash = fnv1a_32_byte(danger_hash, dv);
+          if (dv != 0u)
+            any_d = 1u;
+          uint8_t kv = read_u8_safe(rp + 0x24cu + o * 7u + j);
+          deduct_hash = fnv1a_32_byte(deduct_hash, kv);
+          if (kv != 0u)
+            any_k = 1u;
+        }
+      }
+      uint8_t db = read_u8_safe(rp + 0x284u);
+      danger_hash = fnv1a_32_byte(danger_hash, db);
+      if (db != 0u) {
+        any_d = 1u;
+        ++nz_base_regs;
+      }
+      nz_danger_regs += any_d;
+      nz_deduct_regs += any_k;
+    }
+  } else {
+    reg_cnt = 0u;
+  }
+
+  uint32_t dt_hash = 2166136261u;
+  uint32_t kt_hash = 2166136261u;
+  uint32_t cbase = read_u32_safe(0x006def58u);
+  uint32_t ccap = read_u32_safe(0x006def5cu);
+  for (uint32_t o = 0u; o < 8u; ++o) {
+    uint32_t d_tot = 0u;
+    uint32_t k_tot = 0u;
+    uint32_t army = 0x00643a80u + o * 0x154u;
+    if (read_u32_safe(army + 0x00u) != 0u) {
+      int32_t cid = (int32_t)read_u32_safe(army + 0x0cu);
+      if (cbase >= 0x00010000u && cid >= 0 && (uint32_t)cid < ccap && cid < 512) {
+        uint32_t cp = cbase + (uint32_t)cid * 0xe4bu;
+        if (read_u32_safe(cp + 0x04u) != 0u) {
+          d_tot = read_u32_safe(cp + 0x922u);
+          k_tot = read_u32_safe(cp + 0x926u);
+        }
+      }
+    }
+    dt_hash = fnv1a_32_u32(dt_hash, d_tot);
+    kt_hash = fnv1a_32_u32(kt_hash, k_tot);
+  }
+
+  struct OracleRecord hrec;
+  hrec.kind = ORACLE_REC_DANGER_HASH;
+  hrec.tick = tick;
+  hrec.a = danger_hash;
+  hrec.b = deduct_hash;
+  hrec.c = dt_hash;
+  hrec.d = kt_hash;
+  hrec.e = clamp_u16(reg_cnt) | (clamp_u16(nz_danger_regs) << 16);
+  hrec.f = clamp_u16(nz_deduct_regs) | (clamp_u16(nz_base_regs) << 16);
+  write_record(&hrec);
+}
+
 void oracle_on_world_update(uint32_t ecx_this, uint32_t *esp_entry) {
   (void)ecx_this;
   (void)esp_entry;
@@ -2954,8 +3367,14 @@ void oracle_on_world_update(uint32_t ecx_this, uint32_t *esp_entry) {
   sample_sim_state_snapshot(tick);
   /* Sample per-tick FOW shroud/live grid FNV-1a hashes & per-owner visibility counts. */
   sample_fow_hash(tick);
-  /* Sample per-tick terrain cell (kind/door/hazard flags) and WorldObject/artifact deltas. */
+  /* Sample per-tick terrain cell (kind/door/hazard flags), full 3D terrain checksum, and WorldObject/artifact deltas. */
   sample_world_deltas(tick);
+  /* Sample per-tick full wizard spellbook / cooldown / ingredient / talisman / XP & campaign carry-over state. */
+  sample_wizard_and_campaign_state(tick);
+  /* Sample per-tick 8x8 diplomacy / alliance / shared-vision / friendly-fire matrix. */
+  sample_diplomacy_matrix(tick);
+  /* Sample per-tick regional danger & friendly-deduction threat-map checksums. */
+  sample_regional_danger_hash(tick);
   /* Track every EVT event state / remainingActions transition across the mission. */
   sample_evt_transitions(tick);
   /* Track mission victory/defeat, XP awards, player inventory/items, and active portals. */

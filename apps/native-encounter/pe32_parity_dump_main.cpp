@@ -919,9 +919,15 @@ int runMicroDiff(const fs::path &install,
       }
     }
   }
+  // Record synthetic command-script `cast` overrides so wizardStates reports
+  // authentic spellbook knowledge rather than test-harness opcode-4 unlocks.
+  std::vector<std::array<bool, 104>> syntheticCastUnlocked;
   // Chaos.exe NetClient opcode 4 (0x0057baea) executes any valid spell ID
   // directly without consulting the UI talisman spellbook.
   if (loaded.profile.initial.native.wizards) {
+    syntheticCastUnlocked.resize(loaded.profile.initial.native.wizards->controllers.size());
+    for (auto &arr : syntheticCastUnlocked)
+      arr.fill(false);
     for (const auto &cmd : cmds) {
       if ((cmd.kind == "cast" || cmd.kind == "cast_owner") && !cmd.args.empty()) {
         const unsigned spellId = unsigned(cmd.args[0]);
@@ -931,8 +937,10 @@ int runMicroDiff(const fs::path &install,
           if (srcSlot == 0 && ci != 0u)
             continue;
           auto &ctrl = loaded.profile.initial.native.wizards->controllers[ci];
-          if (spellId < ctrl.learned.size())
+          if (spellId < ctrl.learned.size() && !ctrl.learned[spellId]) {
             ctrl.learned[spellId] = true;
+            syntheticCastUnlocked[ci][spellId] = true;
+          }
         }
       }
     }
@@ -961,6 +969,11 @@ int runMicroDiff(const fs::path &install,
   std::ostringstream sounds2dJson;
   std::ostringstream animSeqJson;
   std::ostringstream fowHashesJson;
+  std::ostringstream terrainHashesJson;
+  std::ostringstream wizardStatesJson;
+  std::ostringstream campaignStatesJson;
+  std::ostringstream diplomacyStatesJson;
+  std::ostringstream dangerHashesJson;
   std::ostringstream audioCuesJson;
   std::ostringstream terrainDeltasJson;
   std::ostringstream worldObjectDeltasJson;
@@ -975,6 +988,11 @@ int runMicroDiff(const fs::path &install,
   bool firstSound2d = true;
   bool firstAnimSeq = true;
   bool firstFowHash = true;
+  bool firstTerrainHash = true;
+  bool firstWizardState = true;
+  bool firstCampaignState = true;
+  bool firstDiplomacyState = true;
+  bool firstDangerHash = true;
   bool firstAudioCue = true;
   bool firstTerrainDelta = true;
   bool firstWorldObjDelta = true;
@@ -1388,6 +1406,420 @@ int runMicroDiff(const fs::path &install,
     }
   };
 
+  auto fnv1a32Byte = [](std::uint32_t h, std::uint8_t b) -> std::uint32_t {
+    h ^= static_cast<std::uint32_t>(b);
+    return h * 16777619u;
+  };
+  auto fnv1a32U32 = [&](std::uint32_t h, std::uint32_t v) -> std::uint32_t {
+    h = fnv1a32Byte(h, static_cast<std::uint8_t>(v & 0xffu));
+    h = fnv1a32Byte(h, static_cast<std::uint8_t>((v >> 8u) & 0xffu));
+    h = fnv1a32Byte(h, static_cast<std::uint8_t>((v >> 16u) & 0xffu));
+    h = fnv1a32Byte(h, static_cast<std::uint8_t>((v >> 24u) & 0xffu));
+    return h;
+  };
+
+  // Emit per-tick 3D terrain grid checksum (matching ORACLE_REC_TERRAIN_HASH).
+  auto emitTerrainHash = [&](const cs::Continuation &snapC, unsigned mutatedThisTick) {
+    const auto dims = snapC.world.dimensions;
+    const std::size_t expectedCells =
+        (dims.x > 0 && dims.y > 0 && dims.z > 0)
+            ? std::size_t(dims.x) * std::size_t(dims.y) * std::size_t(dims.z)
+            : 0u;
+    if (expectedCells == 0u || snapC.native.cells.size() != expectedCells)
+      return;
+    const auto &terrainDefs = mission.profile().native.terrain;
+    std::uint32_t terrainHash = 2166136261u;
+    std::uint32_t rawHash = 2166136261u;
+    std::uint32_t nonEmptyCells = 0u;
+    std::uint32_t flaggedCells = 0u;
+    std::uint32_t kindSum = 0u;
+    for (std::size_t idx = 0u; idx < expectedCells; ++idx) {
+      const auto &cell = snapC.native.cells[idx];
+      const std::uint32_t kind = static_cast<std::uint32_t>(cell.kind);
+      const std::uint32_t flags10 = static_cast<std::uint32_t>(cell.flags);
+      const std::uint32_t trackedFlags = flags10 & kTrackedTerrainFlags;
+      std::uint32_t canonKind = kind;
+      if (kind != 0u) {
+        ++nonEmptyCells;
+        const std::uint32_t cls94 =
+            (kind < terrainDefs.size()) ? static_cast<std::uint32_t>(terrainDefs[kind].classification_94) : 0u;
+        if ((flags10 & kAnimTileFlag) != 0u || cls94 == 16u) {
+          canonKind = 0x8000u | (cls94 & 0x7fffu);
+        }
+      }
+      if (trackedFlags != 0u)
+        ++flaggedCells;
+      kindSum += canonKind;
+      terrainHash = fnv1a32U32(terrainHash, (canonKind & 0xffffu) | (trackedFlags << 16u));
+      rawHash = fnv1a32U32(rawHash, (kind & 0xffffu) | ((flags10 & kTerrainPackMask) << 16u));
+    }
+    char thBuf[16];
+    char rhBuf[16];
+    std::snprintf(thBuf, sizeof(thBuf), "0x%08x", terrainHash);
+    std::snprintf(rhBuf, sizeof(rhBuf), "0x%08x", rawHash);
+    if (!firstTerrainHash) terrainHashesJson << ",\n";
+    firstTerrainHash = false;
+    terrainHashesJson << "    {\"tick\":" << snapC.native.tick
+                      << ",\"terrainHash\":\"" << thBuf << "\""
+                      << ",\"rawKindHash\":\"" << rhBuf << "\""
+                      << ",\"nonEmptyCells\":" << nonEmptyCells
+                      << ",\"flaggedCells\":" << flaggedCells
+                      << ",\"kindSum\":" << kindSum
+                      << ",\"mapDims\":[" << dims.x << "," << dims.y << "," << dims.z << "]"
+                      << ",\"mutatedThisTick\":" << std::min(mutatedThisTick, 255u)
+                      << "}";
+  };
+
+  // Emit per-tick wizard spellbook/cooldown/ingredient/talisman/XP & campaign carry-over
+  // state (matching ORACLE_REC_WIZARD_STATE & ORACLE_REC_CAMPAIGN_STATE).
+  const std::uint32_t baseRatingMax =
+      loadedSavCampaign ? loadedSavCampaign->ratingMax : 0u;
+  const std::uint32_t baseRatingEarned =
+      loadedSavCampaign ? loadedSavCampaign->ratingEarned : 0u;
+  const std::uint32_t basePlayerWizardXp =
+      loadedSavCampaign ? loadedSavCampaign->playerWizard.experience : 0u;
+  const std::uint32_t baseGameMode =
+      loadedSavCampaign ? loadedSavCampaign->gameMode : 5u;
+  const unsigned realmCodeVal = [&]() -> unsigned {
+    if (loaded.realm.empty()) return 3u;
+    const char c0 = char(std::tolower(static_cast<unsigned char>(loaded.realm[0])));
+    if (c0 == 'c') return 0u;
+    if (c0 == 'g') return 1u;
+    if (c0 == 'm') return 2u;
+    return 3u;
+  }();
+
+  auto emitWizardAndCampaignState = [&](const cs::Continuation &snapC) {
+    const int localOwner =
+        (snapC.world.localOwner >= 0 && snapC.world.localOwner < 8) ? snapC.world.localOwner : 0;
+    const int localPe32Owner = mission.pe32OwnerForNativeOwner(localOwner);
+    std::map<int, std::size_t> peOwnerToCtrlIdx;
+    if (snapC.native.wizards) {
+      for (std::size_t ci = 0u; ci < snapC.native.wizards->controllers.size(); ++ci) {
+        const auto &ctrl = snapC.native.wizards->controllers[ci];
+        if (ctrl.actor < snapC.world.creatures.size()) {
+          const int peOwn = mission.pe32OwnerForNativeOwner(snapC.world.creatures[ctrl.actor].ai.owner);
+          if (peOwn >= 0 && peOwn < 8 && peOwnerToCtrlIdx.find(peOwn) == peOwnerToCtrlIdx.end())
+            peOwnerToCtrlIdx[peOwn] = ci;
+        }
+      }
+    }
+    int worldBalancePe32 = 0;
+    if (snapC.native.wizards) {
+      for (const auto &ctrl : snapC.native.wizards->controllers) {
+        if (ctrl.spellbook.enabled) {
+          // Native adds for Law and subtracts for Chaos; Chaos.exe 0x00657d44 does the opposite.
+          worldBalancePe32 -= ctrl.spellbook.alignmentBalance;
+        }
+      }
+    }
+    for (const auto &[peOwn, ci] : peOwnerToCtrlIdx) {
+      const auto &ctrl = snapC.native.wizards->controllers[ci];
+      const unsigned actorSlot = ctrl.actor;
+      const bool actorActive =
+          actorSlot < snapC.world.creatures.size() && snapC.world.creatures[actorSlot].ai.active;
+      if (!actorActive && peOwn != localPe32Owner)
+        continue;
+      int wizSlotOut = -1;
+      unsigned rangedCdRem = 0u;
+      unsigned actionCd = 0u;
+      unsigned painCd = 0u;
+      if (actorActive) {
+        if (auto it = liveNativeToPe32.find(actorSlot); it != liveNativeToPe32.end())
+          wizSlotOut = int(it->second);
+        else
+          wizSlotOut = int(actorSlot);
+        if (actorSlot < snapC.execution.size() &&
+            snapC.execution[actorSlot].rangedDeadline > snapC.native.tick) {
+          rangedCdRem = snapC.execution[actorSlot].rangedDeadline - snapC.native.tick;
+        }
+        actionCd = static_cast<unsigned>(std::clamp(snapC.world.creatures[actorSlot].cooldown, 0, 255));
+        if (actorSlot < snapC.maintenance.size())
+          painCd = std::min(255u, snapC.maintenance[actorSlot].timer660);
+      }
+
+      std::array<std::uint8_t, 13> spellBits{};
+      unsigned uniqueSpells = 0u;
+      for (unsigned sp = 0u; sp < 104u; ++sp) {
+        const bool isSyntheticOnly =
+            (ci < syntheticCastUnlocked.size()) && syntheticCastUnlocked[ci][sp];
+        const bool known = ctrl.learned[sp] && !isSyntheticOnly;
+        if (known) {
+          spellBits[sp >> 3u] |= static_cast<std::uint8_t>(1u << (sp & 7u));
+          ++uniqueSpells;
+        }
+      }
+      std::uint32_t spellsHash = 2166136261u;
+      for (std::uint8_t b : spellBits)
+        spellsHash = fnv1a32Byte(spellsHash, b);
+
+      std::uint32_t ingMask = 0u;
+      for (unsigned id = 0u; id < 21u; ++id) {
+        if (ctrl.spellbook.ingredients[id] > 0u)
+          ingMask |= (1u << id);
+      }
+      if (peOwn == localPe32Owner) {
+        for (std::uint32_t ing : mission.awardedIngredients()) {
+          if (ing < 21u)
+            ingMask |= (1u << ing);
+        }
+      }
+      const unsigned talLaw = std::min(7u, ctrl.spellbook.talismanCounts[0]);
+      const unsigned talNeu = std::min(7u, ctrl.spellbook.talismanCounts[1]);
+      const unsigned talCha = std::min(7u, ctrl.spellbook.talismanCounts[2]);
+      const bool hasSpellbox =
+          (peOwn == localPe32Owner) &&
+          (ctrl.spellbook.enabled && (talLaw > 0u || talNeu > 0u || talCha > 0u || ingMask != 0u));
+      std::uint32_t talismanSlotsHash = 0u;
+      if (hasSpellbox) {
+        talismanSlotsHash = 2166136261u;
+        for (std::size_t si = 0u; si < 63u; ++si) {
+          const int v = ctrl.spellbook.assignments[si];
+          const std::uint32_t norm = (v >= 0 && v < 21) ? static_cast<std::uint32_t>(v) : 0xffffffffu;
+          talismanSlotsHash = fnv1a32U32(talismanSlotsHash, norm);
+        }
+      }
+      const unsigned controlLimit = std::min(255u, ctrl.spellbook.controlLimit);
+      const std::uint32_t wizardXp = (peOwn == localPe32Owner) ? basePlayerWizardXp : 0u;
+
+      char shBuf[16];
+      char thBuf[16];
+      std::snprintf(shBuf, sizeof(shBuf), "0x%08x", spellsHash);
+      std::snprintf(thBuf, sizeof(thBuf), "0x%08x", talismanSlotsHash);
+      if (!firstWizardState) wizardStatesJson << ",\n";
+      firstWizardState = false;
+      wizardStatesJson << "    {\"tick\":" << snapC.native.tick
+                       << ",\"owner\":" << peOwn
+                       << ",\"wizSlot\":" << wizSlotOut
+                       << ",\"unlockedSpellCount\":" << std::min(255u, uniqueSpells)
+                       << ",\"controlLimit\":" << controlLimit
+                       << ",\"spellsHash\":\"" << shBuf << "\""
+                       << ",\"ingredientMask\":" << ingMask
+                       << ",\"talismanCounts\":[" << talLaw << "," << talNeu << "," << talCha << "]"
+                       << ",\"hasSpellbox\":" << (hasSpellbox ? "true" : "false")
+                       << ",\"talismanSlotsHash\":\"" << thBuf << "\""
+                       << ",\"wizardXp\":" << wizardXp
+                       << ",\"rangedCooldownRem\":" << std::min(65535u, rangedCdRem)
+                       << ",\"actionCooldown\":" << actionCd
+                       << ",\"painCooldown\":" << painCd
+                       << "}";
+    }
+
+    const auto activeFlags = mission.activeScriptFlags();
+    std::uint32_t flagsHash = 2166136261u;
+    unsigned activeFlagsCount = 0u;
+    for (int fi = 0; fi < 60; ++fi) {
+      const std::uint8_t fl = activeFlags.count(fi) ? 1u : 0u;
+      flagsHash = fnv1a32Byte(flagsHash, fl);
+      activeFlagsCount += fl;
+    }
+    const auto &completedRegs = mission.config().completedRegions;
+    std::uint32_t regionsHash = 2166136261u;
+    unsigned completedRegsCount = 0u;
+    for (int ri = 0; ri < 44; ++ri) {
+      const std::uint8_t rf = completedRegs.count(ri + 1) ? 1u : 0u;
+      regionsHash = fnv1a32Byte(regionsHash, rf);
+      completedRegsCount += rf;
+    }
+    char fhBuf[16];
+    char rhBuf[16];
+    std::snprintf(fhBuf, sizeof(fhBuf), "0x%08x", flagsHash);
+    std::snprintf(rhBuf, sizeof(rhBuf), "0x%08x", regionsHash);
+    if (!firstCampaignState) campaignStatesJson << ",\n";
+    firstCampaignState = false;
+    campaignStatesJson << "    {\"tick\":" << snapC.native.tick
+                       << ",\"ratingMax\":" << baseRatingMax
+                       << ",\"ratingEarned\":" << baseRatingEarned
+                       << ",\"campaignFlagsHash\":\"" << fhBuf << "\""
+                       << ",\"completedRegionsHash\":\"" << rhBuf << "\""
+                       << ",\"worldBalance\":" << worldBalancePe32
+                       << ",\"regionId\":" << loaded.regionId
+                       << ",\"difficulty\":" << loaded.difficulty
+                       << ",\"gameMode\":" << baseGameMode
+                       << ",\"activeFlagsCount\":" << activeFlagsCount
+                       << ",\"completedRegionsCount\":" << completedRegsCount
+                       << ",\"realmCode\":" << realmCodeVal
+                       << "}";
+  };
+
+  // Emit per-tick 8x8 diplomacy matrix & regional danger checksums
+  // (matching ORACLE_REC_DIPLOMACY & ORACLE_REC_DANGER_HASH).
+  auto emitDiplomacyAndDanger = [&](const cs::Continuation &snapC) {
+    std::array<int, 8> peToNativeOwner{};
+    peToNativeOwner.fill(-1);
+    for (int nat = 0; nat < 8; ++nat) {
+      const int pe = mission.pe32OwnerForNativeOwner(nat);
+      if (pe >= 0 && pe < 8 && peToNativeOwner[std::size_t(pe)] < 0)
+        peToNativeOwner[std::size_t(pe)] = nat;
+    }
+    const auto rSnap = mission.runner().snapshot();
+    const auto &dip = rSnap.diplomacy;
+    std::array<int, 8> peToDipIdx{};
+    peToDipIdx.fill(-1);
+    for (std::size_t di = 0u; di < dip.armyNames.size(); ++di) {
+      const int natOwn = mission.ownerForArmy(dip.armyNames[di]);
+      if (natOwn >= 0 && natOwn < 8) {
+        const int peOwn = mission.pe32OwnerForNativeOwner(natOwn);
+        if (peOwn >= 0 && peOwn < 8 && peToDipIdx[std::size_t(peOwn)] < 0)
+          peToDipIdx[std::size_t(peOwn)] = int(di);
+      }
+    }
+
+    std::array<bool, 8> activePeOwner{};
+    const int localOwnerDip =
+        (snapC.world.localOwner >= 0 && snapC.world.localOwner < 8) ? snapC.world.localOwner : 0;
+    const int localPeDip = mission.pe32OwnerForNativeOwner(localOwnerDip);
+    if (localPeDip >= 0 && localPeDip < 8)
+      activePeOwner[std::size_t(localPeDip)] = true;
+    for (unsigned o = 0u; o < 8u; ++o) {
+      if (peToDipIdx[o] >= 0)
+        activePeOwner[o] = true;
+    }
+    for (const auto &cr : snapC.world.creatures) {
+      if (!cr.ai.active)
+        continue;
+      const int peO = mission.pe32OwnerForNativeOwner(cr.ai.owner);
+      if (peO >= 0 && peO < 8)
+        activePeOwner[std::size_t(peO)] = true;
+    }
+
+    std::uint64_t friendlyMask = 0u;
+    std::uint64_t canViewMask = 0u;
+    std::uint32_t lockedHash = 2166136261u;
+    std::uint32_t dmgHash = 2166136261u;
+    std::uint32_t activeOwnersMask = 0u;
+    for (unsigned o = 0u; o < 8u; ++o) {
+      const int natA = peToNativeOwner[o];
+      const int dipA = peToDipIdx[o];
+      const bool activeA = activePeOwner[o] && (natA >= 0);
+      if (activeA)
+        activeOwnersMask |= (1u << o);
+      for (unsigned k = 0u; k < 8u; ++k) {
+        const int natB = peToNativeOwner[k];
+        const int dipB = peToDipIdx[k];
+        const bool bothActive = activeA && activePeOwner[k] && (natB >= 0);
+        std::uint8_t fr = 0u;
+        std::uint8_t vw = 0u;
+        std::uint8_t lk = 0u;
+        std::uint32_t dmg = 0u;
+        if (bothActive) {
+          fr = (snapC.world.relation[std::size_t(natA)][std::size_t(natB)] != 0) ? 1u : 0u;
+          if (snapC.native.ownerVisibility) {
+            vw = (snapC.native.ownerVisibility->sharing[std::size_t(natA)][std::size_t(natB)] != 0)
+                     ? 1u
+                     : 0u;
+          } else {
+            vw = (o == k) ? 1u : 0u;
+          }
+          if (snapC.native.wizards)
+            dmg = snapC.native.wizards->friendlyDamage[std::size_t(natA)][std::size_t(natB)];
+          if (dipA >= 0 && dipB >= 0 &&
+              std::size_t(dipA) < dip.allianceLockMatrix.size() &&
+              std::size_t(dipB) < dip.allianceLockMatrix[std::size_t(dipA)].size()) {
+            lk = (dip.allianceLockMatrix[std::size_t(dipA)][std::size_t(dipB)] != 0u) ? 1u : 0u;
+          }
+        }
+        if (fr)
+          friendlyMask |= (std::uint64_t(1u) << (o * 8u + k));
+        if (vw)
+          canViewMask |= (std::uint64_t(1u) << (o * 8u + k));
+        lockedHash = fnv1a32Byte(lockedHash, lk);
+        dmgHash = fnv1a32U32(dmgHash, dmg);
+      }
+    }
+    char fmBuf[24];
+    char vmBuf[24];
+    char lhBuf[16];
+    char dmBuf[16];
+    std::snprintf(fmBuf, sizeof(fmBuf), "0x%016llx", static_cast<unsigned long long>(friendlyMask));
+    std::snprintf(vmBuf, sizeof(vmBuf), "0x%016llx", static_cast<unsigned long long>(canViewMask));
+    std::snprintf(lhBuf, sizeof(lhBuf), "0x%08x", lockedHash);
+    std::snprintf(dmBuf, sizeof(dmBuf), "0x%06x", dmgHash & 0x00ffffffu);
+    if (!firstDiplomacyState) diplomacyStatesJson << ",\n";
+    firstDiplomacyState = false;
+    diplomacyStatesJson << "    {\"tick\":" << snapC.native.tick
+                        << ",\"friendlyMask\":\"" << fmBuf << "\""
+                        << ",\"canViewMask\":\"" << vmBuf << "\""
+                        << ",\"allianceLockedHash\":\"" << lhBuf << "\""
+                        << ",\"activeOwnersMask\":" << activeOwnersMask
+                        << ",\"friendlyDmgHash24\":\"" << dmBuf << "\""
+                        << "}";
+
+    const auto &regions = snapC.native.regions;
+    const unsigned regCnt = static_cast<unsigned>(std::min<std::size_t>(regions.size(), 4096u));
+    std::uint32_t dangerHash = 0u;
+    std::uint32_t deductHash = 0u;
+    unsigned nzDangerRegs = 0u;
+    unsigned nzDeductRegs = 0u;
+    unsigned nzBaseRegs = 0u;
+    if (regCnt > 0u) {
+      dangerHash = 2166136261u;
+      deductHash = 2166136261u;
+      for (unsigned r = 0u; r < regCnt; ++r) {
+        const auto &reg = regions[r];
+        unsigned anyD = 0u;
+        unsigned anyK = 0u;
+        for (unsigned peO = 0u; peO < 8u; ++peO) {
+          const int natO = peToNativeOwner[peO];
+          for (unsigned j = 0u; j < 7u; ++j) {
+            const std::uint8_t dv =
+                (natO >= 0) ? reg.danger[std::size_t(natO)][j] : 0u;
+            dangerHash = fnv1a32Byte(dangerHash, dv);
+            if (dv != 0u)
+              anyD = 1u;
+            const std::uint8_t kv =
+                (natO >= 0) ? reg.deductedDanger[std::size_t(natO)][j] : 0u;
+            deductHash = fnv1a32Byte(deductHash, kv);
+            if (kv != 0u)
+              anyK = 1u;
+          }
+        }
+        dangerHash = fnv1a32Byte(dangerHash, reg.dangerBase);
+        if (reg.dangerBase != 0u) {
+          anyD = 1u;
+          ++nzBaseRegs;
+        }
+        nzDangerRegs += anyD;
+        nzDeductRegs += anyK;
+      }
+    }
+    std::uint32_t dtHash = 2166136261u;
+    std::uint32_t ktHash = 2166136261u;
+    for (unsigned peO = 0u; peO < 8u; ++peO) {
+      const int natO = peToNativeOwner[peO];
+      std::uint32_t dTot = 0u;
+      std::uint32_t kTot = 0u;
+      if (natO >= 0 && snapC.native.regionalDanger) {
+        dTot = static_cast<std::uint32_t>(
+            snapC.native.regionalDanger->state.dangerTotals[std::size_t(natO)]);
+        kTot = static_cast<std::uint32_t>(
+            snapC.native.regionalDanger->state.deductionTotals[std::size_t(natO)]);
+      }
+      dtHash = fnv1a32U32(dtHash, dTot);
+      ktHash = fnv1a32U32(ktHash, kTot);
+    }
+    char dhBuf[16];
+    char khBuf[16];
+    char dthBuf[16];
+    char kthBuf[16];
+    std::snprintf(dhBuf, sizeof(dhBuf), "0x%08x", dangerHash);
+    std::snprintf(khBuf, sizeof(khBuf), "0x%08x", deductHash);
+    std::snprintf(dthBuf, sizeof(dthBuf), "0x%08x", dtHash);
+    std::snprintf(kthBuf, sizeof(kthBuf), "0x%08x", ktHash);
+    if (!firstDangerHash) dangerHashesJson << ",\n";
+    firstDangerHash = false;
+    dangerHashesJson << "    {\"tick\":" << snapC.native.tick
+                     << ",\"dangerHash\":\"" << dhBuf << "\""
+                     << ",\"deductionHash\":\"" << khBuf << "\""
+                     << ",\"dangerTotalsHash\":\"" << dthBuf << "\""
+                     << ",\"deductionTotalsHash\":\"" << kthBuf << "\""
+                     << ",\"regionCount\":" << regCnt
+                     << ",\"nonZeroDangerRegions\":" << nzDangerRegs
+                     << ",\"nonZeroDeductRegions\":" << nzDeductRegs
+                     << ",\"nonZeroBaseRegions\":" << nzBaseRegs
+                     << "}";
+  };
+
   if (savImportReport) {
     // Emit immediate post-.sav-load snapshot at baseTick (matching Chaos.exe's tick == baseTick
     // snapshot captured right after ORACLE_CMD_SAVE), seed terrain/worldObject delta baselines
@@ -1403,6 +1835,9 @@ int runMicroDiff(const fs::path &install,
       fowGridSteppedOrLoaded = true;
     }
     emitFowHash(loadedC, /*stepAfter=*/false);
+    emitTerrainHash(loadedC, 0u);
+    emitWizardAndCampaignState(loadedC);
+    emitDiplomacyAndDanger(loadedC);
     {
       const auto dims = loadedC.world.dimensions;
       const std::size_t expectedCells =
@@ -2615,7 +3050,8 @@ int runMicroDiff(const fs::path &install,
     }
 
     // Track per-tick terrain cell mutations (kind + gameplay flags10 mask 0x41b4) matching
-    // MnmOracle.dll ORACLE_REC_TERRAIN_DELTA.
+    // MnmOracle.dll ORACLE_REC_TERRAIN_DELTA & ORACLE_REC_TERRAIN_HASH.
+    unsigned terrainMutatedThisTick = 0u;
     {
       const auto dims = afterC.world.dimensions;
       const std::size_t expectedCells =
@@ -2665,6 +3101,7 @@ int runMicroDiff(const fs::path &install,
                     continue;
                   }
                 }
+                ++terrainMutatedThisTick;
                 if (!firstTerrainDelta) terrainDeltasJson << ",\n";
                 firstTerrainDelta = false;
                 terrainDeltasJson << "    {\"tick\":" << afterC.native.tick
@@ -2762,6 +3199,9 @@ int runMicroDiff(const fs::path &install,
           consumedFowStamps, /*strictPe32ImmediateReveal=*/true);
     }
     emitFowHash(afterC, /*stepAfter=*/false);
+    emitTerrainHash(afterC, terrainMutatedThisTick);
+    emitWizardAndCampaignState(afterC);
+    emitDiplomacyAndDanger(afterC);
     if (stopOnOutcome && mission.outcome() != enc::MissionOutcome::inProgress) {
       if (++postOutcomeTicks >= 3u)
         break;
@@ -2825,6 +3265,11 @@ int runMicroDiff(const fs::path &install,
   *os << "  \"sounds2d\": [\n" << sounds2dJson.str() << "\n  ],\n";
   *os << "  \"animSequences\": [\n" << animSeqJson.str() << "\n  ],\n";
   *os << "  \"fowHashes\": [\n" << fowHashesJson.str() << "\n  ],\n";
+  *os << "  \"terrainHashes\": [\n" << terrainHashesJson.str() << "\n  ],\n";
+  *os << "  \"wizardStates\": [\n" << wizardStatesJson.str() << "\n  ],\n";
+  *os << "  \"campaignStates\": [\n" << campaignStatesJson.str() << "\n  ],\n";
+  *os << "  \"diplomacyStates\": [\n" << diplomacyStatesJson.str() << "\n  ],\n";
+  *os << "  \"dangerHashes\": [\n" << dangerHashesJson.str() << "\n  ],\n";
   *os << "  \"audioCues\": [\n" << audioCuesJson.str() << "\n  ],\n";
   *os << "  \"terrainDeltas\": [\n" << terrainDeltasJson.str() << "\n  ],\n";
   *os << "  \"worldObjectDeltas\": [\n" << worldObjectDeltasJson.str() << "\n  ],\n";

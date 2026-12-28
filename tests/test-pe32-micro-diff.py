@@ -48,6 +48,61 @@ def test_prng_and_cmd_binary_decoding():
         5 | (2 << 8) | (1 << 16) | (0 << 24),
         0 | (0 << 8) | (0 << 16) | (0 << 24),
     )
+    buf += struct.pack(
+        "<8I",
+        v4.REC_TERRAIN_HASH,
+        16,
+        0xAABBCCDD,
+        0x11223344,
+        14200,
+        320,
+        987654,
+        64 | (64 << 8) | (8 << 16) | (3 << 24),
+    )
+    buf += struct.pack(
+        "<8I",
+        v4.REC_WIZARD_STATE,
+        16,
+        0 | (0 << 8) | (5 << 16) | (8 << 24),
+        0xCAFEBABE,
+        0x00000015 | (2 << 21) | (1 << 24) | (3 << 27) | (1 << 30),
+        0xDEADC0DE,
+        450,
+        12 | (4 << 16) | (2 << 24),
+    )
+    buf += struct.pack(
+        "<8I",
+        v4.REC_CAMPAIGN_STATE,
+        16,
+        2400,
+        1200,
+        0x13579BDF,
+        0x2468ACE0,
+        0xFFFFFFF6,  # -10
+        1 | (2 << 8) | (5 << 12) | (3 << 16) | (4 << 22) | (1 << 28),
+    )
+    buf += struct.pack(
+        "<8I",
+        v4.REC_DIPLOMACY,
+        16,
+        0x00000201,
+        0x00000000,
+        0x00000201,
+        0x00000000,
+        0x55667788,
+        0x03 | (0xABCDEF << 8),
+    )
+    buf += struct.pack(
+        "<8I",
+        v4.REC_DANGER_HASH,
+        16,
+        0x10203040,
+        0x50607080,
+        0x90A0B0C0,
+        0xD0E0F001,
+        48 | (7 << 16),
+        5 | (2 << 16),
+    )
 
     dec = v4.decode_oracle_v4_bin(bytes(buf))
     assert len(dec["prngSeeds"]) == 1
@@ -79,6 +134,70 @@ def test_prng_and_cmd_binary_decoding():
         "fowSubTick": 3,
         "localPlayer": 0,
         "visByOwner": [5, 2, 1, 0, 0, 0, 0, 0],
+    }
+    assert len(dec["terrainHashes"]) == 1
+    assert dec["terrainHashes"][0] == {
+        "tick": 16,
+        "terrainHash": "0xaabbccdd",
+        "rawKindHash": "0x11223344",
+        "nonEmptyCells": 14200,
+        "flaggedCells": 320,
+        "kindSum": 987654,
+        "mapDims": [64, 64, 8],
+        "mutatedThisTick": 3,
+    }
+    assert len(dec["wizardStates"]) == 1
+    assert dec["wizardStates"][0] == {
+        "tick": 16,
+        "owner": 0,
+        "wizSlot": 0,
+        "unlockedSpellCount": 5,
+        "controlLimit": 8,
+        "spellsHash": "0xcafebabe",
+        "ingredientMask": 0x15,
+        "talismanCounts": [2, 1, 3],
+        "hasSpellbox": True,
+        "talismanSlotsHash": "0xdeadc0de",
+        "wizardXp": 450,
+        "rangedCooldownRem": 12,
+        "actionCooldown": 4,
+        "painCooldown": 2,
+    }
+    assert len(dec["campaignStates"]) == 1
+    assert dec["campaignStates"][0] == {
+        "tick": 16,
+        "ratingMax": 2400,
+        "ratingEarned": 1200,
+        "campaignFlagsHash": "0x13579bdf",
+        "completedRegionsHash": "0x2468ace0",
+        "worldBalance": -10,
+        "regionId": 1,
+        "difficulty": 2,
+        "gameMode": 5,
+        "activeFlagsCount": 3,
+        "completedRegionsCount": 4,
+        "realmCode": 1,
+    }
+    assert len(dec["diplomacyStates"]) == 1
+    assert dec["diplomacyStates"][0] == {
+        "tick": 16,
+        "friendlyMask": "0x0000000000000201",
+        "canViewMask": "0x0000000000000201",
+        "allianceLockedHash": "0x55667788",
+        "activeOwnersMask": 3,
+        "friendlyDmgHash24": "0xabcdef",
+    }
+    assert len(dec["dangerHashes"]) == 1
+    assert dec["dangerHashes"][0] == {
+        "tick": 16,
+        "dangerHash": "0x10203040",
+        "deductionHash": "0x50607080",
+        "dangerTotalsHash": "0x90a0b0c0",
+        "deductionTotalsHash": "0xd0e0f001",
+        "regionCount": 48,
+        "nonZeroDangerRegions": 7,
+        "nonZeroDeductRegions": 5,
+        "nonZeroBaseRegions": 2,
     }
 
 
@@ -468,6 +587,150 @@ def test_exact_first_tick_first_field_divergence(micro_mod):
     assert d_sav_xp["exactMatch"] is False
     assert d_sav_xp["firstEvtDivergence"]["field"] == "totalExperience"
 
+    # Optional per-tick 3D terrain grid checksum comparison (REC_TERRAIN_HASH)
+    th_w = copy.deepcopy(wine)
+    th_n = copy.deepcopy(wine)
+    base_th = {
+        "tick": 2,
+        "terrainHash": "0x11223344",
+        "rawKindHash": "0x55667788",
+        "nonEmptyCells": 14200,
+        "flaggedCells": 320,
+        "kindSum": 987654,
+        "mapDims": [64, 64, 8],
+        "mutatedThisTick": 0,
+    }
+    th_w["terrainHashes"] = [dict(base_th)]
+    th_n["terrainHashes"] = [dict(base_th)]
+    assert micro_mod.diff_micro_traces(th_w, th_n, compare_terrain_hash=True)["exactMatch"] is True
+    th_n["terrainHashes"][0]["terrainHash"] = "0xdeadbeef"
+    assert micro_mod.diff_micro_traces(th_w, th_n, compare_terrain_hash=False)["exactMatch"] is True
+    d_th = micro_mod.diff_micro_traces(th_w, th_n, compare_terrain_hash=True)
+    assert d_th["exactMatch"] is False
+    assert d_th["firstTerrainHashDivergence"]["tick"] == 2
+    assert d_th["firstTerrainHashDivergence"]["category"] == "terrain_hash"
+    assert d_th["firstTerrainHashDivergence"]["field"] == "terrainGrid"
+
+    # Optional per-tick wizard spellbook/cooldown/ingredient/talisman/XP & campaign carry-over comparison
+    ws_w2 = copy.deepcopy(wine)
+    ws_n2 = copy.deepcopy(wine)
+    base_ws = {
+        "tick": 2,
+        "owner": 0,
+        "wizSlot": 0,
+        "unlockedSpellCount": 3,
+        "controlLimit": 8,
+        "spellsHash": "0x12345678",
+        "ingredientMask": 7,
+        "talismanCounts": [1, 1, 1],
+        "hasSpellbox": True,
+        "talismanSlotsHash": "0x87654321",
+        "wizardXp": 100,
+        "rangedCooldownRem": 5,
+        "actionCooldown": 0,
+        "painCooldown": 0,
+    }
+    base_cs = {
+        "tick": 2,
+        "ratingMax": 2400,
+        "ratingEarned": 1200,
+        "campaignFlagsHash": "0x11111111",
+        "completedRegionsHash": "0x22222222",
+        "worldBalance": -5,
+        "regionId": 1,
+        "difficulty": 1,
+        "gameMode": 5,
+        "activeFlagsCount": 2,
+        "completedRegionsCount": 3,
+        "realmCode": 0,
+    }
+    ws_w2["wizardStates"] = [dict(base_ws)]
+    ws_n2["wizardStates"] = [dict(base_ws)]
+    ws_w2["campaignStates"] = [dict(base_cs)]
+    ws_n2["campaignStates"] = [dict(base_cs)]
+    assert micro_mod.diff_micro_traces(ws_w2, ws_n2, compare_wizard_state=True)["exactMatch"] is True
+    for bad_field, bad_val in (
+        ("spellsHash", "0xbad00001"),
+        ("ingredientMask", 15),
+        ("talismanCounts", [2, 1, 1]),
+        ("talismanSlotsHash", "0xbad00002"),
+        ("wizardXp", 150),
+        ("rangedCooldownRem", 4),
+    ):
+        cand_n = copy.deepcopy(ws_n2)
+        cand_n["wizardStates"][0][bad_field] = bad_val
+        assert micro_mod.diff_micro_traces(ws_w2, cand_n, compare_wizard_state=False)["exactMatch"] is True
+        d_ws2 = micro_mod.diff_micro_traces(ws_w2, cand_n, compare_wizard_state=True)
+        assert d_ws2["exactMatch"] is False
+        assert d_ws2["firstWizardStateDivergence"]["tick"] == 2
+        assert d_ws2["firstWizardStateDivergence"]["field"] == bad_field
+    for bad_cfield, bad_cval in (
+        ("ratingEarned", 1400),
+        ("campaignFlagsHash", "0xbad00003"),
+        ("completedRegionsHash", "0xbad00004"),
+        ("worldBalance", 10),
+    ):
+        cand_n = copy.deepcopy(ws_n2)
+        cand_n["campaignStates"][0][bad_cfield] = bad_cval
+        d_cs = micro_mod.diff_micro_traces(ws_w2, cand_n, compare_wizard_state=True)
+        assert d_cs["exactMatch"] is False
+        assert d_cs["firstWizardStateDivergence"]["category"] == "campaign_state"
+        assert d_cs["firstWizardStateDivergence"]["field"] == bad_cfield
+
+    # Optional per-tick diplomacy matrix & regional danger checksum comparison
+    dd_w = copy.deepcopy(wine)
+    dd_n = copy.deepcopy(wine)
+    base_dip = {
+        "tick": 2,
+        "friendlyMask": "0x0000000000000201",
+        "canViewMask": "0x0000000000000201",
+        "allianceLockedHash": "0x55667788",
+        "activeOwnersMask": 3,
+        "friendlyDmgHash24": "0xabcdef",
+    }
+    base_dng = {
+        "tick": 2,
+        "dangerHash": "0x10203040",
+        "deductionHash": "0x50607080",
+        "dangerTotalsHash": "0x90a0b0c0",
+        "deductionTotalsHash": "0xd0e0f001",
+        "regionCount": 48,
+        "nonZeroDangerRegions": 7,
+        "nonZeroDeductRegions": 5,
+        "nonZeroBaseRegions": 2,
+    }
+    dd_w["diplomacyStates"] = [dict(base_dip)]
+    dd_n["diplomacyStates"] = [dict(base_dip)]
+    dd_w["dangerHashes"] = [dict(base_dng)]
+    dd_n["dangerHashes"] = [dict(base_dng)]
+    assert micro_mod.diff_micro_traces(dd_w, dd_n, compare_diplomacy_danger=True)["exactMatch"] is True
+    for bad_df, bad_dv in (
+        ("friendlyMask", "0x0000000000000303"),
+        ("canViewMask", "0x0000000000000303"),
+        ("allianceLockedHash", "0xbad00005"),
+        ("friendlyDmgHash24", "0x123456"),
+    ):
+        cand_n = copy.deepcopy(dd_n)
+        cand_n["diplomacyStates"][0][bad_df] = bad_dv
+        assert micro_mod.diff_micro_traces(dd_w, cand_n, compare_diplomacy_danger=False)["exactMatch"] is True
+        d_dip = micro_mod.diff_micro_traces(dd_w, cand_n, compare_diplomacy_danger=True)
+        assert d_dip["exactMatch"] is False
+        assert d_dip["firstDiplomacyDivergence"]["category"] == "diplomacy"
+        assert d_dip["firstDiplomacyDivergence"]["field"] == bad_df
+    for bad_gf, bad_gv in (
+        ("regionCount", 47),
+        ("dangerHash", "0xbad00006"),
+        ("deductionHash", "0xbad00007"),
+        ("dangerTotalsHash", "0xbad00008"),
+        ("deductionTotalsHash", "0xbad00009"),
+    ):
+        cand_n = copy.deepcopy(dd_n)
+        cand_n["dangerHashes"][0][bad_gf] = bad_gv
+        d_dng = micro_mod.diff_micro_traces(dd_w, cand_n, compare_diplomacy_danger=True)
+        assert d_dng["exactMatch"] is False
+        assert d_dng["firstDangerDivergence"]["category"] == "danger"
+        assert d_dng["firstDangerDivergence"]["field"] == bad_gf
+
 
 def test_native_micro_determinism_and_commands(micro_mod):
     """Run headless native-pe32-parity-dump --micro-diff twice on move_stop and assert byte-exact determinism."""
@@ -483,9 +746,19 @@ def test_native_micro_determinism_and_commands(micro_mod):
     d = micro_mod.diff_micro_traces(
         t1, t2, max_ticks=sc["ticks"], compare_fine=True,
         compare_effect_positions=True, compare_anim_sequences=True, compare_sounds_2d=True,
+        compare_terrain_hash=True, compare_wizard_state=True, compare_diplomacy_danger=True,
     )
     assert d["exactMatch"] is True, f"Native micro-diff non-deterministic: {d['firstDivergence']}"
     assert len(t1.get("animSequences") or []) > 0, "expected native animSequences telemetry"
+    assert len(t1.get("terrainHashes") or []) == sc["ticks"], "expected per-tick terrainHashes"
+    assert len(t1.get("wizardStates") or []) >= sc["ticks"], "expected per-tick wizardStates"
+    assert len(t1.get("campaignStates") or []) == sc["ticks"], "expected per-tick campaignStates"
+    assert len(t1.get("diplomacyStates") or []) == sc["ticks"], "expected per-tick diplomacyStates"
+    assert len(t1.get("dangerHashes") or []) == sc["ticks"], "expected per-tick dangerHashes"
+    assert d["terrainHashTicksCompared"] == sc["ticks"]
+    assert d["wizardStateTicksCompared"] == sc["ticks"]
+    assert d["diplomacyTicksCompared"] == sc["ticks"]
+    assert d["dangerTicksCompared"] == sc["ticks"]
     assert d["ticksCompared"] == sc["ticks"]
     assert len(t1["commandsInjected"]) == 3
     assert all(c["accepted"] for c in t1["commandsInjected"])
@@ -588,6 +861,13 @@ def test_native_expanded_mechanics_and_multi_region(micro_mod):
     ct = run_sc("celtic1_evt_trap_collapse")
     c_rc = [c for c in ct["simSnapshots"][-1]["creatures"] if c["species"] == 10][0]
     assert c_rc["hp"] == 0, f"expected collapse crush kill: {c_rc}"
+    ct_th = ct.get("terrainHashes") or []
+    assert len(ct_th) >= 2 and ct_th[0]["terrainHash"] != ct_th[-1]["terrainHash"], (
+        f"expected collapse trap to mutate terrainHash: {ct_th[0]} vs {ct_th[-1]}"
+    )
+    assert ct_th[-1]["nonEmptyCells"] < ct_th[0]["nonEmptyCells"], (
+        f"expected collapse trap to reduce nonEmptyCells: {ct_th[0]} -> {ct_th[-1]}"
+    )
 
     # 6. Rival AI wizard (Camulos) summon & non-Celtic Medieval/1 Carbonek terrain
     rt = run_sc("celtic1_camulos_rival_ai")

@@ -89,7 +89,7 @@ def build(root=None):
     manifest = {
         "sha256": hashlib.sha256(dll.read_bytes()).hexdigest(),
         "architecture": "PE32 i386",
-        "scope": "PE32 v4 differential oracle observer for Chaos.exe (40209ca7): World::Update, Effect::SetType, PlaySound*, Animation::StartSequence, R250::Seed/Next PRNG logging & optional deterministic seeding, tick-1 struct/init table dump, and engine command-queue script injection",
+        "scope": "PE32 v4 differential oracle observer for Chaos.exe (40209ca7): World::Update, Effect::SetType, PlaySound*, Animation::StartSequence, R250::Seed/Next PRNG logging & optional deterministic seeding, tick-1 struct/init table dump, per-tick 3D terrain/FOW/danger checksums, full wizard spellbook/cooldown/ingredient/talisman/XP & campaign carry-over, 8x8 diplomacy matrix, and engine command-queue script injection",
         "sources": {
             p.relative_to(REPO).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
             for p in (c_src, s_src)

@@ -78,6 +78,11 @@ REC_MISSION_MILESTONE = 28
 REC_PLAYER_ITEM = 29
 REC_QB_PLAYER_STATE = 30
 REC_FOW_HASH = 31
+REC_TERRAIN_HASH = 32
+REC_WIZARD_STATE = 33
+REC_CAMPAIGN_STATE = 34
+REC_DIPLOMACY = 35
+REC_DANGER_HASH = 36
 
 WORLD_OBJ_EVENT_NAMES = {
     0: "init",
@@ -249,6 +254,11 @@ def decode_oracle_v4_bin(
     player_items = []
     qb_player_states = []
     fow_hashes = []
+    terrain_hashes = []
+    wizard_states = []
+    campaign_states = []
+    diplomacy_states = []
+    danger_hashes = []
     prng_seeds = []
     prng_draws = []
     commands_injected = []
@@ -756,6 +766,75 @@ def decode_oracle_v4_bin(
                     (f >> 24) & 0xFF,
                 ],
             })
+        elif kind == REC_TERRAIN_HASH:
+            terrain_hashes.append({
+                "tick": tick,
+                "terrainHash": f"0x{a:08x}",
+                "rawKindHash": f"0x{b:08x}",
+                "nonEmptyCells": c_val,
+                "flaggedCells": d,
+                "kindSum": e,
+                "mapDims": [f & 0xFF, (f >> 8) & 0xFF, (f >> 16) & 0xFF],
+                "mutatedThisTick": (f >> 24) & 0xFF,
+            })
+        elif kind == REC_WIZARD_STATE:
+            wiz_slot_raw = (a >> 8) & 0xFF
+            wizard_states.append({
+                "tick": tick,
+                "owner": a & 0xFF,
+                "wizSlot": -1 if wiz_slot_raw == 0xFF else wiz_slot_raw,
+                "unlockedSpellCount": (a >> 16) & 0xFF,
+                "controlLimit": (a >> 24) & 0xFF,
+                "spellsHash": f"0x{b:08x}",
+                "ingredientMask": c_val & 0x1FFFFF,
+                "talismanCounts": [
+                    (c_val >> 21) & 0x7,
+                    (c_val >> 24) & 0x7,
+                    (c_val >> 27) & 0x7,
+                ],
+                "hasSpellbox": bool((c_val >> 30) & 1),
+                "talismanSlotsHash": f"0x{d:08x}",
+                "wizardXp": e,
+                "rangedCooldownRem": f & 0xFFFF,
+                "actionCooldown": (f >> 16) & 0xFF,
+                "painCooldown": (f >> 24) & 0xFF,
+            })
+        elif kind == REC_CAMPAIGN_STATE:
+            campaign_states.append({
+                "tick": tick,
+                "ratingMax": a,
+                "ratingEarned": b,
+                "campaignFlagsHash": f"0x{c_val:08x}",
+                "completedRegionsHash": f"0x{d:08x}",
+                "worldBalance": _i32(e),
+                "regionId": f & 0xFF,
+                "difficulty": (f >> 8) & 0x0F,
+                "gameMode": (f >> 12) & 0x0F,
+                "activeFlagsCount": (f >> 16) & 0x3F,
+                "completedRegionsCount": (f >> 22) & 0x3F,
+                "realmCode": (f >> 28) & 0x0F,
+            })
+        elif kind == REC_DIPLOMACY:
+            diplomacy_states.append({
+                "tick": tick,
+                "friendlyMask": f"0x{((b << 32) | a):016x}",
+                "canViewMask": f"0x{((d << 32) | c_val):016x}",
+                "allianceLockedHash": f"0x{e:08x}",
+                "activeOwnersMask": f & 0xFF,
+                "friendlyDmgHash24": f"0x{((f >> 8) & 0xFFFFFF):06x}",
+            })
+        elif kind == REC_DANGER_HASH:
+            danger_hashes.append({
+                "tick": tick,
+                "dangerHash": f"0x{a:08x}",
+                "deductionHash": f"0x{b:08x}",
+                "dangerTotalsHash": f"0x{c_val:08x}",
+                "deductionTotalsHash": f"0x{d:08x}",
+                "regionCount": e & 0xFFFF,
+                "nonZeroDangerRegions": (e >> 16) & 0xFFFF,
+                "nonZeroDeductRegions": f & 0xFFFF,
+                "nonZeroBaseRegions": (f >> 16) & 0xFFFF,
+            })
 
     # Attach matrices to creatureDefs
     for sp, entry in creature_defs.items():
@@ -817,6 +896,11 @@ def decode_oracle_v4_bin(
         "playerItems": player_items,
         "qbPlayerStates": qb_player_states,
         "fowHashes": fow_hashes,
+        "terrainHashes": terrain_hashes,
+        "wizardStates": wizard_states,
+        "campaignStates": campaign_states,
+        "diplomacyStates": diplomacy_states,
+        "dangerHashes": danger_hashes,
         "outcome": outcome,
         "victory": victory,
         "defeat": defeat,

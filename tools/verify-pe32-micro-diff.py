@@ -2654,6 +2654,9 @@ def diff_micro_traces(
     compare_evt: bool = False,
     compare_fow: bool = False,
     require_fow_subtick_sync: bool = False,
+    compare_terrain_hash: bool = False,
+    compare_wizard_state: bool = False,
+    compare_diplomacy_danger: bool = False,
 ) -> dict:
     """Exact tick-by-tick diff pinpointing the first tick, first actor/stream, and first field divergence."""
     w_snaps = {int(s["tick"]): s for s in (wine_trace.get("simSnapshots") or [])}
@@ -3083,9 +3086,50 @@ def diff_micro_traces(
     first_inventory_div = None
     first_evt_div = None
     first_fow_div = None
+    first_terrain_hash_div = None
+    first_wizard_state_div = None
+    first_diplomacy_div = None
+    first_danger_div = None
     fow_ticks_compared = 0
+    terrain_hash_ticks_compared = 0
+    wizard_state_ticks_compared = 0
+    diplomacy_ticks_compared = 0
+    danger_ticks_compared = 0
     w_fow_by_tick: dict[int, dict] = {}
     n_fow_by_tick: dict[int, dict] = {}
+    w_terrain_hash_by_tick: dict[int, dict] = {}
+    n_terrain_hash_by_tick: dict[int, dict] = {}
+    w_wiz_state_by_tick: dict[int, dict[int, dict]] = {}
+    n_wiz_state_by_tick: dict[int, dict[int, dict]] = {}
+    w_campaign_by_tick: dict[int, dict] = {}
+    n_campaign_by_tick: dict[int, dict] = {}
+    w_diplomacy_by_tick: dict[int, dict] = {}
+    n_diplomacy_by_tick: dict[int, dict] = {}
+    w_danger_by_tick: dict[int, dict] = {}
+    n_danger_by_tick: dict[int, dict] = {}
+    if compare_terrain_hash:
+        for ev in wine_trace.get("terrainHashes") or []:
+            w_terrain_hash_by_tick[int(ev.get("tick", 0))] = ev
+        for ev in native_trace.get("terrainHashes") or []:
+            n_terrain_hash_by_tick[int(ev.get("tick", 0))] = ev
+    if compare_wizard_state:
+        for ev in wine_trace.get("wizardStates") or []:
+            w_wiz_state_by_tick.setdefault(int(ev.get("tick", 0)), {})[int(ev.get("owner", 0))] = ev
+        for ev in native_trace.get("wizardStates") or []:
+            n_wiz_state_by_tick.setdefault(int(ev.get("tick", 0)), {})[int(ev.get("owner", 0))] = ev
+        for ev in wine_trace.get("campaignStates") or []:
+            w_campaign_by_tick[int(ev.get("tick", 0))] = ev
+        for ev in native_trace.get("campaignStates") or []:
+            n_campaign_by_tick[int(ev.get("tick", 0))] = ev
+    if compare_diplomacy_danger:
+        for ev in wine_trace.get("diplomacyStates") or []:
+            w_diplomacy_by_tick[int(ev.get("tick", 0))] = ev
+        for ev in native_trace.get("diplomacyStates") or []:
+            n_diplomacy_by_tick[int(ev.get("tick", 0))] = ev
+        for ev in wine_trace.get("dangerHashes") or []:
+            w_danger_by_tick[int(ev.get("tick", 0))] = ev
+        for ev in native_trace.get("dangerHashes") or []:
+            n_danger_by_tick[int(ev.get("tick", 0))] = ev
     # Exact Chaos.exe effects.cfg FXA entries with LightSourceDiameter > 0:
     #   3 (Fireball/Magic Sphere, d=4), 13 (Explode, d=6), 21 (Lightning, d=10),
     #   22 (Wizard Die, d=10), 24 (Fire ignition spawner, d=5, 12t), 36 (Meteor impact, d=4).
@@ -3687,6 +3731,202 @@ def diff_micro_traces(
                 if first_fow_div is None:
                     first_fow_div = div
 
+        # 9. Optional per-tick 3D terrain grid checksum comparison (REC_TERRAIN_HASH)
+        if compare_terrain_hash and tick >= eff_delta_min and tick in w_terrain_hash_by_tick and tick in n_terrain_hash_by_tick:
+            terrain_hash_ticks_compared += 1
+            wt = w_terrain_hash_by_tick[tick]
+            nt = n_terrain_hash_by_tick[tick]
+            w_th = str(wt.get("terrainHash", "0x00000000")).lower()
+            n_th = str(nt.get("terrainHash", "0x00000000")).lower()
+            if (
+                w_th != "0x00000000"
+                and n_th != "0x00000000"
+                and (
+                    w_th != n_th
+                    or int(wt.get("nonEmptyCells", 0)) != int(nt.get("nonEmptyCells", 0))
+                    or int(wt.get("flaggedCells", 0)) != int(nt.get("flaggedCells", 0))
+                    or int(wt.get("kindSum", 0)) != int(nt.get("kindSum", 0))
+                    or list(wt.get("mapDims") or []) != list(nt.get("mapDims") or [])
+                )
+            ):
+                div = {
+                    "tick": tick,
+                    "category": "terrain_hash",
+                    "field": "terrainGrid",
+                    "wine": {
+                        "hash": w_th,
+                        "nonEmptyCells": int(wt.get("nonEmptyCells", 0)),
+                        "flaggedCells": int(wt.get("flaggedCells", 0)),
+                        "kindSum": int(wt.get("kindSum", 0)),
+                        "mapDims": list(wt.get("mapDims") or []),
+                    },
+                    "native": {
+                        "hash": n_th,
+                        "nonEmptyCells": int(nt.get("nonEmptyCells", 0)),
+                        "flaggedCells": int(nt.get("flaggedCells", 0)),
+                        "kindSum": int(nt.get("kindSum", 0)),
+                        "mapDims": list(nt.get("mapDims") or []),
+                    },
+                }
+                all_divergences.append(div)
+                if first_terrain_hash_div is None:
+                    first_terrain_hash_div = div
+
+        # 10. Optional per-tick wizard spellbook/cooldown/ingredient/talisman/XP & campaign carry-over comparison
+        if compare_wizard_state and tick >= eff_delta_min:
+            w_wmap = w_wiz_state_by_tick.get(tick)
+            n_wmap = n_wiz_state_by_tick.get(tick)
+            if w_wmap is not None and n_wmap is not None:
+                wizard_state_ticks_compared += 1
+                for owner in sorted(set(w_wmap) | set(n_wmap)):
+                    ww = w_wmap.get(owner)
+                    nw = n_wmap.get(owner)
+                    if ww is None or nw is None:
+                        div = {
+                            "tick": tick,
+                            "category": "wizard_state",
+                            "owner": owner,
+                            "field": "presence",
+                            "wine": ww is not None,
+                            "native": nw is not None,
+                        }
+                        all_divergences.append(div)
+                        if first_wizard_state_div is None:
+                            first_wizard_state_div = div
+                        continue
+                    for wfield in (
+                        "unlockedSpellCount",
+                        "spellsHash",
+                        "ingredientMask",
+                        "talismanCounts",
+                        "controlLimit",
+                        "wizardXp",
+                        "rangedCooldownRem",
+                        "actionCooldown",
+                        "painCooldown",
+                    ):
+                        wv = ww.get(wfield)
+                        nv = nw.get(wfield)
+                        if isinstance(wv, str):
+                            wv = wv.lower()
+                        if isinstance(nv, str):
+                            nv = nv.lower()
+                        if wv != nv:
+                            div = {
+                                "tick": tick,
+                                "category": "wizard_state",
+                                "owner": owner,
+                                "field": wfield,
+                                "wine": wv,
+                                "native": nv,
+                            }
+                            all_divergences.append(div)
+                            if first_wizard_state_div is None:
+                                first_wizard_state_div = div
+                            break
+                    if bool(ww.get("hasSpellbox")) and bool(nw.get("hasSpellbox")):
+                        wsb = str(ww.get("talismanSlotsHash", "0x00000000")).lower()
+                        nsb = str(nw.get("talismanSlotsHash", "0x00000000")).lower()
+                        if wsb != nsb:
+                            div = {
+                                "tick": tick,
+                                "category": "wizard_state",
+                                "owner": owner,
+                                "field": "talismanSlotsHash",
+                                "wine": wsb,
+                                "native": nsb,
+                            }
+                            all_divergences.append(div)
+                            if first_wizard_state_div is None:
+                                first_wizard_state_div = div
+            wc = w_campaign_by_tick.get(tick)
+            nc = n_campaign_by_tick.get(tick)
+            if wc is not None and nc is not None:
+                for cfield in (
+                    "ratingMax",
+                    "ratingEarned",
+                    "campaignFlagsHash",
+                    "activeFlagsCount",
+                    "completedRegionsHash",
+                    "completedRegionsCount",
+                    "worldBalance",
+                    "difficulty",
+                ):
+                    wv = wc.get(cfield)
+                    nv = nc.get(cfield)
+                    if isinstance(wv, str):
+                        wv = wv.lower()
+                    if isinstance(nv, str):
+                        nv = nv.lower()
+                    if wv != nv:
+                        div = {
+                            "tick": tick,
+                            "category": "campaign_state",
+                            "field": cfield,
+                            "wine": wv,
+                            "native": nv,
+                        }
+                        all_divergences.append(div)
+                        if first_wizard_state_div is None:
+                            first_wizard_state_div = div
+                        break
+
+        # 11. Optional per-tick diplomacy matrix & regional danger checksum comparison
+        if compare_diplomacy_danger and tick >= eff_delta_min:
+            if tick in w_diplomacy_by_tick and tick in n_diplomacy_by_tick:
+                diplomacy_ticks_compared += 1
+                wdp = w_diplomacy_by_tick[tick]
+                ndp = n_diplomacy_by_tick[tick]
+                for dfield in (
+                    "friendlyMask",
+                    "canViewMask",
+                    "allianceLockedHash",
+                    "friendlyDmgHash24",
+                ):
+                    wv = str(wdp.get(dfield, "")).lower()
+                    nv = str(ndp.get(dfield, "")).lower()
+                    if wv != nv:
+                        div = {
+                            "tick": tick,
+                            "category": "diplomacy",
+                            "field": dfield,
+                            "wine": wv,
+                            "native": nv,
+                        }
+                        all_divergences.append(div)
+                        if first_diplomacy_div is None:
+                            first_diplomacy_div = div
+                        break
+            if tick in w_danger_by_tick and tick in n_danger_by_tick:
+                danger_ticks_compared += 1
+                wrg = w_danger_by_tick[tick]
+                nrg = n_danger_by_tick[tick]
+                for gfield in (
+                    "regionCount",
+                    "dangerHash",
+                    "deductionHash",
+                    "dangerTotalsHash",
+                    "deductionTotalsHash",
+                ):
+                    wv = wrg.get(gfield)
+                    nv = nrg.get(gfield)
+                    if isinstance(wv, str):
+                        wv = wv.lower()
+                    if isinstance(nv, str):
+                        nv = nv.lower()
+                    if wv != nv:
+                        div = {
+                            "tick": tick,
+                            "category": "danger",
+                            "field": gfield,
+                            "wine": wv,
+                            "native": nv,
+                        }
+                        all_divergences.append(div)
+                        if first_danger_div is None:
+                            first_danger_div = div
+                        break
+
     # 7b. Mission-level EVT outcomes (victory/defeat/victoryTick/defeatTick/totalExperience)
     if compare_evt and common_ticks:
         end_tick = common_ticks[-1]
@@ -3744,6 +3984,10 @@ def diff_micro_traces(
         first_inventory_div,
         first_evt_div,
         first_fow_div,
+        first_terrain_hash_div,
+        first_wizard_state_div,
+        first_diplomacy_div,
+        first_danger_div,
     ):
         if cand is not None and (first_div is None or cand["tick"] < first_div["tick"]):
             first_div = cand
@@ -3775,6 +4019,14 @@ def diff_micro_traces(
         "firstEvtDivergence": first_evt_div,
         "firstFowDivergence": first_fow_div,
         "fowTicksCompared": fow_ticks_compared,
+        "firstTerrainHashDivergence": first_terrain_hash_div,
+        "terrainHashTicksCompared": terrain_hash_ticks_compared,
+        "firstWizardStateDivergence": first_wizard_state_div,
+        "wizardStateTicksCompared": wizard_state_ticks_compared,
+        "firstDiplomacyDivergence": first_diplomacy_div,
+        "diplomacyTicksCompared": diplomacy_ticks_compared,
+        "firstDangerDivergence": first_danger_div,
+        "dangerTicksCompared": danger_ticks_compared,
         "totalDivergences": len(all_divergences),
         "sampleDivergences": all_divergences[:64],
     }
@@ -4256,6 +4508,9 @@ def run_micro_suite(
     compare_evt: bool = False,
     compare_fow: bool = False,
     require_fow_subtick_sync: bool = False,
+    compare_terrain_hash: bool = False,
+    compare_wizard_state: bool = False,
+    compare_diplomacy_danger: bool = False,
 ) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     w_dir = wine_dir or (out_dir / "wine-micro")
@@ -4324,6 +4579,9 @@ def run_micro_suite(
             compare_inventory=compare_inventory,
             compare_evt=compare_evt,
             compare_fow=compare_fow,
+            compare_terrain_hash=compare_terrain_hash,
+            compare_wizard_state=compare_wizard_state,
+            compare_diplomacy_danger=compare_diplomacy_danger,
         )
         diff["scenario"] = name
         if sc.get("mode") == "ai_parity" and sc.get("checks"):
@@ -4492,6 +4750,24 @@ def main() -> int:
                 default=False,
                 help="Also compare per-tick 3D FOW shroud/live grid hashes & per-owner visibility counts (REC_FOW_HASH)",
             )
+            sp.add_argument(
+                "--compare-terrain-hash",
+                action="store_true",
+                default=False,
+                help="Also compare per-tick 3D terrain grid checksums (REC_TERRAIN_HASH)",
+            )
+            sp.add_argument(
+                "--compare-wizard-state",
+                action="store_true",
+                default=False,
+                help="Also compare per-tick wizard spellbook/cooldown/ingredient/talisman/XP & campaign carry-over state (REC_WIZARD_STATE, REC_CAMPAIGN_STATE)",
+            )
+            sp.add_argument(
+                "--compare-diplomacy-danger",
+                action="store_true",
+                default=False,
+                help="Also compare per-tick 8x8 diplomacy matrix & regional danger checksums (REC_DIPLOMACY, REC_DANGER_HASH)",
+            )
         if name == "diff":
             sp.add_argument("--wine-dir", type=Path, required=True)
 
@@ -4570,6 +4846,9 @@ def main() -> int:
         compare_inventory=getattr(args, "compare_inventory", False),
         compare_evt=getattr(args, "compare_evt", False),
         compare_fow=getattr(args, "compare_fow", False),
+        compare_terrain_hash=getattr(args, "compare_terrain_hash", False),
+        compare_wizard_state=getattr(args, "compare_wizard_state", False),
+        compare_diplomacy_danger=getattr(args, "compare_diplomacy_danger", False),
     )
     if any(r["ticksCompared"] == 0 for r in report["scenarios"]):
         return 1
