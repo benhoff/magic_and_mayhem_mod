@@ -366,9 +366,12 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
   const std::uint32_t ckptStep = 500u;
   const bool captureCkpts =
       oracleOpts.enableSearch && oracleOpts.searchBudgetTicks > 0u && oracleOpts.searchBudgetMs > 0u;
+  const std::uint64_t effectiveTickBudget =
+      std::max<std::uint64_t>(oracleOpts.searchBudgetTicks,
+                              static_cast<std::uint64_t>(maxTicks) * 12u);
   std::uint64_t searchTicksUsed = 0u;
   auto hasSearchBudget = [&](double wallDeadlineMs) -> bool {
-    return searchTicksUsed < oracleOpts.searchBudgetTicks &&
+    return searchTicksUsed < effectiveTickBudget &&
            (wallDeadlineMs <= 0.0 || elapsedMs() < wallDeadlineMs);
   };
 
@@ -378,7 +381,8 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
                                    bool saveCheckpoints,
                                    double budgetDeadlineMs,
                                    std::uint32_t stallPruneTicks,
-                                   bool chargeTickBudget) -> ArmTrace {
+                                   bool chargeTickBudget,
+                                   double hardPhaseDeadlineMs = 0.0) -> ArmTrace {
     std::vector<BotCheckpoint> ckpts;
     std::int64_t peak = runner.evaluateScore();
     std::uint32_t lastProgressTick = runner.state().tick;
@@ -478,7 +482,12 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
           runner.state().tick >= 4000u) {
         break;
       }
-      if (chargeTickBudget && !hasSearchBudget(budgetDeadlineMs))
+      const double activeDeadlineMs =
+          (hardPhaseDeadlineMs > budgetDeadlineMs &&
+           (curOpenPortals > 0u || bestBossPct < 50u))
+              ? hardPhaseDeadlineMs
+              : budgetDeadlineMs;
+      if (chargeTickBudget && !hasSearchBudget(activeDeadlineMs))
         break;
     }
     return ArmTrace{std::move(runner), std::move(ckpts), peak, armIndex, lastProgressTick};
@@ -549,7 +558,61 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
   }
 
   const double searchStartMs = elapsedMs();
-  const double searchDeadlineMs = searchStartMs + static_cast<double>(oracleOpts.searchBudgetMs);
+  const double totalBudgetMs = static_cast<double>(oracleOpts.searchBudgetMs);
+  const double searchDeadlineMs = searchStartMs + totalBudgetMs;
+
+  // Failure-Category-Guided Arm Ordering: prioritize specialist arms matching Arm 0's
+  // observed FailureCategory so high-leverage arms (7..10) never starve behind early indices!
+  auto buildGuidedArmOrder = [&](FailureCategory cat) -> std::vector<std::size_t> {
+    std::vector<std::size_t> order;
+    order.reserve(arms.size());
+    for (std::size_t ai = 0u; ai < arms.size(); ++ai)
+      order.push_back(ai);
+    auto armPriority = [&](std::size_t ai) -> int {
+      if (ai == 0u)
+        return 100; // Arm 0 is kept last in non-parent switching unless explicitly needed
+      const auto &p = arms[ai];
+      switch (cat) {
+      case FailureCategory::BossRegenStall:
+        if (p.enableBossHoardBurst && p.enablePlayguideControlSpells) return 0;
+        if (p.enableSquadRallyBurst) return 1;
+        if (p.overlordFlyKite) return 2;
+        if (p.popSniperClearHarasser) return 3;
+        return 10 + int(ai);
+      case FailureCategory::EscortDied:
+        if (p.enableEscortTether) return 0;
+        if (p.prioritizeEscortHealing && p.enablePreAggroStaging) return 1;
+        if (p.prioritizeEscortHealing) return 2;
+        if (p.enableBossHoardBurst) return 3;
+        return 10 + int(ai);
+      case FailureCategory::NavStuck:
+      case FailureCategory::PortalUnreachable:
+        if (p.enableGoalDagPlanner && p.enableStuckCellBlacklist) return 0;
+        if (p.enablePreAggroStaging && p.enableGoalDagPlanner) return 1;
+        if (p.enableTerrainUnlockGraph && p.prioritizeSwitchesOverCombat) return 2;
+        if (p.enableStuckCellBlacklist) return 3;
+        return 10 + int(ai);
+      case FailureCategory::WizardDied:
+        if (p.enablePreAggroStaging && p.enableTacticalArtifacts) return 0;
+        if (p.enableBossHoardBurst && p.enablePlayguideControlSpells) return 1;
+        if (p.overlordFlyKite) return 2;
+        if (p.preferFarthestSafePoP) return 3;
+        return 10 + int(ai);
+      case FailureCategory::ManaStarved:
+        if (p.enableBossHoardBurst) return 0;
+        if (p.popSniperClearHarasser) return 1;
+        if (p.preferFarthestSafePoP) return 2;
+        return 10 + int(ai);
+      default:
+        return int(ai);
+      }
+    };
+    std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+      return armPriority(a) < armPriority(b);
+    });
+    return order;
+  };
+  const auto guidedOrder = buildGuidedArmOrder(bestResult.failureCategory);
 
   // Select up to 3 distinct branch points from a failed/stalled trace:
   //   1) Near lookback (-350..-700t) for acute tactical recovery
@@ -615,13 +678,15 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
   // Milestone-Switched Beam Backtracking: tries multi-offset + milestone checkpoints
   // and allows switching to ANY orthogonal arm (including Arm 0 from non-Arm-0 parents).
   auto tryMilestoneBeamBacktrack = [&](const ArmTrace &parentTrace,
-                                       int maxDepth) -> std::optional<BotRunner> {
+                                       int maxDepth,
+                                       double phaseDeadlineMs) -> std::optional<BotRunner> {
     const auto branchCks = pickBranchCheckpoints(parentTrace);
     const std::uint32_t refTick = parentTrace.runner.state().tick;
     const bool parentDefeat = parentTrace.runner.isDefeat();
+    const double effDeadline = std::min(searchDeadlineMs, phaseDeadlineMs);
 
     for (const BotCheckpoint *ck : branchCks) {
-      if (!hasSearchBudget(searchDeadlineMs))
+      if (!hasSearchBudget(effDeadline))
         break;
       const std::uint32_t horizon =
           parentDefeat ? std::min<std::uint32_t>(maxTicks, refTick + 2400u)
@@ -629,7 +694,9 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
       std::optional<ArmTrace> bestBranch;
       std::int64_t bestBranchRank = INT64_MIN;
 
-      for (std::size_t ai = 0u; ai < arms.size() && hasSearchBudget(searchDeadlineMs); ++ai) {
+      for (std::size_t ai : guidedOrder) {
+        if (!hasSearchBudget(effDeadline))
+          break;
         if (ai == parentTrace.armIndex)
           continue; // Don't re-run the identical policy from the same checkpoint
         ++branchesExplored;
@@ -638,7 +705,7 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
             ai,
             horizon,
             /*saveCheckpoints=*/true,
-            searchDeadlineMs,
+            effDeadline,
             /*stallPruneTicks=*/1800u,
             /*chargeTickBudget=*/true);
         if (br.runner.isVictory())
@@ -664,7 +731,7 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
         }
       }
 
-      if (!bestBranch || !hasSearchBudget(searchDeadlineMs))
+      if (!bestBranch || !hasSearchBudget(effDeadline))
         continue;
 
       // Extend the winning beam branch to maxTicks; if it fails later and maxDepth > 1,
@@ -675,19 +742,21 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
             bestBranch->armIndex,
             maxTicks,
             /*saveCheckpoints=*/true,
-            searchDeadlineMs,
+            effDeadline,
             /*stallPruneTicks=*/2400u,
             /*chargeTickBudget=*/true);
         if (extended.runner.isVictory())
           return std::move(extended.runner);
         recordBest(extended);
-        if (maxDepth > 1 && hasSearchBudget(searchDeadlineMs) &&
+        if (maxDepth > 1 && hasSearchBudget(effDeadline) &&
             !extended.checkpoints.empty()) {
           // Single-level deeper switch from extended trace's latest near/milestone point
           const auto subCks = pickBranchCheckpoints(extended);
           if (!subCks.empty()) {
             const BotCheckpoint *subCk = subCks.front();
-            for (std::size_t ai = 0u; ai < arms.size() && hasSearchBudget(searchDeadlineMs); ++ai) {
+            for (std::size_t ai : guidedOrder) {
+              if (!hasSearchBudget(effDeadline))
+                break;
               if (ai == extended.armIndex)
                 continue;
               ++branchesExplored;
@@ -696,7 +765,7 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
                   ai,
                   maxTicks,
                   /*saveCheckpoints=*/false,
-                  searchDeadlineMs,
+                  effDeadline,
                   /*stallPruneTicks=*/2200u,
                   /*chargeTickBudget=*/true);
               if (br2.runner.isVictory())
@@ -710,20 +779,39 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
     return std::nullopt;
   };
 
-  // Phase 1 (Deterministic diverse-arm sweep from t=0 with composite stagnation pruning):
-  // Retains BOTH defeat AND stalled traces so Phase 2 can branch from any high-progress rollout!
-  for (std::size_t ai = 1u; ai < arms.size() && hasSearchBudget(searchDeadlineMs); ++ai) {
-    if (ai == skippedHintArmIdx)
+  // Phase 1a (Fast Arm 0 Milestone-Beam Backtrack — up to 35% of search budget):
+  // Immediately rescues high-progress Arm 0 traces (e.g. boss already killed, late escort/wizard death)
+  // in a few seconds instead of burning the entire budget re-simulating from t=0!
+  const double phase1aDeadlineMs = searchStartMs + totalBudgetMs * 0.35;
+  if (baseTraceOpt && hasSearchBudget(phase1aDeadlineMs)) {
+    if (auto won = tryMilestoneBeamBacktrack(*baseTraceOpt, /*maxDepth=*/2, phase1aDeadlineMs))
+      return finalizeWinner(*won);
+  }
+
+  // Phase 1b (Failure-Category-Guided Diverse-Arm Sweep from t=0 — up to 85% of total budget):
+  // Uses a fair per-arm wall-clock slice so every high-priority specialist arm (including
+  // Arms 7..10) gets evaluated instead of starving behind 2–3 slow arms!
+  const double phase1bDeadlineMs = searchStartMs + totalBudgetMs * 0.85;
+  const std::size_t nonZeroArms = arms.size() > 1u ? (arms.size() - 1u) : 1u;
+  const double phase1bRemainingMs = std::max(0.0, phase1bDeadlineMs - elapsedMs());
+  const double perArmSliceMs =
+      std::max(26000.0, phase1bRemainingMs / static_cast<double>(std::min<std::size_t>(nonZeroArms, 5u)));
+  for (std::size_t ai : guidedOrder) {
+    if (ai == 0u || ai == skippedHintArmIdx)
       continue;
+    if (!hasSearchBudget(phase1bDeadlineMs))
+      break;
     ++branchesExplored;
+    const double armDeadlineMs = std::min(phase1bDeadlineMs, elapsedMs() + perArmSliceMs);
     auto trace = runArmWithCheckpoints(
         BotRunner::create(ctx, arms[ai], recordTape, /*verbose=*/false),
         ai,
         maxTicks,
         /*saveCheckpoints=*/true,
-        searchDeadlineMs,
-        /*stallPruneTicks=*/3200u,
-        /*chargeTickBudget=*/true);
+        armDeadlineMs,
+        /*stallPruneTicks=*/2800u,
+        /*chargeTickBudget=*/true,
+        phase1bDeadlineMs);
     if (trace.runner.isVictory())
       return finalizeWinner(trace.runner);
     recordBest(trace);
@@ -731,13 +819,7 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
       phase1Traces.push_back(std::move(trace));
   }
 
-  // Phase 2 (Milestone-Switched Beam Backtracking):
-  // First branch from Arm 0's trace (defeat OR stall), then from the top-ranked Phase 1 traces.
-  if (baseTraceOpt && hasSearchBudget(searchDeadlineMs)) {
-    if (auto won = tryMilestoneBeamBacktrack(*baseTraceOpt, /*maxDepth=*/2))
-      return finalizeWinner(*won);
-  }
-
+  // Phase 2 (Milestone-Switched Beam Backtracking on top-ranked Phase 1b traces — remaining budget):
   std::vector<std::size_t> traceOrder(phase1Traces.size());
   for (std::size_t i = 0u; i < traceOrder.size(); ++i)
     traceOrder[i] = i;
@@ -754,7 +836,7 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
     if (!hasSearchBudget(searchDeadlineMs) || exploredParents >= 3u)
       break;
     ++exploredParents;
-    if (auto won = tryMilestoneBeamBacktrack(phase1Traces[idx], /*maxDepth=*/1))
+    if (auto won = tryMilestoneBeamBacktrack(phase1Traces[idx], /*maxDepth=*/1, searchDeadlineMs))
       return finalizeWinner(*won);
   }
 

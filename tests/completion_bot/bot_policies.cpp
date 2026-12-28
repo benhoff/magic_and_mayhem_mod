@@ -190,6 +190,8 @@ std::vector<BotPolicy> makeSearchArms(const BotPolicy &base) {
       p.enableTerrainUnlockGraph = true;
       p.enableStaticTerrainBfsFallback = true;
       p.enableRoofAwareFlight = true;
+      p.popSniperClearHarasser = true;
+      p.breakPoPBlockerDeadlock = true;
       p.escortCureManaReserve = 60u;
       p.prioritizeEscortHealing = true;
       p.skipImmuneBossCasts = true;
@@ -212,6 +214,8 @@ std::vector<BotPolicy> makeSearchArms(const BotPolicy &base) {
       p.enableTerrainUnlockGraph = true;
       p.enableStaticTerrainBfsFallback = true;
       p.enableRoofAwareFlight = true;
+      p.popSniperClearHarasser = true;
+      p.breakPoPBlockerDeadlock = true;
       p.escortCureManaReserve = 55u;
       p.prioritizeEscortHealing = true;
       p.skipImmuneBossCasts = true;

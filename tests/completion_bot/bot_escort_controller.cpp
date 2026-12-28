@@ -88,7 +88,8 @@ EscortStatus assessEscortStatus(const enc::CampaignMissionSession &session,
     const int dWiz = chebDistXY(wizPos, ea.ai.position, dims);
     const bool underThreat = (out.escortThreatSlot != UINT32_MAX && out.escortThreatDist <= 9);
     const bool injured = (out.urgentAllyHpPct < 82u);
-    if (underThreat || injured || (dWiz >= 11 && dWiz <= 36)) {
+    const bool escortingOpenPortal = (!session.portals().empty() && dWiz >= 11 && dWiz <= 36);
+    if (underThreat || injured || escortingOpenPortal) {
       if (auto stand = findLegalStandNearCell(session, 0u, ea.ai.position, 4, false, 1)) {
         out.shouldTetherToEscort = true;
         out.tetherCell = *stand;

@@ -2103,7 +2103,14 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
         }
         return false;
       }();
+      const bool saveManaForElevatedPoPFlight =
+          (policy_.enableBossHoardBurst && rechargingMana && spellLearned(84u) &&
+           cm < spellCost(84u) && loaded.profile.mps && !loaded.profile.mps->powerPoints.empty() &&
+           std::all_of(loaded.profile.mps->powerPoints.begin(),
+                       loaded.profile.mps->powerPoints.end(),
+                       [&](const cs::model::Cell &pp) { return pp.z >= wizPos.z + 2; }));
       const bool urgentDistantAllyNeedsLastMana =
+          saveManaForElevatedPoPFlight ||
           (maxManaFn() > 600u && urgentAllyToHeal != UINT32_MAX &&
            cm < spellCost(41u) + spellCost(1u) &&
            (!standingOnAnyPoPForSummon || !allKeysAbove45));
@@ -4079,6 +4086,8 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
       // Cornelius oscillating between 103..131 mp while spending Cure every 1000 ticks).
       rechargingMana = false;
     } else if (rechargingMana && !savCommanderSiege && !zeroManaEmergency && !fightingOverlordBoss &&
+               !(policy_.enableBossHoardBurst && hoardBurstPlan.hoardMana &&
+                 curMana > rechargePoPStartMana + 4u) &&
                policy_.maxRechargeTicks > 0u && tick >= rechargeStartTick + policy_.maxRechargeTicks &&
                curMana >= std::min<unsigned>(effectiveRechargeHigh,
                                              std::max<unsigned>(140u, maxMana * 34u / 100u))) {
@@ -4148,8 +4157,23 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
         }
       }
     }
+    const bool dungeonRescueNeedsMana =
+        ((policy_.prioritizeEscortHealing || policy_.enableEscortTether) &&
+         !fromSav && !keyCharacterSlots.empty() && curMana < 140u &&
+         goalKind == GoalKind::moveCell && wizPos.z >= 5 && goalCell.z <= 3);
+    if (dungeonRescueNeedsMana && !rechargingMana) {
+      rechargingMana = true;
+      rechargeStartTick = tick;
+      rechargePoPIdx = UINT32_MAX;
+      rechargePoPWalkTicks = 0u;
+      rechargePoPChargeTicks = 0u;
+      rechargePoPStartMana = curMana;
+      rechargePoPStartHp = wiz.ai.health;
+      rechargePoPStartCasts = state_.castsIssued;
+      bestRechargePoPDist = INT32_MAX;
+    }
     const bool escortingAllyToOpenPortal =
-        (exitGateRequiresAllyExit && curMana >= 10u);
+        (exitGateRequiresAllyExit && curMana >= 10u && !dungeonRescueNeedsMana);
     const bool closeHostileWizardDuel =
         (goalKind == GoalKind::killActor && goalActorSlot < c.world.creatures.size() &&
          c.world.creatures[goalActorSlot].ai.type == 0u && curMana >= 120u &&
@@ -4181,6 +4205,7 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
         savUrgentAllySave ||
         (!savCommanderSiege && !holdPoPForFarAllyHeal && !portalNeedsFlightMana &&
          !moveCellNeedsVerticalMana && !moveCellLowManaWithKeyAllies &&
+         !dungeonRescueNeedsMana &&
          !openPortalNeedsManaHold && !celticSoloRetreat &&
         ((goalKind == GoalKind::portal && (curMana >= 35u || stagnantMoveTicks < 20u)) ||
          (goalKind == GoalKind::interactDoor) || (goalKind == GoalKind::dropArtifact) ||
@@ -4286,8 +4311,9 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
       // preserving escortCureManaReserve (fixes Greek_R8, Greek_R10, & Medieval_R14!).
       if (policy_.popSniperClearHarasser && !isTutorial && !needUrgentSelfCure &&
           nearestHostile != UINT32_MAX &&
-          (nearestHostileDist <= 4 ||
-           (nearestHostileDist <= 8 && wiz.ai.health * 100u < wiz.ai.maximumHealth * 80u)) &&
+          (nearestHostileDist <= (policy_.enableBossHoardBurst && curMana < 90u ? 3 : 4) ||
+           (nearestHostileDist <= (policy_.enableBossHoardBurst && curMana < 90u ? 4 : 8) &&
+            wiz.ai.health * 100u < wiz.ai.maximumHealth * 80u)) &&
           nearestHostile < c.world.creatures.size() &&
           c.world.creatures[nearestHostile].ai.type != 0u &&
           c.world.creatures[nearestHostile].ai.maximumHealth < 450u &&
@@ -4572,17 +4598,21 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
           }
         }
       }
+      const bool preferSafePoPOverFarSprites =
+          (policy_.enableBossHoardBurst || policy_.enablePlayguideControlSpells);
       int bestSpriteDist = (standingOnCurrentPoP ||
                             savCommanderSiege ||
                             (fightingOverlordBoss && nearestHostileDist <= 10) ||
                             (nearestHostileDist <= 4) ||
                             (curMana < 25u && anyKeyAllyHurtOrPoisoned))
                                ? 0 // Never walk off an active PoP, chase sprites during commander siege, or delay ally Cure!
-                               : (fromSav
-                                      ? 45
-                                      : ((curMana < 10u && nearestSafePoPDist < 26)
-                                             ? std::min(16, nearestSafePoPDist)
-                                             : 60)); // Grab nearby untouched Mana Sprites before grinding slow PoPs!
+                               : (preferSafePoPOverFarSprites && nearestSafePoPDist < 60
+                                      ? std::min(16, nearestSafePoPDist)
+                                      : (fromSav
+                                             ? 45
+                                             : ((curMana < 10u && nearestSafePoPDist < 26)
+                                                    ? std::min(16, nearestSafePoPDist)
+                                                    : 60))); // Grab nearby untouched Mana Sprites before grinding slow PoPs!
       std::size_t bestSpriteIdx = SIZE_MAX;
       for (std::size_t wi = 0; wi < c.native.worldObjects.size(); ++wi) {
         if (blacklistedSprites.count(wi))
@@ -4617,7 +4647,8 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
             (std::abs(wizPos.z - spObj.position.z) >= 4 && rechargeSpriteWalkTicks >= 40u);
         const bool stalledOnSprite =
             (stagnantMoveTicks >= 24u && rechargeSpriteWalkTicks >= 24u);
-        if (stalledOnSprite || rechargeSpriteWalkTicks >= 400u || cliffSpriteUnreachable) {
+        const std::uint32_t maxSpriteWalk = preferSafePoPOverFarSprites ? 120u : 400u;
+        if (stalledOnSprite || rechargeSpriteWalkTicks >= maxSpriteWalk || cliffSpriteUnreachable) {
           blacklistedSprites.insert(bestSpriteIdx);
           rechargeSpriteIdx = UINT32_MAX;
           rechargeSpriteWalkTicks = 0u;
@@ -4833,13 +4864,17 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
               rechargePoPWalkTicks = 600u;
             } else if (wiz.ai.behavior == 6) {
               // Webbed / tangled in place — never blacklist a PoP while immobilized!
-            } else if (fromSav &&
+            } else if ((fromSav ||
+                        ((policy_.popSniperClearHarasser || policy_.enableBossHoardBurst) &&
+                         bestPoPDist <= 1)) &&
                        (state_.castsIssued != rechargePoPStartCasts ||
-                        (savCommanderSiege && (wiz.ai.flying != 0u || wiz.flag104 != 0u) &&
+                        (fromSav && savCommanderSiege && (wiz.ai.flying != 0u || wiz.flag104 != 0u) &&
                          popHolderSummonCount >= 1u && curMana >= 65u))) {
-              // Casting summons/Cure or hovering safely on Ornithopter with passive PoP holders!
+              // Casting summons/Cure/sniper shots while standing on a PoP: don't falsely blacklist!
               rechargePoPStartCasts = state_.castsIssued;
+              rechargePoPStartMana = curMana;
               rechargePoPWalkTicks = 0u;
+              rechargePoPChargeTicks = 0u;
             } else if (bestPoPDist < bestRechargePoPDist) {
               bestRechargePoPDist = bestPoPDist;
               rechargePoPWalkTicks = 0u;
@@ -4912,6 +4947,77 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
       } else {
         rechargingMana = false;
       }
+      }
+    }
+
+    // Universal Anti-Melee-Pin Unstick (strictly opt-in via policy flags; Arm 0 pure):
+    // Prevents Cornelius from standing body-blocked at d<=2 for 1500+ ticks by a single
+    // Basilisk/Vampire/Wraith/Griffon while marching to a distant boss or contested PoP!
+    if ((policy_.enableStuckCellBlacklist || policy_.enablePlayguideControlSpells ||
+         policy_.popSniperClearHarasser) &&
+        !isTutorial && nearestHostile != UINT32_MAX && nearestHostileDist <= 2 &&
+        stagnantMoveTicks >= 24u && !wiz.ai.flying && wiz.flag104 == 0u &&
+        nearestHostile < c.world.creatures.size() &&
+        c.world.creatures[nearestHostile].ai.maximumHealth < 5000u) {
+      const auto &pinHostile = c.world.creatures[nearestHostile];
+      const unsigned pinGen =
+          nearestHostile < c.generations.size() ? c.generations[nearestHostile] : 1u;
+      const game::Handle pinHandle{nearestHostile, pinGen};
+      const int pinDz = std::abs(wizPos.z - pinHostile.ai.position.z);
+
+      // 1) Redirect nearby combat summons to peel the pinner immediately
+      if (tick % 16u == 0u) {
+        for (unsigned s : combatSummons) {
+          if (s < c.world.creatures.size() && isLiving(c.world.creatures[s]) &&
+              chebDistXY(wizPos, c.world.creatures[s].ai.position, dims) <= 14) {
+            (void)tryTarget(s, nearestHostile);
+          }
+        }
+      }
+      // 2) Blast the pinning creature immediately (6-mp Fireball 1-shots 21-HP Basilisks!)
+      if (!needUrgentSelfCure && tick >= lastCombatCastTick + 8u &&
+          curMana >= spellCost(71u)) {
+        bool pinCastOk = false;
+        if (pinHostile.protection8c9 > 0u && spellLearned(72u) &&
+            curMana >= spellCost(72u) + 10u) {
+          pinCastOk = tryCast(72u, pinHandle, std::nullopt);
+        } else if (pinDz <= 2 && pinHostile.ai.health > 75u && spellLearned(89u) &&
+                   curMana >= spellCost(89u) + 15u &&
+                   wiz.ai.health * 100u >= wiz.ai.maximumHealth * 70u) {
+          pinCastOk = tryCast(89u, pinHandle, std::nullopt);
+        } else if (pinDz <= 2 && spellLearned(71u)) {
+          pinCastOk = tryCast(71u, pinHandle, std::nullopt);
+        }
+        if (pinCastOk)
+          lastCombatCastTick = tick;
+      }
+      // 3) If STILL pinned after 64 stagnant ticks: blacklist contested PoP + Fly/Teleport out!
+      if (stagnantMoveTicks >= 64u) {
+        if (goalKind == GoalKind::rechargePoP && rechargePoPIdx != UINT32_MAX &&
+            loaded.profile.mps && rechargePoPIdx < loaded.profile.mps->powerPoints.size()) {
+          blacklistedPoPs.insert(rechargePoPIdx);
+          rechargePoPIdx = UINT32_MAX;
+          rechargePoPWalkTicks = 0u;
+          rechargePoPChargeTicks = 0u;
+        }
+        if (spellLearned(84u) && curMana >= spellCost(84u) && wiz.mode == 0 &&
+            (lastOrnithopterTick == 0u || tick >= lastOrnithopterTick + 90u) &&
+            (!policy_.enableRoofAwareFlight || hasOpenSkyAbove(session, wizPos, 4))) {
+          if (tryCast(84u, playerHandle(), std::nullopt))
+            lastOrnithopterTick = tick;
+        } else if (spellLearned(55u) && curMana >= spellCost(55u) &&
+                   (lastTeleportTick == 0u || tick >= lastTeleportTick + 120u)) {
+          int dx = wizPos.x - pinHostile.ai.position.x;
+          int dy = wizPos.y - pinHostile.ai.position.y;
+          if (dx == 0 && dy == 0)
+            dx = 1;
+          const int tx = std::clamp(wizPos.x + dx * 6, 2, dims.x - 3);
+          const int ty = std::clamp(wizPos.y + dy * 6, 2, dims.y - 3);
+          if (auto tpCell = findLegalStandNearCell(session, 0u, {tx, ty, wizPos.z}, 5, false, 1)) {
+            if (tryCast(55u, std::nullopt, game::Point{tpCell->x, tpCell->y, tpCell->z}))
+              lastTeleportTick = tick;
+          }
+        }
       }
     }
 
