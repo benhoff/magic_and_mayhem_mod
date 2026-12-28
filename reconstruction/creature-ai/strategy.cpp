@@ -67,6 +67,7 @@ void strategicCreatureWork(AutonomousCreature &a, CreatureExecution &e,
   }
   const AutonomousCreature *nearest = nullptr;
   int best = 0;
+  unsigned bestOrder = 0u;
   for (const auto &b : w.creatures) {
     if (!b.ai.active || !b.ai.health || b.ai.slot == a.ai.slot ||
         a.ai.owner < 0 || a.ai.owner >= 8 || b.ai.owner < 0 ||
@@ -75,9 +76,14 @@ void strategicCreatureWork(AutonomousCreature &a, CreatureExecution &e,
         !b.ai.visible[unsigned(a.ai.owner)])
       continue;
     int distance = creatureDistance(a.ai.position, b.ai.position, w.dimensions);
-    if ((!nearest || distance < best) && s.admit(a, b)) {
+    const unsigned orderKey =
+        env.phaseSlotIndex ? env.phaseSlotIndex(b.ai.slot) : b.ai.slot;
+    if ((!nearest || distance < best ||
+         (distance == best && orderKey < bestOrder)) &&
+        s.admit(a, b)) {
       nearest = &b;
       best = distance;
+      bestOrder = orderKey;
     }
   }
   if (nearest) {

@@ -15,6 +15,8 @@ struct RandomState {
 };
 RandomState seedRandom(std::uint32_t);
 std::uint32_t nextRandom(RandomState &);
+using RandomDrawHook = void (*)(const RandomState *, std::uint32_t);
+void setRandomDrawHook(RandomDrawHook hook);
 struct MeleeInputs {
   std::int32_t base = 18, power = 0, height = 0, heightBonus = 0,
                responseModifier = 0, rankBonus = 0, stunThreshold = 9,

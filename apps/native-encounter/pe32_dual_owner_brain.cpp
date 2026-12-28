@@ -967,7 +967,8 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
 
   auto &brainRng = c.native.ownerSources->storage.sources.random;
   const unsigned tick = c.native.tick;
-  const bool bootstrap = c.native.wizards->pe32Brain1Bootstrap;
+  const bool bootstrap =
+      c.native.wizards->pe32Brain1Bootstrap && !continuousSavSegment;
   // Exact Chaos.exe 0x0046b598..0x0046b5ea:
   //   bootstrap (tick 1 / post-LoadGame): 0x7fffffff (capped to 1000000 for ownerCountAllocation)
   //   steady-state: AI_timelimit / 2 = 15 (split to 7 plan / 7 exec by ownerCountAllocation)

@@ -32,6 +32,10 @@ public:
     // false: live-renderer stampImmediateFowReveal (preserves reveal across 2-tick dynLights).
     bool strictPe32ImmediateReveal = false;
     const std::vector<render::Pe32DynamicLightSource> *dynamicLights = nullptr;
+    // Slots deployed in Phase 24 (EventManager::Update, AFTER Phase 23 UpdateFow):
+    // excluded from the current tick's Phase 23 probes, with 0x004f2dd0 force-refresh
+    // deferred until after stepTick so it runs on tick t+1.
+    const std::vector<unsigned> *postFowDeployedSlots = nullptr;
   };
 
   struct StepResult {
@@ -205,7 +209,17 @@ public:
       std::size_t *consumedStamps = nullptr) {
     StepResult out{};
     std::vector<command_session::model::Cell> hermesImmediateReveals;
-    std::vector<bool> skipNewlySpawnedHermes(c.world.creatures.size(), false);
+    std::vector<bool> skipProbeThisTick(c.world.creatures.size(), false);
+    bool deferForceRefreshAfterTick = false;
+    auto isPostFowDeployed = [&](std::size_t slot) -> bool {
+      if (!opts.postFowDeployedSlots)
+        return false;
+      for (unsigned ds : *opts.postFowDeployedSlots) {
+        if (std::size_t(ds) == slot)
+          return true;
+      }
+      return false;
+    };
 
     if (opts.detectSpawnsAndTeleports) {
       const int effectiveOwner = opts.spectatorPostDeath ? -1 : opts.localOwner;
@@ -247,11 +261,20 @@ public:
             // 0x0051ec40) does NOT call 0x004f2dd0; it enters UpdateFow naturally on its
             // next round-robin sub-tick.
             if (cr.ai.type == 27u) {
-              skipNewlySpawnedHermes[s] = true;
+              skipProbeThisTick[s] = true;
               hermesImmediateReveals.push_back(cr.ai.position);
             } else if (!prevAnyAlive_[s]) {
-              grid.requestForceRefresh();
-              out.triggeredForceRefresh = true;
+              if (isPostFowDeployed(s)) {
+                // Exact Chaos.exe Phase 24 EventManager::Update deployment:
+                // Creature::Spawn calls 0x004f2dd0 AFTER Phase 23 UpdateFow has
+                // already run on tick t, so the unit is absent from tick t's FOW
+                // probes and its force-refresh executes on tick t+1.
+                skipProbeThisTick[s] = true;
+                deferForceRefreshAfterTick = true;
+              } else {
+                grid.requestForceRefresh();
+                out.triggeredForceRefresh = true;
+              }
             }
           } else if (nowAlive && prevProbesAlive_[s] && cr.ai.type == 27u) {
             // Dialogue EVT relocation/teleport of Hermes (species 27) stamps an
@@ -287,7 +310,7 @@ public:
     if (grid.fowSubTick() == 0 || grid.forceRefreshPending())
       out.startedFullCycle = true;
 
-    const auto probes = buildProbes(c, &skipNewlySpawnedHermes);
+    const auto probes = buildProbes(c, &skipProbeThisTick);
     render::Pe32VisionRelations rel;
     if (opts.spectatorPostDeath) {
       rel.localPlayer = -1;
@@ -302,6 +325,9 @@ public:
 
     static const std::vector<render::Pe32DynamicLightSource> kEmptyLights{};
     out.report = grid.stepTick(probes, rel, opts.dynamicLights ? *opts.dynamicLights : kEmptyLights);
+    if (deferForceRefreshAfterTick) {
+      grid.requestForceRefresh();
+    }
 
     bool hadExplicitIllum = false;
     if (stamps && consumedStamps) {

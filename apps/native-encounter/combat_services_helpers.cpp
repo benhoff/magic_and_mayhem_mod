@@ -829,6 +829,15 @@ void Combat::runStrategicCreatureWork(m::AutonomousCreature &a) {
     env.regions.push_back(nr.position);
   env.regionCapacity = std::int32_t(env.regions.size());
   env.waterline = p->native.environment.waterline;
+  if (!c.native.pe32PhaseSlots.empty()) {
+    env.phaseSlotIndex = [this](unsigned slot) -> unsigned {
+      if (slot < c.native.pe32PhaseSlots.size() &&
+          c.native.pe32PhaseSlots[slot] != UINT32_MAX) {
+        return c.native.pe32PhaseSlots[slot];
+      }
+      return slot;
+    };
+  }
 
   // GAP-512B-57 (0x005239d5): populate blocked columns from Places of Power (0x6c5c84).
   if (c.native.wizards && !c.native.wizards->strategic.powerPoints.empty()) {

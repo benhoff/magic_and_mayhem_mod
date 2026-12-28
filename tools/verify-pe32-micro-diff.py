@@ -2625,7 +2625,7 @@ def _actors_by_key(creatures: list[dict]) -> dict[tuple[int, int, int], dict]:
         grouped.setdefault(k, []).append(cr)
     out: dict[tuple[int, int, int], dict] = {}
     for (owner, sp), lst in grouped.items():
-        lst.sort(key=lambda x: int(x.get("slot", 0)))
+        lst.sort(key=lambda x: int(x.get("pe32Slot", x.get("slot", 0))))
         for idx, cr in enumerate(lst):
             out[(owner, sp, idx)] = cr
     return out

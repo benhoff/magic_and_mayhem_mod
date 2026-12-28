@@ -199,6 +199,7 @@ struct StrategyEnvironment {
   std::vector<StrategicScenario> scenarios;
   std::int32_t regionCapacity = 0, waterline = 0;
   std::function<std::optional<unsigned>(const StrategicScenario &)> scenarioActor;
+  std::function<unsigned(unsigned)> phaseSlotIndex;
 };
 struct StrategyServices {
   std::function<std::uint32_t()> random;

@@ -620,7 +620,11 @@ void restoreSavedCreatureStatuses(cs::Continuation &c, unsigned chosenSlot,
         sc.mrRecoveryDeadline8e1 != 0u ? sc.mrRecoveryDeadline8e1 : sc.powerDeadline80;
     maint.timer94 = restoreSignedBuff(sc.bloodLust94);
     maint.timer660 = sc.timer660;
-    maint.lifespan = sc.lifespan98;
+    // Exact Chaos.exe Creature::UpdateStatusAndTimers:
+    //   esi+0x98 (lifespan98) -> random98 (0x00509eb3..0x00509ec9 per-tick R250 draw on raised units)
+    //   esi+0xcff (printFxWordCff) -> Illusion lifespan (0x0050a198, decremented by -5/tick)
+    maint.random98 = static_cast<unsigned>(sc.lifespan98);
+    maint.lifespan = sc.printFxWordCff;
     maint.suspension = sc.suspensionDdf;
     maint.flight110 = std::min(sc.earthbind110, 65535u);
     // Exact Chaos.exe Creature+0x114 is boolean 1 when infected; Native uses 2u
@@ -3929,6 +3933,8 @@ void CampaignMissionSession::restoreSavedDoorStates(
     if (changed) {
       ++c.native.cellEpoch;
       c.native.geometryCache.reset();
+    }
+    if (c.native.wizards) {
       // Exact Chaos.exe LoadGame (0x0046a4b9 -> 0x0046b598): set the one-shot
       // Brain 1 bootstrap flag [edi+0x100b0] = 1 so the first post-load tick runs
       // with unlimited (0x7fffffff) planning budget across all ready AI wizards.
@@ -3936,7 +3942,7 @@ void CampaignMissionSession::restoreSavedDoorStates(
     }
     cs::updateNativeWorldPlannerSources(c);
     if (profile_.pe32DualOwnerBrain)
-      profile_.pe32DualOwnerBrain->resetFromContinuation(c, true);
+      profile_.pe32DualOwnerBrain->reset();
   });
 
   // Restore exact PE32 Map+0x7dc persistent 3D explored FOW shroud grid
@@ -4767,7 +4773,7 @@ CampaignMissionSession::applyOriginalSavedWorld(
     }
     cs::updateNativeWorldPlannerSources(c);
     if (profile_.pe32DualOwnerBrain)
-      profile_.pe32DualOwnerBrain->resetFromContinuation(c, true);
+      profile_.pe32DualOwnerBrain->reset();
   });
 
   if (!newBindings.empty()) {

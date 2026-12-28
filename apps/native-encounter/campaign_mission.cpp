@@ -1758,6 +1758,7 @@ void CampaignMissionSession::advancePreStepAutoDismissDialogues() {
 
 MissionStepReport CampaignMissionSession::step(game::TickInput input) {
   MissionStepReport report;
+  lastStepPostFowDeployedSlots_.clear();
   if (pausedForDialogue()) {
     if (!preStepAutoDismissActions_.empty()) {
       report.scenarioActions.insert(report.scenarioActions.end(),

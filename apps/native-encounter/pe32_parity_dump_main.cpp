@@ -194,7 +194,8 @@ void writeCreatureSnapshotJson(std::ostream &os,
                                const enc::CampaignMissionSession &mission,
                                const cs::Continuation &c,
                                const enc::Profile &profile,
-                               unsigned slot) {
+                               unsigned slot,
+                               const std::map<unsigned, unsigned> *liveNativeToPe32 = nullptr) {
   const auto &a = c.world.creatures[slot];
   const bool isWiz = cs::model::isWizardKind(a.ai.kind);
   std::uint32_t manaFp8 = 0u;
@@ -255,7 +256,16 @@ void writeCreatureSnapshotJson(std::ostream &os,
       }
     }
   }
+  unsigned pe32SlotOut = slot;
+  if (liveNativeToPe32) {
+    if (const auto it = liveNativeToPe32->find(slot); it != liveNativeToPe32->end())
+      pe32SlotOut = it->second;
+  } else if (slot < c.native.pe32PhaseSlots.size() &&
+             c.native.pe32PhaseSlots[slot] != UINT32_MAX) {
+    pe32SlotOut = c.native.pe32PhaseSlots[slot];
+  }
   os << "{\"slot\":" << slot
+     << ",\"pe32Slot\":" << pe32SlotOut
      << ",\"species\":" << a.ai.type
      << ",\"pe32Species\":" << pe32Species
      << ",\"owner\":" << a.ai.owner
@@ -712,6 +722,25 @@ struct PrngDrawRecord {
   std::uint32_t value = 0;
 };
 
+struct StepBrainHookGuard {
+  static inline const mnm::reconstruction::combat::RandomState *target = nullptr;
+  static inline std::vector<std::uint32_t> draws;
+  static void onDraw(const mnm::reconstruction::combat::RandomState *s, std::uint32_t v) {
+    if (s == target)
+      draws.push_back(v);
+  }
+  explicit StepBrainHookGuard(const mnm::reconstruction::combat::RandomState *tPtr) {
+    draws.clear();
+    target = tPtr;
+    if (target)
+      mnm::reconstruction::combat::setRandomDrawHook(&onDraw);
+  }
+  ~StepBrainHookGuard() {
+    mnm::reconstruction::combat::setRandomDrawHook(nullptr);
+    target = nullptr;
+  }
+};
+
 void extractR250Draws(unsigned tick,
                       const char *streamName,
                       const mnm::reconstruction::combat::RandomState &before,
@@ -907,6 +936,7 @@ int runMicroDiff(const fs::path &install,
     loaded.profile.pe32DualOwnerBrain =
         std::make_shared<enc::Pe32DualOwnerBrain>();
     loaded.profile.pe32DualOwnerBrain->traceEnabled = pe32OwnerBrainTrace;
+    loaded.profile.pe32DualOwnerBrain->continuousSavSegment = savContinuousCommands;
   }
   if (loaded.profile.pe32StatusTick.mrRecoveryDelay >
       mnm::game::simulation::kPe32MrRecoveryDelayMax) {
@@ -1249,7 +1279,8 @@ int runMicroDiff(const fs::path &install,
         continue;
       if (!firstCr) ticksJson << ",";
       firstCr = false;
-      writeCreatureSnapshotJson(ticksJson, mission, snapC, mission.profile(), slot);
+      writeCreatureSnapshotJson(ticksJson, mission, snapC, mission.profile(), slot,
+                                &liveNativeToPe32);
     }
     ticksJson << "]}";
   };
@@ -1317,6 +1348,7 @@ int runMicroDiff(const fs::path &install,
     opts.detectSpawnsAndTeleports = detectSpawns;
     opts.suppressHermesFallback = suppressHermesFallback;
     opts.strictPe32ImmediateReveal = true;
+    opts.postFowDeployedSlots = &mission.lastStepPostFowDeployedSlots();
     const auto res = fowDriver.step(
         *fowGrid, snapC, opts,
         &mission.illuminationStamps(), &mission.illuminationStampPreFow(),
@@ -2498,7 +2530,19 @@ int runMicroDiff(const fs::path &install,
                                  : (hasOwnerPlanner ? mission.continuation().native.ownerPlanner->random
                                                     : mnm::reconstruction::combat::RandomState{});
 
-    const auto stepRep = mission.step();
+    // Capture every Brain PRNG draw directly via RandomDrawHook so bootstrap ticks
+    // with >= 250 draws never wrap modulo 250 in extractR250Draws.
+    const mnm::reconstruction::combat::RandomState *brainRngPtr =
+        hasOwnerSources ? &mission.continuation().native.ownerSources->storage.sources.random
+                        : (hasOwnerPlanner ? &mission.continuation().native.ownerPlanner->random
+                                           : nullptr);
+    std::vector<std::uint32_t> capturedBrainDraws;
+    enc::MissionStepReport stepRep;
+    {
+      StepBrainHookGuard hookGuard(brainRngPtr);
+      stepRep = mission.step();
+      capturedBrainDraws = std::move(StepBrainHookGuard::draws);
+    }
 
     // In .sav replay mode, dispatch ORACLE_CMD_IFACE after World::Update so
     // SpeechBox auto-dismiss on tick t completes before UI interface triggers.
@@ -2669,11 +2713,26 @@ int runMicroDiff(const fs::path &install,
     if (hasWiz && afterC.native.wizards)
       extractR250Draws(t, "wizard", beforeWiz, afterC.native.wizards->random, allDraws);
     if (hasOwnerSources && afterC.native.ownerSources) {
-      extractR250Draws(t, "brain", beforeBrain,
-                       afterC.native.ownerSources->storage.sources.random, allDraws);
+      if (!capturedBrainDraws.empty() &&
+          capturedBrainDraws.size() >=
+              ((afterC.native.ownerSources->storage.sources.random.left + 250u - beforeBrain.left) %
+               250u)) {
+        for (std::uint32_t v : capturedBrainDraws)
+          allDraws.push_back({t, "brain", v});
+      } else {
+        extractR250Draws(t, "brain", beforeBrain,
+                         afterC.native.ownerSources->storage.sources.random, allDraws);
+      }
     } else if (hasOwnerPlanner && afterC.native.ownerPlanner) {
-      extractR250Draws(t, "brain", beforeBrain,
-                       afterC.native.ownerPlanner->random, allDraws);
+      if (!capturedBrainDraws.empty() &&
+          capturedBrainDraws.size() >=
+              ((afterC.native.ownerPlanner->random.left + 250u - beforeBrain.left) % 250u)) {
+        for (std::uint32_t v : capturedBrainDraws)
+          allDraws.push_back({t, "brain", v});
+      } else {
+        extractR250Draws(t, "brain", beforeBrain,
+                         afterC.native.ownerPlanner->random, allDraws);
+      }
     }
 
     // Drain per-tick simulation audio cues (spell casts, melee/action SFX, artifact SFX).

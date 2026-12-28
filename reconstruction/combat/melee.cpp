@@ -31,6 +31,10 @@ RandomState seedRandom(std::uint32_t seed) {
     s.words[i] = (s.words[i] & keep) | bit;
   return s;
 }
+namespace {
+thread_local RandomDrawHook g_randomDrawHook = nullptr;
+}
+void setRandomDrawHook(RandomDrawHook hook) { g_randomDrawHook = hook; }
 std::uint32_t nextRandom(RandomState &s) {
   if (s.left >= 250 || s.right >= 250 || (s.right + 250 - s.left) % 250 != 103)
     throw std::invalid_argument("invalid original RNG continuation");
@@ -38,6 +42,8 @@ std::uint32_t nextRandom(RandomState &s) {
   s.words[s.left] = n;
   s.left = (s.left + 1) % 250;
   s.right = (s.right + 1) % 250;
+  if (g_randomDrawHook)
+    g_randomDrawHook(&s, n);
   return n;
 }
 MeleeResult resolveMelee(const MeleeInputs &p,

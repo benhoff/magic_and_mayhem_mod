@@ -1131,6 +1131,8 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
   ++stats_.deploymentsExecuted;
   if (deployedDead)
     return;
+  if (!recordingPreFowIllumination_ && activeStepTick_ > 0u)
+    lastStepPostFowDeployedSlots_.push_back(chosenSlot);
 
   const std::string actorName =
       dep.characterName.empty() ? ("Unit_" + std::to_string(chosenSlot)) : dep.characterName;

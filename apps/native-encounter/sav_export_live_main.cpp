@@ -738,7 +738,8 @@ int main(int argc, char **argv) {
       sc.mrRecoveryDeadline8e1 = mt.powerDeadline;
       sc.bloodLust94 = mt.timer94;
       sc.timer660 = mt.timer660;
-      sc.lifespan98 = mt.lifespan;
+      sc.lifespan98 = static_cast<std::int32_t>(mt.random98);
+      sc.printFxWordCff = mt.lifespan;
       sc.suspensionDdf = mt.suspension;
       sc.earthbind110 = mt.flight110;
       sc.pestilence114 = (mt.status114 > 0u) ? 1u : 0u;

@@ -271,6 +271,7 @@ struct Pe32DualOwnerBrain {
   std::array<BrainInstance, 2> brains{};
   bool initialized = false;
   bool traceEnabled = false;
+  bool continuousSavSegment = false;
   Pe32DualBrainCommandBridge *commandBridge = nullptr;
   std::vector<Pe32DualBrainDrawRecord> drawLog;
 
