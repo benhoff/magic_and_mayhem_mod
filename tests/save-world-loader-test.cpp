@@ -1,3 +1,4 @@
+#include "save_roundtrip.hpp"
 #include "save_world.hpp"
 #include <cstring>
 #include <fstream>
@@ -791,6 +792,55 @@ int main(int argc, char** argv) try {
               w.events[2].eventId == 3 && w.events[2].state == 1 &&
               w.events[2].remainingActions == -1 && w.events[2].prePause == 0 &&
               w.events[2].postPause == 2200);
+    }
+
+    // Bidirectional .sav round-trip encoders: encodePackedContainer (all 4 length mod-4
+    // remainder cases for both cfgBytes and noCdSave), wizard animationFile NUL terminator
+    // (Chaos.exe 0x0052525d), linkedCreatureIds -1 sentinels, and s737 stat weight defaults.
+    {
+        for (std::size_t rem = 0u; rem < 4u; ++rem) {
+            Bytes payload(32u + rem);
+            for (std::size_t i = 0u; i < payload.size(); ++i)
+                payload[i] = static_cast<std::uint8_t>((i * 37u + 11u) & 0xffu);
+            for (auto xform : {ContainerTransform::cfgBytes, ContainerTransform::noCdSave}) {
+                const Bytes packed = encodePackedContainer(payload, 0x13579bdfu + std::uint32_t(rem), xform);
+                const auto dec = decodePackedContainer(packed, {}, xform);
+                check(std::holds_alternative<PackedContainer>(dec));
+                check(std::get<PackedContainer>(dec).decoded == payload);
+            }
+        }
+        SavedWorldCreature wiz{};
+        wiz.creatureId = 0u;
+        wiz.speciesId = 0u;
+        wiz.animationFile = "creatures\\wizard1.ani";
+        wiz.health = 200;
+        Bytes wizBytes;
+        check(encodeSavedWorldCreature(wiz, [&](const void* data, std::size_t n) {
+            const auto* p = static_cast<const std::uint8_t*>(data);
+            wizBytes.insert(wizBytes.end(), p, p + n);
+            return true;
+        }));
+        const std::uint32_t encodedNameLen =
+            std::uint32_t(wizBytes[152]) | (std::uint32_t(wizBytes[153]) << 8u) |
+            (std::uint32_t(wizBytes[154]) << 16u) | (std::uint32_t(wizBytes[155]) << 24u);
+        check(encodedNameLen == wiz.animationFile.size() + 1u);
+        check(wizBytes[156u + wiz.animationFile.size()] == 0u);
+        const auto rtWiz = decodeSavedWorldCreature(wizBytes);
+        check(std::holds_alternative<SavedWorldCreature>(rtWiz));
+        const auto& decWiz = std::get<SavedWorldCreature>(rtWiz);
+        check(decWiz.animationFile == wiz.animationFile);
+        for (std::int32_t lid : decWiz.linkedCreatureIds)
+            check(lid == -1);
+        check(decWiz.rawS737.has_value());
+        for (std::size_t wi = 0u; wi < 9u; ++wi) {
+            const std::size_t off = 49u + wi * 4u;
+            const std::uint32_t v =
+                std::uint32_t((*decWiz.rawS737)[off]) |
+                (std::uint32_t((*decWiz.rawS737)[off + 1u]) << 8u) |
+                (std::uint32_t((*decWiz.rawS737)[off + 2u]) << 16u) |
+                (std::uint32_t((*decWiz.rawS737)[off + 3u]) << 24u);
+            check(v == 100u);
+        }
     }
 
     std::cout<<"world ownership, ranges, truncation, budgets and envelope checks passed\n";

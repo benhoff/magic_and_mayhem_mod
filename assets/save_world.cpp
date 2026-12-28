@@ -462,9 +462,11 @@ void Reader::creature() {
         const auto invOff=c.p;
         fixed("42-creature-entries",42*24);
         const auto b469Off=c.p;
-        skip(469);if(c.u8()) (void)animation();
+        skip(469);
+        std::optional<SavedWorldAnimRef> b469Anim;
+        if(c.u8()) b469Anim=animation();
         const auto kind=word();
-        skip(4);
+        const auto modeExtraWord=word();
         std::uint32_t modeEffectRef=0xffffffffu;
         SavedWorldAnimRef modeAnim{};
         if(kind!=0 && kind!=2) {
@@ -472,7 +474,11 @@ void Reader::creature() {
             modeAnim=animation();
         }
         const auto s25Off=c.p;
-        skip(25);if(word()) (void)animation();if(word()) (void)animation();if(word()) (void)animation();
+        skip(25);
+        std::array<std::optional<SavedWorldAnimRef>,3> extraAnims{};
+        for(std::size_t ai=0u;ai<3u;++ai) {
+            if(word()) extraAnims[ai]=animation();
+        }
         const auto s56Off=c.p;
         skip(56);
         const auto cmdCount=count();
@@ -548,7 +554,12 @@ void Reader::creature() {
         rec.maxMana=maxMana;
         rec.owner=persistence_detail::signedWord(c.b,s28Off+20);
         const auto linked=persistence_detail::signedWord(c.b,preOff+15*4);
-        rec.summonerId=linked?persistence_detail::signedWord(c.b,preOff+16*4):-1;
+        rec.field20=persistence_detail::word(c.b,preOff+24u);
+        rec.field44=persistence_detail::word(c.b,preOff+60u);
+        for(std::size_t li=0u;li<8u;++li)
+            rec.linkedCreatureIds[li]=persistence_detail::signedWord(c.b,preOff+64u+li*4u);
+        rec.field88=persistence_detail::word(c.b,preOff+108u);
+        rec.summonerId=linked?rec.linkedCreatureIds[0]:-1;
         // Exact Chaos.exe Creature::Save (0x00524df0) verified offsets:
         rec.block7c=persistence_detail::word(c.b,preOff+96u);
         rec.powerDeadline80=persistence_detail::word(c.b,preOff+100u);
@@ -569,11 +580,15 @@ void Reader::creature() {
         rec.earthbind110=persistence_detail::word(c.b,s48Off+24u);
         rec.pestilence114=persistence_detail::word(c.b,s48Off+28u);
         rec.upkeepDeadline118=persistence_detail::word(c.b,s48Off+32u);
+        rec.field11c=persistence_detail::word(c.b,s48Off+36u);
         rec.rank124=persistence_detail::word(c.b,s48Off+40u);
+        rec.field128=persistence_detail::word(c.b,s48Off+44u);
         rec.rangedDeadline160=persistence_detail::word(c.b,s28Off+0u);
         rec.rangedLatch164=persistence_detail::word(c.b,s28Off+4u);
+        rec.field168=persistence_detail::word(c.b,s28Off+8u);
         rec.previousMove16c=persistence_detail::word(c.b,s28Off+12u);
         rec.previousMoveVariant170=persistence_detail::word(c.b,s28Off+16u);
+        rec.field178=persistence_detail::word(c.b,s28Off+24u);
         rec.behavior=persistence_detail::word(c.b,b469Off+128u);
         rec.prevBehavior=persistence_detail::word(c.b,b469Off+132u);
         rec.action=persistence_detail::word(c.b,b469Off+136u);
@@ -635,7 +650,10 @@ void Reader::creature() {
         rec.mrRecoveryDeadline8e1=persistence_detail::word(c.b,s56Off+28u);
         rec.poisonSource8dd=persistence_detail::word(c.b,s56Off+32u);
         rec.strategyGuard8e5=persistence_detail::word(c.b,s56Off+36u);
+        rec.field8e9=persistence_detail::word(c.b,s56Off+40u);
         rec.valueScale8ed=persistence_detail::word(c.b,s56Off+44u);
+        rec.field8f1=persistence_detail::word(c.b,s56Off+48u);
+        rec.field8f5=persistence_detail::word(c.b,s56Off+52u);
         rec.dirty932=persistence_detail::word(c.b,s737Off+45u);
         rec.hasRouteSnapshot=true;
         for(std::size_t wi=0;wi<131u;++wi)
@@ -678,6 +696,11 @@ void Reader::creature() {
         rec.block962=c.b[tail129Off+128u];
         rec.primaryAnim=primaryAnim;
         rec.secondaryAnim=secondaryAnim;
+        {
+            std::array<std::uint8_t,42u*24u> b{};
+            std::copy_n(c.b.begin()+static_cast<std::ptrdiff_t>(invOff),42u*24u,b.begin());
+            rec.rawInventory=b;
+        }
         for(std::uint32_t slotIdx=0u;slotIdx<42u;++slotIdx) {
             const std::size_t off=invOff+std::size_t(slotIdx)*24u;
             const std::uint32_t available=persistence_detail::word(c.b,off+20u);
@@ -693,8 +716,31 @@ void Reader::creature() {
             rec.inventory.push_back(item);
         }
         rec.modeKind=kind;
+        rec.modeExtraWord=modeExtraWord;
         rec.modeEffectRef=modeEffectRef;
         rec.modeAnim=modeAnim;
+        rec.b469Anim=b469Anim;
+        rec.extraAnims=extraAnims;
+        {
+            std::array<std::uint8_t,469> b{};
+            std::copy_n(c.b.begin()+static_cast<std::ptrdiff_t>(b469Off),469u,b.begin());
+            rec.rawB469=b;
+        }
+        {
+            std::array<std::uint8_t,25> b{};
+            std::copy_n(c.b.begin()+static_cast<std::ptrdiff_t>(s25Off),25u,b.begin());
+            rec.rawS25=b;
+        }
+        {
+            std::array<std::uint8_t,737> b{};
+            std::copy_n(c.b.begin()+static_cast<std::ptrdiff_t>(s737Off),737u,b.begin());
+            rec.rawS737=b;
+        }
+        {
+            std::array<std::uint8_t,129> b{};
+            std::copy_n(c.b.begin()+static_cast<std::ptrdiff_t>(tail129Off),129u,b.begin());
+            rec.rawTail129=b;
+        }
         rec.commands=std::move(commands);
         rec.activeCommandIndex=activeCommandIndex;
         rec.tailExtension=tailExtension;
@@ -770,12 +816,6 @@ bool encodeSavedWorldCreature(
         };
         return writeChecked(le, 4u);
     };
-    auto writeZeros = [&](std::size_t count) -> bool {
-        if (count == 0u)
-            return true;
-        std::vector<std::uint8_t> zeros(count, 0u);
-        return writeChecked(zeros.data(), zeros.size());
-    };
     auto writeAnim = [&](const SavedWorldAnimRef& ref) -> bool {
         if (!ref.present())
             return writeU32(0xffffffffu);
@@ -807,15 +847,23 @@ bool encodeSavedWorldCreature(
     putI32(pre, 12u, creature.worldX);
     putI32(pre, 16u, creature.worldY);
     putI32(pre, 20u, creature.worldZ);
+    putI32(pre, 24u, static_cast<std::int32_t>(creature.field20));
     for (std::size_t oi = 0u; oi < 8u; ++oi)
         putI32(pre, 28u + oi * 4u, creature.visible[oi]);
+    auto linkedIds = creature.linkedCreatureIds;
+    std::uint32_t field44 = creature.field44;
     if (creature.summonerId >= 0) {
-        putI32(pre, 15u * 4u, 1);
-        putI32(pre, 16u * 4u, creature.summonerId);
+        if (field44 == 0u)
+            field44 = 1u;
+        linkedIds[0] = creature.summonerId;
     }
+    putI32(pre, 60u, static_cast<std::int32_t>(field44));
+    for (std::size_t li = 0u; li < 8u; ++li)
+        putI32(pre, 64u + li * 4u, linkedIds[li]);
     putI32(pre, 96u, static_cast<std::int32_t>(creature.block7c));
     putI32(pre, 100u, static_cast<std::int32_t>(creature.powerDeadline80));
     putI32(pre, 104u, static_cast<std::int32_t>(creature.magicResist84));
+    putI32(pre, 108u, static_cast<std::int32_t>(creature.field88));
     putI32(pre, 112u, static_cast<std::int32_t>(creature.invisibility8c));
     putI32(pre, 116u, static_cast<std::int32_t>(creature.mitigation90));
     putI32(pre, 120u, static_cast<std::int32_t>(creature.bloodLust94));
@@ -828,15 +876,25 @@ bool encodeSavedWorldCreature(
 
     if (!writeU32(creature.speciesId))
         return false;
-    // Exact Chaos.exe 0x00525238 (G03): wizard species {0, 24, 25, 26} write length + name bytes.
+    // Exact Chaos.exe 0x00525238..0x00525298 (G03): wizard species {0, 24, 25, 26}
+    // write length = strlen(name) + 1 followed by NUL-terminated bytes (or 0 if empty).
+    // Creature::Load (0x00527809) reads into an uninitialized stack buffer without adding NUL.
     const bool isWizard = (creature.speciesId == 0u || creature.speciesId == 24u ||
                            creature.speciesId == 25u || creature.speciesId == 26u);
     if (isWizard) {
-        if (!writeU32(static_cast<std::uint32_t>(creature.animationFile.size())))
-            return false;
-        if (!creature.animationFile.empty() &&
-            !writeChecked(creature.animationFile.data(), creature.animationFile.size()))
-            return false;
+        if (creature.animationFile.empty()) {
+            if (!writeU32(0u))
+                return false;
+        } else {
+            const std::uint32_t lenWithNul =
+                static_cast<std::uint32_t>(creature.animationFile.size() + 1u);
+            if (!writeU32(lenWithNul) ||
+                !writeChecked(creature.animationFile.data(), creature.animationFile.size()))
+                return false;
+            const std::uint8_t nul = 0u;
+            if (!writeChecked(&nul, 1u))
+                return false;
+        }
     }
     if (!writeAnim(creature.primaryAnim))
         return false;
@@ -865,7 +923,9 @@ bool encodeSavedWorldCreature(
     putI32(s48, 24u, static_cast<std::int32_t>(creature.earthbind110));
     putI32(s48, 28u, static_cast<std::int32_t>(creature.pestilence114));
     putI32(s48, 32u, static_cast<std::int32_t>(creature.upkeepDeadline118));
+    putI32(s48, 36u, static_cast<std::int32_t>(creature.field11c));
     putI32(s48, 40u, static_cast<std::int32_t>(creature.rank124));
+    putI32(s48, 44u, static_cast<std::int32_t>(creature.field128));
     if (!writeChecked(s48.data(), s48.size()))
         return false;
     if (!writeAnim(creature.secondaryAnim))
@@ -874,13 +934,17 @@ bool encodeSavedWorldCreature(
     std::vector<std::uint8_t> s28(28u, 0u);
     putI32(s28, 0u, static_cast<std::int32_t>(creature.rangedDeadline160));
     putI32(s28, 4u, static_cast<std::int32_t>(creature.rangedLatch164));
+    putI32(s28, 8u, static_cast<std::int32_t>(creature.field168));
     putI32(s28, 12u, static_cast<std::int32_t>(creature.previousMove16c));
     putI32(s28, 16u, static_cast<std::int32_t>(creature.previousMoveVariant170));
     putI32(s28, 20u, creature.owner);
+    putI32(s28, 24u, static_cast<std::int32_t>(creature.field178));
     if (!writeChecked(s28.data(), s28.size()))
         return false;
     // Exact Chaos.exe 0x00525788: 42 * 24-byte carried inventory array (+0x17c).
     std::vector<std::uint8_t> invBuf(42u * 24u, 0u);
+    if (creature.rawInventory)
+        std::copy(creature.rawInventory->begin(), creature.rawInventory->end(), invBuf.begin());
     for (const auto& item : creature.inventory) {
         if (item.slotIndex >= 42u || item.available == 0u)
             continue;
@@ -894,8 +958,10 @@ bool encodeSavedWorldCreature(
     }
     if (!writeChecked(invBuf.data(), invBuf.size()))
         return false;
-    // 469 bytes (exact Creature::Save 0x005257cd..0x0052634d offsets) + u8(0) + modeKind (+0x7cd) + 4 bytes.
-    std::vector<std::uint8_t> b469(469u + 1u, 0u);
+    // 469 bytes (exact Creature::Save 0x005257cd..0x0052634d offsets) + optional anim + modeKind (+0x7cd) + modeExtraWord.
+    std::vector<std::uint8_t> b469(469u, 0u);
+    if (creature.rawB469)
+        std::copy(creature.rawB469->begin(), creature.rawB469->end(), b469.begin());
     putI32(b469, 128u, static_cast<std::int32_t>(creature.behavior));
     putI32(b469, 132u, static_cast<std::int32_t>(creature.prevBehavior));
     putI32(b469, 136u, static_cast<std::int32_t>(creature.action));
@@ -944,9 +1010,14 @@ bool encodeSavedWorldCreature(
     putI32(b469, 465u, static_cast<std::int32_t>(creature.levitate798));
     if (!writeChecked(b469.data(), b469.size()))
         return false;
+    const std::uint8_t hasB469Anim = creature.b469Anim ? 1u : 0u;
+    if (!writeChecked(&hasB469Anim, 1u))
+        return false;
+    if (creature.b469Anim && !writeAnim(*creature.b469Anim))
+        return false;
     if (!writeU32(creature.modeKind))
         return false;
-    if (!writeZeros(4u))
+    if (!writeU32(creature.modeExtraWord))
         return false;
     // Exact Chaos.exe 0x00526430 (G05): kind != 0 && kind != 2 writes 4-byte effect ref + Anim::Save.
     if (creature.modeKind != 0u && creature.modeKind != 2u) {
@@ -955,8 +1026,10 @@ bool encodeSavedWorldCreature(
         if (!writeAnim(creature.modeAnim))
             return false;
     }
-    // 25 bytes (s25: flight809, status819, status821) + 3 optional animation flags (0).
-    std::vector<std::uint8_t> s25(25u + 12u, 0u);
+    // 25 bytes (s25: flight809, status819, status821) + 3 optional animation slots.
+    std::vector<std::uint8_t> s25(25u, 0u);
+    if (creature.rawS25)
+        std::copy(creature.rawS25->begin(), creature.rawS25->end(), s25.begin());
     putI32(s25, 1u, static_cast<std::int32_t>(creature.flight809));
     putI32(s25, 5u, static_cast<std::int32_t>(creature.recent80d));
     putI32(s25, 9u, static_cast<std::int32_t>(creature.flag815));
@@ -964,6 +1037,15 @@ bool encodeSavedWorldCreature(
     putI32(s25, 21u, static_cast<std::int32_t>(creature.status821));
     if (!writeChecked(s25.data(), s25.size()))
         return false;
+    for (std::size_t ai = 0u; ai < 3u; ++ai) {
+        if (creature.extraAnims[ai]) {
+            if (!writeU32(1u) || !writeAnim(*creature.extraAnims[ai]))
+                return false;
+        } else {
+            if (!writeU32(0u))
+                return false;
+        }
+    }
     // 56-byte s56 block (maxHealth at +0, status8c5 at +4, protection8c9 at +8, stone8cd at +12, poison at +20/+24/+32).
     std::vector<std::uint8_t> s56(56u, 0u);
     putI32(s56, 0u, creature.maxHealth);
@@ -976,7 +1058,10 @@ bool encodeSavedWorldCreature(
     putI32(s56, 28u, static_cast<std::int32_t>(creature.mrRecoveryDeadline8e1));
     putI32(s56, 32u, static_cast<std::int32_t>(creature.poisonSource8dd));
     putI32(s56, 36u, static_cast<std::int32_t>(creature.strategyGuard8e5));
+    putI32(s56, 40u, static_cast<std::int32_t>(creature.field8e9));
     putI32(s56, 44u, static_cast<std::int32_t>(creature.valueScale8ed));
+    putI32(s56, 48u, static_cast<std::int32_t>(creature.field8f1));
+    putI32(s56, 52u, static_cast<std::int32_t>(creature.field8f5));
     if (!writeChecked(s56.data(), s56.size()))
         return false;
     // Exact Chaos.exe 0x0052696f (G06): command count + N*36-byte Command::Save (0x0052c9d0) + active cursor.
@@ -1001,6 +1086,15 @@ bool encodeSavedWorldCreature(
     }
     // 737 bytes (including RouteSnapshot at +89, motionActiveB77 at +613, routePresentB8b at +633).
     std::vector<std::uint8_t> s737(737u, 0u);
+    if (creature.rawS737) {
+        std::copy(creature.rawS737->begin(), creature.rawS737->end(), s737.begin());
+    } else {
+        // PE32 defaults for newly constructed creatures: esi+0x906 = -1,
+        // and the 9 stat/AI percentage weights at esi+0x936..0x956 (s737+49..+81) = 100.
+        putI32(s737, 1u, -1);
+        for (std::size_t wi = 0u; wi < 9u; ++wi)
+            putI32(s737, 49u + wi * 4u, 100);
+    }
     putI32(s737, 45u, static_cast<std::int32_t>(creature.dirty932));
     if (creature.hasRouteSnapshot) {
         for (std::size_t wi = 0; wi < 131u; ++wi)
@@ -1064,6 +1158,8 @@ bool encodeSavedWorldCreature(
             return false;
     }
     std::vector<std::uint8_t> tail129(129u, 0u);
+    if (creature.rawTail129)
+        std::copy(creature.rawTail129->begin(), creature.rawTail129->end(), tail129.begin());
     putI32(tail129, 0u, creature.regionDestX);
     putI32(tail129, 4u, creature.regionDestY);
     putI32(tail129, 8u, creature.regionDestZ);

@@ -212,8 +212,28 @@ struct SavedWorldCreature {
     SavedWorldAnimRef secondaryAnim{};
     std::vector<SavedWorldInventoryItem> inventory; // active entries from 42*24 inventory array (+0x17c)
     std::uint32_t modeKind=0u; // esi+0x7cd (when != 0 && != 2, modeEffectRef + modeAnim follow)
+    std::uint32_t modeExtraWord=0u; // 4-byte word immediately following modeKind (esi+0x7d1)
     std::uint32_t modeEffectRef=0xffffffffu; // EffectManager::GetIndex([esi+0x7f1])
     SavedWorldAnimRef modeAnim{}; // esi+0x7d5
+    std::optional<SavedWorldAnimRef> b469Anim; // optional Anim::Save after b469 (u8 presence flag)
+    std::array<std::optional<SavedWorldAnimRef>,3> extraAnims{}; // 3 optional Anim::Save after s25 (+0x855/+0x889/+0x8bd)
+    // Complete PE32 Creature::Save (0x00524df0) round-trip fields:
+    std::uint32_t field20=0u; // esi+0x20 (preOff+24)
+    std::uint32_t field44=0u; // esi+0x44 (preOff+60)
+    std::array<std::int32_t,8> linkedCreatureIds{-1,-1,-1,-1,-1,-1,-1,-1}; // esi+0x48..0x67 (preOff+64..95)
+    std::uint32_t field88=0u; // esi+0x88 (preOff+108)
+    std::uint32_t field11c=0u; // esi+0x11c (s48Off+36)
+    std::uint32_t field128=0u; // esi+0x128 (s48Off+44)
+    std::uint32_t field168=0u; // esi+0x168 (s28Off+8)
+    std::uint32_t field178=0u; // esi+0x178 (s28Off+24)
+    std::uint32_t field8e9=0u; // esi+0x8e9 (s56Off+40)
+    std::uint32_t field8f1=0u; // esi+0x8f1 (s56Off+48)
+    std::uint32_t field8f5=0u; // esi+0x8f5 (s56Off+52)
+    std::optional<std::array<std::uint8_t,42*24>> rawInventory;
+    std::optional<std::array<std::uint8_t,469>> rawB469;
+    std::optional<std::array<std::uint8_t,25>> rawS25;
+    std::optional<std::array<std::uint8_t,737>> rawS737;
+    std::optional<std::array<std::uint8_t,129>> rawTail129;
     std::vector<SavedWorldCreatureCommand> commands; // esi+0x8f9 / 0x902 (36 B each)
     std::int32_t activeCommandIndex=0; // cursor index into commands when !commands.empty()
     std::optional<std::array<std::uint32_t,51>> tailExtension; // esi+0xd03 != 0: 50 DWORDs (+0xd07) + 1 (+0xdcf) = 204 B

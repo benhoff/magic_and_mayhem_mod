@@ -24,6 +24,7 @@ struct PackedContainer {
 };
 PersistenceResult<PackedContainer> decodePackedContainer(const Bytes&, const PersistenceLimits& = {}, ContainerTransform = ContainerTransform::cfgBytes);
 PersistenceResult<PackedContainer> loadPackedContainer(AssetFile&, const PersistenceLimits& = {}, ContainerTransform = ContainerTransform::cfgBytes);
+Bytes encodePackedContainer(const Bytes& decoded, std::uint32_t seed = 0x12345678u, ContainerTransform = ContainerTransform::cfgBytes);
 
 // ASCII case-insensitive section/key names; values remain owned byte strings.
 struct Config {
@@ -79,4 +80,5 @@ struct SavedGame {
 };
 PersistenceResult<SavedGame> decodeSavedGame(const Bytes& decoded, const PersistenceLimits& = {});
 PersistenceResult<SavedGame> loadSavedGame(AssetFile&, bool packed = true, const PersistenceLimits& = {});
+PersistenceResult<Bytes> encodeSavedGame(const SavedGame& save);
 }

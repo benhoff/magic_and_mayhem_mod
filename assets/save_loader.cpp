@@ -53,4 +53,61 @@ PersistenceResult<SavedGame> loadSavedGame(AssetFile& file,bool packed,const Per
         return decodeSavedGame(std::get<PackedContainer>(result).decoded,limits);
     });
 }
+PersistenceResult<Bytes> encodeSavedGame(const SavedGame& save) {
+    return guarded<Bytes>([&] {
+        if(save.version!=20u) fail(PersistenceErrorCode::unsupportedVersion,4,"only version-20 saves supported");
+        if(save.paths.size()!=0x200u) fail(PersistenceErrorCode::malformedData,0,"paths block must be 0x200 bytes");
+        if(save.realm.raw.size()!=0x13dcu) fail(PersistenceErrorCode::malformedData,0,"realm raw block must be 0x13dc bytes");
+        if(save.controller.size()!=0x16cu) fail(PersistenceErrorCode::malformedData,0,"controller block must be 0x16c bytes");
+        if(save.globals.size()!=0x18u) fail(PersistenceErrorCode::malformedData,0,"globals block must be 0x18 bytes");
+        if(save.scriptState.size()!=0x3268u) fail(PersistenceErrorCode::malformedData,0,"scriptState block must be 0x3268 bytes");
+        if(save.worldMarker!=0u && save.worldMarker!=0x17u) fail(PersistenceErrorCode::malformedData,0,"unknown world marker");
+        if(save.worldMarker==0x17u && (!save.worldGlobals || save.worldGlobals->size()!=0x18u))
+            fail(PersistenceErrorCode::malformedData,0,"worldGlobals must be 0x18 bytes when worldMarker is 0x17");
+        Bytes out;
+        out.reserve(0x40000u + save.worldTail.size());
+        auto pushU8=[&](std::uint8_t v) { out.push_back(v); };
+        auto pushU32=[&](std::uint32_t v) {
+            out.push_back(static_cast<std::uint8_t>(v&0xffu));
+            out.push_back(static_cast<std::uint8_t>((v>>8u)&0xffu));
+            out.push_back(static_cast<std::uint8_t>((v>>16u)&0xffu));
+            out.push_back(static_cast<std::uint8_t>((v>>24u)&0xffu));
+        };
+        auto pushBytes=[&](const Bytes& b) { out.insert(out.end(),b.begin(),b.end()); };
+        pushU32(0x00564153u); // "SAV\0"
+        pushU32(save.version);
+        pushU32(save.accountingValue);
+        pushBytes(save.paths);
+        for(const auto& w:save.wizards) {
+            if(w.prefix.size()!=0x14au) fail(PersistenceErrorCode::malformedData,out.size(),"wizard prefix must be 0x14a bytes");
+            if(w.entries.size()>42u) fail(PersistenceErrorCode::limitExceeded,out.size(),"wizard entries exceed 42");
+            if(w.records.size()!=1000u) fail(PersistenceErrorCode::malformedData,out.size(),"wizard records must be 1000 bytes");
+            pushBytes(w.prefix);
+            pushU32(static_cast<std::uint32_t>(w.entries.size()));
+            for(const auto& e:w.entries) for(const auto v:e) pushU32(v);
+            pushBytes(w.records);
+            for(const auto v:w.listHeader) pushU32(v);
+            pushU32(static_cast<std::uint32_t>(w.list.size()));
+            for(const auto v:w.list) pushU32(v);
+            if(w.extension) {
+                if(w.extension->size()!=0x57cu) fail(PersistenceErrorCode::malformedData,out.size(),"wizard extension must be 0x57c bytes");
+                pushU8(1u);
+                pushBytes(*w.extension);
+            } else {
+                pushU8(0u);
+            }
+        }
+        pushBytes(save.realm.raw);
+        pushBytes(save.controller);
+        pushBytes(save.globals);
+        pushBytes(save.scriptState);
+        for(const auto v:save.counters) pushU32(v);
+        pushU32(save.worldMarker);
+        if(save.worldMarker==0x17u) {
+            pushBytes(*save.worldGlobals);
+            pushBytes(save.worldTail);
+        }
+        return out;
+    });
+}
 }

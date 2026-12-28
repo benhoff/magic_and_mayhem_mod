@@ -92,4 +92,32 @@ PersistenceResult<PackedContainer> decodePackedContainer(const Bytes& bytes,cons
 PersistenceResult<PackedContainer> loadPackedContainer(AssetFile& file,const PersistenceLimits& limits,ContainerTransform transform) {
     return persistence_detail::load<PackedContainer>(file,limits,[&](const Bytes& b){return decodePackedContainer(b,limits,transform);});
 }
+Bytes encodePackedContainer(const Bytes& decoded,std::uint32_t seed,ContainerTransform transform) {
+    Bytes out(20u+decoded.size(),0u);
+    auto putU32=[&](std::size_t off,std::uint32_t v) {
+        out[off+0u]=static_cast<std::uint8_t>(v&0xffu);
+        out[off+1u]=static_cast<std::uint8_t>((v>>8u)&0xffu);
+        out[off+2u]=static_cast<std::uint8_t>((v>>16u)&0xffu);
+        out[off+3u]=static_cast<std::uint8_t>((v>>24u)&0xffu);
+    };
+    const auto sum=checksum(decoded);
+    putU32(0u,seed);
+    putU32(4u,static_cast<std::uint32_t>(decoded.size()));
+    putU32(8u,sum);
+    putU32(12u,sum);
+    putU32(16u,0u); // mode 0: raw uncompressed payload (Chaos.exe 0x004a19a9)
+    std::copy(decoded.begin(),decoded.end(),out.begin()+20u);
+    Generator rng(seed);
+    std::size_t p=4u;
+    for(;p+4u<=out.size();p+=4u) {
+        const auto v=word(out,p)^rng.next();
+        putU32(p,v);
+    }
+    const auto remainder=out.size()-p;
+    for(std::size_t i=0u;i<remainder;++i) {
+        const auto index=transform==ContainerTransform::noCdSave ? p : p+i;
+        out[index]^=static_cast<std::uint8_t>(rng.next());
+    }
+    return out;
+}
 }

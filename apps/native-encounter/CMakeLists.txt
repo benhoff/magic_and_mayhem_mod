@@ -359,3 +359,12 @@ target_compile_options(native-owner-skirmish-test PRIVATE -Wall -Wextra -Werror 
 add_executable(native-wizard-encounter-test ../../tests/native-wizard-encounter-test.cpp)
 target_link_libraries(native-wizard-encounter-test PRIVATE mnm-native-encounter)
 target_compile_options(native-wizard-encounter-test PRIVATE -Wall -Wextra -Werror -pedantic)
+
+add_executable(native-sav-export-live
+  sav_export_live_main.cpp
+  ../../assets/save_loader.cpp
+  ../../assets/save_world.cpp
+  ../../assets/save_campaign.cpp
+  ../../assets/save_roundtrip.cpp)
+target_link_libraries(native-sav-export-live PRIVATE mnm-native-encounter)
+target_compile_options(native-sav-export-live PRIVATE -Wall -Wextra -Werror -pedantic -ffunction-sections -fdata-sections)
