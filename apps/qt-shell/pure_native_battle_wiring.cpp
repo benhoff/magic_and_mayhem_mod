@@ -340,6 +340,12 @@ void PureNativeBattleWindow::setupHudConnections() {
   connect(hud_, &hud::GameplayHudWidget::restartRequested, this, [this] {
     if (!session_)
       return;
+    if (lockstepClient_) {
+      feedback_ = QStringLiteral("Restart is disabled in multiplayer");
+      showViewportToast(feedback_, 2000);
+      refreshHudOnly();
+      return;
+    }
     if (isReplayMode()) {
       pause();
       seekReplayTo(0u);
@@ -361,6 +367,12 @@ void PureNativeBattleWindow::setupHudConnections() {
     action([this] { start({}, session_->committed().seed); });
   });
   connect(hud_, &hud::GameplayHudWidget::saveRequested, this, [this] {
+    if (lockstepClient_) {
+      feedback_ = QStringLiteral("Saving is disabled in multiplayer");
+      showViewportToast(feedback_, 2000);
+      refreshHudOnly();
+      return;
+    }
     if (isReplayMode()) {
       feedback_ = QStringLiteral("Replay Viewer is read-only");
       refreshHudOnly();
@@ -369,6 +381,12 @@ void PureNativeBattleWindow::setupHudConnections() {
     action([this] { file(true); });
   });
   connect(hud_, &hud::GameplayHudWidget::loadRequested, this, [this] {
+    if (lockstepClient_) {
+      feedback_ = QStringLiteral("Loading is disabled in multiplayer");
+      showViewportToast(feedback_, 2000);
+      refreshHudOnly();
+      return;
+    }
     if (isReplayMode()) {
       promptLoadReplay();
       return;

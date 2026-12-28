@@ -14,6 +14,7 @@
 #include <QTimer>
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <utility>
 
 using namespace mnm;
@@ -112,7 +113,8 @@ void PureNativeBattleWindow::keyPressEvent(QKeyEvent *event) {
       (miniMenu_ && !miniMenu_->isHidden()) ||
       (preferencesOverlay_ && !preferencesOverlay_->isHidden()) ||
       (grimoireOverlay_ && grimoireOverlay_->isVisible()) ||
-      (controlsOverlay_ && controlsOverlay_->isVisible());
+      (controlsOverlay_ && controlsOverlay_->isVisible()) ||
+      (mpChatInput_ && mpChatInput_->isVisible());
   if (!event->isAutoRepeat() && !modalBlocking && isVisible()) {
     QWidget *fw = QApplication::focusWidget();
     const bool textInputFocused =
@@ -163,7 +165,15 @@ void PureNativeBattleWindow::keyPressEvent(QKeyEvent *event) {
           event->accept();
           action([this] { togglePlayPause(); });
           return;
-        case Qt::Key_Home:
+        case Qt::Key_Return:
+      case Qt::Key_Enter:
+        if (lockstepClient_ && !textInputFocused) {
+          event->accept();
+          openMultiplayerChatInput();
+          return;
+        }
+        break;
+      case Qt::Key_Home:
           event->accept();
           pause();
           seekReplayTo(0u);
@@ -261,6 +271,14 @@ void PureNativeBattleWindow::keyPressEvent(QKeyEvent *event) {
         event->accept();
         setGrimoireOverlayVisible(!isGrimoireOverlayVisible());
         return;
+      case Qt::Key_Return:
+      case Qt::Key_Enter:
+        if (lockstepClient_ && !textInputFocused) {
+          event->accept();
+          openMultiplayerChatInput();
+          return;
+        }
+        break;
       case Qt::Key_Home:
         if (!textInputFocused) {
           event->accept();
@@ -304,12 +322,21 @@ bool PureNativeBattleWindow::eventFilter(QObject *watched, QEvent *event) {
     layoutIdleCreaturesOverlay();
     layoutPausedOverlay();
     layoutNetworkOverlay();
+    layoutMultiplayerChatUi();
     layoutToastOverlay();
     if (loadingOverlay_ && loadingOverlay_->isVisible()) {
       loadingOverlay_->adjustSize();
       loadingOverlay_->move(
           std::max(0, (viewport_->width() - loadingOverlay_->width()) / 2),
           std::max(0, (viewport_->height() - loadingOverlay_->height()) / 2));
+    }
+  }
+  if (watched == mpChatInput_ && event->type() == QEvent::KeyPress) {
+    auto *keyEvent = static_cast<QKeyEvent *>(event);
+    if (keyEvent->key() == Qt::Key_Escape) {
+      keyEvent->accept();
+      closeMultiplayerChatInput();
+      return true;
     }
   }
   if (watched == grimoireOverlay_ && event->type() == QEvent::KeyPress) {
@@ -448,7 +475,8 @@ void PureNativeBattleWindow::syncRouterSuspension() {
       (miniMenu_ && !miniMenu_->isHidden()) ||
       (preferencesOverlay_ && !preferencesOverlay_->isHidden()) ||
       (grimoireOverlay_ && grimoireOverlay_->isVisible()) ||
-      (controlsOverlay_ && controlsOverlay_->isVisible());
+      (controlsOverlay_ && controlsOverlay_->isVisible()) ||
+      (mpChatInput_ && mpChatInput_->isVisible());
   router_->setSuspended(blocked);
   refreshIdleCreaturesOverlay();
 }
@@ -563,6 +591,123 @@ QString PureNativeBattleWindow::performanceHudText() const {
 
 QString PureNativeBattleWindow::networkHudText() const {
   return networkOverlay_ ? networkOverlay_->text() : QString{};
+}
+
+QString PureNativeBattleWindow::multiplayerChatLogText() const {
+  return mpChatLogOverlay_ ? mpChatLogOverlay_->text() : QString{};
+}
+
+void PureNativeBattleWindow::openMultiplayerChatInput() {
+  if (!lockstepClient_ || !mpChatInput_ || !viewport_)
+    return;
+  mpChatInput_->clear();
+  mpChatInput_->show();
+  if (mpChatLogOverlay_ && !mpChatLines_.isEmpty())
+    mpChatLogOverlay_->show();
+  layoutMultiplayerChatUi();
+  mpChatInput_->raise();
+  mpChatInput_->setFocus(Qt::ShortcutFocusReason);
+  syncRouterSuspension();
+}
+
+void PureNativeBattleWindow::closeMultiplayerChatInput() {
+  if (!mpChatInput_)
+    return;
+  const bool wasVisible = mpChatInput_->isVisible();
+  mpChatInput_->clear();
+  mpChatInput_->hide();
+  if (wasVisible) {
+    if (viewport_)
+      viewport_->setFocus();
+    syncRouterSuspension();
+    if (mpChatFadeTimer_ && mpChatLogOverlay_ && mpChatLogOverlay_->isVisible())
+      mpChatFadeTimer_->start(6000);
+  }
+}
+
+void PureNativeBattleWindow::appendMultiplayerChatLine(const QString &line) {
+  if (!mpChatLogOverlay_ || line.trimmed().isEmpty())
+    return;
+  mpChatLines_.push_back(line.trimmed());
+  while (mpChatLines_.size() > 5)
+    mpChatLines_.removeFirst();
+  mpChatLogOverlay_->setText(mpChatLines_.join(QLatin1Char('\n')));
+  mpChatLogOverlay_->show();
+  layoutMultiplayerChatUi();
+  mpChatLogOverlay_->raise();
+  if (mpChatFadeTimer_)
+    mpChatFadeTimer_->start(10000);
+}
+
+void PureNativeBattleWindow::layoutMultiplayerChatUi() {
+  if (!viewport_)
+    return;
+  const QRect image = viewport_->imageRect().toRect();
+  const QRect bounds = image.isEmpty() ? viewport_->rect() : image;
+  const int maxW = std::clamp(bounds.width() / 2, 220, 440);
+  int bottomY = bounds.bottom() - 12;
+  if (mpChatInput_ && mpChatInput_->isVisible()) {
+    mpChatInput_->setFixedWidth(maxW);
+    mpChatInput_->adjustSize();
+    const int h = std::max(26, mpChatInput_->sizeHint().height());
+    mpChatInput_->setGeometry(bounds.left() + 10, bottomY - h, maxW, h);
+    bottomY -= (h + 6);
+  }
+  if (mpChatLogOverlay_ && mpChatLogOverlay_->isVisible()) {
+    mpChatLogOverlay_->setMaximumWidth(maxW);
+    mpChatLogOverlay_->adjustSize();
+    const int w = std::min(maxW, std::max(180, mpChatLogOverlay_->width()));
+    const int h = mpChatLogOverlay_->heightForWidth(w) > 0 ? mpChatLogOverlay_->heightForWidth(w)
+                                                           : mpChatLogOverlay_->height();
+    mpChatLogOverlay_->setGeometry(bounds.left() + 10, std::max(bounds.top() + 40, bottomY - h),
+                                   w, h);
+  }
+}
+
+std::optional<std::filesystem::path> PureNativeBattleWindow::writeLockstepDesyncDiagnosticDump(
+    std::uint32_t frame, const std::string &diagnostic) const {
+  if (!session_)
+    return std::nullopt;
+  const auto dir = resolvedCheckpointDir();
+  std::error_code ec;
+  std::filesystem::create_directories(dir, ec);
+  if (ec)
+    return std::nullopt;
+  const unsigned peerSlot = lockstepClient_ ? unsigned(lockstepClient_->peerSlot()) : 0u;
+  const auto path = dir / ("mp-desync-tick-" + std::to_string(frame) + "-slot-" +
+                           std::to_string(peerSlot) + ".txt");
+  std::ofstream out(path, std::ios::binary | std::ios::trunc);
+  if (!out)
+    return std::nullopt;
+  const auto &c = session_->committed();
+  out << "lockstep_frame=" << frame << "\n";
+  out << "sim_tick=" << session_->tick() << "\n";
+  out << "peer_slot=" << peerSlot << "\n";
+  out << "local_owner=" << session_->localOwner() << "\n";
+  out << "diagnostic=" << diagnostic << "\n";
+  if (c.native.wizards) {
+    out << "wizards_tick=" << c.native.wizards->tick << "\n";
+    for (std::size_t wi = 0; wi < c.native.wizards->controllers.size(); ++wi) {
+      const unsigned slot = c.native.wizards->controllers[wi].actor;
+      out << "wizard[" << wi << "] human=" << (c.world.human[wi] ? 1 : 0);
+      if (wi < c.native.wizards->admission.resource.size())
+        out << " mana=" << c.native.wizards->admission.resource[wi];
+      if (slot < c.world.creatures.size()) {
+        const auto &ai = c.world.creatures[slot].ai;
+        out << " hp=" << ai.health << " pos=(" << ai.position.x << "," << ai.position.y << ","
+            << ai.position.z << ") active=" << (ai.active ? 1 : 0);
+      }
+      out << "\n";
+    }
+  }
+  unsigned activeCreatures = 0u;
+  for (const auto &cr : c.world.creatures) {
+    if (cr.ai.active && cr.ai.health > 0)
+      ++activeCreatures;
+  }
+  out << "active_creatures=" << activeCreatures << "\n";
+  out.flush();
+  return out.good() ? std::optional<std::filesystem::path>(path) : std::nullopt;
 }
 
 void PureNativeBattleWindow::refreshNetworkOverlay() {

@@ -1482,6 +1482,52 @@ bool EncounterScene::setLocalOwner(int owner) {
   return true;
 }
 
+bool EncounterScene::setWizardAiControlled(unsigned ownerIdx, bool aiControlled) {
+  const auto &c = committed();
+  if (ownerIdx >= 8u || !c.native.wizards ||
+      ownerIdx >= c.native.wizards->controllers.size()) {
+    return false;
+  }
+  return mutateSandboxState(
+      [ownerIdx, aiControlled](command_session::Continuation &state) {
+        state.world.human[ownerIdx] = !aiControlled;
+      },
+      /*resetVisualTrackers=*/false);
+}
+
+bool EncounterScene::applyWizardTalismanAssignments(unsigned ownerIdx,
+                                                    const std::array<int, 63> &assignments) {
+  const auto &c = committed();
+  if (ownerIdx >= 8u || !c.native.wizards ||
+      ownerIdx >= c.native.wizards->controllers.size()) {
+    return false;
+  }
+  return mutateSandboxState(
+      [ownerIdx, assignments](command_session::Continuation &state) {
+        if (!state.native.wizards || ownerIdx >= state.native.wizards->controllers.size())
+          return;
+        auto &ws = *state.native.wizards;
+        auto &ctrl = ws.controllers[ownerIdx];
+        ctrl.spellbook.assignments = assignments;
+        for (unsigned align = 0u; align < 3u; ++align) {
+          const unsigned slots = std::min(ctrl.spellbook.talismanCounts[align], 21u);
+          for (unsigned s = 0u; s < 21u; ++s) {
+            if (s >= slots) {
+              ctrl.spellbook.assignments[align * 21u + s] = -1;
+              continue;
+            }
+            const int ing = ctrl.spellbook.assignments[align * 21u + s];
+            if (ing >= 0 && ing < 21) {
+              ctrl.spellbook.ingredients[unsigned(ing)] =
+                  std::max(1u, ctrl.spellbook.ingredients[unsigned(ing)]);
+            }
+          }
+        }
+        command_session::recomputeWizardSpellbook(ctrl, ws.ingredientRecipes);
+      },
+      /*resetVisualTrackers=*/false);
+}
+
 void EncounterScene::castAtGround(SceneIdentity wizard, unsigned spell, int x, int y) {
   const auto point = pickedStand(x, y);
   if (!point)

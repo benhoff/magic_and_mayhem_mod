@@ -592,6 +592,15 @@ bool Pe32LockstepHost::removePeer(std::uint8_t peerSlot) {
     return peers_.erase(peerSlot) > 0;
 }
 
+void Pe32LockstepHost::resetForNewMatch() {
+    pendingByFrame_.clear();
+    authoritativeHistory_.clear();
+    sessionStarted_ = false;
+    for (auto& kv : peers_) {
+        kv.second.ready = false;
+    }
+}
+
 bool Pe32LockstepHost::isPeerConnected(std::uint8_t peerSlot) const {
     return peers_.find(peerSlot) != peers_.end();
 }
@@ -802,6 +811,28 @@ Pe32LockstepClient::Pe32LockstepClient(std::uint8_t peerSlot,
       transport_(transport),
       config_(std::move(config)),
       delayFrames_(config_.delayFramesFor(transport)) {}
+
+bool Pe32LockstepClient::setPeerSlot(std::uint8_t slot) {
+    if (slot == 0u || slot > kPe32LockstepMaxPeers || sessionStarted_ || !turnBuffer_.empty()) {
+        return false;
+    }
+    peerSlot_ = slot;
+    return true;
+}
+
+void Pe32LockstepClient::resetForNewMatch() {
+    sessionStarted_ = false;
+    paused_ = false;
+    desynced_ = false;
+    quitPosted_ = false;
+    lastDiagnostic_.clear();
+    droppedPeers_.clear();
+    outgoingEvents_.clear();
+    localPrngRing_.clear();
+    turnBuffer_.clear();
+    lastResendFrame_ = 0xffffffffu;
+    lastResendBucket_ = 0;
+}
 
 bool Pe32LockstepClient::setDelayFrames(std::int32_t frames) {
     if (!turnBuffer_.empty()) {

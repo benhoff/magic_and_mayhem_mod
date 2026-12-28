@@ -49,6 +49,7 @@ struct PureNativeWizardSlot {
   unsigned team = 0;
   bool human = false;
   bool useAuthenticSpellbook = false;
+  std::optional<std::array<int, 63>> talismanAssignments;
 };
 
 struct PureNativeEmbeddedBattleSpec {

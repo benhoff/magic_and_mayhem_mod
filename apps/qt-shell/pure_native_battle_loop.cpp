@@ -106,11 +106,21 @@ void PureNativeBattleWindow::applyLockstepFrameEvents(
     const auto &c = session_->committed();
 
     if (op == mnm::game::Pe32LockstepOpcode::PlayerDrop) {
+      const auto droppedSlot = static_cast<std::uint8_t>(ev.arg0);
+      bool tookOver = false;
+      if (droppedSlot >= 1u) {
+        const unsigned droppedOwner = unsigned(droppedSlot - 1u);
+        tookOver = session_->setWizardAiControlled(droppedOwner, true);
+      }
       const QString msg =
-          QStringLiteral("%1 disconnected from multiplayer session")
-              .arg(peerDisplayNameForSlot(static_cast<std::uint8_t>(ev.arg0)));
+          tookOver
+              ? QStringLiteral("%1 disconnected — AI has taken control")
+                    .arg(peerDisplayNameForSlot(droppedSlot))
+              : QStringLiteral("%1 disconnected from multiplayer session")
+                    .arg(peerDisplayNameForSlot(droppedSlot));
       feedback_ = msg;
-      showViewportToast(msg, 3500);
+      appendMultiplayerChatLine(QStringLiteral("[System]: %1").arg(msg));
+      showViewportToast(msg, 4000);
       ++i;
       continue;
     }
@@ -374,12 +384,26 @@ bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
         });
     applyLockstepFrameEvents(frameEvents);
     ++lockstepFrame_;
-    if (report.status == mnm::game::Pe32FrameExecuteStatus::PrngDesync &&
-        !lockstepDesyncReported_) {
-      lockstepDesyncReported_ = true;
-      feedback_ = QStringLiteral("Multiplayer lockstep desync detected at tick %1").arg(frame);
-      std::fprintf(stderr, "Multiplayer lockstep PRNG desync detected at tick %u: %s\n", frame,
-                   report.diagnostic.c_str());
+    if (report.status == mnm::game::Pe32FrameExecuteStatus::PrngDesync ||
+        report.status == mnm::game::Pe32FrameExecuteStatus::AlreadyAborted) {
+      if (!lockstepDesyncReported_) {
+        lockstepDesyncReported_ = true;
+        const auto dumpPath = writeLockstepDesyncDiagnosticDump(frame, report.diagnostic);
+        feedback_ = dumpPath
+                        ? QStringLiteral("Multiplayer desync at tick %1 (diagnostic saved)")
+                              .arg(frame)
+                        : QStringLiteral("Multiplayer lockstep desync detected at tick %1")
+                              .arg(frame);
+        std::fprintf(stderr, "Multiplayer lockstep PRNG desync detected at tick %u: %s\n", frame,
+                     report.diagnostic.c_str());
+        showViewportToast(
+            QStringLiteral("DESYNC DETECTED at tick %1 — simulation halted").arg(frame), 6000);
+        appendMultiplayerChatLine(QStringLiteral("[System]: %1").arg(feedback_));
+      }
+      pause();
+      stopLoop = true;
+      refreshNetworkOverlay();
+      return false;
     }
     refreshNetworkOverlay();
     if (lockstepClient_->client().paused()) {
@@ -859,6 +883,14 @@ std::vector<mnm::game::SaveEntryMetadata> PureNativeBattleWindow::availableCheck
 bool PureNativeBattleWindow::quickSaveCheckpoint(QString *error) {
   if (error)
     error->clear();
+  if (lockstepClient_) {
+    feedback_ = QStringLiteral("Quick-save is disabled in multiplayer");
+    if (error)
+      *error = feedback_;
+    showViewportToast(feedback_, 2000);
+    refreshHudOnly();
+    return false;
+  }
   if (!session_) {
     if (error)
       *error = QStringLiteral("No active battle session");
@@ -922,6 +954,14 @@ bool PureNativeBattleWindow::quickSaveCheckpoint(QString *error) {
 bool PureNativeBattleWindow::quickLoadCheckpoint(QString *error) {
   if (error)
     error->clear();
+  if (lockstepClient_) {
+    feedback_ = QStringLiteral("Quick-load is disabled in multiplayer");
+    if (error)
+      *error = feedback_;
+    showViewportToast(feedback_, 2000);
+    refreshHudOnly();
+    return false;
+  }
   if (!session_) {
     if (error)
       *error = QStringLiteral("No active battle session");
@@ -1190,6 +1230,11 @@ void PureNativeBattleWindow::togglePlayPause() {
 }
 
 void PureNativeBattleWindow::setSpeed(double multiplier) {
+  if (lockstepClient_) {
+    speedMultiplier_ = 1.0;
+    frameClock_.setSpeedMultiplier(1.0);
+    return;
+  }
   speedMultiplier_ = std::clamp(multiplier, 0.25, 4.0);
   frameClock_.setSpeedMultiplier(speedMultiplier_);
   refreshReplayBar();
@@ -1640,6 +1685,12 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
     audio_->clearLoops();
   session_ = std::move(next);
   gpuDirect_ = useSharedGl;
+  for (unsigned wi = 0u; wi < options_.wizards.size(); ++wi) {
+    if (options_.wizards[wi].talismanAssignments.has_value()) {
+      (void)session_->applyWizardTalismanAssignments(
+          wi, *options_.wizards[wi].talismanAssignments);
+    }
+  }
   if (options_.localOwner > 0) {
     (void)session_->setLocalOwner(options_.localOwner);
   }
@@ -1649,7 +1700,13 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
   lockstepStalled_ = false;
   lockstepDesyncReported_ = false;
   lockstepPausedBySlot_.reset();
+  mpChatLines_.clear();
+  if (mpChatLogOverlay_)
+    mpChatLogOverlay_->hide();
+  closeMultiplayerChatInput();
   if (lockstepClient_) {
+    speedMultiplier_ = 1.0;
+    frameClock_.setSpeedMultiplier(1.0);
     lockstepClient_->primeInitialLookahead();
     lockstepStallTimer_.start();
     disconnect(lockstepClient_, &mnm::net::QtLockstepPeerClient::peerDropped, this, nullptr);
@@ -1658,6 +1715,7 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
               const QString msg =
                   QStringLiteral("%1 disconnected").arg(peerDisplayNameForSlot(peerSlot));
               feedback_ = msg;
+              appendMultiplayerChatLine(QStringLiteral("[System]: %1").arg(msg));
               showViewportToast(msg, 3500);
               refreshHudOnly();
             });
@@ -1665,6 +1723,7 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
     connect(lockstepClient_, &mnm::net::QtLockstepPeerClient::chatReceived, this,
             [this](const QString &line) {
               feedback_ = line;
+              appendMultiplayerChatLine(line);
               refreshHudOnly();
             });
     disconnect(lockstepClient_, &mnm::net::QtLockstepPeerClient::rttUpdated, this, nullptr);

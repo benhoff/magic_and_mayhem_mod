@@ -950,6 +950,9 @@ public:
   std::optional<game::Point> resolveStandAtColumn(int column, int row) const;
   int localOwner() const;
   bool setLocalOwner(int owner);
+  bool setWizardAiControlled(unsigned ownerIdx, bool aiControlled);
+  bool applyWizardTalismanAssignments(unsigned ownerIdx,
+                                      const std::array<int, 63> &assignments);
   std::optional<int> observerOwner() const { return observerOwner_; }
   bool setObserverOwner(std::optional<int> owner, bool centerCamera = true);
   int viewOwner(const command_session::Continuation &state) const;

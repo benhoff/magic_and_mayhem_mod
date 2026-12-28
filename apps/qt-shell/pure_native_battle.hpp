@@ -136,6 +136,9 @@ public:
   bool isPerformanceHudVisible() const { return performanceHudVisible_; }
   QString performanceHudText() const;
   QString networkHudText() const;
+  QString multiplayerChatLogText() const;
+  void openMultiplayerChatInput();
+  void appendMultiplayerChatLine(const QString &line);
   bool creatureTitlesVisible() const { return creatureTitlesVisible_; }
   const std::vector<mnm::scene::SceneIdentity> &members() const { return members_; }
   const std::vector<mnm::shell::PureNativeScenario> &scenarios() const { return scenarios_; }
@@ -282,6 +285,10 @@ private:
   QString peerDisplayNameForSlot(std::uint8_t slot) const;
   void refreshNetworkOverlay();
   void layoutNetworkOverlay();
+  void layoutMultiplayerChatUi();
+  void closeMultiplayerChatInput();
+  std::optional<std::filesystem::path> writeLockstepDesyncDiagnosticDump(
+      std::uint32_t frame, const std::string &diagnostic) const;
   void queueLockstepGroupOrder(const std::vector<mnm::scene::SceneIdentity> &units,
                                mnm::hud::CommanderDirective directive,
                                std::optional<mnm::scene::SceneIdentity> targetActor,
@@ -465,6 +472,7 @@ private:
   QTimer *statusPulseTimer_ = nullptr;
   QTimer *idleFeedbackTimer_ = nullptr;
   QTimer *toastTimer_ = nullptr;
+  QTimer *mpChatFadeTimer_ = nullptr;
   QElapsedTimer statusClock_;
   mnm::scene::NativeStatusOverlayState statusOverlayState_;
   QPushButton *idleCreaturesButton_ = nullptr;
@@ -472,6 +480,9 @@ private:
   QLabel *idleCreatureFeedback_ = nullptr;
   QLabel *pausedOverlay_ = nullptr;
   QLabel *networkOverlay_ = nullptr;
+  QLabel *mpChatLogOverlay_ = nullptr;
+  QLineEdit *mpChatInput_ = nullptr;
+  QStringList mpChatLines_;
   QLabel *toastOverlay_ = nullptr;
   bool audioQuickMuted_ = false;
   struct TrackedMatchUnit {

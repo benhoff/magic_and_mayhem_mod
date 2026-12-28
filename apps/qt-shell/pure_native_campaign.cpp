@@ -7,15 +7,18 @@
 #include "pure_native_campaign_entry.hpp"
 #include "../lockstep-net/lockstep_transport.hpp"
 #include <QApplication>
+#include <QComboBox>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeyEvent>
+#include <QLabel>
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QSaveFile>
+#include <QSpinBox>
 #include <QStatusBar>
 #include <QTimer>
 #include <algorithm>
@@ -515,21 +518,33 @@ void PureNativeCampaignWindow::setActiveScreen(Screen screen, QWidget *widget, c
 
 void PureNativeCampaignWindow::updateStatusChrome() {
   const bool battleOpen = (battle_ != nullptr);
+  const bool inMpLobby = (screen_ == Screen::MultiplayerLobby);
   const bool showSaveBtn = (screen_ == Screen::RealmViewer || screen_ == Screen::RegionEntry);
   if (quickSaveButton_)
     quickSaveButton_->setVisible(showSaveBtn);
   if (tutorialButton_) {
-    tutorialButton_->setVisible(!battleOpen && screen_ != Screen::Battle &&
+    tutorialButton_->setVisible(!battleOpen && !inMpLobby && screen_ != Screen::Battle &&
                                 screen_ != Screen::Cutscene);
     tutorialButton_->setText(state_.tutorialCompleted ? QStringLiteral("Tutorial (Done)")
                                                       : QStringLiteral("Tutorial"));
   }
   if (saveLibraryButton_)
-    saveLibraryButton_->setVisible(!battleOpen && screen_ != Screen::SaveLibrary &&
+    saveLibraryButton_->setVisible(!battleOpen && !inMpLobby && screen_ != Screen::SaveLibrary &&
                                    screen_ != Screen::Battle && screen_ != Screen::Cutscene);
   if (replaysButton_)
-    replaysButton_->setVisible(!battleOpen && screen_ != Screen::Replays &&
+    replaysButton_->setVisible(!battleOpen && !inMpLobby && screen_ != Screen::Replays &&
                                screen_ != Screen::Battle && screen_ != Screen::Cutscene);
+  if (mpLobbyBar_) {
+    mpLobbyBar_->setVisible(inMpLobby);
+    if (mpLobbyAiLabel_)
+      mpLobbyAiLabel_->setVisible(inMpLobby && mpIsHost_);
+    if (mpLobbyAiSpin_)
+      mpLobbyAiSpin_->setVisible(inMpLobby && mpIsHost_);
+    if (mpLobbyTeamLabel_)
+      mpLobbyTeamLabel_->setVisible(inMpLobby && mpIsHost_);
+    if (mpLobbyTeamCombo_)
+      mpLobbyTeamCombo_->setVisible(inMpLobby && mpIsHost_);
+  }
   if (screen_ == Screen::Battle || screen_ == Screen::Cutscene) {
     statusBar()->setVisible(false);
   } else {

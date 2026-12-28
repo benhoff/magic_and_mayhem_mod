@@ -259,6 +259,7 @@ public:
 
     bool registerPeer(std::uint8_t peerSlot, std::string name = {});
     bool removePeer(std::uint8_t peerSlot);
+    void resetForNewMatch();
     bool isPeerConnected(std::uint8_t peerSlot) const;
     bool isPeerReady(std::uint8_t peerSlot) const;
     std::string peerName(std::uint8_t peerSlot) const;
@@ -317,6 +318,8 @@ public:
                        Pe32NetworkConfig config = {});
 
     std::uint8_t peerSlot() const { return peerSlot_; }
+    bool setPeerSlot(std::uint8_t slot);
+    void resetForNewMatch();
     Pe32LockstepTransport transport() const { return transport_; }
     const Pe32NetworkConfig& config() const { return config_; }
     std::int32_t delayFrames() const { return delayFrames_; }

@@ -84,6 +84,10 @@ public:
     // Pre-register expected peer slots so SessionStart (opcode 2) only fires
     // once all expected peers have connected and sent HostLobbyReady (opcode 20).
     bool expectPeerSlot(std::uint8_t peerSlot, std::string name = {});
+    // Enable dynamic slot assignment (for unbound peers sending SessionSetup with senderSlot == 0).
+    void setDynamicSlotRange(std::uint8_t minSlot, std::uint8_t maxSlot);
+    bool kickPeer(std::uint8_t peerSlot, std::string_view reason = "Removed by Host");
+    void resetForNewMatch();
     void setFaultConfig(const LockstepHostFaultConfig& faults);
     void setPeerInactivityTimeoutMs(std::uint32_t timeoutMs);
     std::uint32_t peerInactivityTimeoutMs() const { return inactivityTimeoutMs_; }
@@ -141,6 +145,9 @@ private:
                               const std::optional<UdpEndpoint>& udpFrom,
                               QTcpSocket* tcpFrom);
     void synthesizePeerDisconnect(std::uint8_t slot, bool timedOut);
+    void sendDirectRejectAndClose(const std::optional<UdpEndpoint>& udpFrom,
+                                  QTcpSocket* tcpFrom,
+                                  std::string_view reason);
     bool sendPacketToPeer(std::uint8_t peerSlot,
                           const mnm::game::Pe32LockstepPacket& packet,
                           bool isResendReply);
@@ -148,6 +155,8 @@ private:
 
     LockstepNetMode mode_ = LockstepNetMode::Udp;
     mnm::game::Pe32LockstepHost host_;
+    std::uint8_t dynamicMinSlot_ = 0;
+    std::uint8_t dynamicMaxSlot_ = 0;
     LockstepHostFaultConfig faults_;
     bool faultAlreadyDropped_ = false;
     std::set<std::pair<std::uint32_t, std::uint8_t>> droppedScheduledKeys_;
@@ -202,6 +211,7 @@ public:
 
     // Lockstep frame helpers.
     bool setDelayFrames(std::int32_t frames) { return client_.setDelayFrames(frames); }
+    void resetForNewMatch();
     void primeInitialLookahead() { client_.primeInitialLookahead(); }
     bool queueLocalEvent(mnm::game::Pe32LockstepEvent event) {
         return client_.queueLocalEvent(std::move(event));
@@ -231,6 +241,7 @@ public:
 Q_SIGNALS:
     void connected();
     void disconnected();
+    void slotAssigned(quint8 peerSlot);
     void sessionStarted();
     void sessionControlReceived(const QString& text);
     void peerDropped(quint8 peerSlot);

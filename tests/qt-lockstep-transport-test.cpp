@@ -563,6 +563,131 @@ void testServerHardeningAndTelemetry() {
             "inactivity watchdog timed out silent Peer 2 and unblocked Peer 1 frame 2");
 }
 
+void testDynamicSlotsKickAndRematch() {
+    // 1. Bind on AnyIPv4 (0.0.0.0) with dynamic slot range 2..4.
+    QtLockstepHostServer host(LockstepNetMode::Tcp);
+    host.expectPeerSlot(1u, "HostWiz");
+    host.setDynamicSlotRange(2u, 4u);
+    std::string err;
+    require(host.startListening(QHostAddress::AnyIPv4, 0, &err), "AnyIPv4 bind");
+
+    Pe32NetworkConfig cfg;
+    cfg.messageDelayFramesNet = 2;
+    QtLockstepPeerClient p1(1u, LockstepNetMode::Tcp, Pe32LockstepTransport::TcpIp, cfg);
+    QtLockstepPeerClient g1(0u, LockstepNetMode::Tcp, Pe32LockstepTransport::TcpIp, cfg);
+    QtLockstepPeerClient g2(0u, LockstepNetMode::Tcp, Pe32LockstepTransport::TcpIp, cfg);
+    QtLockstepPeerClient g3(0u, LockstepNetMode::Tcp, Pe32LockstepTransport::TcpIp, cfg);
+    QtLockstepPeerClient overflow(0u, LockstepNetMode::Tcp, Pe32LockstepTransport::TcpIp, cfg);
+
+    QString g2Reject, overflowReject;
+    QObject::connect(&g2, &QtLockstepPeerClient::sessionControlReceived,
+                     [&](const QString& txt) { g2Reject = txt; });
+    QObject::connect(&overflow, &QtLockstepPeerClient::sessionControlReceived,
+                     [&](const QString& txt) { overflowReject = txt; });
+
+    require(p1.connectToHost(QHostAddress::LocalHost, host.listenPort(), &err), "p1 connect");
+    require(waitUntil([&]() { return p1.isConnected(); }), "p1 connected");
+    require(p1.sendSessionSetup("HostWiz"), "p1 setup");
+
+    require(g1.connectToHost(QHostAddress::LocalHost, host.listenPort(), &err), "g1 connect");
+    require(waitUntil([&]() { return g1.isConnected(); }), "g1 connected");
+    require(g1.sendSessionSetup("GuestOne"), "g1 dynamic setup");
+    require(waitUntil([&]() { return g1.peerSlot() == 2u; }), "g1 assigned slot 2");
+
+    require(g2.connectToHost(QHostAddress::LocalHost, host.listenPort(), &err), "g2 connect");
+    require(waitUntil([&]() { return g2.isConnected(); }), "g2 connected");
+    require(g2.sendSessionSetup("GuestTwo"), "g2 dynamic setup");
+    require(waitUntil([&]() { return g2.peerSlot() == 3u; }), "g2 assigned slot 3");
+
+    require(g3.connectToHost(QHostAddress::LocalHost, host.listenPort(), &err), "g3 connect");
+    require(waitUntil([&]() { return g3.isConnected(); }), "g3 connected");
+    require(g3.sendSessionSetup("GuestThree"), "g3 dynamic setup");
+    require(waitUntil([&]() { return g3.peerSlot() == 4u; }), "g3 assigned slot 4");
+
+    // 5th player rejected because lobby (slots 2..4) is full.
+    require(overflow.connectToHost(QHostAddress::LocalHost, host.listenPort(), &err),
+            "overflow connect");
+    require(waitUntil([&]() { return overflow.isConnected(); }), "overflow connected");
+    require(overflow.sendSessionSetup("ExtraGuest"), "overflow setup");
+    require(waitUntil([&]() {
+                return overflowReject.contains("Lobby is full") && !overflow.isConnected();
+            }),
+            "5th peer rejected with Lobby is full");
+
+    // Kick GuestTwo (slot 3) -> receives reject & disconnects, freeing slot 3.
+    require(host.kickPeer(3u, "Removed by Host"), "kick slot 3");
+    require(waitUntil([&]() {
+                return g2Reject.contains("Removed by Host") && !g2.isConnected() &&
+                       !host.host().isPeerConnected(3u);
+            }),
+            "kicked peer received reject and disconnected");
+
+    // New peer joins and reuses freed slot 3.
+    QtLockstepPeerClient g2Rejoin(0u, LockstepNetMode::Tcp, Pe32LockstepTransport::TcpIp, cfg);
+    require(g2Rejoin.connectToHost(QHostAddress::LocalHost, host.listenPort(), &err),
+            "rejoin connect");
+    require(waitUntil([&]() { return g2Rejoin.isConnected(); }), "rejoin connected");
+    require(g2Rejoin.sendSessionSetup("GuestTwoB"), "rejoin setup");
+    require(waitUntil([&]() { return g2Rejoin.peerSlot() == 3u; }), "rejoin reused slot 3");
+
+    // Disconnect g3 and g2Rejoin so we run a clean 2-match rematch between p1 and g1.
+    g3.sendDisconnect(0u);
+    g2Rejoin.sendDisconnect(0u);
+    require(waitUntil([&]() { return host.host().activePeerCount() == 2u; }),
+            "2 active peers remaining");
+
+    auto runMatch = [&](std::uint32_t frames) {
+        p1.primeInitialLookahead();
+        g1.primeInitialLookahead();
+        require(p1.sendLobbyReady() && g1.sendLobbyReady(), "rematch ready");
+        require(waitUntil([&]() {
+                    return host.host().sessionStarted() && p1.client().sessionStarted() &&
+                           g1.client().sessionStarted();
+                }),
+                "match started");
+        TestPeerSim s1, s2;
+        std::uint32_t f1 = 0u, f2 = 0u;
+        while (f1 < frames || f2 < frames) {
+            if (f1 < frames && p1.canAdvanceFrame(f1)) {
+                require(p1.sendFramePacket(f1, s1.samplePrng()), "p1 frame");
+                const auto r = p1.executeFrame(f1, [&](const Pe32LockstepEvent& ev) {
+                    s1.applyEvent(ev);
+                });
+                require(r.status == Pe32FrameExecuteStatus::Executed, "p1 exec");
+                (void)s1.world.step();
+                s1.advanceRng();
+                ++f1;
+            }
+            if (f2 < frames && g1.canAdvanceFrame(f2)) {
+                require(g1.sendFramePacket(f2, s2.samplePrng()), "g1 frame");
+                const auto r = g1.executeFrame(f2, [&](const Pe32LockstepEvent& ev) {
+                    s2.applyEvent(ev);
+                });
+                require(r.status == Pe32FrameExecuteStatus::Executed, "g1 exec");
+                (void)s2.world.step();
+                s2.advanceRng();
+                ++f2;
+            }
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+        }
+        require(encodeSnapshot(s1.world.state()) == encodeSnapshot(s2.world.state()),
+                "match snapshots byte-identical");
+    };
+
+    // Match 1
+    runMatch(15u);
+    // Reset for rematch on the SAME live sockets!
+    host.resetForNewMatch();
+    p1.resetForNewMatch();
+    g1.resetForNewMatch();
+    require(!host.host().sessionStarted() && !p1.client().sessionStarted() &&
+                !g1.client().sessionStarted(),
+            "resetForNewMatch cleared sessionStarted while keeping connections alive");
+    require(p1.isConnected() && g1.isConnected(), "sockets stayed connected for rematch");
+    // Match 2 (rematch)
+    runMatch(15u);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -575,6 +700,7 @@ int main(int argc, char** argv) {
     testMalformedUdpRejection();
     testThreePeerTcpCrashAndMalformedPeerKickRecovery();
     testServerHardeningAndTelemetry();
+    testDynamicSlotsKickAndRematch();
     std::cout << "qt-lockstep-transport-test: all checks passed\n";
     return 0;
 }

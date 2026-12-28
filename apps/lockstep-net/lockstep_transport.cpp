@@ -96,6 +96,80 @@ bool QtLockstepHostServer::expectPeerSlot(std::uint8_t peerSlot, std::string nam
     return host_.registerPeer(peerSlot, std::move(name));
 }
 
+void QtLockstepHostServer::setDynamicSlotRange(std::uint8_t minSlot, std::uint8_t maxSlot) {
+    if (minSlot >= 1u && minSlot <= maxSlot && maxSlot <= kPe32LockstepMaxPeers) {
+        dynamicMinSlot_ = minSlot;
+        dynamicMaxSlot_ = maxSlot;
+    } else {
+        dynamicMinSlot_ = 0;
+        dynamicMaxSlot_ = 0;
+    }
+}
+
+bool QtLockstepHostServer::kickPeer(std::uint8_t peerSlot, std::string_view reason) {
+    if (peerSlot < 1u || peerSlot > kPe32LockstepMaxPeers) {
+        return false;
+    }
+    const bool hadPeer = host_.isPeerConnected(peerSlot) ||
+                         tcpPeers_.find(peerSlot) != tcpPeers_.end() ||
+                         udpPeers_.find(peerSlot) != udpPeers_.end();
+    if (!hadPeer) {
+        return false;
+    }
+    std::string json = "{\"k\":\"reject\",\"r\":\"";
+    for (char ch : reason) {
+        if (ch == '"' || ch == '\\') {
+            json.push_back('\\');
+        }
+        if (static_cast<unsigned char>(ch) >= 0x20u) {
+            json.push_back(ch);
+        }
+    }
+    json += "\"}";
+    (void)sendSessionControlToPeer(peerSlot, json);
+    synthesizePeerDisconnect(peerSlot, /*timedOut=*/false);
+    return true;
+}
+
+void QtLockstepHostServer::resetForNewMatch() {
+    host_.resetForNewMatch();
+    faultAlreadyDropped_ = false;
+    droppedScheduledKeys_.clear();
+}
+
+void QtLockstepHostServer::sendDirectRejectAndClose(const std::optional<UdpEndpoint>& udpFrom,
+                                                    QTcpSocket* tcpFrom,
+                                                    std::string_view reason) {
+    Pe32LockstepPacket pkt;
+    pkt.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientSessionControl);
+    pkt.senderSlot = 0;
+    pkt.text = "{\"k\":\"reject\",\"r\":\"";
+    for (char ch : reason) {
+        if (ch == '"' || ch == '\\') {
+            pkt.text.push_back('\\');
+        }
+        if (static_cast<unsigned char>(ch) >= 0x20u) {
+            pkt.text.push_back(ch);
+        }
+    }
+    pkt.text += "\"}";
+    if (tcpFrom && tcpFrom->state() == QAbstractSocket::ConnectedState) {
+        QByteArray framed;
+        if (appendTcpFramedLockstepPacket(pkt, framed)) {
+            tcpFrom->write(framed);
+            tcpFrom->flush();
+        }
+        tcpFrom->disconnectFromHost();
+    } else if (udpFrom.has_value() && udpSocket_) {
+        std::vector<std::uint8_t> bytes;
+        if (encodeLockstepPacket(pkt, bytes)) {
+            udpSocket_->writeDatagram(reinterpret_cast<const char*>(bytes.data()),
+                                      static_cast<qint64>(bytes.size()),
+                                      udpFrom->address, udpFrom->port);
+        }
+    }
+}
+
 void QtLockstepHostServer::setFaultConfig(const LockstepHostFaultConfig& faults) {
     faults_ = faults;
     faultAlreadyDropped_ = false;
@@ -416,21 +490,66 @@ void QtLockstepHostServer::onInactivityWatchdogTick() {
 void QtLockstepHostServer::handleIncomingPacket(const Pe32LockstepPacket& packet,
                                                 const std::optional<UdpEndpoint>& udpFrom,
                                                 QTcpSocket* tcpFrom) {
-    if (packet.senderSlot < 1u || packet.senderSlot > kPe32LockstepMaxPeers) {
+    Pe32LockstepPacket effectivePacket = packet;
+    bool dynamicallyAssigned = false;
+
+    // Optional dynamic slot assignment for unbound peers sending SessionSetup with senderSlot == 0.
+    if (effectivePacket.senderSlot == 0u &&
+        effectivePacket.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::SessionSetup) &&
+        dynamicMinSlot_ >= 1u && dynamicMaxSlot_ >= dynamicMinSlot_) {
+        const bool alreadyBoundTcp =
+            (tcpFrom != nullptr && tcpSocketSlots_.find(tcpFrom) != tcpSocketSlots_.end());
+        bool alreadyBoundUdp = false;
+        if (udpFrom.has_value()) {
+            for (const auto& [_, ep] : udpPeers_) {
+                if (ep == *udpFrom) {
+                    alreadyBoundUdp = true;
+                    break;
+                }
+            }
+        }
+        if (!alreadyBoundTcp && !alreadyBoundUdp) {
+            if (host_.sessionStarted()) {
+                ++stats_.rejectedPackets;
+                Q_EMIT packetRejected(QStringLiteral("match already in progress"));
+                sendDirectRejectAndClose(udpFrom, tcpFrom, "Match already in progress");
+                return;
+            }
+            std::uint8_t freeSlot = 0u;
+            for (std::uint8_t s = dynamicMinSlot_; s <= dynamicMaxSlot_; ++s) {
+                if (!host_.isPeerConnected(s) &&
+                    tcpPeers_.find(s) == tcpPeers_.end() &&
+                    udpPeers_.find(s) == udpPeers_.end()) {
+                    freeSlot = s;
+                    break;
+                }
+            }
+            if (freeSlot == 0u) {
+                ++stats_.rejectedPackets;
+                Q_EMIT packetRejected(QStringLiteral("lobby is full"));
+                sendDirectRejectAndClose(udpFrom, tcpFrom, "Lobby is full");
+                return;
+            }
+            effectivePacket.senderSlot = freeSlot;
+            dynamicallyAssigned = true;
+        }
+    }
+
+    if (effectivePacket.senderSlot < 1u || effectivePacket.senderSlot > kPe32LockstepMaxPeers) {
         ++stats_.rejectedPackets;
         Q_EMIT packetRejected(QStringLiteral("client packet senderSlot out of range"));
         return;
     }
 
     const bool isDisconnect =
-        (packet.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::HostClientDisconnect));
+        (effectivePacket.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::HostClientDisconnect));
 
     // Enforce 1-to-1 socket/endpoint <-> peerSlot binding so one peer cannot spoof
     // another player's orders, chat, or HostClientDisconnect.
     if (tcpFrom != nullptr) {
         const auto boundIt = tcpSocketSlots_.find(tcpFrom);
         if (boundIt != tcpSocketSlots_.end()) {
-            if (boundIt->second != packet.senderSlot) {
+            if (boundIt->second != effectivePacket.senderSlot) {
                 ++stats_.rejectedPackets;
                 Q_EMIT packetRejected(QStringLiteral("senderSlot mismatch for bound TCP socket"));
                 return;
@@ -441,16 +560,16 @@ void QtLockstepHostServer::handleIncomingPacket(const Pe32LockstepPacket& packet
                 Q_EMIT packetRejected(QStringLiteral("unbound TCP socket attempted disconnect"));
                 return;
             }
-            const auto existing = tcpPeers_.find(packet.senderSlot);
+            const auto existing = tcpPeers_.find(effectivePacket.senderSlot);
             if (existing != tcpPeers_.end() && existing->second != tcpFrom) {
                 ++stats_.rejectedPackets;
                 Q_EMIT packetRejected(
                     QStringLiteral("peerSlot already bound to another TCP socket"));
                 return;
             }
-            tcpPeers_[packet.senderSlot] = tcpFrom;
-            tcpSocketSlots_[tcpFrom] = packet.senderSlot;
-            Q_EMIT peerEndpointBound(packet.senderSlot);
+            tcpPeers_[effectivePacket.senderSlot] = tcpFrom;
+            tcpSocketSlots_[tcpFrom] = effectivePacket.senderSlot;
+            Q_EMIT peerEndpointBound(effectivePacket.senderSlot);
         }
     } else if (udpFrom.has_value()) {
         std::optional<std::uint8_t> endpointBoundSlot;
@@ -461,7 +580,7 @@ void QtLockstepHostServer::handleIncomingPacket(const Pe32LockstepPacket& packet
             }
         }
         if (endpointBoundSlot.has_value()) {
-            if (*endpointBoundSlot != packet.senderSlot) {
+            if (*endpointBoundSlot != effectivePacket.senderSlot) {
                 ++stats_.rejectedPackets;
                 Q_EMIT packetRejected(QStringLiteral("senderSlot mismatch for bound UDP endpoint"));
                 return;
@@ -472,28 +591,28 @@ void QtLockstepHostServer::handleIncomingPacket(const Pe32LockstepPacket& packet
                 Q_EMIT packetRejected(QStringLiteral("unbound UDP endpoint attempted disconnect"));
                 return;
             }
-            const auto existing = udpPeers_.find(packet.senderSlot);
+            const auto existing = udpPeers_.find(effectivePacket.senderSlot);
             if (existing != udpPeers_.end() && !(existing->second == *udpFrom)) {
                 ++stats_.rejectedPackets;
                 Q_EMIT packetRejected(
                     QStringLiteral("peerSlot already bound to another UDP endpoint"));
                 return;
             }
-            udpPeers_[packet.senderSlot] = *udpFrom;
-            Q_EMIT peerEndpointBound(packet.senderSlot);
+            udpPeers_[effectivePacket.senderSlot] = *udpFrom;
+            Q_EMIT peerEndpointBound(effectivePacket.senderSlot);
         }
     }
 
     if (!isDisconnect) {
-        peerLastSeenMs_[packet.senderSlot] = serverClock_.elapsed();
+        peerLastSeenMs_[effectivePacket.senderSlot] = serverClock_.elapsed();
     }
 
     // Intercept transport-level heartbeat PING (ClientResendNotify with text "PING").
-    if (packet.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientResendNotify) &&
-        packet.text == "PING") {
-        if (packet.targetFrame != 0xffffffffu) {
-            peerRttMs_[packet.senderSlot] = packet.targetFrame;
-            Q_EMIT peerRttUpdated(packet.senderSlot, packet.targetFrame);
+    if (effectivePacket.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientResendNotify) &&
+        effectivePacket.text == "PING") {
+        if (effectivePacket.targetFrame != 0xffffffffu) {
+            peerRttMs_[effectivePacket.senderSlot] = effectivePacket.targetFrame;
+            Q_EMIT peerRttUpdated(effectivePacket.senderSlot, effectivePacket.targetFrame);
         }
         std::uint32_t waitMask = 0u;
         if (const auto oldest = host_.oldestPendingFrame()) {
@@ -502,54 +621,59 @@ void QtLockstepHostServer::handleIncomingPacket(const Pe32LockstepPacket& packet
         Pe32LockstepPacket pong;
         pong.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientResendNotify);
         pong.senderSlot = 0;
-        pong.sequence = packet.sequence;
+        pong.sequence = effectivePacket.sequence;
         pong.targetFrame = waitMask;
         pong.text = "PONG";
-        (void)sendPacketToPeer(packet.senderSlot, pong, /*isResendReply=*/true);
+        (void)sendPacketToPeer(effectivePacket.senderSlot, pong, /*isResendReply=*/true);
         return;
     }
 
     // Intercept client-to-host lobby/handshake session control JSON.
-    if (packet.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientSessionControl)) {
-        Q_EMIT peerSessionControl(packet.senderSlot, QString::fromStdString(packet.text));
+    if (effectivePacket.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientSessionControl)) {
+        Q_EMIT peerSessionControl(effectivePacket.senderSlot,
+                                  QString::fromStdString(effectivePacket.text));
         return;
     }
 
     const bool wasStarted = host_.sessionStarted();
     std::vector<Pe32LockstepPacket> outPackets;
-    if (!host_.ingestClientPacket(packet, outPackets)) {
+    if (!host_.ingestClientPacket(effectivePacket, outPackets)) {
         return;
     }
 
     if (isDisconnect) {
-        udpPeers_.erase(packet.senderSlot);
-        if (const auto tcpIt = tcpPeers_.find(packet.senderSlot); tcpIt != tcpPeers_.end()) {
+        udpPeers_.erase(effectivePacket.senderSlot);
+        if (const auto tcpIt = tcpPeers_.find(effectivePacket.senderSlot); tcpIt != tcpPeers_.end()) {
             tcpSocketSlots_.erase(tcpIt->second);
             tcpPeers_.erase(tcpIt);
         }
-        peerLastSeenMs_.erase(packet.senderSlot);
-        peerRttMs_.erase(packet.senderSlot);
+        peerLastSeenMs_.erase(effectivePacket.senderSlot);
+        peerRttMs_.erase(effectivePacket.senderSlot);
     }
 
     const bool isResend =
-        (packet.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::HostResendRequest));
+        (effectivePacket.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::HostResendRequest));
     if (isResend && outPackets.empty()) {
         // Authoritative frame is not ready yet: inform the waiting peer which slots are missing.
-        const std::uint32_t missingMask = host_.missingPeerMaskForFrame(packet.targetFrame);
+        const std::uint32_t missingMask = host_.missingPeerMaskForFrame(effectivePacket.targetFrame);
         if (missingMask != 0u) {
             Pe32LockstepPacket waitPkt;
             waitPkt.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientResendNotify);
             waitPkt.senderSlot = 0;
-            waitPkt.sequence = packet.targetFrame;
+            waitPkt.sequence = effectivePacket.targetFrame;
             waitPkt.targetFrame = missingMask;
             waitPkt.text = "WAIT";
-            (void)sendPacketToPeer(packet.senderSlot, waitPkt, /*isResendReply=*/true);
+            (void)sendPacketToPeer(effectivePacket.senderSlot, waitPkt, /*isResendReply=*/true);
         }
     }
-    for (const auto& out : outPackets) {
+    for (auto& out : outPackets) {
         if (isResend) {
-            sendPacketToPeer(packet.senderSlot, out, /*isResendReply=*/true);
-            Q_EMIT resendReplySent(packet.senderSlot, out.targetFrame);
+            sendPacketToPeer(effectivePacket.senderSlot, out, /*isResendReply=*/true);
+            Q_EMIT resendReplySent(effectivePacket.senderSlot, out.targetFrame);
+        } else if (dynamicallyAssigned &&
+                   out.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::SessionSetup)) {
+            out.targetFrame = effectivePacket.senderSlot;
+            sendPacketToPeer(effectivePacket.senderSlot, out, /*isResendReply=*/false);
         } else {
             broadcastPacket(out);
             if (out.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::LockstepFrame)) {
@@ -559,12 +683,14 @@ void QtLockstepHostServer::handleIncomingPacket(const Pe32LockstepPacket& packet
     }
 
     if (isDisconnect) {
-        Q_EMIT peerDisconnected(packet.senderSlot);
+        Q_EMIT peerDisconnected(effectivePacket.senderSlot);
     }
 
-    if (packet.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::SessionSetup)) {
-        Q_EMIT peerSessionSetup(packet.senderSlot, QString::fromStdString(packet.text));
-    } else if (packet.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::HostLobbyReady)) {
+    if (effectivePacket.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::SessionSetup)) {
+        Q_EMIT peerSessionSetup(effectivePacket.senderSlot,
+                                QString::fromStdString(effectivePacket.text));
+    } else if (effectivePacket.opcode ==
+               static_cast<std::uint8_t>(Pe32LockstepOpcode::HostLobbyReady)) {
         QString peerName;
         for (const auto& out : outPackets) {
             if (out.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientLobbyState)) {
@@ -572,7 +698,7 @@ void QtLockstepHostServer::handleIncomingPacket(const Pe32LockstepPacket& packet
                 break;
             }
         }
-        Q_EMIT peerLobbyReady(packet.senderSlot, peerName);
+        Q_EMIT peerLobbyReady(effectivePacket.senderSlot, peerName);
     }
 
     if (!wasStarted && host_.sessionStarted()) {
@@ -715,7 +841,11 @@ bool QtLockstepPeerClient::connectToHost(const QHostAddress& hostAddress,
         udpSocket_ = std::make_unique<QUdpSocket>(this);
         connect(udpSocket_.get(), &QUdpSocket::readyRead, this,
                 &QtLockstepPeerClient::onUdpReadyRead);
-        if (!udpSocket_->bind(QHostAddress::LocalHost, 0)) {
+        const QHostAddress bindAddr =
+            (hostAddress.protocol() == QAbstractSocket::IPv6Protocol)
+                ? QHostAddress::AnyIPv6
+                : QHostAddress::AnyIPv4;
+        if (!udpSocket_->bind(bindAddr, 0)) {
             const QString errStr = udpSocket_->errorString();
             if (error) {
                 *error = errStr.toStdString();
@@ -777,10 +907,16 @@ bool QtLockstepPeerClient::sendSessionSetup(std::string_view peerName) {
     pkt.senderSlot = client_.peerSlot();
     pkt.text = std::string(peerName);
     const bool ok = sendPacket(pkt);
-    if (ok && heartbeatIntervalMs_ > 0u) {
+    if (ok && heartbeatIntervalMs_ > 0u && client_.peerSlot() >= 1u) {
         (void)sendPing();
     }
     return ok;
+}
+
+void QtLockstepPeerClient::resetForNewMatch() {
+    stopStallResendWatcher();
+    waitingPeerMask_ = 0u;
+    client_.resetForNewMatch();
 }
 
 bool QtLockstepPeerClient::sendSessionControl(std::string_view text) {
@@ -792,7 +928,7 @@ bool QtLockstepPeerClient::sendSessionControl(std::string_view text) {
 }
 
 bool QtLockstepPeerClient::sendPing() {
-    if (!isConnected()) {
+    if (!isConnected() || client_.peerSlot() == 0u) {
         return false;
     }
     const std::uint32_t seq = nextPingSequence_++;
@@ -1037,6 +1173,17 @@ void QtLockstepPeerClient::handleIncomingPacket(const Pe32LockstepPacket& packet
     const bool wasStarted = client_.sessionStarted();
     if (!client_.ingestHostPacket(packet)) {
         return;
+    }
+    if (packet.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::SessionSetup) &&
+        packet.targetFrame >= 1u && packet.targetFrame <= kPe32LockstepMaxPeers &&
+        !client_.sessionStarted()) {
+        const auto assigned = static_cast<std::uint8_t>(packet.targetFrame);
+        if (client_.peerSlot() != assigned && client_.setPeerSlot(assigned)) {
+            Q_EMIT slotAssigned(assigned);
+            if (heartbeatIntervalMs_ > 0u) {
+                (void)sendPing();
+            }
+        }
     }
     if (!wasStarted && client_.sessionStarted()) {
         Q_EMIT sessionStarted();

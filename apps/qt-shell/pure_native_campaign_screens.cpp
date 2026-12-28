@@ -285,6 +285,23 @@ void PureNativeCampaignWindow::ensureSpellboxWidget() {
   stack_->addWidget(spellbox_);
   connect(spellbox_, &SpellboxWidget::cancelled, this, [this] {
     playUiSfx(UiSfx::Click);
+    if (spellboxMultiplayerMode_) {
+      spellboxMultiplayerMode_ = false;
+      if (mpSpellboxCountdownTimer_)
+        mpSpellboxCountdownTimer_->stop();
+      if (mpIsHost_ && mpHostLobby_) {
+        setActiveScreen(Screen::MultiplayerLobby, mpHostLobby_,
+                        QStringLiteral("Magic & Mayhem • Multiplayer Lobby (Host)"));
+        mpHostLobby_->focusFirstControl();
+      } else if (mpJoinLobby_) {
+        setActiveScreen(Screen::MultiplayerLobby, mpJoinLobby_,
+                        QStringLiteral("Magic & Mayhem • Multiplayer Lobby (Guest)"));
+        mpJoinLobby_->focusFirstControl();
+      } else {
+        showMainMenu();
+      }
+      return;
+    }
     if (spellboxQuickBattleMode_) {
       spellboxQuickBattleMode_ = false;
       if (quickBattleSetupContainer_) {
@@ -307,6 +324,61 @@ void PureNativeCampaignWindow::ensureSpellboxWidget() {
   connect(spellbox_, &SpellboxWidget::loadoutAccepted, this,
           [this](const SpellboxWidget::Request &req) {
             playUiSfx(UiSfx::RegionSelect);
+            if (spellboxMultiplayerMode_) {
+              spellboxMultiplayerMode_ = false;
+              if (mpSpellboxCountdownTimer_)
+                mpSpellboxCountdownTimer_->stop();
+              const auto lobby =
+                  (mpIsHost_ && mpHostLobby_) ? mpHostLobby_->lobby()
+                                              : (mpJoinLobby_ ? mpJoinLobby_->lobby() : mpStartLobby_);
+              std::array<int, 63> talismanSlots{};
+              talismanSlots.fill(-1);
+              int assignedCount = 0;
+              std::array<unsigned, 3> nextSlot{0u, 0u, 0u};
+              for (const auto &a : req.assignments) {
+                if (a.itemId.isEmpty())
+                  continue;
+                const auto *spec = mnm::shell::findCampaignSpellboxIngredient(a.itemId);
+                if (!spec || spec->mitemId >= 21u)
+                  continue;
+                const unsigned align = unsigned(std::clamp(int(a.alignment), 0, 2));
+                const unsigned maxSlots =
+                    std::min(unsigned(std::clamp(lobby.values[4 + int(align)], 0, 21)), 21u);
+                unsigned slotIdx = nextSlot[align];
+                const auto parts = a.talismanId.split(QLatin1Char('-'));
+                if (parts.size() == 3) {
+                  bool ok = false;
+                  const unsigned parsed = parts[2].toUInt(&ok);
+                  if (ok && parsed < maxSlots)
+                    slotIdx = parsed;
+                }
+                if (slotIdx < maxSlots) {
+                  talismanSlots[align * 21u + slotIdx] = int(spec->mitemId);
+                  nextSlot[align] = std::max(nextSlot[align], slotIdx + 1u);
+                  ++assignedCount;
+                }
+              }
+              const int localSlot = std::clamp(mpLocalSlot_, 0, 3);
+              if (assignedCount > 0)
+                mpWizardLoadouts_[std::size_t(localSlot)] = talismanSlots;
+              else
+                mpWizardLoadouts_[std::size_t(localSlot)].reset();
+              broadcastMultiplayerLoadout(localSlot);
+              if (mpIsHost_ && mpHostLobby_) {
+                setActiveScreen(Screen::MultiplayerLobby, mpHostLobby_,
+                                QStringLiteral("Magic & Mayhem • Multiplayer Lobby (Host)"));
+                mpHostLobby_->focusFirstControl();
+              } else if (mpJoinLobby_) {
+                setActiveScreen(Screen::MultiplayerLobby, mpJoinLobby_,
+                                QStringLiteral("Magic & Mayhem • Multiplayer Lobby (Guest)"));
+                mpJoinLobby_->focusFirstControl();
+              }
+              statusBar()->showMessage(
+                  QStringLiteral("Saved %1 multiplayer talisman assignment(s) for slot %2.")
+                      .arg(assignedCount)
+                      .arg(localSlot + 1));
+              return;
+            }
             if (spellboxQuickBattleMode_) {
               spellboxQuickBattleMode_ = false;
               std::array<int, 63> talismanSlots{};

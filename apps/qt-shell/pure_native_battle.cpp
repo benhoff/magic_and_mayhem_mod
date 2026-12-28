@@ -256,6 +256,52 @@ void PureNativeBattleWindow::setupViewportAndOverlays(QVBoxLayout *layout) {
       "}"));
   networkOverlay_->hide();
 
+  mpChatLogOverlay_ = new QLabel(viewport_);
+  mpChatLogOverlay_->setObjectName(QStringLiteral("battleMpChatLog"));
+  mpChatLogOverlay_->setTextFormat(Qt::PlainText);
+  mpChatLogOverlay_->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+  mpChatLogOverlay_->setWordWrap(true);
+  mpChatLogOverlay_->setStyleSheet(QStringLiteral(
+      "QLabel#battleMpChatLog {"
+      "  background: rgba(14, 16, 22, 188);"
+      "  color: #f3e8ce;"
+      "  border: 1px solid rgba(196, 164, 102, 130);"
+      "  border-radius: 4px;"
+      "  padding: 4px 8px;"
+      "  font-size: 11px;"
+      "}"));
+  mpChatLogOverlay_->hide();
+
+  mpChatInput_ = new QLineEdit(viewport_);
+  mpChatInput_->setObjectName(QStringLiteral("battleMpChatInput"));
+  mpChatInput_->setPlaceholderText(QStringLiteral("Say (Enter to send, Esc to cancel)..."));
+  mpChatInput_->setMaxLength(200);
+  mpChatInput_->setStyleSheet(QStringLiteral(
+      "QLineEdit#battleMpChatInput {"
+      "  background: rgba(20, 16, 12, 236);"
+      "  color: #fff5d6;"
+      "  border: 1px solid #d4b16a;"
+      "  border-radius: 4px;"
+      "  padding: 4px 8px;"
+      "  font-size: 12px;"
+      "}"));
+  mpChatInput_->installEventFilter(this);
+  mpChatInput_->hide();
+  connect(mpChatInput_, &QLineEdit::returnPressed, this, [this] {
+    const QString text = mpChatInput_->text().trimmed();
+    closeMultiplayerChatInput();
+    if (!text.isEmpty() && lockstepClient_ && lockstepClient_->isConnected()) {
+      (void)lockstepClient_->sendChatMessage(text.toStdString());
+    }
+  });
+
+  mpChatFadeTimer_ = new QTimer(this);
+  mpChatFadeTimer_->setSingleShot(true);
+  connect(mpChatFadeTimer_, &QTimer::timeout, this, [this] {
+    if (mpChatLogOverlay_ && (!mpChatInput_ || mpChatInput_->isHidden()))
+      mpChatLogOverlay_->hide();
+  });
+
   toastOverlay_ = new QLabel(viewport_);
   toastOverlay_->setObjectName(QStringLiteral("battleToastOverlay"));
   toastOverlay_->setTextFormat(Qt::PlainText);

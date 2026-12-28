@@ -1,4 +1,5 @@
 #include "pure_native_campaign.hpp"
+#include "../lockstep-net/lockstep_transport.hpp"
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFrame>
@@ -806,12 +807,17 @@ void PureNativeCampaignWindow::showQuickBattleResult(bool victory, std::uint32_t
                 return;
               }
               if (action == QuickBattleResultWidget::Action::Continue) {
+                if (multiplayerActive_ && mpPeerClient_ && mpPeerClient_->isConnected()) {
+                  returnToMultiplayerLobby();
+                  return;
+                }
                 QString err;
                 if (!openQuickBattleSetup(&err))
                   showMainMenu();
                 return;
               }
               if (action == QuickBattleResultWidget::Action::Quit) {
+                teardownMultiplayerSession();
                 showMainMenu();
               }
             });
@@ -830,7 +836,16 @@ void PureNativeCampaignWindow::showQuickBattleResult(bool victory, std::uint32_t
 
   const bool wasMp = multiplayerActive_;
   const auto mpLobby = mpIsHost_ && mpHostLobby_ ? mpHostLobby_->lobby() : mpStartLobby_;
-  const unsigned activeSlots = wasMp ? 2u : std::clamp(quickBattleConfig_.wizardCount, 2u, 4u);
+  unsigned mpActiveCount = 0u;
+  if (wasMp) {
+    for (const auto &p : mpLobby.players) {
+      if (p.active)
+        ++mpActiveCount;
+    }
+  }
+  const unsigned activeSlots =
+      wasMp ? std::clamp(mpActiveCount, 2u, 4u)
+            : std::clamp(quickBattleConfig_.wizardCount, 2u, 4u);
   const bool haveRealScores = liveScores.size() >= activeSlots;
   bool anyRecordedCombat = false;
   for (const auto &sc : liveScores) {
@@ -878,7 +893,8 @@ void PureNativeCampaignWindow::showQuickBattleResult(bool victory, std::uint32_t
     } else {
       const unsigned hc =
           haveRealScores ? liveScores[i].handicapPct : unsigned(slotHandicap);
-      const unsigned localIdx = wasMp ? (mpIsHost_ ? 0u : 1u) : 0u;
+      const unsigned localIdx =
+          wasMp ? unsigned(std::clamp(mpLocalSlot_, 0, int(activeSlots) - 1)) : 0u;
       const bool wonSlot = (i == localIdx) ? victory : (!victory && i == (localIdx == 0u ? 1u : 0u));
       out.kills = wonSlot ? QStringLiteral("1") : QStringLiteral("0");
       out.deaths = wonSlot ? QStringLiteral("0") : QStringLiteral("1");
@@ -917,8 +933,13 @@ void PureNativeCampaignWindow::showQuickBattleResult(bool victory, std::uint32_t
                           : QStringLiteral("Magic & Mayhem • Quick Battle Defeat"));
   quickBattleResult_->focusFirstAction();
   statusBar()->showMessage(
-      QStringLiteral("Quick Battle %1 on %2 (%3 ticks). Continue returns to Setup; Quit returns to Main Menu.")
-          .arg(victory ? QStringLiteral("Victory") : QStringLiteral("Defeat"),
-               quickBattleConfig_.mapName)
-          .arg(ticksElapsed));
+      wasMp && mpPeerClient_ && mpPeerClient_->isConnected()
+          ? QStringLiteral("Multiplayer %1 on %2 (%3 ticks). Continue returns to Lobby for rematch; Quit disconnects.")
+                .arg(victory ? QStringLiteral("Victory") : QStringLiteral("Defeat"),
+                     mpLobby.mapName)
+                .arg(ticksElapsed)
+          : QStringLiteral("Quick Battle %1 on %2 (%3 ticks). Continue returns to Setup; Quit returns to Main Menu.")
+                .arg(victory ? QStringLiteral("Victory") : QStringLiteral("Defeat"),
+                     quickBattleConfig_.mapName)
+                .arg(ticksElapsed));
 }
