@@ -466,6 +466,14 @@ void populateWizardActorsAndControllers(const DecodedRealmBattleInputs &d, const
     a.aimZ = int(a.height) * 8;
     a.ai.health = a.ai.maximumHealth = d.wizardMaxHealth[w];
     a.ai.bravery = wizBravery;
+    // Exact Chaos.exe Creature::Create (0x005070e0): initialize Creature+0x88
+    // (Intelligence) on wizards from CREATURE_0 / difficulty-scaled wizard stats
+    // so autonomous hazard-flee checks (0x00518529) read Intelligence (50), not Bravery.
+    a.intelligence = std::clamp(
+        p.wizardPe32ScaledStats[w].intelligence > 0
+            ? p.wizardPe32ScaledStats[w].intelligence
+            : int(p.native.types[0].intelligence),
+        0, 1000);
     // Exact Chaos.exe Creature::Create (0x005070e0): spawned wizards default to
     // direction = 3 (SE), matching initial idle animation seq = 64 + 8*k + 3.
     if (w < c.actions.motion.size())

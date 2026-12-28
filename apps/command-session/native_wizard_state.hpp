@@ -444,6 +444,10 @@ struct NativeWizardState {
   // load so the first post-load tick runs Brain 1 with unlimited (0x7fffffff)
   // planning budget just like tick 1 of a fresh battle.
   bool pe32Brain1Bootstrap = false;
+  // Transient per-continuation flag (not persisted in CMD1): true while inside
+  // advanceExtendedWizardEffects after advanceSecondaryStatusesAndAlignment has
+  // already decremented PRINTFX_8 illusion fade timers on the current tick.
+  bool inEffectAdvanceLoop = false;
   // Transient per-continuation cache (not persisted in CMD1): exact Chaos.exe
   // 0x0048d679 -> 0x005340b0 Magic Mist per-(x,y) column [minZ, maxZ] extents
   // keyed by (slotIdx<<32)|generation -> (y<<16)|x -> {minZ, maxZ}.
@@ -464,6 +468,7 @@ struct NativeWizardState {
     unsigned startTick = 0u;
     unsigned admitted = 0u;
     unsigned lowSlotCredits = 0u;
+    std::uint32_t occupiedMaskLow32 = 0u;
     std::array<unsigned, 32> expireHistogram{};
     std::vector<unsigned> freedFireOrds;
   };
@@ -479,6 +484,10 @@ struct NativeWizardState {
   // at which pool exhaustion forced anim.breakFlag = 1 on an active ET 14 Fire tile
   // (keyed identically to fireTileSpawnKinds; transient runtime state).
   std::unordered_map<std::uint64_t, unsigned> fireTileCullTicks;
+  // Exact Chaos.exe 0x0049d020 (EffectManager::Alloc) slot reuse across concurrent
+  // SPELL_58 Fire BlastWave clusters: sorted surviving ET 14 slotOrds occupied at
+  // the moment this cluster spawned its BlastWave, keyed by (slotIdx<<32)|generation.
+  std::unordered_map<std::uint64_t, std::vector<unsigned>> fireClusterOccupiedOrds;
   // v42: Place-of-Power ET 17 (0x11) glow allocation tick per site and freed low-slot credits.
   std::vector<unsigned> popEffectAllocTick;
   unsigned preClusterLowSlotCredits = 0u;

@@ -75,6 +75,9 @@ bool spawnTangleSeedTrap(cs::Continuation &c, const Profile &profile,
   increment(freeIt->generation);
   freeIt->active = true;
   freeIt->spell = 35u; // Tangle Vine (EffectType 0x38)
+  // Exact Chaos.exe 0x00467eed: Tangle Seed sets effect->flags (+0x5c) = 4 so
+  // 0x00492389 uses stored orientation instead of live caster position.
+  freeIt->placement.parameters[54] = 4u;
   cs::NativeExtendedEffect ex;
   ex.kind = cs::NativeExtendedEffectKind::persistentZone;
   ex.source = actor;
@@ -254,8 +257,9 @@ bool spawnHolyWaterBlastWave(cs::Continuation &c, const Profile &profile,
   const auto wave = propagateNativeBlastWave(c, profile, center, power, falloff, true);
   // Reserve ET 0x2c/0x2d dynamic EffectManager slots in the 1875-slot PE32 pool
   // so subsequent EffectManager::Alloc calls (e.g. Thor's Hammer 10, Meteor 34) honor
-  // pool saturation. Ring-0 ET 44 (1 tick) + ET 45 (16 ticks) frees at t+17.
-  registerPe32BlastPoolLease(c, profile, s, wave, 16u);
+  // pool saturation. Exact Chaos.exe 0x00494dc1 -> 0x00489200(38) -> ANI_51
+  // (Effects5.ani seq 8 = 12 frames): ring-0 ET 44 (1 tick) + ET 45 (12 ticks) frees at t+13.
+  registerPe32BlastPoolLease(c, profile, s, wave, 12u);
   if (!s.economy.originalRules) {
     recordSimulationCue(c, {0u, c.native.tick, SimulationCueKind::effectCue,
                             1013u, casterSlot, 38u, center});
@@ -390,14 +394,19 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
     //   those projectiles expire a lower slot opens for the totem's next bolt (ET 0x2a/0x2e).
     unsigned activeProj = 0u;
     for (const auto &pr : c.native.projectiles) {
-      if (pr.active)
+      if (pr.active &&
+          pr.placement.parameters[kPe32ProjectileEffSlotParam] == 0u)
         ++activeProj;
     }
-    const unsigned minSlot = 0u;
+    const unsigned minSlot =
+        (d[8] == 35u && hasActivePe32BlastCloud(s))
+            ? std::min<unsigned>(
+                  s.effects.size() > 8u ? unsigned(s.effects.size() - 8u) : 0u, 32u)
+            : 0u;
     if (slot < minSlot || activeProj > 0u) {
       unsigned skippedFree = 0u;
       for (unsigned j = minSlot; j < s.effects.size(); ++j) {
-        if (!s.effects[j].active) {
+        if (!s.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
           if (skippedFree >= activeProj) {
             slot = j;
             break;
@@ -571,14 +580,28 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
         if (liveLease)
           break;
       }
-      if (!hasActivePe32BlastCloud(s) && !liveLease) {
-        for (auto &ef : s.effects) {
-          if (ef.active && ef.extended && ef.spell == 58u &&
-              ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
-              ef.extended->hopsRemaining == 64u && ef.extended->damage > 0 &&
-              !ef.extended->trailCells.empty() && ef.placement.units[1] > 0u) {
+      for (unsigned efIdx = 0u; efIdx < s.effects.size(); ++efIdx) {
+        auto &ef = s.effects[efIdx];
+        if (ef.active && ef.extended && ef.spell == 58u &&
+            ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+            ef.extended->hopsRemaining == 64u && ef.extended->damage > 0 &&
+            !ef.extended->trailCells.empty()) {
+          if (!hasActivePe32BlastCloud(s) && !liveLease && ef.placement.units[1] > 0u) {
             --ef.placement.units[1];
             bombardOrd = 1023u;
+            break;
+          }
+          if (slot < efIdx) {
+            unsigned siblingLowPlug = 0u;
+            for (const auto &sib : s.effects) {
+              if (sib.active && sib.extended && sib.spell == 58u &&
+                  sib.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+                  sib.extended->hopsRemaining == 64u &&
+                  sib.extended->radius > 0u && sib.extended->appliedCount < 16u) {
+                siblingLowPlug += sib.extended->radius;
+              }
+            }
+            bombardOrd = (siblingLowPlug > 0u) ? std::min(siblingLowPlug, 1022u) : 1023u;
             break;
           }
         }
@@ -872,14 +895,28 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
         if (liveLease)
           break;
       }
-      if (!hasActivePe32BlastCloud(s) && !liveLease) {
-        for (auto &ef : s.effects) {
-          if (ef.active && ef.extended && ef.spell == 58u &&
-              ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
-              ef.extended->hopsRemaining == 64u && ef.extended->damage > 0 &&
-              !ef.extended->trailCells.empty() && ef.placement.units[1] > 0u) {
+      for (unsigned efIdx = 0u; efIdx < s.effects.size(); ++efIdx) {
+        auto &ef = s.effects[efIdx];
+        if (ef.active && ef.extended && ef.spell == 58u &&
+            ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+            ef.extended->hopsRemaining == 64u && ef.extended->damage > 0 &&
+            !ef.extended->trailCells.empty()) {
+          if (!hasActivePe32BlastCloud(s) && !liveLease && ef.placement.units[1] > 0u) {
             --ef.placement.units[1];
             bombardOrd = 1023u;
+            break;
+          }
+          if (slot < efIdx) {
+            unsigned siblingLowPlug = 0u;
+            for (const auto &sib : s.effects) {
+              if (sib.active && sib.extended && sib.spell == 58u &&
+                  sib.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+                  sib.extended->hopsRemaining == 64u &&
+                  sib.extended->radius > 0u && sib.extended->appliedCount < 16u) {
+                siblingLowPlug += sib.extended->radius;
+              }
+            }
+            bombardOrd = (siblingLowPlug > 0u) ? std::min(siblingLowPlug, 1022u) : 1023u;
             break;
           }
         }

@@ -1224,10 +1224,9 @@ void Combat::advanceCreatureProjectilesAtEffectSlot(unsigned effSlot) {
           tex.pulseInterval = 1u;
           tex.hopsRemaining = 19u;
           // Exact Chaos.exe 0x0049534f -> 0x004983de -> 0x00464ec0 (ET 19 trail):
-          // ANI_40 / ANI_76 / ANI_77 have 7 frames + terminal stop -> 8 ticks total.
-          // When spawned during Fire-cluster interleaving, trailSlot > activeFireSlot ticks
-          // later on the same tick (8u); otherwise trailSlot != effSlot ticks on t (8u) while
-          // trailSlot == effSlot skips tick t (7u).
+          // ANI_40 / ANI_76 / ANI_77 (Effects2.ani seq 27 / Effects1.ani seq 15) have 7
+          // frames + terminal stop -> destroyed on 7th Anim::Update (7u when ticked on
+          // creation tick, 7u when deferred to next tick, +1u when recycled below caller).
           unsigned activeFireSlot = UINT32_MAX;
           for (unsigned fi = 0u; fi < ws.effects.size(); ++fi) {
             const auto &fe = ws.effects[fi];
@@ -1371,7 +1370,8 @@ void Combat::advanceCreatureProjectiles() {
         tex.aim = {0, 0, 0};
         tex.pulseInterval = 1u;
         tex.hopsRemaining = 19u;
-        tex.remainingTicks = 8u;
+        // Post-effect-sweep fallback: not ticked on creation tick, so 6u frees on t+6.
+        tex.remainingTicks = 6u;
         te.extended = std::move(tex);
       }
     }

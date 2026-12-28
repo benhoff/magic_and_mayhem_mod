@@ -1,4 +1,5 @@
 #include "combat_internal.hpp"
+#include "../../game/simulation/pe32_ballistic_solver.hpp"
 #include "../../game/simulation/pe32_kinematics_pushback.hpp"
 #include "../../game/simulation/pe32_terrain_placement_intel.hpp"
 #include "../../reconstruction/combat/autonomy_tables.hpp"
@@ -434,6 +435,64 @@ void Combat::applyLevitateWindDrift(m::AutonomousCreature &a, unsigned spell80St
 
   mt.status819 = savedLev;
   a.block784 = savedBlock784;
+}
+
+void Combat::reactivateLevitate(m::AutonomousCreature &a) {
+  // Exact Chaos.exe 0x0050f6ca..0x0050f6e2 -> 0x00520c70 (Creature::ActivateLevitate):
+  // Called on tickStunAction exit when status819 (+0x798) > 0. Clears +0x798,
+  // clears blockDE3 (+0xde3) and flight110 (+0x110), sets flag104 (+0x104) = 1
+  // for non-flyers, resolves lift target via 0x004f5230 (Map::FindNearestValidPlacement)
+  // + 0x00517e80(reset=1), calls MoveTo (0x0050fae0), and restores +0x798.
+  if (!commands || !p)
+    return;
+  const auto dims = c.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0 || c.native.cells.empty())
+    return;
+  const unsigned slot = a.ai.slot;
+  if (slot >= c.maintenance.size() || slot >= c.execution.size())
+    return;
+  auto &mt = c.maintenance[slot];
+  if (mt.status819 == 0u)
+    return;
+  const unsigned savedLev = mt.status819;
+  mt.status819 = 0u;
+  if (a.ai.action == 6u)
+    return;
+  if (a.blockDE3 != 0u)
+    a.blockDE3 = 0u;
+  if (a.form != 0u) {
+    mt.status819 = savedLev;
+    return;
+  }
+  mt.status114 = 0u;
+  bool canFly = (a.movementKind == 3u || a.animationKind == 3u);
+  unsigned flyingHeight = 0u;
+  if (const auto spIt = p->dynamicSpecies.find(a.ai.type);
+      spIt != p->dynamicSpecies.end()) {
+    if (spIt->second.canFly != 0u)
+      canFly = true;
+    flyingHeight = spIt->second.flyingHeight;
+  } else if (a.ai.type < p->native.types.size()) {
+    if (p->native.types[a.ai.type].canFly != 0u)
+      canFly = true;
+  }
+  const m::Cell pos = a.ai.position;
+  int liftDelta =
+      (80u < p->spellCfg.size() && p->spellCfg[80u].loaded)
+          ? p->spellCfg[80u].data1
+          : 3;
+  if (!canFly) {
+    a.flag104 = 1u;
+  } else if (flyingHeight > 0u) {
+    liftDelta = int(flyingHeight);
+  }
+  const int topZ = std::min(dims.z - 1, pos.z + std::max(1, liftDelta));
+  const std::optional<m::Cell> liftDest =
+      resolvePe32NearestStand(c, *p, slot, m::Cell{pos.x, pos.y, topZ}, false);
+  if (liftDest && !(*liftDest == pos))
+    commands->move(a, *liftDest);
+  mt.status819 = savedLev;
+  c.execution[slot].dirtyValue = 1u;
 }
 
 void Combat::expireCreatureStatus(m::AutonomousCreature &a) {
@@ -977,11 +1036,54 @@ void Combat::handleHellHoundDeathBlast(m::AutonomousCreature &a, int power, unsi
                 1023u, slot, 0u, origin});
       }
       if (maxRadius > 0) {
+        const auto terrainCount = p ? p->native.terrain.size() : 0u;
+        const bool wrapToroidal = !p || p->navigationSeal.empty();
+        const int wSub = std::max(1, dims.x * 32);
+        const int hSub = std::max(1, dims.y * 32);
+        const int dSub = std::max(1, dims.z * 16);
+        auto wrapSub = [](int v, int span) -> int {
+          int r = v % span;
+          return r < 0 ? r + span : r;
+        };
+        const game::Pe32IntVec3 originSub{
+            wrapSub(a.finePosition.x + a.aimXY, wSub),
+            wrapSub(a.finePosition.y + a.aimXY, hSub),
+            std::clamp<std::int32_t>(a.finePosition.z + a.aimZ, 0,
+                                     std::max(0, dSub - 1))};
+        const game::Pe32VoxelSolidProbe voxelProbe =
+            [this, dims, terrainCount](std::int32_t tx, std::int32_t ty,
+                                       std::int32_t tz, std::int32_t vx,
+                                       std::int32_t vy,
+                                       std::int32_t vz) -> bool {
+          if (tz < 0 || tz >= dims.z || tx < 0 || tx >= dims.x || ty < 0 ||
+              ty >= dims.y)
+            return false;
+          const std::size_t idx =
+              (std::size_t(tz) * std::size_t(dims.y) + std::size_t(ty)) *
+                  std::size_t(dims.x) +
+              std::size_t(tx);
+          if (idx >= c.native.cells.size())
+            return false;
+          const auto &cell = c.native.cells[idx];
+          if ((cell.flags & 0x4000u) != 0u)
+            return true;
+          if (cell.kind == 0u || (cell.flags & 0x80u) != 0u ||
+              !p || cell.kind >= terrainCount)
+            return false;
+          const auto byte = std::to_integer<std::uint8_t>(
+              p->native.terrain[cell.kind]
+                  .unknown_00[unsigned(vy & 7) + unsigned(vz & 3) * 8u]);
+          return (byte & (0x80u >> unsigned(vx & 7))) != 0u;
+        };
         for (auto &other : c.world.creatures) {
           if (!other.ai.active || !other.ai.health || other.ai.slot == slot)
             continue;
-          const int adx = std::abs(r::wrapped_difference(other.ai.position.x, origin.x, dims.x));
-          const int ady = std::abs(r::wrapped_difference(other.ai.position.y, origin.y, dims.y));
+          const int adx = std::abs(
+              wrapToroidal ? r::wrapped_difference(other.ai.position.x, origin.x, dims.x)
+                           : (other.ai.position.x - origin.x));
+          const int ady = std::abs(
+              wrapToroidal ? r::wrapped_difference(other.ai.position.y, origin.y, dims.y)
+                           : (other.ai.position.y - origin.y));
           const int adz = std::abs(other.ai.position.z - origin.z);
           int v0 = adx * 2;
           int v1 = ady * 2;
@@ -993,8 +1095,24 @@ void Combat::handleHellHoundDeathBlast(m::AutonomousCreature &a, int power, unsi
           if (dist >= maxRadius)
             continue;
           const int dmg = effPower - dist * int(effDropoff);
-          if (dmg > 0)
-            health(other, m::Entry::defendedDamage, dmg, owner, int(slot), true);
+          if (dmg <= 0)
+            continue;
+          if (p && !c.native.cells.empty()) {
+            const game::Pe32IntVec3 aimSub{
+                wrapSub(other.finePosition.x + other.aimXY, wSub),
+                wrapSub(other.finePosition.y + other.aimXY, hSub),
+                std::clamp<std::int32_t>(other.finePosition.z + other.aimZ, 0,
+                                         std::max(0, dSub - 1))};
+            if (!(originSub.x == aimSub.x && originSub.y == aimSub.y &&
+                  originSub.z == aimSub.z)) {
+              const auto sol = game::pe32SolveBallisticThrowVelocity(
+                  originSub, aimSub, /*speed=*/28, dims.x, dims.y, dims.z,
+                  voxelProbe, /*fineCheck=*/true, game::kPe32BallisticGravity);
+              if (!sol.clear)
+                continue;
+            }
+          }
+          health(other, m::Entry::defendedDamage, dmg, owner, int(slot), true);
         }
       }
       remove(a);

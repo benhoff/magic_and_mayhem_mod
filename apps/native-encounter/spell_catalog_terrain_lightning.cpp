@@ -98,9 +98,18 @@ bool applyDisenchantToSlot(cs::Continuation &c, const Profile &profile,
     clearU(maint.status744);
   clearU(maint.status114);
   const bool hadOrnithopter = (maint.flight809 > 0u || a.animationKind == 3u);
+  const bool hadLevitate = (maint.status819 > 0u);
   clearU(maint.flight110);
   clearU(maint.flight809);
-  clearU(maint.status819);
+  if (s.economy.originalRules && hadLevitate && fx.maintenance.expireLevitate) {
+    // Exact Chaos.exe 0x0048bc4f..0x0048bc5f: Disenchant invokes Creature::EndLevitate
+    // (0x00520e70), clearing +0x798/+0x723/+0x722/+0x104 and queueing behavior 16
+    // (FALLING) if airborne (+0x108) or Reset if grounded.
+    fx.maintenance.expireLevitate(a);
+    stripped = true;
+  } else {
+    clearU(maint.status819);
+  }
   clearU(maint.status81d);
   if (!s.economy.originalRules && maint.status8cd != 0) {
     maint.status8cd = 0;
@@ -1086,8 +1095,12 @@ void executeDisenchantEffect(cs::Continuation &c, const Profile &profile,
   if (s.economy.originalRules) {
     const unsigned ring = ex.appliedCount;
     const unsigned maxRings = 11u;
+    // Exact Chaos.exe 0x0048b921..0x0048ba9c: each ET 45 Disenchant cell
+    // independently tests MapCell[cx,cy,cz].occupant when its ET 44 delay
+    // expires with no cross-ring visited-actor deduplication, so a creature
+    // that walks/levitates into a later-arriving ET 45 cell is tested again.
     applyDisenchantImpl(c, profile, fx, s, ex.owner, ex.aim, ex.radius, effectIdx,
-                        ring, &ex.visitedActors, ex.origin, ex.damage);
+                        ring, nullptr, ex.origin, ex.damage);
     ++ex.appliedCount;
     if (ex.appliedCount >= maxRings) {
       ex.resolved = true;

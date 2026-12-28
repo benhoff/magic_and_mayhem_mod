@@ -429,7 +429,10 @@ void Combat::bindMaintenanceServices(const std::shared_ptr<Combat> &self,
     if (self->c.native.wizards && self->c.native.wizards->economy.originalRules &&
         a.ai.slot < self->c.maintenance.size() &&
         self->c.maintenance[a.ai.slot].status819 > 0u) {
-      self->applyLevitateWindDrift(a, mode);
+      if (mode == UINT32_MAX)
+        self->reactivateLevitate(a);
+      else
+        self->applyLevitateWindDrift(a, mode);
       return;
     }
     a.mode = mode;
@@ -587,6 +590,27 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
   if (c.native.wizards) {
     f.worldWork = [self](auto &) { self->advancePreCreatureSystems(); };
     f.postCreatureWorldWork = [self](auto &) { self->advancePostCreatureSystems(); };
+    f.tickPendingTeleport = [self](auto &a) {
+      if (!self->c.native.wizards || !self->commands || !self->p ||
+          !self->c.native.wizards->economy.originalRules)
+        return;
+      auto &pts = self->c.native.wizards->pendingTeleports;
+      if (pts.empty())
+        return;
+      for (std::size_t i = 0u; i < pts.size(); ++i) {
+        if (pts[i].actor != a.ai.slot)
+          continue;
+        if (pts[i].remainingTicks > 1u) {
+          --pts[i].remainingTicks;
+        } else {
+          const auto pt = pts[i];
+          pts.erase(pts.begin() + std::ptrdiff_t(i));
+          (void)performTeleport(self->c, *self->p, *self->commands,
+                                pt.actor, pt.destination, pt.airborneDrop);
+        }
+        return;
+      }
+    };
   } else {
     f.worldWork = [self](auto &) { self->advanceWorldSystems(); };
   }

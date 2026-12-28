@@ -2635,6 +2635,10 @@ void testGroup2SpellAndHazardParity(const std::filesystem::path &install) {
           }
         }
       }
+      // Chaos.exe 0x00492360 reads live Creature[source].ai.position at heightStep==1.
+      c.world.creatures.at(0).ai.position = {8, 10, 1};
+      c.world.creatures.at(0).ai.home = {8, 10, 1};
+      c.world.creatures.at(0).destination = {8, 10, 1};
       auto &ef = c.native.wizards->effects.at(0);
       ef.active = true;
       ef.generation = 1u;
@@ -9837,15 +9841,19 @@ void testEvtTrapsDiplomacyPe32Parity(const std::filesystem::path &install) {
     // Exact 0x004419e3 (TaskKind5::Update -> Map::FindNearestWalkable seeded by
     // linear cellIdx=31290 on 80x80 Celtic_R1): snaps Cornelius [10,71,4] to
     // [10,72,4], so octDist from [11,67,4] at tick 80 is 11 (>= 10) and EVENT_2
-    // completes at the next periodic check (tick 100), arming EVENT_3 PrePause
-    // in Phase 24 on tick 100.
+    // completes at the next periodic check (tick 100). On tick 101 Phase 11
+    // (0x00440a50 / 0x004417a6), Brain TaskKind 5 arms EVENT_3 PrePause=30
+    // (29 remaining), firing MoveTo in Phase 11 on tick 130 (100 + 30).
     for (int t = 21; t <= 100; ++t)
       (void)mission.step();
-    require(mission.runner().isCompleted(2) &&
-                mission.runner().hasActiveCommandEventForCharacter("CmdTroll"),
-            "EVENT_2 must complete by tick 100 (after 0x004f5230 snap) and arm EVENT_3 PrePause");
+    require(mission.runner().isCompleted(2),
+            "EVENT_2 must complete by tick 100 (after 0x004f5230 snap)");
     for (int t = 101; t <= 115; ++t) {
       (void)mission.step();
+      if (t == 101) {
+        require(mission.runner().hasActiveCommandEventForCharacter("CmdTroll"),
+                "0x004417a6 Phase 11 must arm EVENT_3 PrePause on tick 101");
+      }
       require(mission.continuation().world.creatures.at(trollSlot).ai.behavior != 3u,
               "0x005234da strategyGuard must suppress autonomous beh=3 attack during EVENT_3 PrePause");
     }
@@ -12088,8 +12096,8 @@ void testFuzzFrontier643To660Parity(const std::filesystem::path &install) {
     require(sawActiveSloth, "Sloth (68) persistentZone must activate");
     require(slowedBeyond300,
             "Sloth (68) must hit hostile beyond 300 sub-units using Duration=500 range");
-    require(slothActiveTicks <= 40u,
-            "Sloth (68) ET 79 must expire after 22-tick warmup + <=16-tick Speed=25 flight (not 500 ticks)");
+    require(slothActiveTicks <= 45u,
+            "Sloth (68) ET 79 must expire after 22-tick warmup + <=21-tick Range*32+32 Speed=25 flight (not 500 ticks)");
   }
 }
 
@@ -15019,6 +15027,9 @@ void testFuzzFrontier721To740Parity(const std::filesystem::path &install) {
       slex.appliedCount = 0u;
       sl.extended = std::move(slex);
     });
+    // Tick 1: ET 81 allocates ET 79 into slot 0 and converts slot 2 into 12-tick ET 81 tail.
+    // Tick 2: ET 79 takes its first flight step and spawns ET 19 (ANI_89) trail.
+    live.step();
     live.step();
     const auto &s = *live.continuation().native.wizards;
     bool sawEt88_30 = false;
@@ -15040,6 +15051,375 @@ void testFuzzFrontier721To740Parity(const std::filesystem::path &install) {
     require(sawEt88_30, "0x00495bf0: OBJECT_35 wizard pickup must allocate 30-tick ET 88");
     require(sawEt81Tail, "0x00499be9: Sloth ET 81 must retain 12-tick tail slot holder");
     require(sawEt19Trail, "0x00499ae0: Sloth ET 79 flight must spawn ET 19 (ANI_89) trail slot");
+  }
+}
+
+void testFuzzFrontier741To760Parity(const std::filesystem::path &install) {
+  // 1. CREATURE_0 (Wizard) and loaded species populate headerWords (+0x00..+0x3b)
+  //    for negative-cursor reverse walk samples (realm_battle_mps_terrain.cpp / species.cpp).
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{10u, 1}}, {35u, 43u, 58u, 71u});
+    require(prof.native.types[0].hasHeaderWords,
+            "s741-760: CREATURE_0 wizard type must populate hasHeaderWords");
+    require(prof.native.types[10].hasHeaderWords,
+            "s741-760: loaded species must populate hasHeaderWords");
+  }
+
+  // 2. Pool-full CastSpell eviction commits s.fireTileCullTicks without throwing
+  //    (wizards.cpp) and SPELL_38 Holy Water/Bury ET 45 uses exact 12-tick ANI_51 lease.
+  {
+    auto prof = makeTestProfile(install, {1u, 11u}, {{11u, 1}}, {38u, 58u, 71u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 7601u);
+    ensureWizardReady(live, 0u);
+    live.mutate([&](cs::Continuation &c) {
+      auto &s = *c.native.wizards;
+      const auto wp = c.world.creatures[0].ai.position;
+      // Plant a synthetic 1875-slot pool pressure via a blast lease + active Fire cluster.
+      auto &fe = s.effects.at(0);
+      fe = {};
+      fe.generation = 1u;
+      fe.active = true;
+      fe.spell = 58u;
+      cs::NativeExtendedEffect fex{};
+      fex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      fex.owner = 0u;
+      fex.source = 0u;
+      fex.aim = {wp.x + 2, wp.y, wp.z};
+      fex.origin = fex.aim;
+      fex.hopsRemaining = 64u;
+      fex.appliedCount = 17u;
+      fex.remainingTicks = 600u;
+      fex.trailCells = {fex.aim};
+      fe.extended = std::move(fex);
+      encounter::spell_detail::setFireTileMetaAt(fe, 0u, (1u << 22u) | (50u << 11u) | 1u);
+      cs::NativeWizardState::Pe32BlastPoolLease lease{};
+      lease.startTick = c.native.tick;
+      lease.admitted = 1875u;
+      lease.expireHistogram[31] = 1875u;
+      s.blastPoolLeases.push_back(lease);
+    });
+    const unsigned manaBefore = live.continuation().native.wizards->admission.resource.at(0);
+    // CastSpell must NOT throw when 1875-slot pool is full; eviction state must commit.
+    live.command(makeGroundCast(live, 0u, 71u, {live.continuation().world.creatures[0].ai.position.x + 2,
+                                                live.continuation().world.creatures[0].ai.position.y,
+                                                live.continuation().world.creatures[0].ai.position.z}));
+    const auto &sAfter = *live.continuation().native.wizards;
+    require(sAfter.admission.resource.at(0) == manaBefore,
+            "s758: pool-full CastSpell rejection must refund/skip mana deduction");
+    require(!sAfter.fireTileCullTicks.empty(),
+            "s758: pool-full CastSpell rejection must commit fireTileCullTicks instead of throwing");
+
+    // Holy Water (object 18) schedules 12-tick ET 45 ANI_51 leases (Effects5.ani seq 8 = 12 frames).
+    auto liveHw = encounter::createLive(prof, 7602u);
+    liveHw.mutate([&](cs::Continuation &c) {
+      auto &inv = c.world.creatures[0].inventory[0];
+      inv = {};
+      inv.available = 1u;
+      inv.kind = 18u;
+      inv.count = 1u;
+      inv.magnitude = 100u;
+      c.world.creatures[0].inventoryCount = 1u;
+    });
+    require(encounter::activateInventoryArtifact(liveHw, prof, 0u, 0u),
+            "s758: Holy Water activation must succeed");
+    bool sawRing0Lease12 = false;
+    for (const auto &l : liveHw.continuation().native.wizards->blastPoolLeases) {
+      if (l.expireHistogram[13] > 0u) {
+        sawRing0Lease12 = true;
+        break;
+      }
+    }
+    require(sawRing0Lease12,
+            "s758: SPELL_38 Holy Water ring-0 ET 45 must free at delta +13 (12-tick ANI_51)");
+  }
+
+  // 3. Levitate stun-exit reactivation (0x00520c70) & lethal airborne DeactivateLevitate
+  //    preserving a.ai.flying (+0x108) while clearing status819/block723/block722/flag104 (0x0051f7c0).
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{1u, 0}, {10u, 1}}, {43u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 7603u);
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      auto &actor = c.world.creatures.at(2);
+      auto &mt = c.maintenance.at(2);
+      auto &exec = c.execution.at(2);
+      actor.ai.flying = 1u;
+      actor.flag104 = 1u;
+      actor.block723 = 1u;
+      exec.block722 = 1u;
+      mt.status819 = 80u;
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(commands);
+      fx.damage(actor, int(actor.ai.health) + 50, 1, 1u);
+    });
+    const auto &cDead = live.continuation();
+    const auto &dead = cDead.world.creatures.at(2);
+    require(dead.ai.health == 0u, "s757: lethal damage must kill levitating creature");
+    require(cDead.maintenance.at(2).status819 == 0u && dead.block723 == 0u &&
+                cDead.execution.at(2).block722 == 0u && dead.flag104 == 0u,
+            "s757: 0x0051f7c0->0x00520e70 must clear status819, block723, block722, and non-flyer flag104");
+    require(dead.ai.flying != 0u,
+            "s757: 0x00520e70 must preserve a.ai.flying (+0x108) for airborne falling death");
+  }
+
+  // 4. Per-actor pendingTeleports (ColorEffect 9) tick inside Creature::Maintain
+  //    immediately after maintainCreature (0x0050a3af -> 0x0050a440), so the actor
+  //    relocates during Phase 12 rather than Phase 15.
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{1u, 0}, {10u, 1}}, {});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 7604u);
+    m::Cell origPos{};
+    m::Cell dst{};
+    bool foundDst = false;
+    live.mutate([&](cs::Continuation &c) {
+      cs::NativeCreatureGeometry geom(c, prof.native);
+      const auto &a = c.world.creatures.at(2);
+      origPos = a.ai.position;
+      for (int dx = 2; dx <= 6 && !foundDst; ++dx) {
+        for (int dy = -2; dy <= 2 && !foundDst; ++dy) {
+          const m::Cell q{(origPos.x + dx + c.world.dimensions.x) % c.world.dimensions.x,
+                          (origPos.y + dy + c.world.dimensions.y) % c.world.dimensions.y,
+                          origPos.z};
+          if (geom.legal(a, q) && geom.ground(a, q)) {
+            dst = q;
+            foundDst = true;
+          }
+        }
+      }
+      require(foundDst, "s746: expected valid walkable teleport destination");
+      cs::NativeWizardState::Pe32PendingTeleport pt{};
+      pt.actor = 2u;
+      pt.destination = dst;
+      pt.remainingTicks = 1u;
+      c.native.wizards->pendingTeleports.push_back(pt);
+    });
+    live.step();
+    const auto &cAfter = live.continuation();
+    require(cAfter.native.wizards->pendingTeleports.empty(),
+            "s746: pendingTeleport must execute on tick remainingTicks reaches 0");
+    require(!(cAfter.world.creatures.at(2).ai.position == origPos) &&
+                cAfter.world.creatures.at(2).ai.position == dst,
+            "s746: actor must relocate to teleport destination during Creature::Maintain");
+  }
+
+  // 5. Disenchant (SPELL_43): calls EndLevitate (0x00520e70) when status819 > 0, and
+  //    under originalRules tests each ET 45 ring independently with no cross-ring visited skip.
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{1u, 1}, {10u, 1}}, {43u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 7605u);
+    m::Cell disAim{};
+    live.mutate([&](cs::Continuation &c) {
+      const auto dims = c.world.dimensions;
+      const auto wp = c.world.creatures[0].ai.position;
+      auto &foe = c.world.creatures.at(2);
+      const int midZ = std::min(dims.z - 1, foe.ai.position.z + int(std::max(1u, foe.height) >> 1));
+      disAim = {foe.ai.position.x, foe.ai.position.y, midZ};
+      // Clear air corridor around disAim so BlastWave propagates cleanly to ring 1 (dx=+2).
+      for (int dx = -2; dx <= 3; ++dx) {
+        const int cx = (disAim.x + dx + dims.x) % dims.x;
+        const std::size_t idx =
+            (std::size_t(disAim.z) * std::size_t(dims.y) + std::size_t(disAim.y)) *
+                std::size_t(dims.x) +
+            std::size_t(cx);
+        c.native.cells[idx].kind = 0u;
+        c.native.cells[idx].flags &= ~0x4000u;
+      }
+      foe.ai.flying = 1u;
+      foe.flag104 = 1u;
+      c.maintenance.at(2).status819 = 80u;
+      auto &ef = c.native.wizards->effects.at(0);
+      ef = {};
+      ef.generation = 1u;
+      ef.active = true;
+      ef.spell = 43u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+      ex.owner = 0u;
+      ex.source = 0u;
+      ex.origin = wp;
+      ex.aim = disAim;
+      ex.radius = 9u;
+      ex.damage = 250;
+      ex.appliedCount = 0u;
+      ex.remainingTicks = 12u;
+      ef.extended = std::move(ex);
+    });
+    live.step();
+    require(live.continuation().maintenance.at(2).status819 == 0u,
+            "s743: SPELL_43 Disenchant (0x0048bc4f) must expire Levitate (status819)");
+    // Move foe into ring-1 cell (dx=+1 -> distance_metric(1,0,0)=2 -> ringIdx=1) on
+    // the next tick and verify Disenchant strips a fresh buff & rolls 0x0048ba9c again.
+    std::uint32_t rngBefore = 0u;
+    live.mutate([&](cs::Continuation &c) {
+      const auto dims = c.world.dimensions;
+      auto &foe = c.world.creatures.at(2);
+      foe.ai.position.x = (disAim.x + 1) % dims.x;
+      foe.ai.position.y = disAim.y;
+      foe.ai.position.z = std::max(0, disAim.z - int(std::max(1u, foe.height) >> 1));
+      c.maintenance.at(2).status778 = 80u;
+      rngBefore = c.native.random.left;
+    });
+    live.step();
+    require(live.continuation().native.random.left != rngBefore &&
+                live.continuation().maintenance.at(2).status778 == 0u,
+            "s743: moving creature entering later Disenchant ET 45 ring must roll 0x0048ba9c and strip buffs again");
+  }
+
+  // 6. SPELL_35 Tangle Vine (0x00492360..0x004923be): normal cast uses caster's LIVE
+  //    position at heightStep == 1 rather than stale cast-time origin.
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{10u, 1}}, {35u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    std::uint16_t walkableFullKind = 0u;
+    for (std::size_t k = 1u; k < prof.native.terrain.size(); ++k) {
+      if (prof.native.terrain[k].classification_94 == 16 &&
+          (prof.native.terrain[k].flags_b0 & 8u) != 0u) {
+        walkableFullKind = std::uint16_t(k);
+        break;
+      }
+    }
+    require(walkableFullKind != 0u, "s743: expected walkable full-height tile");
+    auto live = encounter::createLive(prof, 7606u);
+    const m::Cell staleOrigin{8, 8, 1};
+    const m::Cell liveWiz{9, 9, 1};
+    const m::Cell aim{9, 10, 1};
+    live.mutate([&](cs::Continuation &c) {
+      const auto dims = c.world.dimensions;
+      // Flat walkable platform at z=0, clear air at z=1..2 around aim=[9,10,1].
+      for (int cy = 6; cy <= 14; ++cy) {
+        for (int cx = 6; cx <= 14; ++cx) {
+          c.native.cells[(std::size_t(0) * std::size_t(dims.y) + std::size_t(cy)) *
+                             std::size_t(dims.x) +
+                         std::size_t(cx)]
+              .kind = walkableFullKind;
+          for (int cz = 1; cz <= std::min(dims.z - 1, 2); ++cz) {
+            const std::size_t idx =
+                (std::size_t(cz) * std::size_t(dims.y) + std::size_t(cy)) *
+                    std::size_t(dims.x) +
+                std::size_t(cx);
+            c.native.cells[idx].kind = 0u;
+            c.native.cells[idx].flags &= ~0x4000u;
+          }
+        }
+      }
+      // Wizard moved to [9,9,1] (directly North of aim=[9,10,1] -> perpendicular wings
+      // must grow West/East along y=10), while stale cast-time origin is [8,8,1] (diagonal).
+      c.world.creatures.at(0).ai.position = liveWiz;
+      c.world.creatures.at(0).ai.home = liveWiz;
+      c.world.creatures.at(0).destination = liveWiz;
+      auto &ef = c.native.wizards->effects.at(0);
+      ef = {};
+      ef.generation = 1u;
+      ef.active = true;
+      ef.spell = 35u;
+      ef.placement.parameters[54] = 0u; // Normal cast (not Tangle Seed flags==4)
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex.owner = 0u;
+      ex.source = 0u;
+      ex.origin = staleOrigin; // Stale cast-time origin (diagonal from aim)
+      ex.aim = aim;
+      ex.damage = 0; // Root pillar (wingDir = -1)
+      ex.strength = 5;
+      ex.hopsRemaining = 3u;
+      ex.appliedCount = 1u; // Ready for heightStep == 1 split
+      ex.pulseInterval = 1u;
+      ex.pulseCounter = 0u;
+      ex.remainingTicks = 40u;
+      ef.extended = std::move(ex);
+    });
+    live.step();
+    const auto &s = *live.continuation().native.wizards;
+    bool sawHorizontalWing = false;
+    bool sawDiagonalWing = false;
+    for (const auto &ef : s.effects) {
+      if (!ef.active || ef.spell != 35u || !ef.extended || ef.extended->damage <= 0)
+        continue;
+      if (ef.extended->aim.y == aim.y && ef.extended->aim.x != aim.x)
+        sawHorizontalWing = true;
+      if (ef.extended->aim.y != aim.y && ef.extended->aim.x != aim.x)
+        sawDiagonalWing = true;
+    }
+    require(sawHorizontalWing && !sawDiagonalWing,
+            "s743: SPELL_35 heightStep==1 split (0x00492360) must use live caster position, not stale origin");
+  }
+
+  // 7. SPELL_71 Fireball max-range termination (result == 4, 0x00497655..0x0049766f):
+  //    destroys silently without emitting sound 1013 or morphing into ET 13 smoke.
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{10u, 1}}, {71u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 7607u);
+    live.mutate([&](cs::Continuation &c) {
+      const auto dims = c.world.dimensions;
+      const auto wp = c.world.creatures[0].ai.position;
+      // Clear a horizontal corridor so Fireball flies freely until exceeding max range.
+      for (int dx = 0; dx < dims.x; ++dx) {
+        const std::size_t idx =
+            (std::size_t(wp.z) * std::size_t(dims.y) + std::size_t(wp.y)) *
+                std::size_t(dims.x) +
+            std::size_t((wp.x + dx) % dims.x);
+        c.native.cells[idx].kind = 0u;
+        c.native.cells[idx].flags &= ~0x4000u;
+      }
+      // Move enemy out of the corridor.
+      placeActorAt(c, prof, 2u, {wp.x, (wp.y + 10) % dims.y, wp.z});
+      auto &ef = c.native.wizards->effects.at(0);
+      ef = {};
+      ef.generation = 1u;
+      ef.active = true;
+      ef.spell = 71u;
+      std::array<std::uint32_t, 63> in{};
+      in[0] = unsigned(wp.x * 32 + 16);
+      in[1] = unsigned(wp.y * 32 + 16);
+      in[2] = unsigned(wp.z * 16 + 8);
+      in[3] = unsigned(((wp.x + 12) % dims.x) * 32 + 16);
+      in[4] = in[1];
+      in[5] = in[2];
+      in[6] = 0u;
+      in[7] = 0xffffffffu;
+      in[8] = 71u;
+      in[9] = 32u;
+      in[20] = 64u; // Short range limit: 64 + 32 = 96 fine -> exceeds within 4 ticks
+      encounter::initializeType3Projectile(c, in, ef.placement, ef.movement.movement);
+      ef.placement.type = 2u;
+      ef.movement.candidate = mnm::reconstruction::NoCreature;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::areaProjectile;
+      ex.owner = 0u;
+      ex.source = 0u;
+      ex.origin = wp;
+      ex.aim = {(wp.x + 12) % dims.x, wp.y, wp.z};
+      ex.damage = 30;
+      ex.remainingTicks = 60u;
+      ef.extended = std::move(ex);
+    });
+    const std::size_t cuesBefore = encounter::simulationCues(live.continuation()).size();
+    for (int t = 0; t < 10; ++t)
+      live.step();
+    const auto &cAfter = live.continuation();
+    bool sawExplodeSound = false;
+    const auto &allCues = encounter::simulationCues(cAfter);
+    for (std::size_t ci = cuesBefore; ci < allCues.size(); ++ci) {
+      const auto &cue = allCues[ci];
+      if (cue.kind == encounter::SimulationCueKind::effectCue &&
+          cue.spellOrCueId == game::kPe32SoundBlastExplode) {
+        sawExplodeSound = true;
+        break;
+      }
+    }
+    bool sawEt13 = false;
+    for (const auto &ef : cAfter.native.wizards->effects) {
+      if (ef.active && ef.placement.type == 13u) {
+        sawEt13 = true;
+        break;
+      }
+    }
+    require(!sawExplodeSound && !sawEt13,
+            "rm_s801: SPELL_71 max-range fizzle (result==4, 0x00497655) must not emit sound 1013 or ET 13 smoke");
   }
 }
 
@@ -15125,7 +15505,8 @@ int main(int argc, char **argv) try {
   run("VisualParityTop3AiFixes", testVisualParityTop3AiFixes);
   run("FuzzFrontier701To720Parity", testFuzzFrontier701To720Parity);
   run("FuzzFrontier721To740Parity", testFuzzFrontier721To740Parity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 69 parity suites passed\n";
+  run("FuzzFrontier741To760Parity", testFuzzFrontier741To760Parity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 70 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

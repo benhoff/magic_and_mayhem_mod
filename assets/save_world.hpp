@@ -89,6 +89,7 @@ struct SavedWorldCreature {
     std::uint32_t block7c=0u; // esi+0x7c (preOff+96): Illusion flag
     std::uint32_t powerDeadline80=0u; // esi+0x80 (preOff+100): MR recovery countdown
     std::uint32_t magicResist84=0u; // esi+0x84 (preOff+104): current magic resistance
+    std::int32_t intelligence=0; // esi+0x88 (preOff+108): intelligence
     std::uint32_t invisibility8c=0u; // esi+0x8c (preOff+112): Invisibility timer
     std::uint32_t mitigation90=0u; // esi+0x90 (preOff+116): Iron Skin timer
     std::uint32_t bloodLust94=0u; // esi+0x94 (preOff+120): Blood Lust timer
@@ -146,6 +147,7 @@ struct SavedWorldCreature {
     std::uint8_t block71d=0u; // esi+0x71d (b469+345)
     std::uint8_t block722=0u; // esi+0x722 (b469+350): reverse-walk flag
     std::uint8_t block723=0u; // esi+0x723 (b469+351)
+    std::uint32_t specialRate73c=0u; // esi+0x73c (b469+376): forced push/drift motion speed
     std::uint32_t status744=0u; // esi+0x744 (b469+384): on-fire burn timer
     std::uint32_t status748=0u; // esi+0x748 (b469+388): burn damage per tick
     std::uint32_t status74c=0u; // esi+0x74c (b469+392): burn owner slot
@@ -211,6 +213,8 @@ struct SavedWorldCreature {
     std::uint8_t block962=0u; // esi+0x962 (tail129Off+128)
     SavedWorldAnimRef primaryAnim{};
     SavedWorldAnimRef secondaryAnim{};
+    std::uint8_t animation7cc=0u; // esi+0x7cc: Levitate platform animation active flag (0x0050a3af)
+    SavedWorldAnimRef levitateAnim79c{}; // esi+0x79c: Levitate platform animation when animation7cc != 0
     std::vector<SavedWorldInventoryItem> inventory; // active entries from 42*24 inventory array (+0x17c)
     std::uint32_t modeKind=0u; // esi+0x7cd (when != 0 && != 2, modeEffectRef + modeAnim follow)
     std::uint32_t modeExtraWord=0u; // 4-byte word immediately following modeKind (esi+0x7d1)

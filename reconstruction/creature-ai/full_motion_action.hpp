@@ -24,6 +24,10 @@ struct MotionActionServices {
   std::function<void(AutonomousCreature &, unsigned, Cell)> effect;
   std::function<void(AutonomousCreature &)> footstep;
   std::function<void(unsigned)> releaseEffect;
+  // Exact Chaos.exe CreatureType + 0x00..+0x77 header words immediately before
+  // MarkerHoriz (+0x78), read when reverse cardinal walk (block722) decrements
+  // samplePtr past index 0 without rewinding (e.g. post-.sav Anim::Load).
+  std::function<int(const AutonomousCreature &, int)> negativeSample;
   unsigned cameraTurn = 0;
 };
 void tickMotionAction(AutonomousCreature &, CreatureExecution &,

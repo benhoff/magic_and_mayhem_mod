@@ -464,7 +464,8 @@ void Reader::creature() {
         const auto b469Off=c.p;
         skip(469);
         std::optional<SavedWorldAnimRef> b469Anim;
-        if(c.u8()) b469Anim=animation();
+        const std::uint8_t flag7cc=c.u8();
+        if(flag7cc) b469Anim=animation();
         const auto kind=word();
         const auto modeExtraWord=word();
         std::uint32_t modeEffectRef=0xffffffffu;
@@ -564,6 +565,7 @@ void Reader::creature() {
         rec.block7c=persistence_detail::word(c.b,preOff+96u);
         rec.powerDeadline80=persistence_detail::word(c.b,preOff+100u);
         rec.magicResist84=persistence_detail::word(c.b,preOff+104u);
+        rec.intelligence=persistence_detail::signedWord(c.b,preOff+108u);
         rec.invisibility8c=persistence_detail::word(c.b,preOff+112u);
         rec.mitigation90=persistence_detail::word(c.b,preOff+116u);
         rec.bloodLust94=persistence_detail::word(c.b,preOff+120u);
@@ -625,6 +627,7 @@ void Reader::creature() {
         rec.block71d=c.b[b469Off+345u];
         rec.block722=c.b[b469Off+350u];
         rec.block723=c.b[b469Off+351u];
+        rec.specialRate73c=persistence_detail::word(c.b,b469Off+376u);
         rec.status744=persistence_detail::word(c.b,b469Off+384u);
         rec.status748=persistence_detail::word(c.b,b469Off+388u);
         rec.status74c=persistence_detail::word(c.b,b469Off+392u);
@@ -702,6 +705,8 @@ void Reader::creature() {
             std::copy_n(c.b.begin()+static_cast<std::ptrdiff_t>(invOff),42u*24u,b.begin());
             rec.rawInventory=b;
         }
+        rec.animation7cc=flag7cc;
+        if(b469Anim) rec.levitateAnim79c=*b469Anim;
         for(std::uint32_t slotIdx=0u;slotIdx<42u;++slotIdx) {
             const std::size_t off=invOff+std::size_t(slotIdx)*24u;
             const std::uint32_t available=persistence_detail::word(c.b,off+20u);
@@ -864,7 +869,9 @@ bool encodeSavedWorldCreature(
     putI32(pre, 96u, static_cast<std::int32_t>(creature.block7c));
     putI32(pre, 100u, static_cast<std::int32_t>(creature.powerDeadline80));
     putI32(pre, 104u, static_cast<std::int32_t>(creature.magicResist84));
-    putI32(pre, 108u, static_cast<std::int32_t>(creature.field88));
+    putI32(pre, 108u,
+           creature.intelligence != 0 ? creature.intelligence
+                                      : static_cast<std::int32_t>(creature.field88));
     putI32(pre, 112u, static_cast<std::int32_t>(creature.invisibility8c));
     putI32(pre, 116u, static_cast<std::int32_t>(creature.mitigation90));
     putI32(pre, 120u, static_cast<std::int32_t>(creature.bloodLust94));
@@ -999,6 +1006,7 @@ bool encodeSavedWorldCreature(
     b469[345u] = creature.block71d;
     b469[350u] = creature.block722;
     b469[351u] = creature.block723;
+    putI32(b469, 376u, static_cast<std::int32_t>(creature.specialRate73c));
     putI32(b469, 384u, static_cast<std::int32_t>(creature.status744));
     putI32(b469, 388u, static_cast<std::int32_t>(creature.status748));
     putI32(b469, 392u, static_cast<std::int32_t>(creature.status74c));

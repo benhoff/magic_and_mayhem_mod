@@ -347,6 +347,14 @@ def test_exact_first_tick_first_field_divergence(micro_mod):
     d_fw_fg = micro_mod.diff_micro_traces(fw_w, fw_n, compare_fow=True)
     assert d_fw_fg["exactMatch"] is False
     assert d_fw_fg["firstFowDivergence"]["field"] == "fowGrid"
+    # Non-light ballistic projectiles (ET 1 STRAIGHTTHROW, ET 5 INDIRECTTHROW, ET 47 BURY)
+    # MUST NOT suppress fowHash mismatches!
+    for non_light_et in (1, 5, 47):
+        fw_w["effectPositions"] = [{"tick": 2, "effectType": non_light_et, "spellId": 94, "cell": [10, 10, 4]}]
+        d_fw_nl = micro_mod.diff_micro_traces(fw_w, fw_n, compare_fow=True)
+        assert d_fw_nl["exactMatch"] is False and d_fw_nl["firstFowDivergence"]["field"] == "fowGrid", (
+            f"non-light ET {non_light_et} must not mask fowGrid mismatch"
+        )
     # Active dynamic-light effect in the current FOW sweep window allows mid-sweep
     # (fowSubTick != 0) fowHash/extra-lit blend when w_lit >= n_lit, while still
     # catching non-light effects mid-sweep, w_lit < n_lit mid-sweep, and any

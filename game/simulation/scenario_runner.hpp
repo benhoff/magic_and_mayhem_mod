@@ -196,6 +196,7 @@ private:
         std::int32_t dialogueDismissRemaining = 0; // Auto-dismiss SpeechBox timer
     };
     bool dialogueAutoDismissedThisTick_ = false;
+    bool brainPrePausePolledThisTick_ = false;
 
     struct TriggerMatch {
         bool satisfied = false;

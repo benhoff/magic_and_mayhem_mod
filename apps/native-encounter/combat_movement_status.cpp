@@ -968,6 +968,39 @@ void Combat::updateActorColor(unsigned slot, m::MaintenanceColor op, unsigned ke
           --ex.remainingTicks;
         }
       }
+      // Exact Chaos.exe 0x0050a43c -> ColorEffect::Tick(PRINTFX_8 Unsummon vanish):
+      // Unsummon fade-out completes in Phase 6 per-creature slot order so lower-slot
+      // creatures vanish and disengage/reset higher-slot peers before those peers run
+      // s.action(a) on the same tick.
+      for (auto &ef : s.effects) {
+        if (!ef.active || ef.spell != 60u || !ef.extended ||
+            (ef.extended->kind != cs::NativeExtendedEffectKind::targetedBuff &&
+             ef.extended->kind != cs::NativeExtendedEffectKind::targetedDebuff) ||
+            !ef.extended->resolved || ef.extended->appliedCount == 0u ||
+            ef.extended->target != slot)
+          continue;
+        auto &ex = *ef.extended;
+        if (ex.remainingTicks <= 1u) {
+          auto &victim = c.world.creatures.at(slot);
+          auto &maint = c.maintenance.at(slot);
+          if (maint.status8cd == -1)
+            maint.status8cd = 0;
+          if (victim.ai.active && victim.ai.health > 0u) {
+            victim.ai.health = 0u;
+            victim.ai.corpseA = 0u;
+            victim.ai.corpseB = 0u;
+            victim.ai.action = 0u;
+            victim.ai.behavior = 0u;
+            remove(victim);
+            if (c.native.ownerSources)
+              cs::updateNativeWorldPlannerSources(c);
+          }
+          ef.active = false;
+          ef.extended.reset();
+        } else {
+          --ex.remainingTicks;
+        }
+      }
     }
     break;
   }

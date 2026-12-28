@@ -1096,12 +1096,12 @@ int runMicroDiff(const fs::path &install,
   // align 1:1 with Chaos.exe even when Native has scattered dormant wizard holes.
   std::map<unsigned, unsigned> livePe32ToNative;
   std::map<unsigned, unsigned> liveNativeToPe32;
+  std::map<unsigned, unsigned> lastNativeForPe32;
   auto syncLivePe32Slots = [&](const cs::Continuation &c, bool useInitialPhaseSlots) {
-    if (savPath.empty())
-      return;
     for (auto it = liveNativeToPe32.begin(); it != liveNativeToPe32.end(); ) {
       const unsigned ns = it->first;
       if (ns >= c.world.creatures.size() || !c.world.creatures[ns].ai.active) {
+        lastNativeForPe32[it->second] = ns;
         livePe32ToNative.erase(it->second);
         it = liveNativeToPe32.erase(it);
       } else {
@@ -1123,12 +1123,25 @@ int runMicroDiff(const fs::path &install,
       }
       liveNativeToPe32[s] = pe32Id;
       livePe32ToNative[pe32Id] = s;
+      lastNativeForPe32[pe32Id] = s;
     }
   };
   syncLivePe32Slots(mission.continuation(), true);
-  // Capture actor tile at cmd.tick for `stop` commands so Native matches
-  // Chaos.exe's ORACLE_CMD_STOP (opcode-5 move to current cell at submission tick).
+  // Capture actor tile at cmd.tick for `stop` commands and dynamic targets at
+  // cmd.tick for live `cast` (-1/-2), `move_item`, `move_nearest_item`, and
+  // `move_portal` so Native matches Chaos.exe oracle_observer.c's exact
+  // end-of-tick-T submission snapshot before NetClient's turn delay.
+  struct CapturedDynamicCast {
+    bool valid = false;
+    int resolvedTargetSlot = -1;
+    std::optional<unsigned> resolvedNativeTargetSlot;
+    game::Point srcCell{0, 0, 0};
+    game::Point dstCell{0, 0, 0};
+  };
   std::vector<std::optional<game::Point>> capturedStopCells(cmds.size());
+  std::vector<CapturedDynamicCast> capturedDynamicCasts(cmds.size());
+  std::vector<std::optional<game::Point>> capturedMoveItemCells(cmds.size());
+  std::vector<std::optional<game::Point>> capturedMovePortalCells(cmds.size());
   std::vector<bool> ifaceEvtExecuted(cmds.size(), false);
   // Cache initial dormant campaign-wizard slot prefix once initial EVT spawns appear
   // so later creature deaths/explosions never shift slot-index mapping.
@@ -1463,80 +1476,13 @@ int runMicroDiff(const fs::path &install,
       if (requestedSlot < 0)
         return std::nullopt;
       const unsigned u = unsigned(requestedSlot);
-      if (!savPath.empty()) {
-        if (const auto it = livePe32ToNative.find(u); it != livePe32ToNative.end()) {
-          const unsigned s = it->second;
-          if (s < c.world.creatures.size() && c.world.creatures[s].ai.active &&
-              s < c.generations.size() && c.generations[s] != 0u) {
-            return s;
-          }
-        }
-        return std::nullopt;
-      }
-      // When restored from a retail .sav, match exact PE32 creature pool ID first
-      // via c.native.pe32PhaseSlots so multi-wizard regions align 1:1 with Wine.
-      if (!c.native.pe32PhaseSlots.empty()) {
-        for (unsigned s = 0u; s < c.world.creatures.size() && s < c.native.pe32PhaseSlots.size(); ++s) {
-          if (c.native.pe32PhaseSlots[s] == u) {
-            if (c.world.creatures[s].ai.active &&
-                s < c.generations.size() && c.generations[s] != 0u) {
-              return s;
-            }
-            return std::nullopt;
-          }
+      if (const auto it = livePe32ToNative.find(u); it != livePe32ToNative.end()) {
+        const unsigned s = it->second;
+        if (s < c.world.creatures.size() && c.world.creatures[s].ai.active &&
+            s < c.generations.size() && c.generations[s] != 0u) {
+          return s;
         }
       }
-      // Native reserves leading slots (e.g. 1..3 or 1..4 on multi-wizard regions)
-      // for dormant campaign wizards/planner, whereas Chaos.exe allocates deployed
-      // creatures densely starting at slot 1.
-      unsigned dormantPrefix = 0u;
-      if (u > 0u) {
-        if (cachedDormantPrefix.has_value()) {
-          dormantPrefix = *cachedDormantPrefix;
-        } else {
-          // When wizards occupy reserved controller slots (0..controllers.size()-1)
-          // with scattered dormant wizard holes (e.g. Celtic R8 active wizards at
-          // slots 0, 2, 3 and dormant holes at 1, 4, 5), count every dormant wizard
-          // slot before firstCreatureSlot so newly summoned creature slots align 1:1
-          // with Chaos.exe's contiguous creature pool.
-          const unsigned wizardEnd =
-              (c.native.wizards && !c.native.wizards->controllers.empty())
-                  ? std::min<unsigned>(unsigned(c.native.wizards->controllers.size()),
-                                       unsigned(c.world.creatures.size()))
-                  : unsigned(c.world.creatures.size());
-          for (unsigned s = 1u; s < wizardEnd; ++s) {
-            const auto &r = c.world.creatures[s].ai;
-            if (!r.active && r.health == 0 && !r.corpseA && !r.corpseB &&
-                !r.history && !r.recent) {
-              ++dormantPrefix;
-            } else if (!c.native.wizards || c.native.wizards->controllers.empty()) {
-              break;
-            }
-          }
-          cachedDormantPrefix = dormantPrefix;
-        }
-      }
-      const unsigned mapped = u + dormantPrefix;
-      if (mapped < c.world.creatures.size() && c.world.creatures[mapped].ai.active &&
-          mapped < c.generations.size() && c.generations[mapped] != 0u) {
-        return mapped;
-      }
-      if (cachedDormantPrefix.has_value()) {
-        // Once the initial dormant prefix is established, mapped is the exact slot
-        // identity for requestedSlot u; do not redirect a dead slot onto a different actor.
-        return std::nullopt;
-      }
-      if (u < c.world.creatures.size() && c.world.creatures[u].ai.active &&
-          u < c.generations.size() && c.generations[u] != 0u) {
-        return u;
-      }
-      std::vector<unsigned> activeSlots;
-      for (unsigned s = 0u; s < c.world.creatures.size(); ++s) {
-        if (c.world.creatures[s].ai.active && s < c.generations.size() && c.generations[s] != 0u)
-          activeSlots.push_back(s);
-      }
-      if (u < activeSlots.size())
-        return activeSlots[u];
       return std::nullopt;
     };
 
@@ -1621,20 +1567,29 @@ int runMicroDiff(const fs::path &install,
           }
         } else if (cmd.kind == "move_portal" && cmd.args.size() >= 1) {
           if (auto h = makeHandle(cmd.args[0])) {
-            for (const auto &portal : mission.portals()) {
-              if (!portal.open)
-                continue;
-              // Exact Chaos.exe oracle_observer.c: move_portal orders the actor
-              // directly onto portal.arenaPosition (even if a vanishing boss still
-              // occupies it when the command is issued).
-              const auto dst = portal.arenaPosition;
+            if (capturedMovePortalCells[ci]) {
               game::CreatureIntent intent;
               intent.actor = *h;
               intent.kind = game::CreatureOrderKind::move;
-              intent.position = {dst.x, dst.y, dst.z};
+              intent.position = *capturedMovePortalCells[ci];
               mission.command(intent);
               accepted = true;
-              break;
+            } else {
+              for (const auto &portal : mission.portals()) {
+                if (!portal.open)
+                  continue;
+                // Exact Chaos.exe oracle_observer.c: move_portal orders the actor
+                // directly onto portal.arenaPosition (even if a vanishing boss still
+                // occupies it when the command is issued).
+                const auto dst = portal.arenaPosition;
+                game::CreatureIntent intent;
+                intent.actor = *h;
+                intent.kind = game::CreatureOrderKind::move;
+                intent.position = {dst.x, dst.y, dst.z};
+                mission.command(intent);
+                accepted = true;
+                break;
+              }
             }
           }
         } else if (cmd.kind == "move_owner" && cmd.args.size() >= 2) {
@@ -1667,18 +1622,55 @@ int runMicroDiff(const fs::path &install,
               accepted = true;
             }
           }
-        } else if (cmd.kind == "move_item" && cmd.args.size() >= 2) {
+        } else if ((cmd.kind == "move_item" || cmd.kind == "move_nearest_item") &&
+                   cmd.args.size() >= 2) {
           if (auto ah = makeHandle(cmd.args[0])) {
-            for (const auto &obj : c.native.worldObjects) {
-              if (!obj.active || int(obj.objectType) != cmd.args[1])
-                continue;
+            if (capturedMoveItemCells[ci]) {
               game::CreatureIntent intent;
               intent.actor = *ah;
               intent.kind = game::CreatureOrderKind::move;
-              intent.position = {obj.position.x, obj.position.y, obj.position.z};
+              intent.position = *capturedMoveItemCells[ci];
               mission.command(intent);
               accepted = true;
-              break;
+            } else if (cmd.kind == "move_nearest_item") {
+              const auto &ap = c.world.creatures[ah->slot].ai.position;
+              const int mw = std::max(1, c.world.dimensions.x);
+              const int mh = std::max(1, c.world.dimensions.y);
+              int bestDist = 0x7fffffff;
+              std::optional<game::Point> bestPos;
+              for (const auto &obj : c.native.worldObjects) {
+                if (!obj.active || int(obj.objectType) != cmd.args[1])
+                  continue;
+                int dx = std::abs(obj.position.x - ap.x);
+                if (mw - dx < dx) dx = mw - dx;
+                int dy = std::abs(obj.position.y - ap.y);
+                if (mh - dy < dy) dy = mh - dy;
+                const int dist = dx + dy;
+                if (!bestPos || dist < bestDist) {
+                  bestDist = dist;
+                  bestPos = game::Point{obj.position.x, obj.position.y, obj.position.z};
+                }
+              }
+              if (bestPos) {
+                game::CreatureIntent intent;
+                intent.actor = *ah;
+                intent.kind = game::CreatureOrderKind::move;
+                intent.position = *bestPos;
+                mission.command(intent);
+                accepted = true;
+              }
+            } else {
+              for (const auto &obj : c.native.worldObjects) {
+                if (!obj.active || int(obj.objectType) != cmd.args[1])
+                  continue;
+                game::CreatureIntent intent;
+                intent.actor = *ah;
+                intent.kind = game::CreatureOrderKind::move;
+                intent.position = {obj.position.x, obj.position.y, obj.position.z};
+                mission.command(intent);
+                accepted = true;
+                break;
+              }
             }
           }
         } else if (cmd.kind == "stop" && cmd.args.size() >= 1) {
@@ -1734,18 +1726,93 @@ int runMicroDiff(const fs::path &install,
             }
           }
         } else if (cmd.kind == "cast" && cmd.args.size() >= 9) {
-          // cast <tick> <spell> <src_slot> <tgt_slot|-1> <sx> <sy> <sz> <tx> <ty> <tz>
+          // cast <tick> <spell> <src_slot> <tgt_slot|-1|-2> <sx> <sy> <sz> <tx> <ty> <tz>
+          // Resolve dynamic (-1/-2) casts using exact end-of-submission-tick capture
+          // (or inline fallback when commandDelayTicks == 0 or cmd.tick < startTick).
+          int effTgtSlot = cmd.args[2];
+          std::optional<unsigned> effNativeTgtSlot;
+          game::Point effSrc{cmd.args[3], cmd.args[4], cmd.args[5]};
+          game::Point effDst{cmd.args[6], cmd.args[7], cmd.args[8]};
+          if (capturedDynamicCasts[ci].valid) {
+            effTgtSlot = capturedDynamicCasts[ci].resolvedTargetSlot;
+            effNativeTgtSlot = capturedDynamicCasts[ci].resolvedNativeTargetSlot;
+            effSrc = capturedDynamicCasts[ci].srcCell;
+            effDst = capturedDynamicCasts[ci].dstCell;
+          } else if (cmd.args[2] == -2 || cmd.args[3] < 0 || cmd.args[6] < 0) {
+            int casterPe32Owner = 0;
+            if (auto sh = makeHandle(cmd.args[1])) {
+              const auto &caster = c.world.creatures[sh->slot];
+              casterPe32Owner = mission.pe32OwnerForNativeOwner(caster.ai.owner);
+              if (cmd.args[3] < 0)
+                effSrc = {caster.ai.position.x, caster.ai.position.y, caster.ai.position.z};
+            }
+            if (cmd.args[2] == -2) {
+              int bestDist = 0x7fffffff;
+              int bestPe32Slot = -1;
+              unsigned bestNativeSlot = 0u;
+              for (const auto &[pe32Id, s] : livePe32ToNative) {
+                if (s >= c.world.creatures.size())
+                  continue;
+                const auto &cand = c.world.creatures[s];
+                if (!cand.ai.active || cand.ai.health == 0u || cand.ai.type == 27u)
+                  continue;
+                if (mission.pe32OwnerForNativeOwner(cand.ai.owner) == casterPe32Owner)
+                  continue;
+                const int d = std::max(std::abs(cand.ai.position.x - effSrc.x),
+                                       std::abs(cand.ai.position.y - effSrc.y));
+                if (d < bestDist) {
+                  bestDist = d;
+                  bestPe32Slot = int(pe32Id);
+                  bestNativeSlot = s;
+                }
+              }
+              effTgtSlot = bestPe32Slot;
+              if (effTgtSlot >= 0) {
+                effNativeTgtSlot = bestNativeSlot;
+                const auto &tp = c.world.creatures[bestNativeSlot].ai.position;
+                effDst = {tp.x, tp.y, tp.z};
+              } else {
+                effDst = {effSrc.x + 2, effSrc.y, effSrc.z};
+              }
+            } else if (cmd.args[6] < 0) {
+              if (effTgtSlot >= 0) {
+                if (auto th = makeHandle(effTgtSlot)) {
+                  effNativeTgtSlot = th->slot;
+                  const auto &tp = c.world.creatures[th->slot].ai.position;
+                  effDst = {tp.x, tp.y, tp.z};
+                } else if (const auto it = lastNativeForPe32.find(unsigned(effTgtSlot));
+                           it != lastNativeForPe32.end() &&
+                           it->second < c.world.creatures.size()) {
+                  // Exact oracle_observer.c:1508..1513: even if target slot is inactive/dead,
+                  // read its last stored tile coordinates from the PE32 creature slot.
+                  const auto &tp = c.world.creatures[it->second].ai.position;
+                  effDst = {tp.x, tp.y, tp.z};
+                }
+              } else {
+                const int rx = effSrc.x + cmd.args[7];
+                const int ry = effSrc.y + cmd.args[8];
+                effDst = {rx > 0 ? rx : 1, ry > 0 ? ry : 1, effSrc.z};
+              }
+            }
+          }
           if (auto ah = makeHandle(cmd.args[1])) {
             game::CreatureIntent intent;
             intent.actor = *ah;
             intent.kind = game::CreatureOrderKind::cast;
             intent.spell = unsigned(cmd.args[0]);
-            intent.position = {cmd.args[6], cmd.args[7], cmd.args[8]};
-            if (cmd.args[2] >= 0) {
-              intent.target = makeHandle(cmd.args[2]);
+            intent.position = effDst;
+            if (effTgtSlot >= 0) {
+              if (effNativeTgtSlot && *effNativeTgtSlot < c.world.creatures.size() &&
+                  c.world.creatures[*effNativeTgtSlot].ai.active &&
+                  *effNativeTgtSlot < c.generations.size() &&
+                  c.generations[*effNativeTgtSlot] != 0u) {
+                intent.target = game::Handle{*effNativeTgtSlot, c.generations[*effNativeTgtSlot]};
+              } else {
+                intent.target = makeHandle(effTgtSlot);
+              }
               if (intent.target && intent.spell != 41u && intent.spell != 52u &&
-                  intent.spell != 60u && intent.spell != 71u && intent.spell != 80u &&
-                  intent.spell != 82u && intent.spell != 85u &&
+                  intent.spell != 60u && intent.spell != 71u && intent.spell != 74u &&
+                  intent.spell != 80u && intent.spell != 82u && intent.spell != 85u &&
                   intent.spell != 87u && intent.spell != 89u && intent.spell != 90u &&
                   intent.target->slot < c.world.creatures.size() &&
                   c.world.creatures[intent.target->slot].ai.health == 0u) {
@@ -1753,24 +1820,31 @@ int runMicroDiff(const fs::path &install,
                 if (dp.x > 0 || dp.y > 0 || dp.z > 0)
                   intent.position = {dp.x, dp.y, dp.z};
                 intent.target.reset();
-              } else if (!intent.target && cmd.args[2] > 0) {
-                std::optional<unsigned> deadIdx;
-                if (!c.native.pe32PhaseSlots.empty()) {
+              } else if (!intent.target && effTgtSlot > 0) {
+                std::optional<unsigned> deadIdx = effNativeTgtSlot;
+                if (!deadIdx) {
+                  if (const auto lit = lastNativeForPe32.find(unsigned(effTgtSlot));
+                      lit != lastNativeForPe32.end()) {
+                    deadIdx = lit->second;
+                  }
+                }
+                if (!deadIdx && !c.native.pe32PhaseSlots.empty()) {
                   for (unsigned s = 0u; s < c.world.creatures.size() && s < c.native.pe32PhaseSlots.size(); ++s) {
-                    if (c.native.pe32PhaseSlots[s] == unsigned(cmd.args[2])) {
+                    if (c.native.pe32PhaseSlots[s] == unsigned(effTgtSlot)) {
                       deadIdx = s;
                       break;
                     }
                   }
                 }
                 if (!deadIdx && cachedDormantPrefix.has_value())
-                  deadIdx = *cachedDormantPrefix + unsigned(cmd.args[2]);
+                  deadIdx = *cachedDormantPrefix + unsigned(effTgtSlot);
                 if (deadIdx && *deadIdx < c.world.creatures.size()) {
                   const auto &dp = c.world.creatures[*deadIdx].ai.position;
                   if (dp.x > 0 || dp.y > 0 || dp.z > 0)
                     intent.position = {dp.x, dp.y, dp.z};
                   if ((intent.spell == 41u || intent.spell == 60u ||
-                       intent.spell == 71u || intent.spell == 80u ||
+                       intent.spell == 71u || intent.spell == 74u ||
+                       intent.spell == 80u ||
                        intent.spell == 82u || intent.spell == 85u ||
                        intent.spell == 87u || intent.spell == 90u) &&
                       *deadIdx < c.generations.size() && c.generations[*deadIdx] != 0u) {
@@ -1787,7 +1861,7 @@ int runMicroDiff(const fs::path &install,
             // Chaos.exe skips mana checks and still plays the cast sound at
             // (sx, sy, sz + 2) before failing delivery.
             const unsigned spellId = unsigned(cmd.args[0]);
-            const cs::model::Cell castPos{cmd.args[3], cmd.args[4], cmd.args[5] + 2};
+            const cs::model::Cell castPos{effSrc.x, effSrc.y, effSrc.z + 2};
             enc::recordSimulationCue(
                 mission.continuation(),
                 {0u, mission.continuation().native.tick, enc::SimulationCueKind::cast,
@@ -2006,14 +2080,119 @@ int runMicroDiff(const fs::path &install,
     }
 
     const auto &afterC = mission.continuation();
-    // Exact Chaos.exe oracle_observer.c parity: ORACLE_CMD_STOP runs at end-of-tick t
-    // and captures the actor's post-step cell (cx, cy, cz) for opcode-5 dispatch at t+delay.
+    syncLivePe32Slots(afterC, false);
+    // Exact Chaos.exe oracle_observer.c parity: dispatch_scheduled_commands(t)
+    // runs at end-of-tick t and captures live actor/item/portal coordinates for
+    // NetClient packet delivery at t + commandDelayTicks.
     for (std::size_t ci = 0; ci < cmds.size(); ++ci) {
       const auto &cmd = cmds[ci];
-      if (cmd.kind == "stop" && cmd.tick == t && cmd.args.size() >= 1) {
+      if (cmd.tick != t)
+        continue;
+      if (cmd.kind == "stop" && cmd.args.size() >= 1) {
         if (auto slot = resolveActiveSlotIn(afterC, cmd.args[0])) {
           const auto &pos = afterC.world.creatures[*slot].ai.position;
           capturedStopCells[ci] = game::Point{pos.x, pos.y, pos.z};
+        }
+      } else if (cmd.kind == "cast" && cmd.args.size() >= 9 &&
+                 (cmd.args[2] == -2 || cmd.args[3] < 0 || cmd.args[6] < 0)) {
+        CapturedDynamicCast cap;
+        cap.valid = true;
+        cap.resolvedTargetSlot = cmd.args[2];
+        cap.srcCell = {cmd.args[3], cmd.args[4], cmd.args[5]};
+        cap.dstCell = {cmd.args[6], cmd.args[7], cmd.args[8]};
+        int casterPe32Owner = 0;
+        if (auto cslot = resolveActiveSlotIn(afterC, cmd.args[1])) {
+          const auto &caster = afterC.world.creatures[*cslot];
+          casterPe32Owner = mission.pe32OwnerForNativeOwner(caster.ai.owner);
+          if (cmd.args[3] < 0)
+            cap.srcCell = {caster.ai.position.x, caster.ai.position.y, caster.ai.position.z};
+        }
+        if (cmd.args[2] == -2) {
+          int bestDist = 0x7fffffff;
+          int bestPe32Slot = -1;
+          unsigned bestNativeSlot = 0u;
+          for (const auto &[pe32Id, s] : livePe32ToNative) {
+            if (s >= afterC.world.creatures.size())
+              continue;
+            const auto &cand = afterC.world.creatures[s];
+            if (!cand.ai.active || cand.ai.health == 0u || cand.ai.type == 27u)
+              continue;
+            if (mission.pe32OwnerForNativeOwner(cand.ai.owner) == casterPe32Owner)
+              continue;
+            const int d = std::max(std::abs(cand.ai.position.x - cap.srcCell.x),
+                                   std::abs(cand.ai.position.y - cap.srcCell.y));
+            if (d < bestDist) {
+              bestDist = d;
+              bestPe32Slot = int(pe32Id);
+              bestNativeSlot = s;
+            }
+          }
+          cap.resolvedTargetSlot = bestPe32Slot;
+          if (bestPe32Slot >= 0) {
+            cap.resolvedNativeTargetSlot = bestNativeSlot;
+            const auto &tp = afterC.world.creatures[bestNativeSlot].ai.position;
+            cap.dstCell = {tp.x, tp.y, tp.z};
+          } else {
+            cap.dstCell = {cap.srcCell.x + 2, cap.srcCell.y, cap.srcCell.z};
+          }
+        } else if (cmd.args[6] < 0) {
+          if (cap.resolvedTargetSlot >= 0) {
+            if (auto tslot = resolveActiveSlotIn(afterC, cap.resolvedTargetSlot)) {
+              cap.resolvedNativeTargetSlot = *tslot;
+              const auto &tp = afterC.world.creatures[*tslot].ai.position;
+              cap.dstCell = {tp.x, tp.y, tp.z};
+            } else if (const auto it = lastNativeForPe32.find(unsigned(cap.resolvedTargetSlot));
+                       it != lastNativeForPe32.end() &&
+                       it->second < afterC.world.creatures.size()) {
+              // Exact oracle_observer.c:1508..1513: inactive/dead explicit target slots
+              // still supply their last stored tile coordinates for opcode-4 aim.
+              const auto &tp = afterC.world.creatures[it->second].ai.position;
+              cap.dstCell = {tp.x, tp.y, tp.z};
+            }
+          } else {
+            const int rx = cap.srcCell.x + cmd.args[7];
+            const int ry = cap.srcCell.y + cmd.args[8];
+            cap.dstCell = {rx > 0 ? rx : 1, ry > 0 ? ry : 1, cap.srcCell.z};
+          }
+        }
+        capturedDynamicCasts[ci] = cap;
+      } else if (cmd.kind == "move_nearest_item" && cmd.args.size() >= 2) {
+        if (auto aslot = resolveActiveSlotIn(afterC, cmd.args[0])) {
+          const auto &ap = afterC.world.creatures[*aslot].ai.position;
+          const int mw = std::max(1, afterC.world.dimensions.x);
+          const int mh = std::max(1, afterC.world.dimensions.y);
+          int bestDist = 0x7fffffff;
+          std::optional<game::Point> bestPos;
+          for (const auto &obj : afterC.native.worldObjects) {
+            if (!obj.active || int(obj.objectType) != cmd.args[1])
+              continue;
+            int dx = std::abs(obj.position.x - ap.x);
+            if (mw - dx < dx) dx = mw - dx;
+            int dy = std::abs(obj.position.y - ap.y);
+            if (mh - dy < dy) dy = mh - dy;
+            const int dist = dx + dy;
+            if (!bestPos || dist < bestDist) {
+              bestDist = dist;
+              bestPos = game::Point{obj.position.x, obj.position.y, obj.position.z};
+            }
+          }
+          if (bestPos)
+            capturedMoveItemCells[ci] = bestPos;
+        }
+      } else if (cmd.kind == "move_item" && cmd.args.size() >= 2) {
+        for (const auto &obj : afterC.native.worldObjects) {
+          if (!obj.active || int(obj.objectType) != cmd.args[1])
+            continue;
+          capturedMoveItemCells[ci] = game::Point{obj.position.x, obj.position.y, obj.position.z};
+          break;
+        }
+      } else if (cmd.kind == "move_portal" && cmd.args.size() >= 1) {
+        for (const auto &portal : mission.portals()) {
+          if (!portal.open)
+            continue;
+          capturedMovePortalCells[ci] = game::Point{
+              portal.arenaPosition.x, portal.arenaPosition.y, portal.arenaPosition.z};
+          break;
         }
       }
     }

@@ -1802,6 +1802,7 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
     preStepAutoDismissConsumed_ = false;
     const auto preWorld = buildWorldView();
     const auto &preCont = session_.continuation();
+    const auto prePollSlots = runner_.snapshot().slots;
     auto brainCmds = runner_.pollBrainCommandEvents(
         preWorld,
         [&](std::string_view name) -> bool {
@@ -1825,12 +1826,13 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
           // are never added to Brain squads and therefore never execute TaskKind 5.
           if (cr.ai.flag704 != 0u || cr.ai.type == 22u)
             return false;
-          // Exact Chaos.exe 0x00440ac4..0x00440aeb (Brain TaskKind 5):
-          // when Interrupt != False ([ev+0x2ec] != 0), skip if 0x0051e470
+          // Exact Chaos.exe 0x0055d52e..0x0055d54f + 0x00440ac4..0x00440aeb (Brain TaskKind 5):
+          // ScriptEvent::Parse sets [ev+0x2ec] = 1 when Interrupt != "True" (i.e. Interrupt = False).
+          // When [ev+0x2ec] != 0 (Interrupt = False), skip if 0x0051e470
           // (engaged +0x664 || incoming +0x668 || rangedLatch +0x164) is nonzero
           // OR creature->recent80d (+0x80d != 0) is set.
           const bool interruptible = ev.dialogue.interrupt.value_or(true);
-          if (interruptible) {
+          if (!interruptible) {
             if (cr.ai.engaged != 0u || cr.ai.incoming != 0u ||
                 cr.ai.readiness != 0u || cr.ai.recent > 0u) {
               return false;
@@ -1959,6 +1961,35 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
           }
           return true;
         });
+    // Exact Chaos.exe 0x00441702..0x00441719 (TaskKind5::Init): when a COMMAND
+    // event with PrePause > 0 activates into PrePause, Chaos.exe unconditionally
+    // calls Creature::Reset(CommandCharacter) (0x0050ab30), clearing even stun.
+    {
+      const auto postPollSlots = runner_.snapshot().slots;
+      const auto &evList = runner_.script().events;
+      for (std::size_t ei = 0u;
+           ei < evList.size() && ei < prePollSlots.size() && ei < postPollSlots.size();
+           ++ei) {
+        if (evList[ei].type == assets::ScenarioEventType::command &&
+            prePollSlots[ei].prePauseRemaining < 0 &&
+            postPollSlots[ei].prePauseRemaining > 0 &&
+            evList[ei].command.commandCharacter &&
+            !evList[ei].command.commandCharacter->empty()) {
+          if (const auto *cmdActor = findActor(*evList[ei].command.commandCharacter);
+              cmdActor && !cmdActor->exited) {
+            const unsigned resetSlot = cmdActor->slot;
+            session_.mutateWithCommands(
+                [resetSlot](cs::Continuation &mut,
+                            cs::model::OwnedCreatureCommands &commands) {
+                  if (resetSlot < mut.world.creatures.size() &&
+                      isLiving(mut.world.creatures[resetSlot])) {
+                    commands.reset(mut.world.creatures[resetSlot]);
+                  }
+                });
+          }
+        }
+      }
+    }
     if (!brainCmds.empty()) {
       session_.batchMutate([&]() {
         for (const auto &act : brainCmds)

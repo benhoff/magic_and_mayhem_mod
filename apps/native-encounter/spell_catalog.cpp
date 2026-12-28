@@ -509,6 +509,10 @@ std::optional<SparseType3ProjectilePool> buildAreaProjectilePool(cs::Continuatio
   return pool;
 }
 
+} // namespace
+
+namespace spell_detail {
+
 void tickLightningEffect(cs::Continuation &c, const Profile &profile,
                          const cs::NativeConsequences &fx, cs::NativeWizardState &s,
                          const Pe32SpellDescriptor &desc, cs::NativeWizardEffect &e) {
@@ -525,6 +529,10 @@ void tickLightningEffect(cs::Continuation &c, const Profile &profile,
     --ex.remainingTicks;
   }
 }
+
+} // namespace spell_detail
+
+namespace {
 
 void tickTerrainEditEffect(cs::Continuation &c, const Profile &profile,
                            m::OwnedCreatureCommands &commands,
@@ -805,26 +813,53 @@ void advanceExtendedWizardEffects(
   // 1. Secondary status timer expirations, Lucifer's Farewell DOT pacing, & alignment drift.
   advanceSecondaryStatusesAndAlignment(c, profile, commands, fx);
 
+  struct InEffectLoopGuard {
+    cs::NativeWizardState *ws = nullptr;
+    bool prev = false;
+    explicit InEffectLoopGuard(cs::NativeWizardState *w) : ws(w) {
+      if (ws) {
+        prev = ws->inEffectAdvanceLoop;
+        ws->inEffectAdvanceLoop = true;
+      }
+    }
+    ~InEffectLoopGuard() {
+      if (ws)
+        ws->inEffectAdvanceLoop = prev;
+    }
+  } effectLoopGuard(c.native.wizards ? &*c.native.wizards : nullptr);
+
   // 1a. Exact Chaos.exe 0x0051e850 / 0x0051e890(9) delayed fade-teleports
   // (Drum of Convocation 13 & Shifting Sands 9) and Holy Water 18 ET 0x2c->0x2d
   // BlastWave mode=2 Bury/Banish nodes (0x0048d198..0x0048d412).
   if (c.native.wizards) {
     auto &ws = *c.native.wizards;
     if (!ws.pendingTeleports.empty()) {
-      std::vector<cs::NativeWizardState::Pe32PendingTeleport> remaining;
-      remaining.reserve(ws.pendingTeleports.size());
-      for (auto pt : ws.pendingTeleports) {
-        if (pt.remainingTicks > 1u) {
-          --pt.remainingTicks;
-          remaining.push_back(pt);
-        } else {
-          if (pt.actor < c.world.creatures.size() && living(c.world.creatures.at(pt.actor))) {
-            (void)performTeleport(c, profile, commands, pt.actor, pt.destination,
-                                  pt.airborneDrop);
+      if (ws.economy.originalRules) {
+        // Under originalRules, living actors tick their ColorEffect 9 fade-teleport
+        // per-actor inside Creature::Maintain (pool-slot order); only prune dead entries here.
+        ws.pendingTeleports.erase(
+            std::remove_if(ws.pendingTeleports.begin(), ws.pendingTeleports.end(),
+                           [&](const auto &pt) {
+                             return pt.actor >= c.world.creatures.size() ||
+                                    !living(c.world.creatures.at(pt.actor));
+                           }),
+            ws.pendingTeleports.end());
+      } else {
+        std::vector<cs::NativeWizardState::Pe32PendingTeleport> remaining;
+        remaining.reserve(ws.pendingTeleports.size());
+        for (auto pt : ws.pendingTeleports) {
+          if (pt.remainingTicks > 1u) {
+            --pt.remainingTicks;
+            remaining.push_back(pt);
+          } else {
+            if (pt.actor < c.world.creatures.size() && living(c.world.creatures.at(pt.actor))) {
+              (void)performTeleport(c, profile, commands, pt.actor, pt.destination,
+                                    pt.airborneDrop);
+            }
           }
         }
+        ws.pendingTeleports = std::move(remaining);
       }
-      ws.pendingTeleports = std::move(remaining);
     }
   }
 

@@ -340,6 +340,7 @@ std::vector<ScenarioAction> ScenarioRunner::pollBrainCommandEvents(
     std::vector<ScenarioAction> emitted;
     if (!isActorIdle)
         return emitted;
+    brainPrePausePolledThisTick_ = true;
     const std::uint64_t nextTick = elapsedTicks_ + 1u;
     for (std::size_t i = 0; i < script_.events.size(); ++i) {
         if (emitted.size() >= config_.maxActionsPerTick)
@@ -349,8 +350,40 @@ std::vector<ScenarioAction> ScenarioRunner::pollBrainCommandEvents(
         if (slot.completed || slot.activeCommand || !ev.valid ||
             ev.type != assets::ScenarioEventType::command)
             continue;
-        if (slot.postPauseRemaining > 0 || slot.prePauseRemaining >= 0)
+        if (slot.postPauseRemaining > 0)
             continue;
+        // Exact Chaos.exe 0x004417a6..0x0044180b (Brain TaskKind5::Update):
+        // COMMAND events armed into PrePause decrement their negative counter
+        // and call Creature::MoveTo (0x50fae0) inside Phase 11 BrainManager::Update
+        // strictly BEFORE Creature::Update (maintainCreature) on the expiry tick.
+        if (slot.prePauseRemaining >= 0) {
+            if (config_.deferCommandCompletion) {
+                if (slot.prePauseRemaining > 0)
+                    --slot.prePauseRemaining;
+                if (slot.prePauseRemaining <= 0) {
+                    slot.prePauseRemaining = -1;
+                    bool skipAlreadyAtLoc = false;
+                    if (ev.command.commandCharacter && !ev.command.commandCharacter->empty() &&
+                        ev.command.destinationType &&
+                        equalsIgnoreCase(*ev.command.destinationType, "LOCATION") &&
+                        ev.command.destinationLocation &&
+                        !ev.command.destinationLocation->empty() &&
+                        !ev.conditions.notAtLocation.value_or(false)) {
+                        if (const auto* cmdActor = world.findActor(*ev.command.commandCharacter);
+                            cmdActor &&
+                            areas_.contains(*ev.command.destinationLocation, cmdActor->position,
+                                            config_.strictAreaZ)) {
+                            skipAlreadyAtLoc = true;
+                        }
+                    }
+                    if (!skipAlreadyAtLoc) {
+                        const auto match = evaluateConditions(ev, world, /*bypassCommandCadence=*/true, nextTick);
+                        emitted.push_back(fireEvent(i, ev, world, match.activeActor));
+                    }
+                }
+            }
+            continue;
+        }
         // Exact Chaos.exe 0x00440a50 (Brain 0 TaskKind 5, triggerClass = 4):
         //   1. Repeatable (NumberOfActions < 0) COMMAND events dispatch on-demand for
         //      idle actors before creature scheduling.
@@ -370,7 +403,13 @@ std::vector<ScenarioAction> ScenarioRunner::pollBrainCommandEvents(
             const auto match = evaluateConditions(ev, world, /*bypassCommandCadence=*/true, nextTick);
             if (!match.satisfied)
                 continue;
-            slot.prePauseRemaining = *ev.prePause;
+            // Arm into PrePause and consume this tick's decrement (matching
+            // Chaos.exe 0x004417a6 TaskKind5::Init + same-tick Update).
+            slot.prePauseRemaining = std::max<std::int32_t>(0, *ev.prePause - 1);
+            if (slot.prePauseRemaining <= 0) {
+                slot.prePauseRemaining = -1;
+                emitted.push_back(fireEvent(i, ev, world, match.activeActor));
+            }
             continue;
         }
         // Exact Chaos.exe 0x00440a50 -> 0x0056527d (Brain TaskKind 5, triggerClass = 4):
@@ -567,6 +606,7 @@ std::vector<ScenarioAction> ScenarioRunner::step(const ScenarioWorldView& world)
     //   Lower-indexed events gated on a non-TriggerLocation event completing in Pass 1
     //   (e.g. Celtic_R9 EVENT_17 gated on EVENT_36) wait until the next tick.
     std::vector<bool> firedInPass2PrePause(script_.events.size(), false);
+    std::vector<bool> armedInPass1PrePause(script_.events.size(), false);
     auto tryFirePass1Slot = [&](std::size_t i) {
         if (emitted.size() >= config_.maxActionsPerTick)
             return;
@@ -586,8 +626,11 @@ std::vector<ScenarioAction> ScenarioRunner::step(const ScenarioWorldView& world)
             // Exact Chaos.exe 0x00566d87 -> 0x0056b590: Phase 24 CheckEvents never
             // directly activates a COMMAND event into state == 1 or moves a creature;
             // it only cancels non-Kind-5 Brain tasks so Brain TaskKind 5
-            // (pollBrainCommandEvents) dispatches it when idle/eligible.
-            if (config_.deferCommandCompletion && ev.prePause.value_or(0) <= 0)
+            // (pollBrainCommandEvents) dispatches it when idle/eligible (including
+            // chained PrePause > 0 COMMAND events with Complete1 != empty).
+            if (config_.deferCommandCompletion &&
+                (ev.prePause.value_or(0) <= 0 ||
+                 (brainPrePausePolledThisTick_ && !ev.completeIds.empty())))
                 return;
             if (ev.command.commandCharacter && !ev.command.commandCharacter->empty() &&
                 ev.command.destinationType &&
@@ -618,6 +661,7 @@ std::vector<ScenarioAction> ScenarioRunner::step(const ScenarioWorldView& world)
              ev.prePause.value_or(0) > 0);
         if (enterPrePause) {
             slot.prePauseRemaining = *ev.prePause;
+            armedInPass1PrePause[i] = true;
             return;
         }
 
@@ -653,6 +697,11 @@ std::vector<ScenarioAction> ScenarioRunner::step(const ScenarioWorldView& world)
             continue;
 
         if (slot.prePauseRemaining >= 0) {
+            if (brainPrePausePolledThisTick_ && config_.deferCommandCompletion &&
+                ev.type == assets::ScenarioEventType::command &&
+                !armedInPass1PrePause[i]) {
+                continue;
+            }
             if (slot.prePauseRemaining > 0)
                 --slot.prePauseRemaining;
             if (slot.prePauseRemaining <= 0) {
@@ -690,6 +739,7 @@ std::vector<ScenarioAction> ScenarioRunner::step(const ScenarioWorldView& world)
             }
         }
     }
+    brainPrePausePolledThisTick_ = false;
 
     return emitted;
 }

@@ -5280,6 +5280,13 @@ ACTIVE_ARTIFACT_POOL: tuple[int, ...] = (
     28, 37, 42, 51, 52, 58, 60, 71, 72, 82, 84, 97, 105,
 )
 
+# Progression-tier player wizard profiles (early Celtic, mid Greek, late Medieval).
+MIXED_PLAYER_WZDS: tuple[str, ...] = (
+    "Wizards/_start.wzd",
+    "Wizards/_startGREEK.wzd",
+    "Wizards/_startMEDIEVAL.wzd",
+)
+
 
 @dataclass(frozen=True)
 class FuzzCase:
@@ -5295,9 +5302,11 @@ class FuzzCase:
     load_sav_path: str | None = None
     base_tick: int = 1
     real_mission: bool = False
+    player_wzd: str | None = None
 
     def command_script(self) -> str:
         sav_note = f" savTick={self.sav_save_tick}" if self.sav_save_tick is not None else ""
+        wzd_note = f" wzd={self.player_wzd}" if self.player_wzd is not None else ""
         rm_note = ""
         if self.real_mission:
             rm_note = (
@@ -5306,7 +5315,7 @@ class FuzzCase:
             )
         header = (
             f"# Fuzz case {self.name} (arena={self.arena} difficulty={self.difficulty} "
-            f"seed={self.seed} ticks={self.ticks}{sav_note}{rm_note})\n"
+            f"seed={self.seed} ticks={self.ticks}{sav_note}{wzd_note}{rm_note})\n"
         )
         return header + "\n".join(self.commands) + "\n"
 
@@ -5370,12 +5379,19 @@ def generate_random_case(
     include_ai_duel: bool = True,
     sav_cutover_prob: float = 0.25,
     artifact_seed_prob: float = 0.35,
+    live_targeting: bool = False,
+    mix_player_wzds: bool = False,
 ) -> FuzzCase:
     """Deterministically generate a multi-command interactive fuzz stream.
 
     Covers all arenas (including ai_duel arenas by default), multi-actor /
     multi-slot give_item + use_item inventory exercise, and randomized
     mid-fuzz .sav save-and-continue cutovers.
+    When live_targeting=True, casts use live -1/-1/-1 source/target coords,
+    -2 nearest living foe, relative ground offsets, and move_nearest_item on
+    ground-artifact arenas so late-tick commands stay engaged with moving actors.
+    When mix_player_wzds=True, rotates early/mid/late player wizard profiles
+    (_start.wzd, _startGREEK.wzd, _startMEDIEVAL.wzd) across random seeds.
     """
     rng = random.Random(seed * 0x9E3779B1 ^ 0x517CC1B7)
     if include_ai_duel:
@@ -5384,6 +5400,19 @@ def generate_random_case(
         arena_names = sorted(k for k, a in ARENAS.items() if not a.ai_duel)
     chosen_arena = arena_name or rng.choice(arena_names)
     arena = ARENAS[chosen_arena]
+
+    chosen_wzd: str | None = None
+    if mix_player_wzds:
+        chosen_wzd = rng.choice(MIXED_PLAYER_WZDS)
+        if chosen_wzd == arena.player_wzd:
+            chosen_wzd = None
+
+    arena_ground_obj_ids: tuple[int, ...] = tuple(
+        int(line.split("=", 1)[1].strip())
+        for line in arena.script.splitlines()
+        if line.strip().startswith("DeployedArtefact")
+    )
+    arena_has_portal = "EventType = PORTAL" in arena.script
 
     prng_seed = (seed * 1103515245 + 12345) & 0x7FFF
     if prng_seed == 0:
@@ -5444,6 +5473,13 @@ def generate_random_case(
         nonlocal wiz_cell
         roll = rng.random()
         has_item_context = bool(seeded_inv_counts) or bool(arena.artifact_tiles)
+        if live_targeting and arena_ground_obj_ids and roll < 0.14:
+            actor = rng.choice(arena.ally_slots)
+            oid = rng.choice(arena_ground_obj_ids)
+            return f"move_nearest_item {t} {actor} {oid}"
+        if live_targeting and arena_has_portal and idx_cmd >= max(1, num_commands // 2) and roll < 0.12:
+            actor = 0 if 0 in arena.ally_slots else arena.ally_slots[0]
+            return f"move_portal {t} {actor}"
         if arena.artifact_tiles and non_wiz_allies and idx_cmd == 0 and roll < 0.55:
             # Send courier onto an artifact tile early so pickup/teleport can resolve.
             actor = non_wiz_allies[0]
@@ -5486,25 +5522,46 @@ def generate_random_case(
         )[0]
         if cat == "enemy" and arena.hostile_slots:
             sp = rng.choice(ENEMY_SPELLS)
+            if live_targeting:
+                if not arena.ai_duel and rng.random() < 0.45:
+                    return f"cast {t} {sp} 0 -2 -1 -1 -1 -1 -1 -1"
+                tgt = rng.choice(arena.hostile_slots)
+                return f"cast {t} {sp} 0 {tgt} -1 -1 -1 -1 -1 -1"
             tgt = rng.choice(arena.hostile_slots)
             dst = arena.slot_anchor[tgt]
             return _fmt_cast(t, sp, 0, tgt, wiz_cell, dst)
         if cat == "ally" and non_wiz_allies:
             sp = rng.choice(ALLY_SPELLS)
             tgt = rng.choice(non_wiz_allies)
+            if live_targeting:
+                return f"cast {t} {sp} 0 {tgt} -1 -1 -1 -1 -1 -1"
             dst = arena.slot_anchor[tgt]
             return _fmt_cast(t, sp, 0, tgt, wiz_cell, dst)
         if cat == "self":
             sp = rng.choice(SELF_SPELLS)
+            if live_targeting:
+                return f"cast {t} {sp} 0 0 -1 -1 -1 -1 -1 -1"
             return _fmt_cast(t, sp, 0, 0, wiz_cell, wiz_cell)
         if cat == "summon":
             sp = rng.choice(SUMMON_SPELLS)
+            if live_targeting:
+                dx = rng.choice((-2, -1, 0, 1, 2))
+                dy = rng.choice((-2, -1, 1, 2)) if dx == 0 else rng.choice((-2, -1, 0, 1, 2))
+                return f"cast {t} {sp} 0 -1 -1 -1 -1 -1 {dx} {dy}"
             dst = rng.choice(arena.summon_tiles)
             return _fmt_cast(t, sp, 0, -1, wiz_cell, dst)
         sp = rng.choice(GROUND_SPELLS)
+        if live_targeting and rng.random() < 0.55:
+            dx = rng.randint(-4, 4)
+            dy = rng.randint(-4, 4)
+            if dx == 0 and dy == 0:
+                dx = 2
+            return f"cast {t} {sp} 0 -1 -1 -1 -1 -1 {dx} {dy}"
         dst = rng.choice(arena.ground_tiles)
         if sp == 55:
             wiz_cell = dst
+        if live_targeting:
+            return f"cast {t} {sp} 0 -1 -1 -1 -1 {dst[0]} {dst[1]} {dst[2]}"
         return _fmt_cast(t, sp, 0, -1, wiz_cell, dst)
 
     for idx_cmd, t in enumerate(pre_ticks):
@@ -5516,6 +5573,9 @@ def generate_random_case(
             cmds.append(_emit_action(len(pre_ticks) + idx_off, t))
 
     name_suffix = f"_sav{sav_save_tick}" if sav_save_tick is not None else ""
+    if chosen_wzd is not None:
+        wtag = Path(chosen_wzd).stem.lstrip("_").lower()
+        name_suffix += f"_{wtag}"
     return FuzzCase(
         name=f"fuzz_s{seed}_{chosen_arena}{name_suffix}",
         arena=chosen_arena,
@@ -5523,6 +5583,7 @@ def generate_random_case(
         ticks=ticks,
         commands=tuple(cmds),
         sav_save_tick=sav_save_tick,
+        player_wzd=chosen_wzd,
     )
 
 
@@ -8729,6 +8790,8 @@ def evaluate_real_mission_parity(
     core_diff: dict,
     base_tick: int,
     end_tick: int,
+    compare_spell_sounds: bool = False,
+    compare_sounds_3d: bool = False,
     compare_effect_positions: bool = False,
     compare_anim_sequences: bool = False,
     compare_sounds_2d: bool = False,
@@ -8748,7 +8811,13 @@ def evaluate_real_mission_parity(
     extra_passed = True
     extra_first_div = None
     extra_checked = 0
-    any_extra = compare_effect_positions or compare_anim_sequences or compare_sounds_2d
+    any_extra = (
+        compare_spell_sounds
+        or compare_sounds_3d
+        or compare_effect_positions
+        or compare_anim_sequences
+        or compare_sounds_2d
+    )
     locked_end = (int(first_div_t) - 1) if first_div_t is not None else end_tick
     if any_extra and sav_load_exact and locked_end >= (base_tick + 1):
         ex_diff = micro_mod.diff_micro_traces(
@@ -8761,8 +8830,8 @@ def evaluate_real_mission_parity(
             compare_fine=True,
             compare_status_timers=False,
             compare_world_summary=False,
-            compare_spell_sounds=False,
-            compare_sounds_3d=False,
+            compare_spell_sounds=compare_spell_sounds,
+            compare_sounds_3d=compare_sounds_3d,
             compare_sounds_2d=compare_sounds_2d,
             compare_effects=False,
             compare_effect_positions=compare_effect_positions,
@@ -8772,6 +8841,7 @@ def evaluate_real_mission_parity(
             compare_evt=False,
         )
         for cand in (
+            ex_diff.get("firstSoundDivergence"),
             ex_diff.get("firstEffectPosDivergence"),
             ex_diff.get("firstAnimDivergence"),
             ex_diff.get("firstSound2dDivergence"),
@@ -8875,6 +8945,7 @@ def minimize_fuzz_case(
             load_sav_path=case.load_sav_path,
             base_tick=case.base_tick,
             real_mission=case.real_mission,
+            player_wzd=case.player_wzd,
         )
 
     best_case = _clone(clamped_ticks, action_cmds)
@@ -9110,6 +9181,34 @@ def _pick_saved_milestone_sav(saved_files: list[str]) -> Path | None:
     return non_anchor[0] if non_anchor else None
 
 
+def _merge_pre_cutover_diff(pre_diff: dict, post_diff: dict) -> dict:
+    """Attach pre-cutover [1..sav_tick] exact diff onto a .sav cutover post-diff."""
+    merged = dict(post_diff)
+    merged["preCutoverDiff"] = pre_diff
+    merged["preCutoverExactMatch"] = bool(pre_diff.get("exactMatch")) and pre_diff.get("ticksCompared", 0) > 0
+    if not merged["preCutoverExactMatch"]:
+        merged["exactMatch"] = False
+        merged["totalDivergences"] = int(merged.get("totalDivergences", 0)) + int(
+            pre_diff.get("totalDivergences", 0)
+        )
+        pre_fd = pre_diff.get("firstDivergence")
+        post_fd = merged.get("firstDivergence")
+        if pre_fd is not None and (
+            post_fd is None or int(pre_fd.get("tick", 0)) <= int(post_fd.get("tick", 0))
+        ):
+            merged["firstDivergence"] = dict(pre_fd, phase="pre_cutover")
+        elif post_fd is None:
+            merged["firstDivergence"] = {
+                "tick": 1,
+                "category": "pre_cutover",
+                "field": "ticksCompared",
+                "wine": pre_diff.get("ticksCompared", 0),
+                "native": 0,
+                "phase": "pre_cutover",
+            }
+    return merged
+
+
 def run_paired_case(
     case: FuzzCase,
     *,
@@ -9140,9 +9239,11 @@ def run_paired_case(
     arena = None if is_real_mission else ARENAS[case.arena]
     realm = case.realm if is_real_mission else arena.realm
     region_id = int(case.region_id) if is_real_mission else arena.region_id
+    eff_player_wzd = None if is_real_mission else (case.player_wzd or arena.player_wzd)
 
     sav_file: Path | None = None
     actual_save_tick: int | None = None
+    n_pre_trace: dict | None = None
     tmp_sav_dir_obj = None
     try:
         if is_real_mission:
@@ -9226,7 +9327,7 @@ def run_paired_case(
                 difficulty=case.difficulty,
                 nocd_dir=nocd_dir,
                 custom_script=arena.script,
-                player_wzd=arena.player_wzd,
+                player_wzd=eff_player_wzd,
                 init_dump=False,
                 prng_seed=case.seed,
                 log_prng=True,
@@ -9248,6 +9349,21 @@ def run_paired_case(
                     actual_save_tick = int(ci["tick"])
                     break
 
+            # Verify BOTH pre-cutover prefix [1..actual_save_tick] (with in-phase FOW)
+            # AND post-cutover .sav reload [actual_save_tick..ticks] against the single Wine trace.
+            n_pre_trace = v4.run_native_micro_diff(
+                clean_dir=clean_dir,
+                dump_bin=dump_bin,
+                realm=realm,
+                region_id=region_id,
+                difficulty=case.difficulty,
+                seed=case.seed,
+                ticks=actual_save_tick,
+                command_delay_ticks=command_delay_ticks,
+                script_override=arena.script,
+                player_wzd=eff_player_wzd,
+                command_script=cmd_text,
+            )
             n_trace = v4.run_native_micro_diff(
                 clean_dir=clean_dir,
                 dump_bin=dump_bin,
@@ -9258,10 +9374,11 @@ def run_paired_case(
                 ticks=case.ticks,
                 command_delay_ticks=command_delay_ticks,
                 script_override=arena.script,
-                player_wzd=arena.player_wzd,
+                player_wzd=eff_player_wzd,
                 command_script=cmd_text,
                 sav_path=sav_file,
                 sav_base_tick=actual_save_tick,
+                sav_continuous_commands=True,
             )
         else:
             n_trace = v4.run_native_micro_diff(
@@ -9274,7 +9391,7 @@ def run_paired_case(
                 ticks=case.ticks,
                 command_delay_ticks=command_delay_ticks,
                 script_override=arena.script,
-                player_wzd=arena.player_wzd,
+                player_wzd=eff_player_wzd,
                 command_script=cmd_text,
             )
             w_trace = v4.run_wine_pe32_headless(
@@ -9284,7 +9401,7 @@ def run_paired_case(
                 difficulty=case.difficulty,
                 nocd_dir=nocd_dir,
                 custom_script=arena.script,
-                player_wzd=arena.player_wzd,
+                player_wzd=eff_player_wzd,
                 init_dump=False,
                 prng_seed=case.seed,
                 log_prng=True,
@@ -9300,6 +9417,8 @@ def run_paired_case(
         out_dir.mkdir(parents=True, exist_ok=True)
         (out_dir / f"{case.name}_wine.json").write_text(json.dumps(w_trace, indent=2) + "\n")
         (out_dir / f"{case.name}_native.json").write_text(json.dumps(n_trace, indent=2) + "\n")
+        if n_pre_trace is not None:
+            (out_dir / f"{case.name}_native_pre.json").write_text(json.dumps(n_pre_trace, indent=2) + "\n")
         (out_dir / f"{case.name}_commands.txt").write_text(cmd_text)
 
     eff_delta_min_tick = (actual_save_tick + 1) if (is_real_mission and actual_save_tick is not None) else None
@@ -9325,12 +9444,40 @@ def run_paired_case(
         compare_brain_prng=compare_brain_prng,
         compare_fow=compare_fow,
     )
+    if n_pre_trace is not None and actual_save_tick is not None and not (arena is not None and arena.ai_duel):
+        # Stop pre-cutover diff at actual_save_tick - 1 because Chaos.exe's ORACLE_CMD_SAVE
+        # re-seeks Creature Anims & reseeds PRNG at end of actual_save_tick (after SaveGame).
+        pre_max_tick = max(1, actual_save_tick - 1)
+        pre_diff = micro_mod.diff_micro_traces(
+            w_trace,
+            n_pre_trace,
+            min_tick=None,
+            max_ticks=pre_max_tick,
+            compare_prng=True,
+            compare_fine=compare_fine,
+            compare_status_timers=compare_status_timers,
+            compare_world_summary=compare_world_summary,
+            compare_spell_sounds=compare_spell_sounds,
+            compare_sounds_3d=compare_sounds_3d,
+            compare_sounds_2d=compare_sounds_2d,
+            compare_effects=compare_effects,
+            compare_effect_positions=compare_effect_positions,
+            compare_anim_sequences=compare_anim_sequences,
+            compare_world_deltas=compare_world_deltas,
+            compare_inventory=compare_inventory,
+            compare_evt=compare_evt,
+            compare_brain_prng=compare_brain_prng,
+            compare_fow=compare_fow,
+        )
+        diff = _merge_pre_cutover_diff(pre_diff, diff)
     diff["case"] = case.name
     diff["arena"] = case.arena
     diff["difficulty"] = case.difficulty
     diff["seed"] = case.seed
     diff["ticks"] = case.ticks
     diff["commands"] = list(case.commands)
+    if eff_player_wzd is not None:
+        diff["playerWzd"] = eff_player_wzd
     if actual_save_tick is not None:
         diff["savBaseTick"] = actual_save_tick
         if sav_file is not None:
@@ -9349,6 +9496,8 @@ def run_paired_case(
             core_diff=diff,
             base_tick=actual_save_tick if actual_save_tick is not None else case.base_tick,
             end_tick=case.ticks,
+            compare_spell_sounds=compare_spell_sounds,
+            compare_sounds_3d=compare_sounds_3d,
             compare_effect_positions=compare_effect_positions,
             compare_anim_sequences=compare_anim_sequences,
             compare_sounds_2d=compare_sounds_2d,
@@ -9372,6 +9521,39 @@ def run_paired_case(
             compare_brain_prng=compare_brain_prng,
             compare_fow=compare_fow,
         )
+        if n_pre_trace is not None and actual_save_tick is not None:
+            pre_ai = evaluate_ai_duel_parity(
+                w_trace,
+                n_pre_trace,
+                micro_mod=micro_mod,
+                arena=arena,
+                case=FuzzCase(
+                    name=case.name,
+                    arena=case.arena,
+                    seed=case.seed,
+                    ticks=max(1, actual_save_tick - 1),
+                    commands=case.commands,
+                    sav_save_tick=None,
+                    difficulty=case.difficulty,
+                    player_wzd=case.player_wzd,
+                ),
+                min_tick=None,
+                compare_fine=compare_fine,
+                compare_status_timers=compare_status_timers,
+                compare_world_summary=compare_world_summary,
+                compare_world_deltas=compare_world_deltas,
+                compare_effect_positions=compare_effect_positions,
+                compare_anim_sequences=compare_anim_sequences,
+                compare_sounds_2d=compare_sounds_2d,
+                compare_brain_prng=compare_brain_prng,
+                compare_fow=compare_fow,
+            )
+            diff["aiDuelPreCutoverParity"] = pre_ai
+            if not pre_ai["passed"]:
+                diff["aiDuelParity"]["passed"] = False
+                diff["aiDuelParity"]["failures"].extend(
+                    f"pre_cutover:{f}" for f in pre_ai["failures"]
+                )
     return diff
 
 
@@ -9444,6 +9626,18 @@ def main() -> int:
             type=float,
             default=0.35,
             help="Probability of seeding randomized artifacts for multi-slot use_item in random / real-mission cases (default: 0.35)",
+        )
+        sp.add_argument(
+            "--live-targeting",
+            action="store_true",
+            default=False,
+            help="Use live -1/-1/-1 source/target coords, -2 nearest foe, relative ground offsets, and move_nearest_item/move_portal in random cases",
+        )
+        sp.add_argument(
+            "--mix-player-wzds",
+            action="store_true",
+            default=False,
+            help="Rotate early/mid/late player wizard profiles (_start.wzd, _startGREEK.wzd, _startMEDIEVAL.wzd) in random cases",
         )
         sp.add_argument("--ticks", type=int, default=65)
         sp.add_argument("--commands", type=int, default=7)
@@ -9776,6 +9970,8 @@ def main() -> int:
                 include_ai_duel=args.include_ai_duel,
                 sav_cutover_prob=args.sav_cutover_prob,
                 artifact_seed_prob=args.artifact_seed_prob,
+                live_targeting=args.live_targeting,
+                mix_player_wzds=args.mix_player_wzds,
             )
             if args.difficulty is not None:
                 rc = FuzzCase(
@@ -9786,6 +9982,7 @@ def main() -> int:
                     commands=rc.commands,
                     sav_save_tick=rc.sav_save_tick,
                     difficulty=args.difficulty,
+                    player_wzd=rc.player_wzd,
                 )
             cases.append(rc)
 
@@ -9804,6 +10001,7 @@ def main() -> int:
                 load_sav_path=c.load_sav_path,
                 base_tick=c.base_tick,
                 real_mission=c.real_mission,
+                player_wzd=c.player_wzd,
             )
             for c in cases
         ]
@@ -9830,7 +10028,7 @@ def main() -> int:
                 realm = arena.realm
                 region_id = arena.region_id
                 script_override = arena.script
-                player_wzd = arena.player_wzd
+                player_wzd = case.player_wzd or arena.player_wzd
                 sav_path = None
                 sav_base_tick = None
             t1 = v4.run_native_micro_diff(

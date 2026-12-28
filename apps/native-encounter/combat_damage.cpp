@@ -668,6 +668,20 @@ void Combat::handleLethalCreatureCleanup(m::AutonomousCreature &a, int source,
   const m::Cell deathPos = a.ai.position;
   if (a.ai.slot < c.maintenance.size()) {
     auto &mt = c.maintenance[a.ai.slot];
+    // Exact Chaos.exe 0x0051f7c0..0x0051f7e7 -> 0x00520e70 (Creature::DeactivateLevitate):
+    // immediately clear Levitate (+0x798), block723/block722, and non-flyer flag104 (+0x104)
+    // on lethal damage while preserving +0x108 (a.ai.flying) for airborne falling death.
+    if (mt.status819 > 0u) {
+      mt.status819 = 0u;
+      a.block723 = 0u;
+      if (a.ai.slot < c.execution.size())
+        c.execution[a.ai.slot].block722 = 0u;
+      const bool nativeFlyer =
+          a.movementKind == 3u || a.animationKind == 3u ||
+          (a.ai.type < p->native.types.size() && p->native.types[a.ai.type].canFly != 0u);
+      if (!nativeFlyer)
+        a.flag104 = 0u;
+    }
     if (mt.status78c > 0u && mt.damageEffect.has_value() && c.native.wizards) {
       triggerLucifer = true;
       luciferSrc = *mt.damageEffect < c.world.creatures.size()
@@ -1105,7 +1119,12 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
       a.ai.slot < c.maintenance.size()) {
     auto &mt = c.maintenance[a.ai.slot];
     if (mt.status8cd >= 0) {
-      mt.status8cd = -2;
+      // Exact Chaos.exe 0x00514a1e + 0x0050a43c: PRINTFX_8 fade runs for 8 ticks
+      // and removes the illusion on t+8. During Phase 6 (melee/ranged disbelief
+      // before advanceSecondaryStatusesAndAlignment), start at -1 so same-tick
+      // decrement reaches -2; during Phase 11 (spell damage after the status loop),
+      // start at -2 so both paths vanish on the exact same tick (t+8).
+      mt.status8cd = c.native.wizards->inEffectAdvanceLoop ? -2 : -1;
       applyCreatureDeathManaEconomy(a, source, sourceSlot, true);
     }
     return;

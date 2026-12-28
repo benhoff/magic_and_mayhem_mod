@@ -707,8 +707,15 @@ bool initializeCreatureProjectile(
         leadPtr = &lead;
       }
     }
+    // Exact Chaos.exe 0x004e26a8..0x004e26e9: 0x004e1db0 only exempts the source
+    // creature and whichever creature's live aim cell matches `aim`, never blindly
+    // exempting `targetSlot` if the target moved into the path of a delayed shot.
+    const unsigned probeExcludeTarget =
+        (c.native.wizards && c.native.wizards->economy.originalRules)
+            ? UINT32_MAX
+            : targetSlot;
     const auto creatureProbe =
-        makeBallisticCreatureProbe(c, input[6], targetSlot, aim);
+        makeBallisticCreatureProbe(c, input[6], probeExcludeTarget, aim);
     const auto sol = game::pe32SolveBallisticThrowVelocity(
         origin, aim, speed, dims.x, dims.y, dims.z, voxelProbe, true,
         game::kPe32BallisticGravity, leadPtr, creatureProbe);

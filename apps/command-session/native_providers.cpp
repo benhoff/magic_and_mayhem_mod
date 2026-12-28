@@ -778,7 +778,7 @@ public:
   }
   model::CommandActionBodyProviders bodyProviders(model::OwnedCreatureCommands &commands){model::CommandActionBodyProviders p;
     p.callbacks=[this](unsigned){auto s=fx_.callbacks;s.immediate=[this](auto &a){if(isLevitateBlocked(a,true))return false;return model::immediateOpponent(a,c_.world,aiGeometry(),[this]{return random();});};s.poll=[this](auto &a,bool overlay){return poll(a,overlay);};s.random=[this]{return random();};s.rewind=[this](auto &a){rewind(a);};if(!s.defendedDamage)s.defendedDamage=[this](auto &target,unsigned dmg,int owner,const std::array<int,2> &){if(dmg&&fx_.damage)fx_.damage(target,int(dmg),owner,target.ai.slot);};if(!s.cue)s.cue=[](auto &,model::ActionCue,unsigned){};return s;};
-    p.motion=[this,&commands](unsigned){auto s=fx_.motion;s.response=[this](auto &a){return model::motionOpponentResponse(a,c_.world,aiGeometry());};s.poll=[this](auto &a,bool overlay){return poll(a,overlay);};s.rewind=[this](auto &a){rewind(a);};s.completeSegment=[this,&commands](auto &a){complete(a,commands);};s.updateOrders=fx_.callbacks.updateOrders;s.legal=[this](const auto &a,model::Cell p){return nativeRegionalLegal(geometry_,a,normalized(p),p_->boundary);};s.stun=fx_.callbacks.stun;s.effect=fx_.callbacks.effect;s.releaseEffect=fx_.callbacks.releaseEffect;s.cameraTurn=p_->cameraTurn;return s;};
+    p.motion=[this,&commands](unsigned){auto s=fx_.motion;s.response=[this](auto &a){return model::motionOpponentResponse(a,c_.world,aiGeometry());};s.poll=[this](auto &a,bool overlay){return poll(a,overlay);};s.rewind=[this](auto &a){rewind(a);};s.completeSegment=[this,&commands](auto &a){complete(a,commands);};s.updateOrders=fx_.callbacks.updateOrders;s.legal=[this](const auto &a,model::Cell p){return nativeRegionalLegal(geometry_,a,normalized(p),p_->boundary);};s.stun=fx_.callbacks.stun;s.effect=fx_.callbacks.effect;s.releaseEffect=fx_.callbacks.releaseEffect;s.negativeSample=[this](const auto &a,int negCursor)->int{if(a.ai.type>=p_->types.size())return 0;const auto &nt=p_->types[a.ai.type];if(!nt.hasHeaderWords)return 0;const int idx=30+negCursor;if(idx>=0&&idx<30)return nt.headerWords[unsigned(idx)];return 0;};s.cameraTurn=p_->cameraTurn;return s;};
     p.flight=[this,&commands](unsigned){
       auto s=fx_.flight;
       s.poll=[this](auto &a,bool overlay){return poll(a,overlay);};
@@ -929,7 +929,18 @@ public:
             !actor.mode && actor.ai.behavior == 1u && fx_.maintenance.restoreMode) {
           fx_.maintenance.restoreMode(actor, envRestoreMode);
         }
+        const bool wasStunned =
+            actor.ai.active && actor.ai.health > 0u &&
+            actor.ai.behavior == 8u && actor.ai.action == 14u;
         commands.tickAction(actor);
+        // Exact Chaos.exe 0x0050f6ca..0x0050f6e2 (tickStunAction exit):
+        // when stun finishes (exiting action 14) while Levitate (+0x798) is active,
+        // clear +0x798 and invoke Creature::ActivateLevitate (0x00520c70).
+        if (wasStunned && c_.native.wizards && c_.native.wizards->economy.originalRules &&
+            actor.ai.active && actor.ai.health > 0u && actor.ai.action != 14u &&
+            c_.maintenance.at(actor.ai.slot).status819 > 0u && fx_.maintenance.restoreMode) {
+          fx_.maintenance.restoreMode(actor, UINT32_MAX);
+        }
       };
       s.poll=[this](auto &actor,model::MaintenanceAnimation which){
         auto &ch = c_.native.animation.at(actor.ai.slot).auxiliary.at(unsigned(which));
@@ -947,6 +958,12 @@ public:
         return 0;
       };
       model::maintainCreature(a,c_.execution.at(a.ai.slot),c_.maintenance.at(a.ai.slot),c_.world,env,s);
+      // Exact Chaos.exe 0x0050a3af -> 0x0050a440 (Creature::Maintain):
+      // ColorEffect 9 (0x0051e890(9) delayed teleport) runs AFTER tickAction on
+      // this actor (so post-teleport idle anim starts on the next tick) and BEFORE
+      // higher-slot actors run maintainCreature on the same tick.
+      if (fx_.tickPendingTeleport && a.ai.active && a.ai.health > 0u)
+        fx_.tickPendingTeleport(a);
     }
     for(auto &v:c_.native.worldAnimation)poll(v);
     if(postMaintain_)postMaintain_();

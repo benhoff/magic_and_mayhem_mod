@@ -38,6 +38,8 @@ def check_command_syntax(lines: tuple[str, ...], *, allow_any_reseed_tick: bool 
             assert len(toks) == 3
         elif op == "move_item":
             assert len(toks) == 4
+        elif op == "move_nearest_item":
+            assert len(toks) == 4
         elif op == "attack":
             assert len(toks) == 4
         elif op == "use_item":
@@ -690,6 +692,65 @@ def main() -> int:
         w_duel_fw, n_duel_fw, micro_mod=verify_mod, arena=duel_arena, case=duel_case,
         compare_fow=True,
     )["passed"]
+
+    # Verify live_targeting + mix_player_wzds in generate_random_case.
+    seen_live_casts = 0
+    seen_nearest_foe = 0
+    seen_move_nearest_item = 0
+    seen_wzds: set[str] = set()
+    for seed in range(741, 821):
+        lc1 = mod.generate_random_case(
+            seed, ticks=200, num_commands=16, live_targeting=True, mix_player_wzds=True
+        )
+        lc2 = mod.generate_random_case(
+            seed, ticks=200, num_commands=16, live_targeting=True, mix_player_wzds=True
+        )
+        assert lc1 == lc2, f"live_targeting generator not deterministic for seed {seed}"
+        check_command_syntax(lc1.commands)
+        seen_wzds.add(lc1.player_wzd or mod.ARENAS[lc1.arena].player_wzd)
+        for ln in lc1.commands:
+            if ln.startswith("cast ") and " -1 -1 -1 " in ln:
+                seen_live_casts += 1
+            if ln.startswith("cast ") and " 0 -2 -1 -1 -1 -1 -1 -1" in ln:
+                seen_nearest_foe += 1
+            if ln.startswith("move_nearest_item "):
+                seen_move_nearest_item += 1
+    assert seen_live_casts >= 50, f"expected live -1/-1/-1 casts, got {seen_live_casts}"
+    assert seen_nearest_foe >= 10, f"expected -2 nearest-foe casts, got {seen_nearest_foe}"
+    assert seen_move_nearest_item >= 1, f"expected move_nearest_item commands, got {seen_move_nearest_item}"
+    assert seen_wzds == set(mod.MIXED_PLAYER_WZDS), f"expected all 3 player WZD tiers, got {seen_wzds}"
+
+    # Verify _merge_pre_cutover_diff propagates pre-cutover failures onto passing post-cutover diffs.
+    post_ok = {"exactMatch": True, "ticksCompared": 50, "totalDivergences": 0, "firstDivergence": None}
+    pre_ok = {"exactMatch": True, "ticksCompared": 20, "totalDivergences": 0, "firstDivergence": None}
+    m_ok = mod._merge_pre_cutover_diff(pre_ok, post_ok)
+    assert m_ok["exactMatch"] is True and m_ok["preCutoverExactMatch"] is True
+    pre_bad = {
+        "exactMatch": False,
+        "ticksCompared": 20,
+        "totalDivergences": 2,
+        "firstDivergence": {"tick": 12, "category": "fow", "field": "fowGrid", "wine": 1, "native": 2},
+    }
+    m_bad = mod._merge_pre_cutover_diff(pre_bad, post_ok)
+    assert m_bad["exactMatch"] is False and m_bad["preCutoverExactMatch"] is False
+    assert m_bad["firstDivergence"]["tick"] == 12 and m_bad["firstDivergence"]["phase"] == "pre_cutover"
+    assert m_bad["totalDivergences"] == 2
+
+    # Verify evaluate_real_mission_parity catches spellSounds / sounds3d divergences on bit-locked prefix.
+    w_snd = copy.deepcopy(w_duel)
+    n_snd = copy.deepcopy(n_duel_ok)
+    w_snd["spellSounds"] = [{"tick": 2, "spellId": 71}]
+    n_snd["spellSounds"] = [{"tick": 2, "spellId": 72}]
+    rm_snd_bad = mod.evaluate_real_mission_parity(
+        w_snd,
+        n_snd,
+        micro_mod=verify_mod,
+        core_diff={"exactMatch": True, "ticksCompared": 3, "winePrngDrawsTotal": 0, "nativePrngDrawsTotal": 0},
+        base_tick=1,
+        end_tick=3,
+        compare_spell_sounds=True,
+    )
+    assert not rm_snd_bad["passed"] and rm_snd_bad["status"] == "EXTRA_CHANNEL_FAIL"
 
     print("test-fuzz-pe32-micro-diff: all checks passed")
     return 0

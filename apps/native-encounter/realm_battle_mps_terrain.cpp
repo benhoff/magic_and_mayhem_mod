@@ -207,6 +207,29 @@ void populateWizardStatsAndTypes(DecodedRealmBattleInputs &d, Profile &p) {
       parseMarker8("MarkerVert", 8u);
       parseMarker8("MarkerDiag", 16u);
     }
+    // Exact Chaos.exe CreatureType::Load (0x00502cf9..0x005034c0) +0x00..+0x74
+    // 30 int32 header words immediately preceding MarkerHoriz (+0x78).
+    wt.headerWords = {};
+    wt.headerWords[1] = wt.height;
+    wt.headerWords[2] = wt.width;
+    wt.headerWords[3] = wt.height;
+    wt.headerWords[4] = wt.scalar.type_10;
+    wt.headerWords[5] = int(wt.intelligence);
+    wt.headerWords[6] = configInt(d.cfg, "CREATURE_0", "Health", maxWizardHealth);
+    wt.headerWords[7] = configInt(d.cfg, "CREATURE_0", "Stamina", 0);
+    wt.headerWords[8] = configInt(d.cfg, "CREATURE_0", "Defense", 0);
+    wt.headerWords[10] = int(wt.magicResist);
+    wt.headerWords[11] = int(wt.periodicResistance);
+    wt.headerWords[12] = configInt(d.cfg, "CREATURE_0", "FireRate", 0);
+    wt.headerWords[13] = configInt(d.cfg, "CREATURE_0", "FireRange", 0);
+    wt.headerWords[14] = configInt(d.cfg, "CREATURE_0", "ViewRange", 15);
+    wt.headerWords[15] = wt.canFly ? 1 : 0;
+    wt.headerWords[16] = configInt(d.cfg, "CREATURE_0", "FlyingHeight", 6);
+    wt.headerWords[17] = wt.movementKind;
+    wt.headerWords[21] = 1; // IsPhysical
+    wt.headerWords[22] = 0; // IsUndead
+    wt.headerWords[29] = -1; // RangedSpell
+    wt.hasHeaderWords = true;
     wt.artifactUseMask =
         ArtifactUseEat | ArtifactUsePickup | ArtifactUseCollect | ArtifactUseOpenChest;
     wt.isPhysical = true;

@@ -688,10 +688,69 @@ void testInstalledRealmViewAndStarterWizard(AssetStore& store) {
             "installed starter boots cleanly at Celtic Region 1");
 }
 
+void testBrainCommandPrePausePhase11() {
+    // Exact Chaos.exe 0x004417a6..0x0044180b (TaskKind5::Update): chained COMMAND events
+    // (Complete1 != empty, PrePause > 0) arm, decrement, and fire MoveTo inside Phase 11
+    // (pollBrainCommandEvents) strictly BEFORE Creature::Update without double-decrementing
+    // during Phase 24 (step).
+    const std::string scriptText =
+        "[EVENT_1]\n"
+        "Valid = True\n"
+        "EventType = EXPERIENCE\n"
+        "ExperienceCharacter = Cornelius\n"
+        "ExperiencePoints = 1\n"
+        "ExperienceText = Kickoff\n"
+        "\n"
+        "[EVENT_2]\n"
+        "Valid = True\n"
+        "EventType = COMMAND\n"
+        "NumberOfActions = 1\n"
+        "Complete1 = 1\n"
+        "PrePause = 2\n"
+        "CommandCharacter = UNIT_A\n"
+        "DestinationType = LOCATION\n"
+        "DestinationLocation = GOAL\n";
+    std::vector<std::uint8_t> bytes(scriptText.begin(), scriptText.end());
+    const auto decoded = decodeScenarioScript(bytes);
+    require(std::holds_alternative<ScenarioScript>(decoded), "prepause script decoded");
+
+    ScenarioAreaIndex areas;
+    areas.addArea("GOAL", {12, 14, 4}, {12, 14, 4});
+
+    ScenarioRunnerConfig cfg;
+    cfg.deferCommandCompletion = true;
+    ScenarioRunner runner(std::get<ScenarioScript>(decoded), std::move(areas), {}, cfg);
+    ScenarioWorldView world;
+    world.actors.push_back(makeActor("UNIT_A", "Wandering", 21, false, {8, 8, 4}));
+
+    // Tick 1: Phase 24 completes EVENT_1; chained EVENT_2 must NOT fire in Phase 24.
+    const auto out1 = runner.step(world);
+    require(out1.size() == 1u && out1[0].eventId == 1u,
+            "t=1: EVENT_1 completes while chained PrePause COMMAND waits for Phase 11");
+
+    auto alwaysIdle = [](std::string_view) { return true; };
+
+    // Tick 2: Phase 11 arms EVENT_2 (PrePause 2 -> 1); Phase 24 must NOT double-decrement!
+    const auto b2 = runner.pollBrainCommandEvents(world, alwaysIdle);
+    require(b2.empty(), "t=2 Phase 11: PrePause 2->1 must still wait");
+    const auto out2 = runner.step(world);
+    require(out2.empty(), "t=2 Phase 24: must not double-decrement PrePause");
+
+    // Tick 3: Phase 11 decrements 1 -> 0 and fires MoveTo immediately in Phase 11!
+    const auto b3 = runner.pollBrainCommandEvents(world, alwaysIdle);
+    require(b3.size() == 1u, "t=3 Phase 11: PrePause 1->0 must emit action in pollBrainCommandEvents");
+    const auto* cmd = std::get_if<ScenarioCommandAction>(&b3[0].payload);
+    require(cmd && cmd->commandCharacter == "UNIT_A" && cmd->destinationLocation == "GOAL",
+            "t=3 Phase 11: emitted command must target UNIT_A -> GOAL");
+    const auto out3 = runner.step(world);
+    require(out3.empty(), "t=3 Phase 24: already-fired command must not re-fire");
+}
+
 } // namespace
 
 int main(int argc, char** argv) try {
     testSyntheticDecodeAndRun();
+    testBrainCommandPrePausePhase11();
     if (argc >= 2) {
         auto configured = AssetStore::create(argv[1]);
         require(std::holds_alternative<AssetStore>(configured), "AssetStore created");

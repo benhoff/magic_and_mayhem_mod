@@ -477,8 +477,11 @@ void Pe32LightFowGrid::stampPe32ImmediateFowReveal(int cx, int cy, int cz, int r
     if (!config_.fowAndLightsEnabled || !config_.fowEnabled) {
         return;
     }
+    // Exact Chaos.exe 0x00567529..0x00567551 (Scenario::Dialogue Illuminate):
+    // Map::StampFowCircle (0x004f2140) stamps fowScratch_ (0x6c5c68) & shroudGrid_
+    // (0x6c5c6c), then rep movsd copies fowScratch_ -> displayGrid_ (0x6c5c5c)
+    // WITHOUT modifying fowSnapshot_ (0x6c5c64).
     stampFowAt(cx, cy, cz, radiusIndex);
-    fowSnapshot_ = fowScratch_;
     displayGrid_ = fowScratch_;
 }
 

@@ -818,6 +818,7 @@ void activateTangleVineDelivery(cs::Continuation &c, const Profile &profile,
   // into ET 56 (TANGLE_VINE) without reallocating its EffectManager slot, so its
   // heightStep==1 wing children observe exact slot ordering relative to ET 6's slot.
   const unsigned rootSlot = slotIdx;
+  s.effects[rootSlot].placement.parameters[54] = 0u;
   auto &ex2 = *s.effects[rootSlot].extended;
   const int chainLen = spellData1(profile, 35u, desc.defaultData1 > 0 ? desc.defaultData1 : 5);
   ex2.hopsRemaining = unsigned(std::max(0, chainLen - 2));
@@ -964,14 +965,20 @@ void activateFireTileBlastWaveDelivery(cs::Continuation &c,
             ? unsigned(&e - s.effects.data())
             : UINT32_MAX;
     unsigned newSlot = UINT32_MAX;
-    for (unsigned j = 0u; j < s.effects.size(); ++j) {
-      if (j != curSlot && !s.effects[j].active) {
+    for (unsigned j = curSlot + 1u; j < s.effects.size(); ++j) {
+      if (!s.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
         newSlot = j;
         break;
       }
     }
-    if (curSlot != UINT32_MAX && newSlot != UINT32_MAX) {
-      auto moved = std::move(e);
+    const std::size_t cap = std::max<std::size_t>(s.effectCapacity, s.effects.size());
+    if (newSlot == UINT32_MAX && s.effects.size() < cap) {
+      newSlot = unsigned(s.effects.size());
+      s.effects.emplace_back();
+    }
+    unsigned finalSlot = curSlot;
+    if (curSlot != UINT32_MAX && newSlot != UINT32_MAX && curSlot < s.effects.size()) {
+      auto moved = std::move(s.effects[curSlot]);
       if (newSlot > curSlot && moved.extended)
         moved.extended->pulseCounter = 1u; // Skip double-tick on spawn tick.
       s.effects[curSlot].active = false;
@@ -980,6 +987,42 @@ void activateFireTileBlastWaveDelivery(cs::Continuation &c,
       s.effects[newSlot] = std::move(moved);
       s.effects[newSlot].generation = gen;
       increment(s.effects[newSlot].generation);
+      finalSlot = newSlot;
+    }
+    // Exact Chaos.exe 0x0049d020 (EffectManager::Alloc): snapshot sorted surviving
+    // ET 14 slotOrds of any concurrent Fire BlastWave cluster(s) keyed by finalSlot
+    // and final generation so this cluster's ET 44/45/14 cells recycle freed slots.
+    if (finalSlot != UINT32_MAX && finalSlot < s.effects.size()) {
+      std::vector<unsigned> occOrds;
+      for (unsigned oi = 0u; oi < s.effects.size(); ++oi) {
+        if (oi == finalSlot)
+          continue;
+        const auto &other = s.effects[oi];
+        if (!other.active || !other.extended || other.spell != 58u)
+          continue;
+        const auto &oex = *other.extended;
+        if (oex.kind != cs::NativeExtendedEffectKind::persistentZone ||
+            oex.hopsRemaining != 64u || oex.trailCells.empty()) {
+          continue;
+        }
+        for (std::size_t k = 0u; k < oex.trailCells.size(); ++k) {
+          if (isFireTileCancelledAt(other, k))
+            continue;
+          const unsigned ord = (fireTileMetaAt(other, k) >> 22u) & 0x3ffu;
+          if (ord > 0u)
+            occOrds.push_back(ord);
+        }
+      }
+      const std::uint64_t cKey =
+          (std::uint64_t(finalSlot) << 32u) |
+          std::uint64_t(s.effects[finalSlot].generation);
+      if (!occOrds.empty()) {
+        std::sort(occOrds.begin(), occOrds.end());
+        occOrds.erase(std::unique(occOrds.begin(), occOrds.end()), occOrds.end());
+        s.fireClusterOccupiedOrds[cKey] = std::move(occOrds);
+      } else {
+        s.fireClusterOccupiedOrds.erase(cKey);
+      }
     }
   }
 }
@@ -1255,7 +1298,7 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     const unsigned et45Life =
         desc.kind == Pe32SpellHandlerKind::magicMist
             ? 18u
-            : (desc.kind == Pe32SpellHandlerKind::bury ? 16u : 14u);
+            : (desc.kind == Pe32SpellHandlerKind::bury ? 12u : 14u);
     // Exact Chaos.exe 0x0049ff6f..0x0049ff74: BlastWave mode != 0 (Disenchant mode=2,
     // Bury mode=3, Magic Mist mode=4) sets ignoreResistance=true so solid terrain blocks
     // wave propagation instead of capping absorption by blastResistance.
@@ -1429,7 +1472,7 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
       // creature), freeing its EffectManager slot for subsequent casts. Relocate
       // the vanish-timer carrier to a high slot (>= 24) so low slots recycle in
       // exact PE32 order.
-      if (spell == 60u && ex.remainingTicks > 1u)
+      if (spell == 60u && !s.economy.originalRules && ex.remainingTicks > 1u)
         --ex.remainingTicks;
       if (spell == 60u && wasEt30 && s.economy.originalRules && slotIdx < 24u) {
         const unsigned minHi = std::min<unsigned>(
@@ -1456,7 +1499,7 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
           ne.spell = movedSpell;
           ne.placement = movedPlacement;
           ne.extended = std::move(movedEx);
-          if (hiSlot > slotIdx && ne.extended)
+          if (hiSlot > slotIdx && ne.extended && !s.economy.originalRules)
             ++ne.extended->remainingTicks;
           return;
         }

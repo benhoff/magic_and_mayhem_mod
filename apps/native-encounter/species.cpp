@@ -386,6 +386,29 @@ LoadedSpecies loadSpeciesProfile(const assets::Config &cfg,
   parseMarker8("MarkerHoriz", 0u);
   parseMarker8("MarkerVert", 8u);
   parseMarker8("MarkerDiag", 16u);
+  // Exact Chaos.exe CreatureType::Load (0x00502cf9..0x005034c0) +0x00..+0x74
+  // 30 int32 header words immediately preceding MarkerHoriz (+0x78).
+  nt.headerWords = {};
+  nt.headerWords[1] = movement.height;
+  nt.headerWords[2] = movement.width;
+  nt.headerWords[3] = movement.height;
+  nt.headerWords[4] = int(movement.acceleration);
+  nt.headerWords[5] = int(intelligence);
+  nt.headerWords[6] = int(maxHealth);
+  nt.headerWords[7] = optionalFieldInt(cfg, section, "Stamina", 0);
+  nt.headerWords[8] = optionalFieldInt(cfg, section, "Defense", 0);
+  nt.headerWords[10] = int(magicResist);
+  nt.headerWords[11] = int(nt.periodicResistance);
+  nt.headerWords[12] = fireRate;
+  nt.headerWords[13] = fireRange;
+  nt.headerWords[14] = parseInt(requireField(cfg, section, "ViewRange"));
+  nt.headerWords[15] = movement.canFly ? 1 : 0;
+  nt.headerWords[16] = int(flyingHeight);
+  nt.headerWords[17] = movement.swimming;
+  nt.headerWords[21] = isPhysical ? 1 : 0;
+  nt.headerWords[22] = isUndead ? 1 : 0;
+  nt.headerWords[29] = rangedSpell > 0u ? int(rangedSpell) : -1;
+  nt.hasHeaderWords = true;
 
   out.sight.range = parseInt(requireField(cfg, section, "ViewRange"));
   out.sight.aimXY = movement.width == 1 ? 16 : 32;

@@ -840,13 +840,23 @@ inline unsigned assignPe32FireClusterLowOrd(
         fe.placement.units[0] == 0u) {
       const unsigned lowCap = std::max(1u, fi);
       unsigned ordZeroUsed = 0u;
+      bool lowSlotPluggedBySiblingBlast = false;
       for (std::size_t k = 0u; k < fe.extended->trailCells.size(); ++k) {
         if (((fireTileMetaAt(fe, k) >> 22u) & 0x3ffu) == 0u)
           ++ordZeroUsed;
       }
       for (const auto &other : s.effects) {
-        if (other.active && &other != &fe &&
-            other.placement.parameters[kOrdParam] == 1023u) {
+        if (!other.active || &other == &fe)
+          continue;
+        if (other.spell == 58u && other.extended &&
+            other.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+            other.extended->hopsRemaining == 64u &&
+            other.extended->radius > 0u && other.extended->appliedCount < 16u) {
+          ordZeroUsed += other.extended->radius;
+          lowSlotPluggedBySiblingBlast = true;
+          continue;
+        }
+        if (other.placement.parameters[kOrdParam] == 1023u) {
           if ((other.placement.type == 19u || other.placement.type == 81u ||
                other.placement.type == 0x58u) &&
               other.extended && other.extended->remainingTicks <= 1u &&
@@ -856,7 +866,7 @@ inline unsigned assignPe32FireClusterLowOrd(
         }
       }
       if (ordZeroUsed < lowCap)
-        return 1023u;
+        return lowSlotPluggedBySiblingBlast ? ordZeroUsed : 1023u;
     }
     break;
   }
@@ -955,5 +965,8 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
                             cs::NativeWizardState &s,
                             const Pe32SpellDescriptor &desc, unsigned slotIdx,
                             cs::NativeWizardEffect &e);
+void tickLightningEffect(cs::Continuation &c, const Profile &profile,
+                         const cs::NativeConsequences &fx, cs::NativeWizardState &s,
+                         const Pe32SpellDescriptor &desc, cs::NativeWizardEffect &e);
 
 } // namespace mnm::encounter::spell_detail

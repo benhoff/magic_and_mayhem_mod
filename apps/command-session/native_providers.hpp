@@ -29,6 +29,10 @@ struct NativeCreatureType {
   // MarkerDiag[8]) immediately preceding type_d8 (+0xd8); read when reverse
   // cardinal walk (block722) decrements samplePtr past index 0 before rewind.
   std::array<int,24> markerOffsets{};
+  // Exact Chaos.exe CreatureType + 0x00..0x77 (30 int32 words immediately before
+  // MarkerHoriz +0x78) for deep reverse cardinal walk underflow parity.
+  std::array<int,30> headerWords{};
+  bool hasHeaderWords=false;
 };
 // Immutable decoded inputs. Applications may load actual ANI/CFG/MAP assets;
 // profile construction/import and complete campaign construction are separate.
@@ -81,6 +85,9 @@ struct NativeConsequences {
   model::DeathServices death;
   model::AutonomousServices autonomy;
   std::function<void(model::AutonomousCreature &)> preDecision,ownerWork;
+  // Exact Chaos.exe 0x0050a000 -> ColorEffect 9 -> 0x0051e890(9): per-actor
+  // delayed fade-teleport ticked during Creature::Maintain in pool-slot order.
+  std::function<void(model::AutonomousCreature &)> tickPendingTeleport;
   // Optional Phase 6 periodic 512-tick hook (0x0046b5e8: (tick & 0x1ff) == 0).
   std::function<void(std::uint32_t)> periodic512Work;
   // Operation-local native World work after owner planning and before actors (Phases 7..10).

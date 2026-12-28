@@ -137,6 +137,10 @@ unsigned registerPe32BlastPoolLease(cs::Continuation &c, const Profile &profile,
   const unsigned avail = used < kPe32DynamicPoolCap ? (kPe32DynamicPoolCap - used) : 0u;
   cs::NativeWizardState::Pe32BlastPoolLease lease{};
   lease.startTick = c.native.tick;
+  for (unsigned j = 0u; j < 32u && j < s.effects.size(); ++j) {
+    if (s.effects[j].active || isPe32EffectSlotBusy(c, j))
+      lease.occupiedMaskLow32 |= (1u << j);
+  }
   unsigned admitted = 0u;
   // Exact Chaos.exe 0x004a0346..0x004a0468: iterate 0x00605908 MSVC6 qsort-ordered
   // blast offsets so dynamic pool exhaustion drops the exact same tail cells.
@@ -215,6 +219,7 @@ void stepTangleVinePillar(cs::Continuation &c, const Profile &profile,
   const bool wrapToroidal = profile.navigationSeal.empty();
   const auto aim = e.extended->aim;
   const auto origin = e.extended->origin;
+  const bool isTangleSeed = (e.placement.parameters[54] == 4u);
   const unsigned source = e.extended->source;
   const unsigned owner = e.extended->owner;
   const int heightStep = int(e.extended->appliedCount);
@@ -424,16 +429,31 @@ void stepTangleVinePillar(cs::Continuation &c, const Profile &profile,
                                       &c.native.projectiles);
     };
     if (wingDir == -1) {
-      const int dx = wrapToroidal
-                         ? game::pe32TorusSignedDelta(aim.x, origin.x, dims.x)
-                         : (aim.x - origin.x);
-      const int dy = wrapToroidal
-                         ? game::pe32TorusSignedDelta(aim.y, origin.y, dims.y)
-                         : (aim.y - origin.y);
-      const unsigned facing = game::pe32Direction8FromDelta(dx, dy);
-      const auto [leftDir, rightDir] = game::pe32TangleVinePerpendicularDirs(facing);
-      spawnWing(leftDir, chainRem);
-      spawnWing(rightDir, chainRem);
+      // Exact Chaos.exe 0x00492360..0x004923be (TangleVine::SplitWings):
+      // when effect->flags (+0x5c) != 4 (normal SPELL_35 cast, not Tangle Seed),
+      // compute dx/dy from aim to the caster's LIVE Creature[source].ai.position
+      // at heightStep == 1 rather than the stale cast-time origin.
+      m::Cell refOrigin = origin;
+      bool validCaster = true;
+      if (s.economy.originalRules && !isTangleSeed) {
+        if (source < c.world.creatures.size()) {
+          refOrigin = c.world.creatures[source].ai.position;
+        } else {
+          validCaster = false;
+        }
+      }
+      if (validCaster) {
+        const int dx = wrapToroidal
+                           ? game::pe32TorusSignedDelta(aim.x, refOrigin.x, dims.x)
+                           : (aim.x - refOrigin.x);
+        const int dy = wrapToroidal
+                           ? game::pe32TorusSignedDelta(aim.y, refOrigin.y, dims.y)
+                           : (aim.y - refOrigin.y);
+        const unsigned facing = game::pe32Direction8FromDelta(dx, dy);
+        const auto [leftDir, rightDir] = game::pe32TangleVinePerpendicularDirs(facing);
+        spawnWing(leftDir, chainRem);
+        spawnWing(rightDir, chainRem);
+      }
     } else if (chainRem > 0u) {
       spawnWing(unsigned(wingDir), chainRem - 1u);
     }
@@ -1050,7 +1070,12 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
   }
   if (desc.kind == Pe32SpellHandlerKind::gooeyBlob) {
     const bool wasEt27 = (ex.hopsRemaining == 27u);
+    const bool wasEt25Warmup = s.economy.originalRules && ex.appliedCount == 0u && !wasEt27;
     tickGooeyBlobZone(c, profile, zctx, e);
+    // Exact Chaos.exe 0x00497cbd..0x00497cde: ET 25 (GOOEY_BLOBSTART) never
+    // decrements remainingTicks (+0x1d2) during warmup or on its bloom tick.
+    if (wasEt25Warmup)
+      return;
     // Exact Chaos.exe 0x0049ce4e -> 0x00494ab0(0x1b): if this ET 26 blob triggered
     // pool-full eviction during its own spread pulse, it has already finished its
     // tick and must not advance its newly started ET 27 shrink animation until the
@@ -1106,77 +1131,93 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
       if (ex.appliedCount == 0u) {
         if (const auto pulseFn = persistentZonePulseTable()[kindIdx(desc.kind)])
           pulseFn(zctx);
-        // Exact Chaos.exe 0x00499be9 + Effects9.ani seq 1..8 (op=1 delay=1 -> 2t/frame;
-        // EVENT 2 at tick 20, END at tick 32 -> 12 remaining ticks): ET 81 allocates a
-        // brand-new EffectManager slot for ET 79 while ET 81 stays alive for 12 ticks
-        // before freeing its slot on t+12.
         const unsigned et81Ord = e.placement.parameters[kPe32FireClusterOrdParam];
-        if (et81Ord > 0u && pe32DynamicEffectPoolUsed(s, c.native.tick, &c) < 1875u) {
-          const unsigned tailSlot = allocateChildEffectSlot(c, s, slotIdx, 0u);
-          if (tailSlot != UINT32_MAX && tailSlot != slotIdx) {
-            auto &te = s.effects[tailSlot];
-            const unsigned tgen = te.generation;
-            te = {};
-            te.generation = tgen;
-            increment(te.generation);
-            te.active = true;
-            te.spell = 68u;
-            te.placement.type = 81u;
-            te.placement.parameters[kPe32FireClusterOrdParam] = et81Ord;
-            cs::NativeExtendedEffect tex{};
-            tex.kind = cs::NativeExtendedEffectKind::terrainEdit;
-            tex.resolved = true;
-            tex.source = ex.source;
-            tex.target = UINT32_MAX;
-            tex.owner = 0u;
-            tex.origin = ex.aim;
-            tex.aim = ex.aim;
-            tex.pulseInterval = 1u;
-            tex.hopsRemaining = 8u;
-            unsigned stepAnchor = slotIdx;
-            for (unsigned fi = 0u; fi < s.effects.size(); ++fi) {
-              const auto &fe = s.effects[fi];
-              if (fe.active && fe.extended && fe.spell == 58u &&
-                  fe.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
-                  fe.extended->hopsRemaining == 64u && fe.extended->damage > 0 &&
-                  !fe.extended->trailCells.empty()) {
-                stepAnchor = fi;
-                break;
-              }
-            }
-            tex.remainingTicks = (tailSlot > stepAnchor) ? 13u : 12u;
-            te.extended = std::move(tex);
-          }
-        }
         const unsigned et79Ord = allocatePe32FireClusterOrd(
             s, c.native.tick, 1u, &c.native.projectiles);
-        if (et79Ord > 0u)
-          e.placement.parameters[kPe32FireClusterOrdParam] = et79Ord;
         const int dx = wrapToroidal
                            ? game::pe32TorusSignedDelta(ex.aim.x, ex.origin.x, dims.x)
                            : (ex.aim.x - ex.origin.x);
         const int dy = wrapToroidal
                            ? game::pe32TorusSignedDelta(ex.aim.y, ex.origin.y, dims.y)
                            : (ex.aim.y - ex.origin.y);
-        // Exact Chaos.exe 0x00499c07..0x00499c3b: ET 79 flies along quantized
-        // 8-way facing direction (+0x1a6) at Speed=25 fine/tick for Range*32.
+        // Exact Chaos.exe 0x00499c07..0x00499d44: ET 79 Ray3D flies along quantized
+        // 8-way facing direction (+0x1a6) with step=25 (0x19) along each active axis.
         const unsigned dir8 = game::pe32Direction8FromDelta(dx, dy);
-        static constexpr int kDir8Vx[8]{0, 18, 25, 18, 0, -18, -25, -18};
-        static constexpr int kDir8Vy[8]{-25, -18, 0, 18, 25, 18, 0, -18};
+        static constexpr int kDir8Vx[8]{0, 25, 25, 25, 0, -25, -25, -25};
+        static constexpr int kDir8Vy[8]{-25, -25, 0, 25, 25, 25, 0, -25};
         const int vx = kDir8Vx[dir8 & 7u];
         const int vy = kDir8Vy[dir8 & 7u];
-        if (e.placement.units[0] == 0u && e.placement.units[1] == 0u) {
-          e.placement.units[0] = unsigned(std::max(0, ex.aim.x * 32 + 16));
-          e.placement.units[1] = unsigned(std::max(0, ex.aim.y * 32 + 16));
+        const unsigned startUx =
+            (e.placement.units[0] == 0u && e.placement.units[1] == 0u)
+                ? unsigned(std::max(0, ex.aim.x * 32 + 16))
+                : e.placement.units[0];
+        const unsigned startUy =
+            (e.placement.units[0] == 0u && e.placement.units[1] == 0u)
+                ? unsigned(std::max(0, ex.aim.y * 32 + 16))
+                : e.placement.units[1];
+        const unsigned startUz = unsigned(std::max(0, (ex.aim.z + 1) * 16));
+        // Exact Chaos.exe 0x004df500 (Ray3D::Step: +2 cardinal, +3 diagonal) +
+        // 0x00488b19..0x00488b3f: terminates with status 4 when (accDist >> 1) >
+        // SPELL[spell].PixelRange + 32 (Range * 32 + 32), releasing ET 79 before
+        // spawning ET 19 on the out-of-range tick.
+        const unsigned maxDistFine =
+            ((e.spell < s.spells.size() && s.spells[e.spell].range > 0)
+                 ? unsigned(s.spells[e.spell].range)
+                 : 15u) * 32u +
+            32u;
+        const unsigned stepCost = ((dir8 & 1u) != 0u) ? 3u : 2u;
+        const unsigned stopStep =
+            (maxDistFine * 2u + 2u + stepCost - 1u) / stepCost;
+        const unsigned et79Life = std::max(1u, (stopStep + 24u) / 25u);
+
+        // Exact Chaos.exe 0x00499be9 + Effects9.ani seq 1..8 (op=1 delay=1 -> 2t/frame;
+        // EVENT 2 at tick 20, END at tick 32 -> 12 remaining ticks): ET 81 stays in its
+        // original slot (slotIdx) for 12 more ticks while allocating a brand-new
+        // EffectManager slot (et79Slot) for ET 79.
+        if (pe32DynamicEffectPoolUsed(s, c.native.tick, &c) < 1875u) {
+          const unsigned et79Slot = allocateChildEffectSlot(c, s, slotIdx, 0u);
+          if (et79Slot != UINT32_MAX && et79Slot != slotIdx) {
+            auto &re = s.effects[et79Slot];
+            const unsigned rgen = re.generation;
+            re = {};
+            re.generation = rgen;
+            increment(re.generation);
+            re.active = true;
+            re.spell = 68u;
+            re.placement.active = true;
+            re.placement.type = 79u;
+            re.placement.units = {startUx, startUy, startUz};
+            re.placement.position = {startUx >> 5, startUy >> 5, startUz >> 4};
+            re.placement.parameters[0] = unsigned(vx);
+            re.placement.parameters[1] = unsigned(vy);
+            if (et79Ord > 0u)
+              re.placement.parameters[kPe32FireClusterOrdParam] = et79Ord;
+            cs::NativeExtendedEffect rex = ex;
+            rex.appliedCount = 1u;
+            rex.pulseCounter = 0u;
+            rex.remainingTicks = et79Life;
+            re.extended = std::move(rex);
+
+            // Convert slotIdx itself into the 12-tick ET 81 tail holding its slot.
+            e.placement.type = 81u;
+            e.placement.parameters[kPe32FireClusterOrdParam] = et81Ord;
+            ex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+            ex.resolved = true;
+            ex.target = UINT32_MAX;
+            ex.owner = 0u;
+            ex.origin = ex.aim;
+            ex.pulseInterval = 1u;
+            ex.hopsRemaining = 8u;
+            ex.remainingTicks = 12u;
+            return;
+          }
         }
-        e.placement.units[2] = unsigned(std::max(0, (ex.aim.z + 1) * 16));
+        if (et79Ord > 0u)
+          e.placement.parameters[kPe32FireClusterOrdParam] = et79Ord;
+        e.placement.units = {startUx, startUy, startUz};
         e.placement.parameters[0] = unsigned(vx);
         e.placement.parameters[1] = unsigned(vy);
-        const unsigned maxRangeFine =
-            (e.spell < s.spells.size() && s.spells[e.spell].range > 0)
-                ? unsigned(s.spells[e.spell].range) * 32u
-                : 384u;
-        ex.remainingTicks = std::min(16u, std::max(1u, maxRangeFine / 25u + 1u));
+        ex.remainingTicks = et79Life;
       }
       const int vx = static_cast<int>(e.placement.parameters[0]);
       const int vy = static_cast<int>(e.placement.parameters[1]);
@@ -1234,30 +1275,19 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
           tex.pulseInterval = 1u;
           tex.hopsRemaining = 19u;
           // Exact Chaos.exe 0x004953cd (ANI_89 = Effects9.ani seq 11): 6 records
-          // (5 frames + END) -> frees on t+5, or t+6 when the allocated slot sits
-          // strictly below ET 79 in EffectManager (skipping its spawn-tick advance,
-          // matching combat_projectiles.cpp pe32RecycledBeforeCaller).
-          unsigned trailAnchor = slotIdx;
-          for (unsigned fi = 0u; fi < s.effects.size(); ++fi) {
-            const auto &fe = s.effects[fi];
-            if (fe.active && fe.extended && fe.spell == 58u &&
-                fe.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
-                fe.extended->hopsRemaining == 64u && fe.extended->damage > 0 &&
-                !fe.extended->trailCells.empty()) {
-              trailAnchor = fi;
-              break;
-            }
-          }
+          // (5 frames + END) -> frees on t+5. When trailSlot < slotIdx, Native
+          // already skips the spawn-tick advance (5 ticks: t+1..t+5 -> free on t+5).
+          // When trailSlot > slotIdx, Native advances on spawn tick too, so add +1
+          // only when PE32 slot order recycled below ET 79.
           const unsigned callerOrd = e.placement.parameters[kPe32FireClusterOrdParam];
           const unsigned trailOrd = assignPe32FireClusterLowOrd(
               s, trailSlot, c.native.tick, 1u, &c.native.projectiles,
               (callerOrd > 0u && callerOrd < 1023u) ? callerOrd : UINT32_MAX);
-          const bool pe32RecycledBeforeCaller =
-              trailOrd == 1023u ||
-              (trailOrd > 0u && callerOrd > 0u && callerOrd < 1023u &&
-               trailOrd < callerOrd);
-          tex.remainingTicks = ((trailSlot < trailAnchor) ? 5u : 6u) +
-                               (pe32RecycledBeforeCaller ? 1u : 0u);
+          // Exact Chaos.exe 0x004953cd (ANI_89 = Effects9.ani seq 11): 6 records
+          // (5 frames + END). With remainingTicks = 6u, slots > slotIdx tick on
+          // spawn tick (t+0..t+4) and free on t+5, while slots < slotIdx naturally
+          // skip spawn tick (t+1..t+5) and free on t+6.
+          tex.remainingTicks = 6u;
           te.extended = std::move(tex);
           te.placement.parameters[kPe32FireClusterOrdParam] = trailOrd;
         }

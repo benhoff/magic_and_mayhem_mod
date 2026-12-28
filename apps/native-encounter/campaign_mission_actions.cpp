@@ -605,6 +605,58 @@ void CampaignMissionSession::advancePendingInteractions(std::uint32_t simTick) {
           it = preservedContinuousCommandEventIds_.erase(it);
           continue;
         }
+        // Exact Chaos.exe 0x004418c3..0x00441d3c: check periodic (worldTick % 20 == 0)
+        // arrival completion for preserved continuous COMMAND events restored from .sav.
+        const std::uint32_t pTick = cont.native.tick;
+        if ((pTick % 20u) == 0u) {
+          const auto &a = cont.world.creatures[actor->slot];
+          const auto dims = cont.world.dimensions;
+          bool completedNow = false;
+          if (matchedEv->command.destinationType &&
+              asciiLower(*matchedEv->command.destinationType) == "character" &&
+              matchedEv->command.destinationCharacter &&
+              !matchedEv->command.destinationCharacter->empty()) {
+            const auto *tgt = findActor(*matchedEv->command.destinationCharacter);
+            if (!tgt || tgt->exited || tgt->slot >= cont.world.creatures.size() ||
+                !isLiving(cont.world.creatures[tgt->slot])) {
+              completedNow = true;
+            } else {
+              const int octDist = cs::model::creatureDistance(
+                  a.ai.position, cont.world.creatures[tgt->slot].ai.position, dims);
+              if (octDist < 10)
+                completedNow = true;
+            }
+          } else if (matchedEv->command.destinationType &&
+                     asciiLower(*matchedEv->command.destinationType) == "location" &&
+                     matchedEv->command.destinationLocation &&
+                     !matchedEv->command.destinationLocation->empty() &&
+                     a.ai.behavior == 1u) {
+            if (const auto center =
+                    runner_.areas().centerOf(*matchedEv->command.destinationLocation)) {
+              const auto loc = config_.coordTransform.toArena(*center, dims.z);
+              const int octDist = cs::model::creatureDistance(a.ai.position, loc, dims);
+              if (octDist < 6)
+                completedNow = true;
+            }
+          }
+          if (completedNow) {
+            if (a.ai.behavior != 8u && (a.ai.motion != 0u || a.ai.behavior != 1u)) {
+              session_.mutateWithCommands([&](cs::Continuation &mut,
+                                              cs::model::OwnedCreatureCommands &commands) {
+                if (actor->slot < mut.world.creatures.size()) {
+                  auto &ma = mut.world.creatures[actor->slot];
+                  if (isLiving(ma) && ma.ai.behavior != 8u &&
+                      (ma.ai.motion != 0u || ma.ai.behavior != 1u)) {
+                    commands.reset(ma);
+                  }
+                }
+              });
+            }
+            runner_.completeActiveCommand(evId);
+            it = preservedContinuousCommandEventIds_.erase(it);
+            continue;
+          }
+        }
         liveEventIds.insert(evId);
         ++it;
       }
@@ -811,10 +863,14 @@ void CampaignMissionSession::advancePendingInteractions(std::uint32_t simTick) {
           pi.actionKind == MissionInteractionActionKind::moveOnly &&
           pi.hasDestination && canReissueMove &&
           !(a.destination == pi.destination);
+      // Exact Chaos.exe 0x00441d40 vs 0x00441dbc: an active COMMAND event only
+      // re-issues MoveTo for a stationary actor when idle (behavior == 1); a non-idle
+      // actor (e.g. behavior == 2 opportunity melee action == 20) only re-issues when
+      // offCourse (creature->destination != task->dest) or targetMoved.
       const bool stalled =
           !stoppedAtDest &&
           ((pi.eventId != 0u)
-               ? (a.ai.motion == 0u)
+               ? (a.ai.behavior == 1u && a.ai.motion == 0u)
                : (a.ai.motion == 0u && (a.ai.behavior != 2u || a.cooldown == 0u)));
       if (targetMoved || stalled || offCourse) {
         const auto stand =
@@ -1138,11 +1194,28 @@ bool CampaignMissionSession::applyMoveCommand(
     }
     if (exactWalkable || occupiedByStandingCreature) {
       stand = arenaGoal;
-    } else if (auto near = findLegalStandNear(c, curActor, arenaGoal, canFly);
-               near && std::abs(near->z - arenaGoal.z) <= 2) {
-      stand = *near;
     } else {
-      stand = arenaGoal;
+      // Exact Chaos.exe TaskKind 5 DestinationType=LOCATION: if the authored 3D
+      // location box center sits mid-air above walkable ground (e.g. CF50 Hermes1
+      // center [13,63,7] above ground [13,63,4]), drop straight down the column
+      // to ground first before falling back to findLegalStandNear.
+      if (!canFly) {
+        for (int tz = arenaGoal.z - 1; tz >= 0; --tz) {
+          const cs::model::Cell dropCell{arenaGoal.x, arenaGoal.y, tz};
+          if (geom.legal(curActor, dropCell) && geom.ground(curActor, dropCell)) {
+            stand = dropCell;
+            break;
+          }
+        }
+      }
+      if (!stand) {
+        if (auto near = findLegalStandNear(c, curActor, arenaGoal, canFly);
+            near && std::abs(near->z - arenaGoal.z) <= 2) {
+          stand = *near;
+        } else {
+          stand = arenaGoal;
+        }
+      }
     }
   }
   // Exact Chaos.exe 0x00440b47..0x00440bc8 + 0x004419e3 (TaskKind 5

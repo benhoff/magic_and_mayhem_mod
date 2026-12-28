@@ -662,8 +662,11 @@ bool handleUnsummon(TargetedApplyContext &ctx) {
     addWizardMana(ctx.s, ctx.ex.source, refundFp8);
     ctx.maint.status8cd = -1;
     // Exact Chaos.exe 0x0051e820 -> ColorEffect 8 (PRINTFX_8) 9-tick fade-out:
-    // removes creature 9 ticks after Unsummon impact (remainingTicks 10 -> 1).
-    ctx.ex.remainingTicks = 10u;
+    // under originalRules, PRINTFX_8 ticks per-creature in Phase 6 (updateActorColor)
+    // so lower-slot unsummoned creatures vanish and reset higher-slot peers on the
+    // exact vanish tick before those peers run s.action(a); non-originalRules keeps
+    // Phase 11 removal (remainingTicks 10 -> 1).
+    ctx.ex.remainingTicks = ctx.s.economy.originalRules ? 9u : 10u;
     // Exact Chaos.exe 0x0048c554: Unsummon execution plays 728 at target.
     recordSimulationCue(
         ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue, 728u,
@@ -678,8 +681,13 @@ bool handleLucifersFarewell(TargetedApplyContext &ctx) {
       ctx.target.ai.owner == int(ctx.ex.owner);
   const bool alreadyArmed =
       ctx.maint.status78c != 0u && ctx.maint.damageEffect.has_value();
+  // Exact Chaos.exe 0x0048e35f -> 0x00520690 (Creature::ArmLucifersFarewell):
+  // re-casting Lucifer's Farewell on an already-armed non-wizard creature re-arms
+  // status78c = currentHp and status790 = tick + Duration without refunding mana
+  // (and skips re-playing 719 if sound handle +0x794 is already active).
   const auto lf = game::pe32EvaluateLucifersFarewellArm(
-      eligibleAlly, alreadyArmed, int(ctx.target.ai.health), ctx.c.native.tick,
+      eligibleAlly, ctx.s.economy.originalRules ? false : alreadyArmed,
+      int(ctx.target.ai.health), ctx.c.native.tick,
       ctx.sp.duration > 0 ? ctx.sp.duration : int(ctx.desc.defaultDuration),
       ctx.manaCost, ctx.wizCaster, ctx.maint.damageEffect.has_value());
   if (!lf.armed) {
@@ -806,7 +814,8 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
     const bool postWarmupSilentAbort =
         s.economy.originalRules &&
         ((desc.kind == Pe32SpellHandlerKind::levitate && ex.appliedCount > 0u) ||
-         desc.kind == Pe32SpellHandlerKind::haste);
+         desc.kind == Pe32SpellHandlerKind::haste ||
+         desc.kind == Pe32SpellHandlerKind::ironSkin);
     if (!postWarmupSilentAbort) {
       if (const auto refundFn = missingTargetRefundTable()[kindIdx(desc.kind)]) {
         const unsigned refundFp8 = refundFn(c, spell, manaCost, wizCaster);
@@ -816,7 +825,8 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
       if (s.economy.originalRules &&
           (desc.kind == Pe32SpellHandlerKind::levitate ||
            desc.kind == Pe32SpellHandlerKind::invisibility ||
-           desc.kind == Pe32SpellHandlerKind::unsummon)) {
+           desc.kind == Pe32SpellHandlerKind::unsummon ||
+           desc.kind == Pe32SpellHandlerKind::lure)) {
         const m::Cell failCell =
             targetInBounds ? c.world.creatures.at(ex.target).ai.position : ex.aim;
         recordSimulationCue(

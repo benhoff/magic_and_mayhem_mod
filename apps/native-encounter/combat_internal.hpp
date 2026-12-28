@@ -313,6 +313,7 @@ public:
   void renewMovementOrder(m::AutonomousCreature &a,
                           const std::array<unsigned, 8> &order);
   void applyLevitateWindDrift(m::AutonomousCreature &a, unsigned spell80Strength);
+  void reactivateLevitate(m::AutonomousCreature &a);
   void expireCreatureStatus(m::AutonomousCreature &a);
   void handleMaintenanceOwnerEvent(m::AutonomousCreature &a, unsigned owner);
   void runStrategicCreatureWork(m::AutonomousCreature &a);

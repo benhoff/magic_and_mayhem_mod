@@ -563,7 +563,7 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
         (hostile ? (s.economy.originalRules || recipient.owner != casterOwner) : isAllied);
     const bool allowDeadOrDestroyedTarget =
         s.economy.originalRules &&
-        (spell == 41u || spell == 60u || (spell == 71u && recipient.active) ||
+        (spell == 41u || spell == 60u || spell == 71u || spell == 74u ||
          spell == 80u || spell == 82u || spell == 85u || spell == 87u ||
          (spell == 89u && recipient.active) || spell == 90u);
     need((recipient.active || allowDeadOrDestroyedTarget) &&
@@ -583,16 +583,21 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
              (!c.maintenance.at(target).timer94 && !hasPendingBloodLust(target)),
          "Ally already has Blood Lust");
   }
-  if (effectiveGround || hasExplicitSummonAim) {
-    const auto d = c.world.dimensions;
-    need(aim.x >= 0 && aim.x < d.x && aim.y >= 0 && aim.y < d.y &&
-             aim.z >= 0 && aim.z < d.z,
-         "Ground spell aim out of bounds");
+  if (s.economy.originalRules &&
+      pe32DynamicEffectPoolUsed(s, c.native.tick, &c) >= 1875u) {
+    // Exact Chaos.exe 0x0057b788..0x0057b7cc: CastSpell allocates from
+    // EffectManager (0x49cdb0) BEFORE the mana check (0x57bc7b); when all
+    // 1875 dynamic slots [125..1999] are full, Alloc runs pool-full eviction
+    // and returns NULL, aborting CastSpell silently (no 0x3f3 sound). Return
+    // without throwing so Runtime::command commits the pool-full eviction state.
+    evictPe32EffectsOnPoolFull(c, profile, s);
+    return;
   }
   if (s.economy.originalRules &&
       (s.admission.resource.at(actor) >> 8) < costs.at(spell)) {
     // Exact Chaos.exe 0x0057bc7b..0x0057bcf0: opcode-4 insufficient-mana rejection
-    // emits 3D sound 0x3f3 (1011) at aim cell before aborting the cast.
+    // runs BEFORE ground-coordinate validation and emits 3D sound 0x3f3 (1011) at
+    // aim cell before aborting the cast.
     m::Cell failCell = aim;
     if (intent.target && target < c.world.creatures.size()) {
       const auto &tcr = c.world.creatures.at(target);
@@ -607,6 +612,12 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
             spell, failCell});
   }
   need(s.admission.resource.at(actor) >= costs.at(spell) * 256u, "Insufficient mana");
+  if (effectiveGround || hasExplicitSummonAim) {
+    const auto d = c.world.dimensions;
+    need(aim.x >= 0 && aim.x < d.x && aim.y >= 0 && aim.y < d.y &&
+             aim.z >= 0 && aim.z < d.z,
+         "Ground spell aim out of bounds");
+  }
   // Exact Chaos.exe 0x0053919a -> 0x0057b710 (CastSpell): human opcode-4 casts
   // never disengage an active melee fight or reset wizard behavior from 9 to 1.
   if (!s.economy.originalRules && caster.ai.engaged && !caster.ai.motion) {

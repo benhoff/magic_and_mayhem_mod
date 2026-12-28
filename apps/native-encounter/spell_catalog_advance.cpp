@@ -348,6 +348,17 @@ void tickTargetedExtendedEffect(cs::Continuation &c, const Profile &profile,
     e.extended.reset();
     return;
   }
+  if (s.economy.originalRules && desc.kind == Pe32SpellHandlerKind::unsummon &&
+      ex.resolved && ex.appliedCount > 0u) {
+    // Exact Chaos.exe 0x0050a43c: Unsummon PRINTFX_8 fade ticks and removes the
+    // creature during Phase 6 (Combat::updateActorColor MaintenanceColor::tick)
+    // in slot order. Only clean up the effect slot here if the target already died.
+    if (ex.target >= c.world.creatures.size() || !living(c.world.creatures.at(ex.target))) {
+      e.active = false;
+      e.extended.reset();
+    }
+    return;
+  }
   if (ex.remainingTicks <= 1) {
     if (desc.kind == Pe32SpellHandlerKind::unsummon && ex.resolved &&
         ex.appliedCount > 0u && ex.target < c.world.creatures.size()) {
@@ -466,8 +477,9 @@ void tickAreaProjectileEffect(cs::Continuation &c, const Profile &profile,
   }
 
   const bool hitActor = (result == 0);
-  const bool hitTerrain = (result != 0 && result != 3);
-  const bool expired = (ex.remainingTicks <= 1);
+  const bool hitTerrain = (result == 1);
+  const bool outOfBoundsOrRange = (result == 2 || result == 4);
+  const bool expired = outOfBoundsOrRange || (ex.remainingTicks <= 1);
   const unsigned projSpell = e.spell;
   const unsigned projSource = ex.source;
   const bool pe32FireballTrail =
@@ -510,7 +522,11 @@ void tickAreaProjectileEffect(cs::Continuation &c, const Profile &profile,
         }
       }
     }
-    if (projSpell == 71u || projSpell == 62u || projSpell == 89u) {
+    // Exact Chaos.exe 0x00497655..0x0049766f: result == 2 (out of Z bounds) and
+    // result == 4 (max range exceeded) jump directly to Effect::Destroy (0x00499bcf)
+    // WITHOUT calling 0x0048b0f0 (no explosion sound 1013, no splash, no ET 13 smoke).
+    if ((hitActor || hitTerrain) &&
+        (projSpell == 71u || projSpell == 62u || projSpell == 89u)) {
       recordEffectImpact(
           c, {0u, c.native.tick, projSpell, slotIdx, e.generation, impactFine,
               impactCell, projSpell == 62u || projSpell == 89u});
@@ -519,7 +535,7 @@ void tickAreaProjectileEffect(cs::Continuation &c, const Profile &profile,
           c, {0u, c.native.tick, SimulationCueKind::effectCue,
               game::kPe32SoundBlastExplode, projSource, projSpell, impactCell});
     }
-    if (desc.isSplashProjectile) {
+    if (desc.isSplashProjectile && (hitActor || hitTerrain || !s.economy.originalRules)) {
       applyAreaDamage(c, fx, s, ex.source, ex.owner, curCell,
                       std::max(3u, ex.radius), std::max(1, ex.damage / 2),
                       false, true, desc.ignitesTarget, false, false, &profile);
@@ -722,7 +738,14 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
         //   BlastWave cloud, leaving lower slots free after the BlastWave expires
         //   so later bolts/fire spreads recycle slots below this bolt.
         const bool blastCloudActive =
-            s.economy.originalRules && hasActivePe32BlastCloud(s);
+            s.economy.originalRules &&
+            (hasActivePe32BlastCloud(s) ||
+             std::any_of(s.blastPoolLeases.begin(), s.blastPoolLeases.end(),
+                         [&](const auto &lease) {
+                           return lease.admitted >= 256u &&
+                                  c.native.tick >= lease.startTick &&
+                                  (c.native.tick - lease.startTick) < 16u;
+                         }));
         const unsigned minChildSlot =
             blastCloudActive
                 ? std::min<unsigned>(
@@ -730,11 +753,37 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
                       std::max<unsigned>(slotIdx + 8u, 32u))
                 : 0u;
         unsigned childSlot = UINT32_MAX;
-        for (unsigned j = minChildSlot; j < s.effects.size(); ++j) {
-          if (!s.effects[j].active &&
-              (!s.economy.originalRules || !isPe32EffectSlotBusy(c, j))) {
-            childSlot = j;
-            break;
+        // If an active BlastWave lease (e.g. Earthquake) is plugged into high slots,
+        // any low slot < slotIdx that was ALREADY occupied when the BlastWave started
+        // (recorded in lease.occupiedMaskLow32) and has since been freed (e.g. ET 51
+        // Teleport swirl expiring) is genuinely free in Chaos.exe EffectManager::Alloc.
+        if (blastCloudActive && s.economy.originalRules && slotIdx > 0u) {
+          for (unsigned j = 0u; j < slotIdx && j < 32u && j < s.effects.size(); ++j) {
+            if (s.effects[j].active || isPe32EffectSlotBusy(c, j))
+              continue;
+            bool wasOccupiedAtLeaseStart = !s.blastPoolLeases.empty();
+            for (const auto &lease : s.blastPoolLeases) {
+              if (lease.admitted >= 256u && c.native.tick >= lease.startTick &&
+                  (c.native.tick - lease.startTick) < 16u) {
+                if ((lease.occupiedMaskLow32 & (1u << j)) == 0u) {
+                  wasOccupiedAtLeaseStart = false;
+                  break;
+                }
+              }
+            }
+            if (wasOccupiedAtLeaseStart) {
+              childSlot = j;
+              break;
+            }
+          }
+        }
+        if (childSlot == UINT32_MAX) {
+          for (unsigned j = minChildSlot; j < s.effects.size(); ++j) {
+            if (!s.effects[j].active &&
+                (!s.economy.originalRules || !isPe32EffectSlotBusy(c, j))) {
+              childSlot = j;
+              break;
+            }
           }
         }
         if (childSlot == UINT32_MAX) {
@@ -865,7 +914,35 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
                 ? unsigned(s.spells[34].speed)
                 : 24u;
         unsigned childSlot = UINT32_MAX;
-        for (unsigned j = 0u; j < s.effects.size(); ++j) {
+        bool meteorBlastLeasePlugged = false;
+        if (s.economy.originalRules) {
+          unsigned prevPlugEndTick = 0u;
+          for (const auto &lease : s.blastPoolLeases) {
+            if (lease.admitted < 8u)
+              continue;
+            unsigned firstExpireDt = 32u;
+            for (unsigned dt = 0u; dt < lease.expireHistogram.size(); ++dt) {
+              if (lease.expireHistogram[dt] > 0u) {
+                firstExpireDt = dt;
+                break;
+              }
+            }
+            if (lease.startTick < prevPlugEndTick)
+              continue;
+            prevPlugEndTick = lease.startTick + firstExpireDt;
+            if (c.native.tick >= lease.startTick && c.native.tick < prevPlugEndTick) {
+              meteorBlastLeasePlugged = true;
+              break;
+            }
+          }
+        }
+        const unsigned meteorStartScan =
+            meteorBlastLeasePlugged
+                ? std::min<unsigned>(
+                      s.effects.size() > 8u ? unsigned(s.effects.size() - 8u) : 0u,
+                      std::max<unsigned>(slotIdx + 1u, 32u))
+                : 0u;
+        for (unsigned j = meteorStartScan; j < s.effects.size(); ++j) {
           if (!s.effects[j].active &&
               (!s.economy.originalRules || !isPe32EffectSlotBusy(c, j))) {
             childSlot = j;

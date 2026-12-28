@@ -176,8 +176,9 @@ void Runtime::commandContinuation(Continuation &c, const Hooks &h,
            c.world.creatures[intent.target->slot].ai.corpseB != 0u)) ||
          (c.native.wizards && c.native.wizards->economy.originalRules &&
           (intent.spell == 41u || intent.spell == 60u || intent.spell == 71u ||
-           intent.spell == 80u || intent.spell == 82u || intent.spell == 85u ||
-           intent.spell == 87u || intent.spell == 89u || intent.spell == 90u) &&
+           intent.spell == 74u || intent.spell == 80u || intent.spell == 82u ||
+           intent.spell == 85u || intent.spell == 87u || intent.spell == 89u ||
+           intent.spell == 90u) &&
           c.world.creatures[intent.target->slot].ai.health == 0u));
     need(available(intent.actor.slot) &&
              (!intent.target || available(intent.target->slot) || allowCorpseTarget),
