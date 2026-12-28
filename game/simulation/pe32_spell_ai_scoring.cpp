@@ -296,7 +296,12 @@ Pe32AiSpellEvalResult pe32AiFinalizeSpellEval(
     // spellPriorP Bayes transform applies).
     sc.initialTotalWeight = res.totalWeight;
     sc.initialScore = res.rawScore;
-    sc.applyJitter = false;
+    if (cast.rngNext != nullptr) {
+        sc.applyJitter = true;
+        sc.rngRaw = cast.rngNext(cast.rngCtx);
+    } else {
+        sc.applyJitter = false;
+    }
     res.finalScore = pe32AiScoreSpellCast(sc, table);
     return res;
 }

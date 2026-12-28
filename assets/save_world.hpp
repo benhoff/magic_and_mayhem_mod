@@ -96,6 +96,7 @@ struct SavedWorldCreature {
     std::int32_t suspension9c=0; // esi+0x9c (preOff+128): stun absorptionTimer (action 14)
     std::uint32_t modeA0=0u; // esi+0xa0 (preOff+132): Petrified(1)/Paralysed(2) mode
     std::uint32_t fallStartZA4=0u; // esi+0xa4 (preOff+136): fall start Z height (landingKind)
+    std::uint32_t isUndeadF8=0u; // esi+0xf8 (s48Off+0): IsUndead / raised flag (ai.physical)
     std::uint32_t onPoPFc=0u; // esi+0xfc (s48Off+4): standing on Place of Power
     std::uint32_t popNextTick100=0u; // esi+0x100 (s48Off+8): Place of Power mana pulse deadline tick
     std::uint32_t flag104=0u; // esi+0x104 (s48Off+12): flight/movement capability flag

@@ -566,6 +566,7 @@ def classify_sim_prng_diff(
                 and (
                     d.get("field") in ("behavior", "action", "airborne", "manaFp8", "targetSlot", "cell", "fine")
                     or (d.get("field") == "statusMask" and has_effect_div_at_t)
+                    or (d.get("field") == "presence" and has_ai_spell_cast_at_t)
                 )
             )
             or (

@@ -227,17 +227,24 @@ struct StrategicCandidateContext {
     cand.kind = kind;
     cand.targetIndex = targetIndex;
     cand.destination = dest;
-    // Pure deterministic local PRNG seeded from candidate geometry so
-    // evaluateStrategicCandidatesForMembers never mutates ws.random and
-    // mid-search CMD1 cold-resume recovery reproduces identical durations.
-    const std::uint32_t durSeed =
-        c.seed ^ (owner * 2654435761u) ^ (kind * 40503u) ^
-        (lead.ai.slot * 12289u) ^ (targetIndex * 65537u) ^
-        (static_cast<std::uint32_t>(dest.x & 0xFFFF) << 16) ^
-        static_cast<std::uint32_t>(dest.y & 0xFFFF) ^
-        static_cast<std::uint32_t>(travel);
-    auto localRng = m::seedRandom(durSeed);
-    cand.duration = int(campaignStrategicTaskDuration(kind, travel, localRng));
+    // Use shared OwnerBrain PRNG (0x006a29d8 -> 0x0040b3fb) when ownerSources
+    // is active (mid-search CMD1 recovery saves/restores storage.sources.random);
+    // otherwise keep a deterministic local PRNG so unit tests without
+    // ownerSources remain independent of ws.random.
+    if (c.native.ownerSources && ws.economy.originalRules &&
+        !profile.navigationSeal.empty()) {
+      cand.duration = int(campaignStrategicTaskDuration(
+          kind, travel, c.native.ownerSources->storage.sources.random));
+    } else {
+      const std::uint32_t durSeed =
+          c.seed ^ (owner * 2654435761u) ^ (kind * 40503u) ^
+          (lead.ai.slot * 12289u) ^ (targetIndex * 65537u) ^
+          (static_cast<std::uint32_t>(dest.x & 0xFFFF) << 16) ^
+          static_cast<std::uint32_t>(dest.y & 0xFFFF) ^
+          static_cast<std::uint32_t>(travel);
+      auto localRng = m::seedRandom(durSeed);
+      cand.duration = int(campaignStrategicTaskDuration(kind, travel, localRng));
+    }
     cand.score = std::clamp(score, -1.0f, 1.0f);
     cand.emergency = emergency;
     out.push_back(cand);
@@ -653,8 +660,16 @@ void evaluateScout(StrategicCandidateContext &ctx) {
     if (d >= 3u && d <= 16u)
       localRegions.push_back(ri);
   }
-  auto scoutRng = ctx.ws.random;
-  const unsigned rval = unsigned(m::nextRandom(scoutRng));
+  std::uint32_t rval = 0u;
+  if (ctx.c.native.ownerSources && ctx.ws.economy.originalRules &&
+      !ctx.profile.navigationSeal.empty()) {
+    // Exact Chaos.exe 0x00438d6c (Scout region pick) on shared 0x006a29d8.
+    rval = m::nextRandom(ctx.c.native.ownerSources->storage.sources.random) &
+           0x7fffffffu;
+  } else {
+    auto scoutRng = ctx.ws.random;
+    rval = m::nextRandom(scoutRng) & 0x7fffffffu;
+  }
   const unsigned regionIdx =
       !localRegions.empty()
           ? localRegions[rval % localRegions.size()]

@@ -84,10 +84,13 @@ void evaluateWizardSummonSpells(WizardTacticalContext &ctx) {
     if (sp != 22u && v.learned[sp] && ctx.profile.dynamicSpecies.count(sp) != 0)
       learnedSpecies.push_back(sp);
   if (!learnedSpecies.empty()) {
+    // Exact Chaos.exe 0x004421d6 -> 0x0040f910 -> 0x00412aa0 (CollectFriendlyCreatures):
+    // collects ALL living creatures belonging to caster->owner (including the wizard
+    // itself) before 0x00442456..0x00442494 computes ideal = friendly.size() / choices.
     std::vector<unsigned> friendlySpecies;
     for (unsigned aid : ctx.allies) {
       const auto &a = c.world.creatures[aid];
-      if (a.ai.owner == ctx.owner && isCombatCreature(a.ai.type))
+      if (a.ai.owner == ctx.owner)
         friendlySpecies.push_back(a.ai.type);
     }
     constexpr double capacityWeight = 0x1.999999999999ap-3; // 0.2 (0x5c5b90)
@@ -101,45 +104,9 @@ void evaluateWizardSummonSpells(WizardTacticalContext &ctx) {
     const double summonBaseScore = game::pe32AiComputeSummonBaseScore(
         ctx.friendlyMetrics, ctx.enemyMetrics, ctx.undeadMask, ctx.aiSlots,
         ctx.strengthMods);
-    const unsigned start = (s.summons + v.actor) % unsigned(learnedSpecies.size());
-    unsigned bestSp = 0u;
-    int bestSpWait = 0;
-    float bestSpScore = -2.0f;
-    for (unsigned k = 0; k < learnedSpecies.size(); ++k) {
-      const unsigned cand = learnedSpecies[(start + k) % learnedSpecies.size()];
-      const int w = ctx.spellWaitOf(cand);
-      if (w < 0 || w > WizardTacticalContext::kMaxManaWaitTicks)
-        continue;
-      // Exact Chaos.exe Kind-15 Summon planning cost (owner_campaign_summon.cpp:146).
-      ctx.brainCostUnits += 2;
-      const auto &candSpecies = ctx.profile.dynamicSpecies.at(cand);
-      const auto prof = ctx.scoreCreatureProfile(
-          buildSpeciesCandidateMetrics(candSpecies), summonBaseScore,
-          ctx.threatMetrics);
-      const std::size_t matching = std::size_t(
-          std::count(friendlySpecies.begin(), friendlySpecies.end(), cand));
-      float spScore = m::campaign_summon::clampScore(prof.finalScore + capBonus);
-      spScore = m::campaign_summon::groupScore(
-          spScore, friendlySpecies.size(), matching, learnedSpecies.size());
-      // Exact Chaos.exe 0x0044256f (owner_campaign_summon.cpp:20):
-      // apply the -0.25 hostile mirror penalty ONLY when a visible hostile of
-      // the candidate species is a King (rank == 2).
-      const bool seenHostileKingSame = std::any_of(
-          ctx.enemies.begin(), ctx.enemies.end(), [&](unsigned eid) {
-            return c.world.creatures[eid].ai.type == cand &&
-                   ctx.metricsOf(eid).rank == 2;
-          });
-      if (seenHostileKingSame)
-        spScore = m::campaign_summon::enemyPenalty(spScore);
-      const float finalCandScore = float(
-          ctx.applySpellCastCostAndPrior(double(spScore), 55.0, cand, unsigned(w)));
-      if (finalCandScore > bestSpScore) {
-        bestSpScore = finalCandScore;
-        bestSp = cand;
-        bestSpWait = w;
-      }
-    }
-    if (bestSp != 0u) {
+    const unsigned start =
+        ctx.brainRng ? 0u : ((s.summons + v.actor) % unsigned(learnedSpecies.size()));
+    auto resolveSummonAim = [&](unsigned sp) -> m::Cell {
       // Exact Chaos.exe Kind 15 (0x004426d0 -> 0x00442827 / 0x00442adf / 0x00442db0 ->
       // 0x00417350 StepOneCellTowardCreature): step from nearest visible hostile (or
       // midpoint) toward the wizard along unoccupied air cells to place the summon
@@ -172,19 +139,15 @@ void evaluateWizardSummonSpells(WizardTacticalContext &ctx) {
       auto canThrowSummonTo = [&](m::Cell q) -> bool {
         if (!s.economy.originalRules)
           return true;
-        // Exact Chaos.exe THROWCAST (0x004883f0): 3D parabolic path length accDist/2
-        // must stay <= spellRange*32 + 32 before touching ground, so stepping to the
-        // exact extreme edge tile (Chebyshev == Range) on high-arc throws expires
-        // mid-air 1 tick short of landing (e.g. Medieval_R3 Ariadne Unicorn at dx=7).
         const unsigned maxArcTiles =
-            ctx.spellRangeOf(bestSp) >= 3u ? (ctx.spellRangeOf(bestSp) - 1u) : ctx.spellRangeOf(bestSp);
+            ctx.spellRangeOf(sp) >= 3u ? (ctx.spellRangeOf(sp) - 1u) : ctx.spellRangeOf(sp);
         if (cellChebyshev(wizard.ai.position, q) > maxArcTiles)
           return false;
-        return hasClearBallisticThrowArc(c, ctx.profile, v.actor, q, bestSp);
+        return hasClearBallisticThrowArc(c, ctx.profile, v.actor, q, sp);
       };
       if (!ctx.enemies.empty()) {
-        auto trySteppedAim = [&](m::Cell start) -> std::optional<m::Cell> {
-          m::Cell cur = start;
+        auto trySteppedAim = [&](m::Cell startCell) -> std::optional<m::Cell> {
+          m::Cell cur = startCell;
           for (int step = 0; step < 6; ++step) {
             const auto next =
                 stepOneCellTowardCreature(c, ctx.profile, cur, wizard.ai.position);
@@ -193,7 +156,7 @@ void evaluateWizardSummonSpells(WizardTacticalContext &ctx) {
             cur = *next;
             if (cur == wizard.ai.position)
               break;
-            if (ctx.inRangeCell(bestSp, cur) && isStandableAir(cur) &&
+            if (ctx.inRangeCell(sp, cur) && isStandableAir(cur) &&
                 canThrowSummonTo(cur))
               return cur;
           }
@@ -209,13 +172,9 @@ void evaluateWizardSummonSpells(WizardTacticalContext &ctx) {
             summonAim = *fromMid;
         }
       }
-      // Exact Chaos.exe Kind 15 fallback (0x004426d0 -> 0x00442e65):
-      // self-centered AI summon passes wizard.finePosition (x*32, y*32, fineZ)
-      // to CastSpell; only displace to an adjacent cell within 1..2 tiles when
-      // the self-centered throw arc itself is obstructed.
       if (summonAim == wizard.ai.position && s.economy.originalRules &&
           !hasClearBallisticThrowArc(c, ctx.profile, v.actor, wizard.ai.position,
-                                     bestSp, std::nullopt, 0, wizard.finePosition)) {
+                                     sp, std::nullopt, 0, wizard.finePosition)) {
         int bestDistSq = std::numeric_limits<int>::max();
         const m::Cell biasTarget =
             ctx.enemies.empty() ? wizard.ai.position : ctx.closestEnemyPos;
@@ -228,7 +187,7 @@ void evaluateWizardSummonSpells(WizardTacticalContext &ctx) {
                 const m::Cell q{wizard.ai.position.x + dx,
                                 wizard.ai.position.y + dy,
                                 wizard.ai.position.z + dz};
-                if (!ctx.inRangeCell(bestSp, q) || !isStandableAir(q) ||
+                if (!ctx.inRangeCell(sp, q) || !isStandableAir(q) ||
                     !canThrowSummonTo(q))
                   continue;
                 const int ddx = q.x - biasTarget.x;
@@ -243,7 +202,49 @@ void evaluateWizardSummonSpells(WizardTacticalContext &ctx) {
           }
         }
       }
-      ctx.consider(bestSp, v.actor, summonAim, bestSpScore, bestSpWait);
+      return summonAim;
+    };
+    unsigned bestSp = 0u;
+    int bestSpWait = 0;
+    float bestSpScore = -2.0f;
+    for (unsigned k = 0; k < learnedSpecies.size(); ++k) {
+      const unsigned cand = learnedSpecies[(start + k) % learnedSpecies.size()];
+      const int w = ctx.spellWaitOf(cand);
+      if (w < 0 || w > WizardTacticalContext::kMaxManaWaitTicks)
+        continue;
+      // Exact Chaos.exe Kind-15 Summon planning cost (owner_campaign_summon.cpp:146).
+      ctx.brainCostUnits += 2;
+      const auto &candSpecies = ctx.profile.dynamicSpecies.at(cand);
+      const auto prof = ctx.scoreCreatureProfile(
+          buildSpeciesCandidateMetrics(candSpecies), summonBaseScore,
+          ctx.threatMetrics);
+      const std::size_t matching = std::size_t(
+          std::count(friendlySpecies.begin(), friendlySpecies.end(), cand));
+      float spScore = m::campaign_summon::clampScore(prof.finalScore + capBonus);
+      spScore = m::campaign_summon::groupScore(
+          spScore, friendlySpecies.size(), matching, learnedSpecies.size());
+      // Exact Chaos.exe 0x0044256f (owner_campaign_summon.cpp:20):
+      // apply the -0.25 hostile mirror penalty ONLY when a visible hostile of
+      // the candidate species is a King (rank == 2).
+      const bool seenHostileKingSame = std::any_of(
+          ctx.enemies.begin(), ctx.enemies.end(), [&](unsigned eid) {
+            return c.world.creatures[eid].ai.type == cand &&
+                   ctx.metricsOf(eid).rank == 2;
+          });
+      if (seenHostileKingSame)
+        spScore = m::campaign_summon::enemyPenalty(spScore);
+      const float finalCandScore = float(
+          ctx.applySpellCastCostAndPrior(double(spScore), 55.0, cand, unsigned(w)));
+      if (ctx.brainRng) {
+        ctx.consider(cand, v.actor, resolveSummonAim(cand), finalCandScore, w);
+      } else if (finalCandScore > bestSpScore) {
+        bestSpScore = finalCandScore;
+        bestSp = cand;
+        bestSpWait = w;
+      }
+    }
+    if (!ctx.brainRng && bestSp != 0u) {
+      ctx.consider(bestSp, v.actor, resolveSummonAim(bestSp), bestSpScore, bestSpWait);
     }
   }
 

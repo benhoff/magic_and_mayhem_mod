@@ -285,6 +285,7 @@ int main(int argc, char** argv) try {
         orig.suspension9c = 17;
         orig.modeA0 = 1u;
         orig.fallStartZA4 = 6u;
+        orig.isUndeadF8 = 1u;
         orig.onPoPFc = 1u;
         orig.popNextTick100 = 1018u;
         orig.flag104 = 1u;
@@ -441,6 +442,7 @@ int main(int argc, char** argv) try {
               dec.mitigation90 == orig.mitigation90 && dec.bloodLust94 == orig.bloodLust94 &&
               dec.lifespan98 == orig.lifespan98 && dec.suspension9c == orig.suspension9c &&
               dec.modeA0 == orig.modeA0 && dec.fallStartZA4 == orig.fallStartZA4 &&
+              dec.isUndeadF8 == orig.isUndeadF8 &&
               dec.onPoPFc == orig.onPoPFc && dec.popNextTick100 == orig.popNextTick100 &&
               dec.flag104 == orig.flag104 &&
               dec.flying108 == orig.flying108 && dec.mode10c == orig.mode10c &&

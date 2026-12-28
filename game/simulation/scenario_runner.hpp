@@ -142,8 +142,8 @@ public:
     bool isTemporaryCharacter(std::string_view name) const;
     bool hasPendingCommandForCharacter(std::string_view name) const;
     // True when any valid uncompleted COMMAND event for `name` is currently in
-    // PE32 state == 1 (PrePause, PostPause, or activeCommand execution), matching
-    // Chaos.exe 0x00523484 / 0x005234da (strategyGuard suppression).
+    // PE32 state == 1 (PrePause or activeCommand execution — NOT PostPause,
+    // where PE32 ev->state == 0), matching Chaos.exe 0x00523484 / 0x005234da.
     bool hasActiveCommandEventForCharacter(std::string_view name) const;
     // Exact Chaos.exe 0x0056c290..0x0056c34d ScriptManager::OnActorDeath(actor):
     // true if an uncompleted, difficulty-allowed, dependency-ready PORTAL event

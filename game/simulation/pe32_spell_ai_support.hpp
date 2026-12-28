@@ -64,6 +64,10 @@ struct Pe32AiSpellCastCommon {
     std::int32_t spellManaCost = 0;
     std::int32_t castCount = 1;
     double spellPriorP = 1.0;
+    // Optional OwnerBrain PRNG (0x006a29d8) draw callback for exact 0x0040ED48
+    // +/-0.05 score jitter during live Brain 1 evaluation. Null in unit tests.
+    std::uint32_t (*rngNext)(void*) noexcept = nullptr;
+    void* rngCtx = nullptr;
 };
 
 // Finalizes raw (score, weight) through exact 0x0040EC70 (applyJitter = false),

@@ -115,7 +115,7 @@ struct MissionPendingInteraction {
   std::int32_t arrivalRange = 10; // PE32 movementDistance < 10 for CHARACTER goals
   std::int32_t remainingTicks = 300;
   std::int32_t ticksElapsed = 0;
-  bool arrivedAtDestPrevTick = false;
+  std::uint32_t createdOnTick = 0u;
 };
 
 struct MissionExecutionStats {
@@ -588,7 +588,7 @@ private:
   void relocateCollectibleItemsOffOpenPortals();
   void capturePlayerPortalEntry();
   void advancePortalEntryAnimations();
-  void advancePendingInteractions();
+  void advancePendingInteractions(std::uint32_t simTick);
   bool executeInteractionAction(const MissionPendingInteraction &pi);
   void updateMissionOutcome();
   std::vector<game::DoorActorProbe> buildDoorActorProbes() const;
@@ -651,6 +651,7 @@ private:
   std::vector<MissionDialogueRecord> dialogues_;
   std::vector<MissionPendingInteraction> pendingInteractions_;
   std::set<std::uint32_t> preservedContinuousCommandEventIds_;
+  std::uint32_t activeStepTick_ = 0u;
   std::vector<MissionRewardNotice> rewardHistory_;
   std::vector<game::DoorEvent> doorEventHistory_;
   struct ChangedLocationSnapshot {

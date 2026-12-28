@@ -28,6 +28,14 @@ namespace m = cs::model;
 // targeting an active worldObject (Mana Sprite / food) rather than strat.items.
 inline constexpr unsigned kWorldObjectItemTag = 0x40000000u;
 
+inline m::RandomState &brainRandom(cs::Continuation &c) {
+  if (c.native.ownerSources)
+    return c.native.ownerSources->storage.sources.random;
+  if (c.native.ownerPlanner)
+    return c.native.ownerPlanner->random;
+  return c.native.wizards->random;
+}
+
 inline bool living(const m::AutonomousCreature &a) {
   return a.ai.active && a.ai.health != 0;
 }
@@ -429,6 +437,11 @@ struct WizardTacticalContext {
 
   std::optional<cs::NativeWizardPlan> best;
   std::optional<cs::NativeWizardPlan> runnerUp;
+  m::RandomState *brainRng = nullptr;
+  bool weightedDecision = false;
+  float bestScore = -2.0f;
+  unsigned tieCount = 0u;
+  float weightSum = 0.0f;
   mutable std::array<int, 104> cachedSpellWait{};
   static constexpr int kMaxManaWaitTicks = 45;
 
@@ -475,9 +488,11 @@ struct WizardTacticalContext {
       const cs::Continuation &cIn, const Profile &profileIn,
       const cs::NativeWizardController &vIn,
       const std::function<int(unsigned actor, unsigned spell, unsigned count)> &waitFnIn,
-      const std::function<bool(unsigned source, unsigned target)> &clearShotFnIn);
+      const std::function<bool(unsigned source, unsigned target)> &clearShotFnIn,
+      m::RandomState *brainRngIn = nullptr);
 
   int spellWaitOf(unsigned spell) const;
+  void considerBaseline(float score);
   void consider(unsigned spell, unsigned target, m::Cell aim, float score,
                 int summonWait = 0,
                 std::optional<m::Cell> customStand = std::nullopt);

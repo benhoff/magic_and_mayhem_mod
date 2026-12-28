@@ -1426,6 +1426,33 @@ void testEvtTrapsDiplomacyDiffParityFixes() {
         require(pre21.empty() && restored.snapshot().slots.at(1).prePauseRemaining == 30 &&
                     restored.hasActiveCommandEventForCharacter("CmdTroll"),
                 "chained PrePause COMMAND must arm on tick 21 and activate strategyGuard");
+
+        // Exact Chaos.exe 0x005234da: a repeating COMMAND in PostPause has ev->state == 0
+        // and must NOT keep hasActiveCommandEventForCharacter / strategyGuard active.
+        {
+            ScenarioScript postScript;
+            ScenarioEvent rep;
+            rep.id = 7;
+            rep.type = ScenarioEventType::command;
+            rep.numberOfActions = -1;
+            rep.postPause = 100;
+            rep.command.commandCharacter = "Pellinore";
+            rep.command.destinationType = "CHARACTER";
+            rep.command.destinationCharacter = "Unicorn";
+            postScript.events.push_back(rep);
+
+            ScenarioRunner repRunner(postScript, {}, {}, cfg);
+            (void)repRunner.step({});
+            const auto fired = repRunner.pollBrainCommandEvents(
+                {}, [](std::string_view) { return true; });
+            require(fired.size() == 1u &&
+                        repRunner.hasActiveCommandEventForCharacter("Pellinore"),
+                    "active repeating COMMAND must set strategyGuard while state == 1");
+            require(repRunner.completeActiveCommand(7) &&
+                        repRunner.snapshot().slots.at(0).postPauseRemaining == 100 &&
+                        !repRunner.hasActiveCommandEventForCharacter("Pellinore"),
+                    "completed repeating COMMAND in PostPause (state == 0) must clear strategyGuard");
+        }
     }
 
     // 5. Dim-2 37-region EVT fixes:

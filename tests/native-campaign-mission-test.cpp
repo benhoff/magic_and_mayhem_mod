@@ -5737,7 +5737,7 @@ void testPe32CfgGuardRegressionsB(const std::filesystem::path &installRoot) {
         ally.worldX = ally.tileX * 32 + 5; ally.worldY = ally.tileY * 32; ally.worldZ = ally.tileZ * 16 + 1;
         ally.health = 60; ally.behavior = 11u; ally.action = 2u; ally.substate684 = 5u;
         ally.routePhase688 = 1u; ally.cooldown66c = 7u; ally.rangedLatch670 = 1u;
-        ally.routeRenewal6ac = 1u; ally.recent6b0 = 7u;
+        ally.routeRenewal6ac = 1u; ally.recent6b0 = 7u; ally.isUndeadF8 = 1u;
         ally.suspension9c = 12; ally.suspensionDdf = -3; ally.fallStartZA4 = 6u;
         ally.motion618 = 1u; ally.routePresentB8b = 1u;
         ally.hasVisible = true; ally.visible = {30, 0, 24, 0, 0, 0, 0, 0};
@@ -5811,7 +5811,8 @@ void testPe32CfgGuardRegressionsB(const std::filesystem::path &installRoot) {
                     ra.substate == 5u && ra.routePhase == 1u && ra.cooldown == 7u &&
                     mc.execution[allySlot].rangedLatch == 1u &&
                     mc.execution[allySlot].routeRenewal == 1u &&
-                    mc.maintenance[allySlot].recent6b0 == 7u &&
+                    mc.maintenance[allySlot].recent6b0 == 0u &&
+                    ra.ai.physical == 1u &&
                     mc.execution[allySlot].absorptionTimer == 12u &&
                     mc.maintenance[allySlot].suspension == -3 &&
                     mc.movement[allySlot].landingKind == 6u &&

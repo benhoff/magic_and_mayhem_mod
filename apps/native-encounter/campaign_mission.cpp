@@ -1772,6 +1772,7 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
   const std::size_t rewardsBefore = rewardHistory_.size();
   const std::size_t doorEventsBefore = doorEventHistory_.size();
 
+  activeStepTick_ = session_.continuation().native.tick + 1u;
   advancePortalEntryAnimations();
 
   // 0. Exact Chaos.exe 0x00440a50 (Brain 0 TaskKind 5, triggerClass = 4):
@@ -1960,6 +1961,15 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
     }
   }
 
+  // Exact Chaos.exe Phase 11 (0x0046b5a2..0x0046b5e3 BrainManager::Update ->
+  // TaskKind5::Update): runs strictly BEFORE Phase 18 Creature::Update so
+  // arrival Creature::Reset starts its idle anim on this tick (e.g. Medieval_R12
+  // Pellinore t=580 -> t=590), and BEFORE Phase 24 EVT Script VM so same-tick
+  // Complete1 dialogue chains (e.g. Greek_R10 EVENT_4 -> EVENT_5 at t=125) arm
+  // on the completion tick. Newly polled COMMANDs created on activeStepTick_
+  // are skipped until the following tick.
+  advancePendingInteractions(activeStepTick_);
+
   // Record pre-tick health for every living actor so synchronous Death Portals
   // (0x00514a9b -> 0x0056c290 -> 0x005699ba) preserve exact pre-fatal HP, and
   // sync strategyGuard (+0x8e5) for actors with an active (state == 1) COMMAND
@@ -1972,6 +1982,9 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
       preStepCreatureTargets_[si] = isLiving(cr) ? cr.ai.target : -1;
     }
     bool anyGuardChanged = false;
+    bool anyFlag8e5Changed = false;
+    const bool trackFlag8e5 =
+        preStepC.native.ownerSources && preStepC.native.ownerSources->expandedPool;
     for (auto &b : actors_) {
       if (!b.exited && b.slot < preStepC.world.creatures.size() &&
           isLiving(preStepC.world.creatures[b.slot])) {
@@ -1983,21 +1996,39 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
             preStepC.execution[b.slot].strategyGuard != wantGuard) {
           anyGuardChanged = true;
         }
+        if (trackFlag8e5 &&
+            b.slot < preStepC.native.ownerSources->storage.sources.actorFlag8e5.size()) {
+          const unsigned want8e5 =
+              runner_.hasPendingCommandForCharacter(b.name) ? 1u : 0u;
+          if (preStepC.native.ownerSources->storage.sources.actorFlag8e5[b.slot] !=
+              want8e5) {
+            anyFlag8e5Changed = true;
+          }
+        }
       } else {
         b.prevHealth = 0u;
         b.prevTarget = -1;
       }
     }
-    if (anyGuardChanged) {
+    if (anyGuardChanged || anyFlag8e5Changed) {
       session_.mutate([&](cs::Continuation &mut) {
         for (const auto &b : actors_) {
           if (b.exited || b.slot >= mut.world.creatures.size() ||
               b.slot >= mut.execution.size() || !isLiving(mut.world.creatures[b.slot])) {
             continue;
           }
-          mut.execution[b.slot].strategyGuard =
-              runner_.hasActiveCommandEventForCharacter(b.name) ? 1u : 0u;
+          if (anyGuardChanged) {
+            mut.execution[b.slot].strategyGuard =
+                runner_.hasActiveCommandEventForCharacter(b.name) ? 1u : 0u;
+          }
+          if (anyFlag8e5Changed && mut.native.ownerSources &&
+              b.slot < mut.native.ownerSources->storage.sources.actorFlag8e5.size()) {
+            mut.native.ownerSources->storage.sources.actorFlag8e5[b.slot] =
+                runner_.hasPendingCommandForCharacter(b.name) ? 1u : 0u;
+          }
         }
+        if (anyFlag8e5Changed && mut.native.ownerSources)
+          cs::updateNativeWorldPlannerSources(mut);
       });
     }
   }
@@ -2052,8 +2083,8 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
   session_.setPostMaintainHook({});
   syncItemsAndPortals();
 
-  // 2. Phase 19 world-object doors & pre-script victory/defeat evaluation (0x0046b86d..0x0046b87f),
-  //    strictly before Phase 24 EVT Script VM so same-tick state is visible to ScenarioRunner.
+  // 2. Phase 19 world-object doors & pre-script victory/defeat evaluation
+  //    (0x0046b77f..0x0046b87f), strictly before Phase 24 EVT Script VM.
   if (!doors_.doors().empty()) {
     const auto doorStep = doors_.step(buildDoorActorProbes());
     applyDoorStepResult(doorStep);
@@ -2080,10 +2111,6 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
                                   preCommandActions.begin(),
                                   preCommandActions.end());
   }
-  // Advance active COMMAND / artefact interactions after Phase 24 so a COMMAND
-  // completing on a 20-tick boundary (e.g. tick 80) is observed by Complete1
-  // dependent events on the following tick (tick 81), matching Chaos.exe.
-  advancePendingInteractions();
 
   // 4. Chaos.exe 0x0046bb89 -> CreatureManager::UpdateVisibility (0x0052b540):
   //    12-phase staggered visibility scan runs once per tick after creatures,

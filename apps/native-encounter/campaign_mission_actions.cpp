@@ -523,11 +523,46 @@ void CampaignMissionSession::preserveRestoredActiveCommands() {
     if (!actor || actor->exited || actor->slot >= cont.world.creatures.size() ||
         !isLiving(cont.world.creatures[actor->slot]))
       continue;
+    // Reconstruct active Brain TaskKind 5 tracking for DestinationType=CHARACTER
+    // COMMAND events saved in state == 1 (e.g. Medieval_R12 EVENT_4 Pellinore
+    // pursuing Unicorn, Medieval_R13 EVENT_47 Manticore 1 pursuing Cornelius)
+    // so the 20-tick TaskKind5::Update (0x004418c3..0x00441a82) re-targets when
+    // the pursued character moves >= 10 octiles from the saved destination.
+    const std::string dtUpper =
+        ev.command.destinationType ? toUpperAscii(*ev.command.destinationType) : std::string{};
+    const bool hasSpecialAction =
+        ev.command.commandArtefact.has_value() ||
+        ev.command.dropArtefact.value_or(false) ||
+        ev.command.giveArtefact.value_or(false) ||
+        (ev.command.spellToCast.has_value() && *ev.command.spellToCast > 0);
+    if (runner_.config().deferCommandCompletion && dtUpper == "CHARACTER" &&
+        !hasSpecialAction && ev.command.destinationCharacter &&
+        !ev.command.destinationCharacter->empty()) {
+      const auto &cr = cont.world.creatures[actor->slot];
+      MissionPendingInteraction pi;
+      pi.eventId = ev.id;
+      pi.actorName = actor->name;
+      pi.actionKind = MissionInteractionActionKind::moveOnly;
+      pi.targetActorName = *ev.command.destinationCharacter;
+      pi.destination = cr.destination;
+      pi.hasDestination = true;
+      pi.arrivalRange = 10;
+      pi.remainingTicks = 600;
+      pi.ticksElapsed = 2;
+      pendingInteractions_.erase(
+          std::remove_if(pendingInteractions_.begin(), pendingInteractions_.end(),
+                         [&](const MissionPendingInteraction &existing) {
+                           return eqIgnoreCase(existing.actorName, actor->name);
+                         }),
+          pendingInteractions_.end());
+      pendingInteractions_.push_back(std::move(pi));
+      continue;
+    }
     preservedContinuousCommandEventIds_.insert(ev.id);
   }
 }
 
-void CampaignMissionSession::advancePendingInteractions() {
+void CampaignMissionSession::advancePendingInteractions(std::uint32_t simTick) {
   // Exact Chaos.exe 0x00564bbf..0x00564c77: any active COMMAND event (state == 1,
   // prePause == 0, postPause == 0) whose Brain TaskKind 5 is not running (e.g.
   // restored from .sav where Brain tasks are not serialized) resets to state 0.
@@ -578,13 +613,16 @@ void CampaignMissionSession::advancePendingInteractions() {
   }
   if (pendingInteractions_.empty())
     return;
-  const std::uint32_t simTick = session_.tick();
-  // Exact PE32 owner_campaign_interaction.cpp:287 periodic re-issue cadence.
+  // Exact Chaos.exe 0x004418d0 / 0x00441cfc / 0x00441dbc (World::counter % 20 == 0).
   const bool periodicTick = (simTick % 20u) == 0u;
 
   std::vector<MissionPendingInteraction> nextQueue;
   nextQueue.reserve(pendingInteractions_.size());
   for (auto &pi : pendingInteractions_) {
+    if (pi.createdOnTick != 0u && pi.createdOnTick == simTick) {
+      nextQueue.push_back(std::move(pi));
+      continue;
+    }
     auto *actor = findActorMutable(pi.actorName);
     if (!actor || actor->exited) {
       if (pi.eventId != 0u)
@@ -613,7 +651,7 @@ void CampaignMissionSession::advancePendingInteractions() {
       continue;
     }
     ++pi.ticksElapsed;
-    const bool periodic = periodicTick && pi.ticksElapsed >= 2;
+    const bool periodic = periodicTick;
     if (pi.remainingTicks <= 0) {
       if (pi.eventId != 0u)
         runner_.completeActiveCommand(pi.eventId);
@@ -636,6 +674,53 @@ void CampaignMissionSession::advancePendingInteractions() {
       }
       goalCell = cont.world.creatures[tgt->slot].ai.position;
       goalValid = true;
+      // Exact Chaos.exe 0x004418d0..0x004419e8 (TaskKind5::Update): on the
+      // 20-tick periodic cadence, snap the target character's cell via
+      // Map::FindNearestWalkable (0x004f5230) BEFORE testing arrival (< 10)
+      // and target-moved (>= 10), so 2x2 pursuers (e.g. Manticore 1 in
+      // Medieval_R13 EVENT_47) measure exact PE32 snapped distances.
+      if (periodic && pi.actionKind == MissionInteractionActionKind::moveOnly &&
+          pi.eventId != 0u) {
+        // Exact Chaos.exe 0x004f5291..0x004f52c3 (Map::FindNearestWalkable):
+        // reseeds Map::m_rng (0x006e8968) from the anchor's linear cell index.
+        const std::uint32_t cellSeed = std::uint32_t(
+            std::max(0, goalCell.z) * dims.y * dims.x +
+            std::max(0, goalCell.y) * dims.x +
+            std::max(0, goalCell.x));
+        auto localRng = cs::model::seedRandom(cellSeed);
+        game::Pe32NearestPlacementInput pin{};
+        pin.anchor = {goalCell.x, goalCell.y, goalCell.z};
+        pin.speciesId = int(a.ai.type);
+        pin.canFly = a.ai.flying != 0;
+        pin.movementKind = int(a.movementKind);
+        pin.waterLevel = int(profile_.waterLevel);
+        pin.mapWidthTiles = dims.x;
+        pin.mapHeightTiles = dims.y;
+        pin.mapDepthTiles = dims.z;
+        pin.wrapToroidal = profile_.navigationSeal.empty();
+        std::optional<cs::model::Cell> snapped;
+        session_.mutate([&](cs::Continuation &mut) {
+          cs::NativeCreatureGeometry geom(mut, profile_.native);
+          auto mh = geom.movement();
+          const auto params = reconstruction::creature_movement_parameters(geom.actor(a.ai.slot));
+          const auto &mutMover = mut.world.creatures[actor->slot];
+          const auto placed = game::pe32FindNearestValidPlacement(
+              pin,
+              [&]() { return cs::model::nextRandom(localRng); },
+              [&](game::Pe32IntVec3 q) {
+                return mh.check(reconstruction::MovementCheck::check_46b0, {q.x, q.y, q.z}, params);
+              },
+              [&](game::Pe32IntVec3 q) {
+                return mh.check(reconstruction::MovementCheck::check_41a0, {q.x, q.y, q.z}, params);
+              },
+              [&](game::Pe32IntVec3 q) { return geom.ground(mutMover, {q.x, q.y, q.z}); },
+              [&](game::Pe32IntVec3 q) { return geom.cell(mutMover, {q.x, q.y, q.z}); });
+          if (placed.found)
+            snapped = cs::model::Cell{placed.cell.x, placed.cell.y, placed.cell.z};
+        });
+        if (snapped)
+          goalCell = *snapped;
+      }
     } else if (pi.actionKind == MissionInteractionActionKind::pickupArtefact) {
       bool foundObj = false;
       for (const auto &obj : cont.native.worldObjects) {
@@ -678,15 +763,14 @@ void CampaignMissionSession::advancePendingInteractions() {
     bool arrived = false;
     if (pi.actionKind == MissionInteractionActionKind::moveOnly) {
       if (!pi.targetActorName.empty()) {
-        arrived = !goalValid || (stoppedAtDest && pi.arrivedAtDestPrevTick) ||
+        arrived = !goalValid || stoppedAtDest ||
                   (periodic && octDist < threshold);
       } else if (pi.eventId != 0u) {
-        arrived = !goalValid || (stoppedAtDest && pi.arrivedAtDestPrevTick) ||
+        arrived = !goalValid || stoppedAtDest ||
                   (periodic && a.ai.behavior == 1u && octDist < 6);
       } else {
         arrived = !goalValid || stoppedAtDest || (octDist < threshold);
       }
-      pi.arrivedAtDestPrevTick = stoppedAtDest;
     } else {
       arrived = !goalValid || stoppedAtDest || (octDist < threshold);
     }
@@ -737,7 +821,11 @@ void CampaignMissionSession::advancePendingInteractions() {
             (pi.eventId == 0u && pi.actionKind == MissionInteractionActionKind::moveOnly &&
              pi.hasDestination)
                 ? std::optional<cs::model::Cell>(pi.destination)
-                : findLegalStandNear(cont, a, goalCell, a.ai.flying != 0);
+                : ((!pi.targetActorName.empty() &&
+                    pi.actionKind == MissionInteractionActionKind::moveOnly &&
+                    pi.eventId != 0u)
+                       ? std::optional<cs::model::Cell>(goalCell)
+                       : findLegalStandNear(cont, a, goalCell, a.ai.flying != 0));
         if (stand) {
           pi.destination = *stand;
           pi.hasDestination = true;
@@ -832,6 +920,7 @@ bool CampaignMissionSession::applyArtefactInteractionCommand(
   pi.actorName = actor->name;
   pi.remainingTicks = 300;
   pi.arrivalRange = 10;
+  pi.createdOnTick = activeStepTick_;
 
   if (cmd.giveArtefact) {
     pi.actionKind = MissionInteractionActionKind::giveArtefact;
@@ -1135,6 +1224,7 @@ bool CampaignMissionSession::applyMoveCommand(
       pi.hasDestination = true;
       pi.arrivalRange = 10;
       pi.remainingTicks = 600;
+      pi.createdOnTick = activeStepTick_;
       for (const auto &existing : pendingInteractions_) {
         if (eqIgnoreCase(existing.actorName, actor->name) && existing.eventId != 0u &&
             existing.eventId != eventId) {
@@ -1233,6 +1323,7 @@ bool CampaignMissionSession::applyMoveCommand(
         moveTask.hasDestination = true;
         moveTask.arrivalRange = 2;
         moveTask.remainingTicks = 4000;
+        moveTask.createdOnTick = activeStepTick_;
         pendingInteractions_.push_back(std::move(moveTask));
       }
     }

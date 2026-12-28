@@ -52,6 +52,9 @@ struct NativeStrategicSourceServices {
   // bound to activeSerial, e.g., manually inserted test orders).
   std::function<std::optional<model::OwnerPreviousTask>(unsigned source)>
       injectedOrderTask;
+  // Optional Chaos.exe 0x00423a18..0x00423a5c (AIRandomness) roll against the
+  // shared OwnerBrain PRNG (0x006a29d8) at the start of a Brain 0 root search.
+  std::function<bool(unsigned owner, model::RandomState &rng)> rollWeighted;
 };
 struct NativeWizardSourceServices {
   std::function<void()> cleanup;

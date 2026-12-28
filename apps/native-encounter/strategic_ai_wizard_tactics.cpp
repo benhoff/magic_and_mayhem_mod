@@ -236,6 +236,10 @@ buildHostileEnemySpells(const cs::Continuation &c,
   return out;
 }
 
+std::uint32_t drawBrainRngCallback(void *ctx) noexcept {
+  return m::nextRandom(*static_cast<m::RandomState *>(ctx));
+}
+
 } // namespace
 
 game::Pe32BlastWaveGrid propagateNativeBlastWaveCached(
@@ -262,12 +266,16 @@ WizardTacticalContext::WizardTacticalContext(
     const cs::Continuation &cIn, const Profile &profileIn,
     const cs::NativeWizardController &vIn,
     const std::function<int(unsigned actor, unsigned spell, unsigned count)> &waitFnIn,
-    const std::function<bool(unsigned source, unsigned target)> &clearShotFnIn)
+    const std::function<bool(unsigned source, unsigned target)> &clearShotFnIn,
+    m::RandomState *brainRngIn)
     : c(cIn), profile(profileIn), v(vIn), s(*cIn.native.wizards),
       wizard(cIn.world.creatures.at(vIn.actor)), owner(wizard.ai.owner),
       waitFn(waitFnIn), clearShotFn(clearShotFnIn),
+      brainRng(brainRngIn),
       aiSlots(profileIn.aiDecisionProfile.pe32Slots),
       metricsCache(cIn.world.creatures.size()) {
+  if (brainRng)
+    standSearchBudget = 40;
   cachedSpellWait.fill(-2);
   std::vector<game::Pe32ManaInventorySlot> manaInv;
   manaInv.reserve(wizard.inventory.size());
@@ -433,6 +441,34 @@ int WizardTacticalContext::spellWaitOf(unsigned spell) const {
   return entry;
 }
 
+void WizardTacticalContext::considerBaseline(float score) {
+  if (!brainRng)
+    return;
+  const float clamped = std::clamp(score, -1.0f, 1.0f);
+  if (!weightedDecision || clamped == 1.0f || bestScore == 1.0f) {
+    if (bestScore <= clamped) {
+      if (bestScore < clamped)
+        tieCount = 0u;
+      ++tieCount;
+      if ((m::nextRandom(*brainRng) & 0x7fffffffu) % tieCount == 0u) {
+        bestScore = clamped;
+        best.reset();
+      }
+    }
+  } else {
+    const float w = clamped > -1.0f ? 1.0f : 0.0f;
+    weightSum += w;
+    if (weightSum == 0.0f ||
+        static_cast<long double>(m::nextRandom(*brainRng) & 0x7fffffffu) *
+                0x1p-31L <
+            static_cast<long double>(w) / weightSum) {
+      best.reset();
+      if (bestScore < clamped)
+        bestScore = clamped;
+    }
+  }
+}
+
 void WizardTacticalContext::consider(unsigned spell, unsigned target,
                                      m::Cell aim, float score, int summonWait,
                                      std::optional<m::Cell> customStand) {
@@ -458,6 +494,41 @@ void WizardTacticalContext::consider(unsigned spell, unsigned target,
   p.aim = aim;
   p.score = clamped;
   p.summonWait = std::max(std::max(0, summonWait), manaW < INT_MAX ? manaW : 0);
+  if (brainRng) {
+    // Exact Chaos.exe 0x004287c0..0x004288a0 (ConsiderCandidate reservoir sampling)
+    // drawing directly from the shared OwnerBrain PRNG (0x006a29d8).
+    if (!weightedDecision || clamped == 1.0f || bestScore == 1.0f) {
+      if (bestScore <= clamped) {
+        if (bestScore < clamped)
+          tieCount = 0u;
+        ++tieCount;
+        if ((m::nextRandom(*brainRng) & 0x7fffffffu) % tieCount == 0u) {
+          if (best)
+            runnerUp = best;
+          bestScore = clamped;
+          best = p;
+        }
+      } else if (!runnerUp || clamped > runnerUp->score) {
+        runnerUp = p;
+      }
+    } else {
+      const float w = clamped > -1.0f ? 1.0f : 0.0f;
+      weightSum += w;
+      if (weightSum == 0.0f ||
+          static_cast<long double>(m::nextRandom(*brainRng) & 0x7fffffffu) *
+                  0x1p-31L <
+              static_cast<long double>(w) / weightSum) {
+        if (best)
+          runnerUp = best;
+        best = p;
+        if (bestScore < clamped)
+          bestScore = clamped;
+      } else if (!runnerUp || clamped > runnerUp->score) {
+        runnerUp = p;
+      }
+    }
+    return;
+  }
   if (!best || clamped > best->score) {
     if (best)
       runnerUp = best;
@@ -614,15 +685,19 @@ ResolvedStand WizardTacticalContext::resolveSpellStand(
   // state strictly local to this call (never thread_local) so interleaved live
   // sessions and CMD1 cold-reloads remain 100% deterministic.
   game::Pe32AiStandSearchState state;
-  const std::uint32_t seed =
-      (v.actor * 2654435761u) ^ (spell * 40503u) ^ (targetSlot * 1140071481u) ^
-      std::uint32_t((wizard.ai.position.z * dims.y + wizard.ai.position.y) * dims.x +
-                    wizard.ai.position.x);
-  m::RandomState standRng = m::seedRandom(seed);
+  std::optional<m::RandomState> localStandRng;
+  if (!brainRng) {
+    const std::uint32_t seed =
+        (v.actor * 2654435761u) ^ (spell * 40503u) ^ (targetSlot * 1140071481u) ^
+        std::uint32_t((wizard.ai.position.z * dims.y + wizard.ai.position.y) * dims.x +
+                      wizard.ai.position.x);
+    localStandRng = m::seedRandom(seed);
+  }
+  m::RandomState &standRngRef = brainRng ? *brainRng : *localStandRng;
   std::int32_t sliceBudget = cappedGrant;
   const auto res = game::pe32AiAdvanceSpellCastStand(
       state, sin, sliceBudget, canCastFrom, expandNeighbors,
-      [&]() { return m::nextRandom(standRng); });
+      [&]() { return m::nextRandom(standRngRef); });
   standSearchBudget = std::max(0, standSearchBudget - res.expanded);
   if (res.expanded > 0)
     brainCostUnits += (res.expanded + 5) / 6; // Exact 0x0042efaa (~6 expansions/unit, 40/tick)
@@ -880,6 +955,10 @@ WizardTacticalContext::makeCastCommon(unsigned spellId, unsigned /*spatialDist*/
                          : 0;
   cc.castCount = 1;
   cc.spellPriorP = spellAiAdjustment(profile, spellId);
+  if (brainRng) {
+    cc.rngNext = &drawBrainRngCallback;
+    cc.rngCtx = brainRng;
+  }
   return cc;
 }
 
@@ -913,7 +992,12 @@ double WizardTacticalContext::applySpellCastCostAndPrior(
                           : 0;
   cin.castCount = 1;
   cin.spellPriorP = spellAiAdjustment(profile, spellId);
-  cin.applyJitter = false;
+  if (brainRng) {
+    cin.applyJitter = true;
+    cin.rngRaw = m::nextRandom(*brainRng);
+  } else {
+    cin.applyJitter = false;
+  }
   return game::pe32AiScoreSpellCast(cin, aiSlots);
 }
 
@@ -926,7 +1010,7 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     const cs::NativeWizardController &v,
     const std::function<int(unsigned actor, unsigned spell, unsigned count)> &waitFn,
     const std::function<bool(unsigned source, unsigned target)> &clearShotFn,
-    int *outBrainCostUnits) {
+    int *outBrainCostUnits, cs::model::RandomState *brainRng) {
   using namespace strategic_detail;
   const auto &wizard = c.world.creatures.at(v.actor);
   if (!living(wizard)) {
@@ -935,7 +1019,20 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     return std::nullopt;
   }
 
-  WizardTacticalContext ctx(c, profile, v, waitFn, clearShotFn);
+  WizardTacticalContext ctx(c, profile, v, waitFn, clearShotFn, brainRng);
+  if (ctx.brainRng) {
+    // Exact Chaos.exe 0x004239ff..0x00423a5c (AIRandomness) at Brain 1 start:
+    // roll once against 0x006a29d8 in Campaign (gameMode == 0) when an active
+    // hostile human army exists, then consider the -1.0f fallback evaluator.
+    if (!profile.navigationSeal.empty() &&
+        hasActiveHostileHumanArmy(c, ctx.owner)) {
+      const std::uint32_t rollWord = m::nextRandom(*ctx.brainRng);
+      ctx.weightedDecision = game::pe32ShouldUseRandomAiDecision(
+          rollWord, static_cast<std::uint32_t>(profile.difficulty),
+          profile.pe32DifficultyTable);
+    }
+    ctx.considerBaseline(-1.0f);
+  }
   const unsigned cureMag =
       41u < ctx.s.spells.size() ? unsigned(std::max(1, ctx.s.spells[41].magnitude)) : 100u;
 
@@ -989,7 +1086,21 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
       mri.deductionTotal = std::int32_t(st.deductionTotals.at(unsigned(ctx.owner)));
     }
     const float reserveScore = float(game::pe32AiScoreManaReserve(mri));
-    if (ctx.best) {
+    if (ctx.brainRng) {
+      const bool isEmergencySelfSave =
+          ctx.best && ctx.best->target == v.actor &&
+          (ctx.best->spell == 41u || ctx.best->spell == 55u || ctx.best->spell == 85u) &&
+          wizard.ai.health * 2u < wizard.ai.maximumHealth;
+      if (!isEmergencySelfSave) {
+        const auto prevBest = ctx.best;
+        ctx.considerBaseline(reserveScore);
+        if (!ctx.best)
+          return std::nullopt;
+        // Preserve strict mana-conservation floor when weighted selection didn't clear best.
+        if (prevBest && ctx.best->score <= reserveScore)
+          return std::nullopt;
+      }
+    } else if (ctx.best) {
       const bool isEmergencySelfSave =
           ctx.best->target == v.actor &&
           (ctx.best->spell == 41u || ctx.best->spell == 55u || ctx.best->spell == 85u) &&
@@ -1003,7 +1114,7 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     }
   }
 
-  if (ctx.best && ctx.runnerUp) {
+  if (!ctx.brainRng && ctx.best && ctx.runnerUp) {
     // Exact PE32 AIRandomness (0x00423a18..0x00423a5c): only rolls when
     // ArmyManager::HasActiveHostileArmy(owner) (0x00466980) finds an active
     // hostile human army; allied AI wizards stay 100% optimal even on

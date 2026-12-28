@@ -225,24 +225,46 @@ void pulseTotemOfLife(ZoneTickContext &ctx) {
   const auto scanBatch =
       game::pe32ComputeGuardianScanBatch(ctx.ex.hopsRemaining, lifeData1);
   ctx.ex.hopsRemaining = scanBatch.nextCursor;
-  std::vector<std::size_t> packed;
-  if (ctx.s.economy.originalRules) {
-    // Compact out dormant pre-allocated wizard placeholder slots (slots 1..W-1)
-    // so rolling scan batches match Chaos.exe's densely packed CreatureManager.
-    packed.reserve(count);
-    for (std::size_t raw = 0u; raw < count; ++raw) {
-      const auto &cr = ctx.c.world.creatures[raw];
-      if (raw > 0u && !cr.ai.active && m::isWizardKind(cr.ai.kind) &&
-          cr.ai.health == 0u && cr.ai.corpseA == 0u && cr.ai.corpseB == 0u) {
-        continue;
+  std::vector<std::pair<std::size_t, std::size_t>> scanPairs;
+  if (ctx.s.economy.originalRules && !ctx.c.native.pe32PhaseSlots.empty()) {
+    std::array<std::size_t, game::kPe32GuardianScanPoolCap> pe32ToNative;
+    pe32ToNative.fill(std::size_t(-1));
+    const std::size_t n = std::min(count, ctx.c.native.pe32PhaseSlots.size());
+    for (std::size_t raw = 0u; raw < n; ++raw) {
+      const unsigned pSlot = ctx.c.native.pe32PhaseSlots[raw];
+      if (ctx.c.world.creatures[raw].ai.active &&
+          pSlot < game::kPe32GuardianScanPoolCap) {
+        pe32ToNative[pSlot] = raw;
       }
-      packed.push_back(raw);
+    }
+    const std::size_t endIdx =
+        std::min<std::size_t>(scanBatch.endSlot, pe32ToNative.size());
+    for (std::size_t k = scanBatch.startSlot; k < endIdx; ++k) {
+      if (pe32ToNative[k] != std::size_t(-1))
+        scanPairs.emplace_back(k, pe32ToNative[k]);
+    }
+  } else {
+    std::vector<std::size_t> packed;
+    if (ctx.s.economy.originalRules) {
+      // Compact out dormant pre-allocated wizard placeholder slots (slots 1..W-1)
+      // so rolling scan batches match Chaos.exe's densely packed CreatureManager.
+      packed.reserve(count);
+      for (std::size_t raw = 0u; raw < count; ++raw) {
+        const auto &cr = ctx.c.world.creatures[raw];
+        if (raw > 0u && !cr.ai.active && m::isWizardKind(cr.ai.kind) &&
+            cr.ai.health == 0u && cr.ai.corpseA == 0u && cr.ai.corpseB == 0u) {
+          continue;
+        }
+        packed.push_back(raw);
+      }
+    }
+    const std::size_t logicalCount = ctx.s.economy.originalRules ? packed.size() : count;
+    const std::size_t scanEnd = std::min<std::size_t>(scanBatch.endSlot, logicalCount);
+    for (std::size_t bi = scanBatch.startSlot; bi < scanEnd; ++bi) {
+      scanPairs.emplace_back(bi, ctx.s.economy.originalRules ? packed[bi] : bi);
     }
   }
-  const std::size_t logicalCount = ctx.s.economy.originalRules ? packed.size() : count;
-  const std::size_t scanEnd = std::min<std::size_t>(scanBatch.endSlot, logicalCount);
-  for (std::size_t bi = scanBatch.startSlot; bi < scanEnd; ++bi) {
-    const std::size_t idx = ctx.s.economy.originalRules ? packed[bi] : bi;
+  for (const auto &[bi, idx] : scanPairs) {
     auto &a = ctx.c.world.creatures[idx];
     if (!living(a) || !isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner))
       continue;
@@ -317,27 +339,49 @@ void pulseGuardianTotem(ZoneTickContext &ctx) {
   const auto scanBatch =
       game::pe32ComputeGuardianScanBatch(ctx.ex.hopsRemaining, guardianData1);
   ctx.ex.hopsRemaining = scanBatch.nextCursor;
-  std::vector<std::size_t> packed;
-  if (ctx.s.economy.originalRules) {
-    // Compact out dormant pre-allocated wizard placeholder slots (slots 1..W-1)
-    // so rolling scan batches match Chaos.exe's densely packed CreatureManager.
-    packed.reserve(ctx.c.world.creatures.size());
-    for (std::size_t raw = 0u; raw < ctx.c.world.creatures.size(); ++raw) {
-      const auto &cr = ctx.c.world.creatures[raw];
-      if (raw > 0u && !cr.ai.active && m::isWizardKind(cr.ai.kind) &&
-          cr.ai.health == 0u && cr.ai.corpseA == 0u && cr.ai.corpseB == 0u) {
-        continue;
+  std::vector<std::size_t> scanSlots;
+  if (ctx.s.economy.originalRules && !ctx.c.native.pe32PhaseSlots.empty()) {
+    std::array<std::size_t, game::kPe32GuardianScanPoolCap> pe32ToNative;
+    pe32ToNative.fill(std::size_t(-1));
+    const std::size_t n = std::min(ctx.c.world.creatures.size(),
+                                   ctx.c.native.pe32PhaseSlots.size());
+    for (std::size_t raw = 0u; raw < n; ++raw) {
+      const unsigned pSlot = ctx.c.native.pe32PhaseSlots[raw];
+      if (ctx.c.world.creatures[raw].ai.active &&
+          pSlot < game::kPe32GuardianScanPoolCap) {
+        pe32ToNative[pSlot] = raw;
       }
-      packed.push_back(raw);
     }
+    const std::size_t endIdx =
+        std::min<std::size_t>(scanBatch.endSlot, pe32ToNative.size());
+    for (std::size_t k = scanBatch.startSlot; k < endIdx; ++k) {
+      if (pe32ToNative[k] != std::size_t(-1))
+        scanSlots.push_back(pe32ToNative[k]);
+    }
+  } else {
+    std::vector<std::size_t> packed;
+    if (ctx.s.economy.originalRules) {
+      // Compact out dormant pre-allocated wizard placeholder slots (slots 1..W-1)
+      // so rolling scan batches match Chaos.exe's densely packed CreatureManager.
+      packed.reserve(ctx.c.world.creatures.size());
+      for (std::size_t raw = 0u; raw < ctx.c.world.creatures.size(); ++raw) {
+        const auto &cr = ctx.c.world.creatures[raw];
+        if (raw > 0u && !cr.ai.active && m::isWizardKind(cr.ai.kind) &&
+            cr.ai.health == 0u && cr.ai.corpseA == 0u && cr.ai.corpseB == 0u) {
+          continue;
+        }
+        packed.push_back(raw);
+      }
+    }
+    const std::size_t logicalCount =
+        ctx.s.economy.originalRules ? packed.size() : ctx.c.world.creatures.size();
+    const std::size_t scanEnd = std::min<std::size_t>(scanBatch.endSlot, logicalCount);
+    for (std::size_t bi = scanBatch.startSlot; bi < scanEnd; ++bi)
+      scanSlots.push_back(ctx.s.economy.originalRules ? packed[bi] : bi);
   }
-  const std::size_t logicalCount =
-      ctx.s.economy.originalRules ? packed.size() : ctx.c.world.creatures.size();
-  const std::size_t scanEnd = std::min<std::size_t>(scanBatch.endSlot, logicalCount);
   m::AutonomousCreature *bestTarget = nullptr;
   int bestDist = 2000; // Exact 0x00490f20 (0x7d0)
-  for (std::size_t bi = scanBatch.startSlot; bi < scanEnd; ++bi) {
-    const std::size_t idx = ctx.s.economy.originalRules ? packed[bi] : bi;
+  for (const std::size_t idx : scanSlots) {
     auto &a = ctx.c.world.creatures[idx];
     if (!living(a) || isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner))
       continue;

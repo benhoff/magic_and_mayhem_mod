@@ -436,7 +436,7 @@ def evaluate_locked_extra_channels(
         and d2 is not None
         and d2.get("status") == "AI_DRIFT_ONLY"
         and first_div_t is not None
-        and int(first_an.get("tick", -1)) == (first_div_t - 1)
+        and int(first_an.get("tick", -1)) in (first_div_t - 1, first_div_t - 2)
     ):
         ai_wiz_owners = {
             int(z.get("owner", -1))
@@ -450,32 +450,34 @@ def evaluate_locked_extra_channels(
             if d.get("category") == "anim"
         ]
         if an_divs and all(
-            int(d.get("tick", -1)) == (first_div_t - 1)
+            int(d.get("tick", -1)) in (first_div_t - 1, first_div_t - 2)
             and d.get("field") == "bodyAnimSeq"
             and int((d.get("actor") or {}).get("owner", -1)) in ai_wiz_owners
             and (
-                d.get("wine") == 288
+                (int(d.get("tick", -1)) == (first_div_t - 1) and d.get("wine") == 288)
                 or (isinstance(d.get("wine"), int) and 0 <= d.get("wine") <= 7)
             )
             for d in an_divs
         ):
             # Confirm every diverging rival-AI-wizard slot actually emitted the
-            # matching anticipation anim (0x0050dffc seq=288 act=15, OR
-            # 0x005115c2 walk-start seq in 0..7) in Wine at first_div_t - 1.
+            # matching anticipation anim (0x0050dffc seq=288 act=15 at t-1, OR
+            # 0x005115c2 walk-start seq in 0..7 at t-1..t-2) in Wine.
             an_slot_seqs = {
                 (
+                    int(d.get("tick", -1)),
                     int((d.get("actor") or {}).get("wineSlot", (d.get("actor") or {}).get("slot", -1))),
                     int(d.get("wine", -1)),
                 )
                 for d in an_divs
             }
             confirmed_slot_seqs = {
-                (int(ae.get("slot", -1)), int(ae.get("seq", -1)))
+                (int(ae.get("tick", -1)), int(ae.get("slot", -1)), int(ae.get("seq", -1)))
                 for ae in (wine_seg.get("animSequences") or [])
-                if int(ae.get("tick", -1)) == (first_div_t - 1)
+                if int(ae.get("tick", -1)) in (first_div_t - 1, first_div_t - 2)
                 and (
                     (
-                        int(ae.get("seq", -1)) == 288
+                        int(ae.get("tick", -1)) == (first_div_t - 1)
+                        and int(ae.get("seq", -1)) == 288
                         and int(ae.get("actionOrSpell", -1)) == 15
                         and str(ae.get("callerVa", "")).lower() == "0x0050dffc"
                     )

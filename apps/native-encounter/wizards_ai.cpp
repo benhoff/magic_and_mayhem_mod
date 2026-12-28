@@ -153,8 +153,12 @@ int WizardFrame::computeFullTacticalPlanLifetime(
     }
     return 36;
   };
-  if (cs::isSummonSpell(p.spell) && p.spell != 22u)
-    return m::campaignSummonLifetime({p.spell, p.summonWait}, s.random);
+  if (cs::isSummonSpell(p.spell) && p.spell != 22u) {
+    auto &brainRng = c.native.ownerSources
+                         ? c.native.ownerSources->storage.sources.random
+                         : s.random;
+    return m::campaignSummonLifetime({p.spell, p.summonWait}, brainRng);
+  }
   if (p.spell == 22u) {
     // Exact owner_campaign_scout_raise.cpp:189 installCampaignSpyingEyeLifetime: wait + 30.
     return std::max(0, p.summonWait) + 30;
@@ -294,17 +298,6 @@ void WizardFrame::selectFullTacticalWizardPlan(cs::NativeWizardController &v,
                                                int &budget) {
   if (budget <= 0)
     return;
-  int brainCostUnits = 0;
-  auto chosen = selectFullWizardTacticalPlan(
-      c, profile, v,
-      [&](unsigned a, unsigned sp, unsigned cnt) { return wait(a, sp, cnt); },
-      [&](unsigned src, unsigned tgt) { return clearShot(src, tgt); },
-      &brainCostUnits);
-  // Exact Chaos.exe Brain 1 multi-tick notional planning budget:
-  // chaos.cfg AI_timelimit = 30 -> 15 for Brain 1 (0x0046b5e3) -> 7 planning units/tick
-  // (0x00415c40). When a wizard's Brain 1 sweep consumes >= 7 planning units, the owner
-  // brain retains the wizard on pendingRoots for 1 + brainCostUnits / 7 ticks before
-  // installing the winning task.
   const auto &selWizard = c.world.creatures.at(v.actor);
   // Exact Chaos.exe 0x0046b598 / 0x0046a4b9: Tick 1 and the first tick after
   // LoadGame ([esi+0x100b0] == 1) run with unlimited bootstrap budget (0x7fffffff),
@@ -315,6 +308,28 @@ void WizardFrame::selectFullTacticalWizardPlan(cs::NativeWizardController &v,
       c.native.ownerSources.has_value() && s.controllers.size() > 1u &&
       selWizard.ai.owner >= 0 && selWizard.ai.owner < 8 &&
       !c.world.human.at(unsigned(selWizard.ai.owner));
+  int brainCostUnits = 0;
+  m::RandomState *brainRng =
+      c.native.ownerSources ? &c.native.ownerSources->storage.sources.random
+                            : nullptr;
+  // Save RNG before planning when Brain 1 multi-tick retention might defer
+  // commit to a subsequent tick, so deferred ticks do not consume commit-tick
+  // 0x006a29d8 draws early (matching Chaos.exe where deferred tasks evaluate
+  // on the tick their budget completes).
+  const std::optional<m::RandomState> savedBrainRng =
+      (pe32Brain1Budget && brainRng != nullptr)
+          ? std::optional<m::RandomState>(*brainRng)
+          : std::nullopt;
+  auto chosen = selectFullWizardTacticalPlan(
+      c, profile, v,
+      [&](unsigned a, unsigned sp, unsigned cnt) { return wait(a, sp, cnt); },
+      [&](unsigned src, unsigned tgt) { return clearShot(src, tgt); },
+      &brainCostUnits, brainRng);
+  // Exact Chaos.exe Brain 1 multi-tick notional planning budget:
+  // chaos.cfg AI_timelimit = 30 -> 15 for Brain 1 (0x0046b5e3) -> 7 planning units/tick
+  // (0x00415c40). When a wizard's Brain 1 sweep consumes >= 7 planning units, the owner
+  // brain retains the wizard on pendingRoots for 1 + brainCostUnits / 7 ticks before
+  // installing the winning task.
   if (pe32Brain1Budget) {
     // Exact Chaos.exe 0x00415c40: Brain 1 shares a 7-unit planning budget per tick
     // across ready AI wizards (from Tick 2 onward; Tick 1 has unlimited bootstrap
@@ -332,6 +347,8 @@ void WizardFrame::selectFullTacticalWizardPlan(cs::NativeWizardController &v,
       paidSoFar = int(v.cursor) * 7;
     const int unitsPaid = paidSoFar + brain1UnitsLeft;
     if (unitsPaid < unitsNeeded && int(v.cursor) + 1 < maxRetainTicks) {
+      if (savedBrainRng && brainRng)
+        *brainRng = *savedBrainRng;
       paidSoFar = unitsPaid;
       ++v.cursor;
       brain1UnitsLeft = 0;
@@ -344,6 +361,7 @@ void WizardFrame::selectFullTacticalWizardPlan(cs::NativeWizardController &v,
     if (brain1UnitsLeft == 0)
       budget = 0;
   }
+  v.best.reset();
   --budget;
   increment(s.decisions);
   if (s.strategic.enabled)
@@ -538,8 +556,12 @@ std::optional<float> WizardFrame::evaluateLegacyWizardCandidate(
 
 int WizardFrame::computeLegacyPlanLifetime(const cs::NativeWizardPlan &p) {
   int life = 10;
-  if (s.mixed && cs::isSummonSpell(p.spell))
-    life = m::campaignSummonLifetime({p.spell, p.summonWait}, s.random);
+  if (s.mixed && cs::isSummonSpell(p.spell)) {
+    auto &brainRng = c.native.ownerSources
+                         ? c.native.ownerSources->storage.sources.random
+                         : s.random;
+    life = m::campaignSummonLifetime({p.spell, p.summonWait}, brainRng);
+  }
   if (p.spell == 73) {
     const auto &target = c.world.creatures.at(p.target);
     life = (unsigned(target.aimZ) - unsigned(target.finePosition.z) +
@@ -586,7 +608,10 @@ void WizardFrame::select(cs::NativeWizardController &v, int &budget) {
       v.best.reset();
   };
   lower.finish = [] {};
-  m::advanceOwnerTaskSelection(v.selection, budget, s.random, lower);
+  auto &brainRng = c.native.ownerSources
+                       ? c.native.ownerSources->storage.sources.random
+                       : s.random;
+  m::advanceOwnerTaskSelection(v.selection, budget, brainRng, lower);
   if (v.selection.reset) {
     increment(s.decisions);
     if (v.best) {

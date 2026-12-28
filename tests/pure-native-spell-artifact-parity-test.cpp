@@ -9834,12 +9834,17 @@ void testEvtTrapsDiplomacyPe32Parity(const std::filesystem::path &install) {
     require(cr20.ai.behavior == 2u && cr20.ai.action == 2u &&
                 cr20.destination.x == 11 && cr20.destination.y == 70,
             "0x00440b47 COMMAND DestinationType=CHARACTER must start walking on tick 20 toward +/-1 offset [11,70,4]");
-    for (int t = 21; t <= 81; ++t)
+    // Exact 0x004419e3 (TaskKind5::Update -> Map::FindNearestWalkable seeded by
+    // linear cellIdx=31290 on 80x80 Celtic_R1): snaps Cornelius [10,71,4] to
+    // [10,72,4], so octDist from [11,67,4] at tick 80 is 11 (>= 10) and EVENT_2
+    // completes at the next periodic check (tick 100), arming EVENT_3 PrePause
+    // in Phase 24 on tick 100.
+    for (int t = 21; t <= 100; ++t)
       (void)mission.step();
     require(mission.runner().isCompleted(2) &&
                 mission.runner().hasActiveCommandEventForCharacter("CmdTroll"),
-            "EVENT_2 must complete at tick 80 and EVENT_3 PrePause must arm on tick 81");
-    for (int t = 82; t <= 95; ++t) {
+            "EVENT_2 must complete by tick 100 (after 0x004f5230 snap) and arm EVENT_3 PrePause");
+    for (int t = 101; t <= 115; ++t) {
       (void)mission.step();
       require(mission.continuation().world.creatures.at(trollSlot).ai.behavior != 3u,
               "0x005234da strategyGuard must suppress autonomous beh=3 attack during EVENT_3 PrePause");

@@ -485,6 +485,20 @@ cs::NativeStrategicSourceServices buildNativeStrategicSourceServices(
     return std::nullopt;
   };
 
+  services.rollWeighted = [&c, &profile](unsigned owner,
+                                         m::RandomState &rng) -> bool {
+    // Exact Chaos.exe 0x004239ff..0x00423a5c: AIRandomness only rolls in
+    // Campaign (gameMode == 0, non-empty navigationSeal), never in Quick Battle / MP.
+    if (!c.native.wizards || !c.native.wizards->economy.originalRules ||
+        profile.navigationSeal.empty() ||
+        !hasActiveHostileHumanArmy(c, int(owner)))
+      return false;
+    const std::uint32_t word = m::nextRandom(rng);
+    return game::pe32ShouldUseRandomAiDecision(
+        word, static_cast<std::uint32_t>(profile.difficulty),
+        profile.pe32DifficultyTable);
+  };
+
   return services;
 }
 

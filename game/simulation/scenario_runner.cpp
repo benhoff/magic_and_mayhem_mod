@@ -134,8 +134,11 @@ bool ScenarioRunner::hasActiveCommandEventForCharacter(std::string_view name) co
         const auto& slot = slots_[i];
         if (!ev.valid || ev.type != assets::ScenarioEventType::command || slot.completed)
             continue;
+        // Exact Chaos.exe 0x005234da (StrategicCreatureWork): strategyGuard only
+        // suppresses while ev->state == 1 (activeCommand or PrePause). During
+        // PostPause, EventManager::FinishEvent already reset ev->state to 0.
         const bool stateActive =
-            slot.activeCommand || slot.prePauseRemaining >= 0 || slot.postPauseRemaining > 0;
+            slot.activeCommand || slot.prePauseRemaining >= 0;
         if (!stateActive)
             continue;
         if (ev.command.commandCharacter &&

@@ -560,6 +560,7 @@ void Reader::creature() {
         rec.suspension9c=persistence_detail::signedWord(c.b,preOff+128u);
         rec.modeA0=persistence_detail::word(c.b,preOff+132u);
         rec.fallStartZA4=persistence_detail::word(c.b,preOff+136u);
+        rec.isUndeadF8=persistence_detail::word(c.b,s48Off+0u);
         rec.onPoPFc=persistence_detail::word(c.b,s48Off+4u);
         rec.popNextTick100=persistence_detail::word(c.b,s48Off+8u);
         rec.flag104=persistence_detail::word(c.b,s48Off+12u);
@@ -855,6 +856,7 @@ bool encodeSavedWorldCreature(
         }
     }
     std::vector<std::uint8_t> s48(48u, 0u);
+    putI32(s48, 0u, static_cast<std::int32_t>(creature.isUndeadF8));
     putI32(s48, 4u, static_cast<std::int32_t>(creature.onPoPFc));
     putI32(s48, 8u, static_cast<std::int32_t>(creature.popNextTick100));
     putI32(s48, 12u, static_cast<std::int32_t>(creature.flag104));

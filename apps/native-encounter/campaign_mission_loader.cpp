@@ -576,6 +576,8 @@ void restoreSavedCreatureStatuses(cs::Continuation &c, unsigned chosenSlot,
   actor.ai.readiness = sc.rangedLatch164;
   actor.cooldown = sc.cooldown66c;
   actor.ai.dirty932 = sc.dirty932;
+  if (sc.isUndeadF8 != 0u)
+    actor.ai.physical = sc.isUndeadF8;
   actor.ai.gateFC =
       (sc.onPoPFc != 0u)
           ? ((c.native.wizards && c.native.wizards->economy.originalRules) ? 2u : 1u)
@@ -825,8 +827,9 @@ void restoreSavedActorsRuntimeState(
         c.native.displacementOwners[slot] = static_cast<int>(dispIt->second);
       }
     }
-    if (slot < c.maintenance.size())
-      c.maintenance[slot].recent6b0 = sc.recent6b0;
+    // Exact Chaos.exe Creature::Load (0x00528412..0x0052843b): .sav jumps
+    // directly from +0x6ac (routeRenewal) to +0x6e4, never serializing +0x6b0
+    // (recent6b0). Do not load the +0x6e4 word into maintenance.recent6b0.
     if (sc.action != 0u)
       actor.ai.action = sc.action;
     if (slot < c.execution.size()) {
@@ -3331,10 +3334,18 @@ void CampaignMissionSession::restoreSavedCreatures(
                 : 0;
       }
     }
-    // Preserve scripted InitialHealth / Lord (+50%) / King (+100%) maximumHealth
-    // overrides saved in Creature::Save (+0x8c1) instead of clamping to base species HP.
+    // Exact Chaos.exe Creature::GetMaxHealth (0x005075f0..0x005076a8):
+    // Non-wizard creatures compute max HP dynamically from species base HP and
+    // veteran rank (+0x124: 1=Lord +50%, 2=King +100%); +0x8c1 is not populated
+    // for them in Creature::Save. Apply the rank booster here so wounded
+    // Lord/King creatures loaded from .sav keep their true max HP (e.g. for
+    // Totem of Life / Heal eligibility).
+    const unsigned rankBoostedMaxHp = static_cast<unsigned>(std::max<std::int32_t>(
+        1, game::pe32ApplyCreatureRankBooster(static_cast<std::int32_t>(sp.maximumHealth),
+                                              sc.rank124,
+                                              profile_.pe32ManaSystemRules)));
     const unsigned restoredMaxHp = std::clamp(
-        std::max({sp.maximumHealth,
+        std::max({rankBoostedMaxHp,
                   sc.maxHealth > 0 ? static_cast<unsigned>(sc.maxHealth) : 0u,
                   sc.health > 0 ? static_cast<unsigned>(sc.health) : 0u}),
         1u, 100000u);

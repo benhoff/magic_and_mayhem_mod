@@ -70,6 +70,30 @@ void refreshMixedSourceStorage(Continuation &c) {
     auto &controller = sources.controllers.at(unsigned(a.ai.owner));
     const int savedController = controller;
     const unsigned savedFlag8e5 = sources.actorFlag8e5.at(slot);
+    // Exact Chaos.exe 0x004166c8..0x004166ec (Brain::RegisterCreature) +
+    // 0x005064c5/0x005064f2: when an owner with a living wizard registers a
+    // live creature after tick 0 and has < 20 active roots, Brain 0 draws a
+    // coin-flip from 0x006a29d8; non-illusion wizards also register into
+    // Brain 1 (drawing a second 0x004166ec word).
+    if (s.expandedPool && c.native.wizards &&
+        c.native.wizards->economy.originalRules && c.native.tick > 0u &&
+        savedController >= 0) {
+      unsigned ownedRoots = 0u;
+      for (unsigned id : storage.manager.nodes) {
+        if (sources.graph.at(id).parent)
+          continue;
+        auto members = model::ownerSourceMembers(sources.graph, id, 3);
+        if (!members.empty() &&
+            c.world.creatures.at(members.front()).ai.owner == a.ai.owner) {
+          ++ownedRoots;
+        }
+      }
+      if (ownedRoots < 20u) {
+        (void)model::nextRandom(sources.random);
+        if (isWizardControllerActor(c, slot) && !a.block7c)
+          (void)model::nextRandom(sources.random);
+      }
+    }
     controller = -1;
     sources.actorFlag8e5.at(slot) = 1u;
     model::updateCreatureSourceController(
@@ -85,6 +109,8 @@ void refreshMixedSourceStorage(Continuation &c) {
             : 3;
   }
   synchronizeOwnerSources(c);
+  if (s.search)
+    s.search->scratch.random = sources.random;
 }
 
 } // namespace
@@ -425,6 +451,8 @@ void maintainOwnerBrainSources(
     s.splitReplanRoot.reset();
   compactOwnerSourceStorage(c);
   synchronizeOwnerSources(c);
+  if (s.search)
+    s.search->scratch.random = storage.sources.random;
 }
 
 } // namespace owner_sources_detail

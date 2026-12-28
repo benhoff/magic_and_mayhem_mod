@@ -113,11 +113,18 @@ bool initializeOwnerSourceSearch(
       if (row.planner && row.planner->owner == current->owner &&
           row.planner->members.size() > current->members.size())
         v.inputs.splitFirst = false;
-  v.inputs.weighted = current->selection.weighted;
+  if (s.expandedPool && strategic && strategic->rollWeighted) {
+    v.inputs.weighted =
+        strategic->rollWeighted(current->owner, s.storage.sources.random);
+  } else {
+    v.inputs.weighted = current->selection.weighted;
+  }
   v.scratch = *c.native.ownerPlanner;
   v.scratch.owner = current->owner;
   v.scratch.members = v.inputs.members;
   v.scratch.actor = v.inputs.members.front();
+  v.scratch.random = s.storage.sources.random;
+  v.scratch.selection.weighted = v.inputs.weighted;
   v.scratch.grouped->perMember = true;
   s.search = std::move(v);
   return true;
@@ -286,8 +293,10 @@ void commitAutomaticSourceDecision(
     else if (winner == 4)
       members = model::ownerSourceSplitMembers(
           v.inputs, s.expandedPool ? 125u : 3u);
+    const auto savedRandom = s.storage.sources.random;
     const auto cands =
         strategic->evaluateCandidates(v.scratch.owner, members, true);
+    s.storage.sources.random = savedRandom;
     for (const auto &cand : cands) {
       if (!winningStrategic ||
           (cand.emergency && !winningStrategic->emergency) ||
@@ -407,8 +416,10 @@ void automatic(Continuation &c, const NativeCreatureProfile &profile,
   const bool done = model::advanceOwnerSourceDecision(
       v.decision, v.scratch.selection, v.inputs, budget,
       s.storage.sources.random, lower, maxMembers, continueToSplitAfterMerge);
-  if (!done)
+  if (!done) {
+    v.scratch.random = s.storage.sources.random;
     return;
+  }
   commitAutomaticSourceDecision(c, s, v, replanDetachedSource, strategic);
 }
 
@@ -489,7 +500,8 @@ void validateNativeOwnerSources(const Continuation &c, bool advancing) {
       expected = model::ownerSourceSplitMembers(v.inputs, decisionCap);
     need((v.decision.stage == 0 || v.decision.stage == 2 ||
           v.decision.stage == 4) &&
-             v.scratch.members == expected && v.scratch.random == random &&
+             v.scratch.members == expected &&
+             (s.expandedPool || v.scratch.random == random) &&
              v.scratch.selection.weighted == v.inputs.weighted,
          "automatic source proposal continuation");
     need(!v.decision.reset && v.decision.stage < 5 &&
@@ -542,13 +554,13 @@ void validateNativeOwnerSources(const Continuation &c, bool advancing) {
       if (row.planner) {
         const auto &p = *row.planner;
         population.at(p.owner) += p.members.size();
-        need(!p.selection.weighted,
+        need(s.expandedPool || !p.selection.weighted,
              "ordinary native driver uses maximum selection");
       }
     const unsigned maxFaction = s.expandedPool ? 125u : 3u;
     for (auto count : population)
       need(count <= maxFaction, "ordinary native faction member bound");
-    need(!s.search || !s.search->inputs.weighted,
+    need(s.expandedPool || !s.search || !s.search->inputs.weighted,
          "ordinary native pending weighted decision");
     need(s.retirements < s.nextSerial && s.fallbacks < s.nextSerial,
          "ordinary native task counters");
@@ -1132,6 +1144,8 @@ void updateNativeOwnerBrain(Continuation &c,
       wizard->plan(actor, wizBudget);
     }
   }
+  if (s.search)
+    s.search->scratch.random = s.storage.sources.random;
 }
 
 void enableAutomaticOwnerSources(Continuation &c) {
