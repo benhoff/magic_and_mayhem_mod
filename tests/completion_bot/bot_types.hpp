@@ -145,6 +145,11 @@ struct BotPolicy {
   bool overlordFlyKite = false;           // Reserve flight/teleport mana & kite 18+ tiles from >=5000-HP Overlord
   bool celticZombieDiscipline = false;    // Never walk solo into melee; summon Zombie(14) if empty else retreat + Food<85%
   unsigned savSurvivalManaReserve = 0u;   // Reserve mana for Cure/Ornithopter on glass-cannon ms_0.sav wizards
+  unsigned maxRechargeTicks = 0u;         // Exit slow-PoP recharge once >= maxRechargeTicks & banked floor mana
+  bool skipImmuneBossCasts = false;       // Hold direct damage casts while enemy wizard has Magic Immunity (mitigation90 > 0)
+  bool flyToRechargePoP = false;          // Cast Ornithopter(84) to fly over walls/harassers straight to recharge PoP
+  bool conserveManaUntilBoss = false;     // On 0-PoP sav maps, cap to 1 cheap bodyguard until boss killActor begins
+  unsigned overlordManaReserve = 0u;      // Strict survival mana reserve when >=5000-HP Overlord is active
 };
 
 struct RegionRunResult {
@@ -173,7 +178,7 @@ struct BotOracleOptions {
   fs::path dumpOracleScriptPath;
   bool enableSearch = true;
   std::uint64_t searchBudgetTicks = 55000u; // Deterministic tick budget across search branches
-  std::uint64_t searchBudgetMs = 180000u;   // Generous wall-clock safety cap only
+  std::uint64_t searchBudgetMs = 240000u;   // Generous wall-clock safety cap (stays below 300s harness timeout)
   bool verifyTapeReplay = false;
   std::string forceArmName;
 };

@@ -39,7 +39,7 @@ std::vector<BotPolicy> makeSearchArms(const BotPolicy &base) {
   arms.push_back(base); // Arm 0: 100% pure proven baseline
 
   if (base.era == BotEra::Fresh) {
-    // Arm 1: PoP sniper harasser clear + unlock stalled recharge (FRESH Greek_R11, Greek_R10)
+    // Arm 1: PoP sniper harasser clear + early recharge + flight to PoP (FRESH Greek_R11, Greek_R10)
     {
       BotPolicy p = base;
       p.armName = "fresh-pop-sniper-regen";
@@ -48,7 +48,11 @@ std::vector<BotPolicy> makeSearchArms(const BotPolicy &base) {
       p.enableStaticTerrainBfsFallback = true;
       p.emergencyBodyguard = true;
       p.emergencyBodyguardDist = 6;
-      p.rechargeHighPct = 65u;
+      p.rechargeLowOverride = 105u;
+      p.rechargeHighPct = 52u;
+      p.maxRechargeTicks = 1700u;
+      p.skipImmuneBossCasts = true;
+      p.flyToRechargePoP = true;
       arms.push_back(std::move(p));
     }
     // Arm 2: Open-portal & bunker switch discipline + terrain-unlock graph (FRESH Celtic_R7, Medieval_R4)
@@ -62,9 +66,11 @@ std::vector<BotPolicy> makeSearchArms(const BotPolicy &base) {
       p.ledgeSwitchControlReserve = 2u;
       p.emergencyBodyguard = true;
       p.selfCureUrgentPct = 65u;
+      p.maxRechargeTicks = 1800u;
+      p.flyToRechargePoP = true;
       arms.push_back(std::move(p));
     }
-    // Arm 3: Escort Cure reserve + PoP blocker deadlock breaker (FRESH Greek_R8, Medieval_R14, Medieval_R16)
+    // Arm 3: Escort Cure reserve + burst-ready slow-PoP exit (FRESH Greek_R8, Medieval_R14, Medieval_R16)
     {
       BotPolicy p = base;
       p.armName = "fresh-escort-cure-reserve";
@@ -73,18 +79,25 @@ std::vector<BotPolicy> makeSearchArms(const BotPolicy &base) {
       p.breakPoPBlockerDeadlock = true;
       p.popSniperClearHarasser = true;
       p.enableStaticTerrainBfsFallback = true;
+      p.rechargeHighPct = 52u;
+      p.maxRechargeTicks = 4000u;
+      p.skipImmuneBossCasts = true;
+      p.flyToRechargePoP = true;
       arms.push_back(std::move(p));
     }
-    // Arm 4: Unkillable Overlord fly/teleport kite (FRESH Greek_R7, Medieval_R16)
+    // Arm 4: Unkillable Overlord fly/teleport kite + strict mana reserve (FRESH Greek_R7, Medieval_R16)
     {
       BotPolicy p = base;
       p.armName = "fresh-overlord-fly-kite";
       p.overlordFlyKite = true;
+      p.overlordManaReserve = 140u;
       p.escortCureManaReserve = 45u;
       p.kiteBehindSummons = true;
       p.kiteStandOffDist = 6;
       p.preferFarthestSafePoP = true;
       p.selfCureUrgentPct = 68u;
+      p.flyToRechargePoP = true;
+      p.maxRechargeTicks = 1500u;
       arms.push_back(std::move(p));
     }
     // Arm 5: Alternate PoP + cliff-safe + harasser clear (FRESH Greek_R10, Greek_R12, Medieval_R4)
@@ -98,6 +111,11 @@ std::vector<BotPolicy> makeSearchArms(const BotPolicy &base) {
       p.emergencyBodyguard = true;
       p.enableTerrainUnlockGraph = true;
       p.enableStaticTerrainBfsFallback = true;
+      p.rechargeLowOverride = 95u;
+      p.rechargeHighPct = 50u;
+      p.maxRechargeTicks = 1600u;
+      p.skipImmuneBossCasts = true;
+      p.flyToRechargePoP = true;
       arms.push_back(std::move(p));
     }
     // Arm 6: Farthest safe PoP + aggressive tempo + terrain unlock (FRESH Medieval_R4, R16, Greek_R10/R12)
@@ -111,6 +129,11 @@ std::vector<BotPolicy> makeSearchArms(const BotPolicy &base) {
       p.breakPoPBlockerDeadlock = true;
       p.enableTerrainUnlockGraph = true;
       p.enableStaticTerrainBfsFallback = true;
+      p.rechargeLowOverride = 100u;
+      p.rechargeHighPct = 48u;
+      p.maxRechargeTicks = 1500u;
+      p.skipImmuneBossCasts = true;
+      p.flyToRechargePoP = true;
       arms.push_back(std::move(p));
     }
     return arms;
@@ -233,8 +256,9 @@ std::vector<BotPolicy> makeSearchArms(const BotPolicy &base) {
       p.disableCommanderSiege = true;
       p.aggressiveSiegePush = true;
       p.kiteBehindSummons = true;
-      p.kiteStandOffDist = 6;
+      p.kiteStandOffDist = 5;
       p.proactivePoPHarasserClear = true;
+      p.conserveManaUntilBoss = true;
       p.rechargeLowOverride = 30u;
       p.rechargeHighPct = 78u;
       arms.push_back(std::move(p));
@@ -279,6 +303,8 @@ std::vector<BotPolicy> makeSearchArms(const BotPolicy &base) {
     p.popPreferenceRank = 1u;
     p.extraCliffPenalty = 400;
     p.ledgeSwitchControlReserve = 2u;
+    p.flyToRechargePoP = true;
+    p.maxRechargeTicks = 2400u;
     arms.push_back(std::move(p));
   }
   {
@@ -287,6 +313,7 @@ std::vector<BotPolicy> makeSearchArms(const BotPolicy &base) {
     p.extraCliffPenalty = 500;
     p.kiteBehindSummons = true;
     p.kiteStandOffDist = 7;
+    p.flyToRechargePoP = true;
     arms.push_back(std::move(p));
   }
   {
@@ -300,10 +327,13 @@ std::vector<BotPolicy> makeSearchArms(const BotPolicy &base) {
   {
     auto p = makeMedCore("sav-med-fly-meteor-push");
     p.aggressiveSiegePush = true;
-    p.proactivePoPHarasserClear = true;
+    p.preferFarthestSafePoP = true;
     p.popSniperClearHarasser = true;
-    p.rechargeLowOverride = 55u;
-    p.rechargeHighPct = 70u;
+    p.savSurvivalManaReserve = 75u;
+    p.rechargeLowOverride = 75u;
+    p.rechargeHighPct = 65u;
+    p.flyToRechargePoP = true;
+    p.maxRechargeTicks = 2400u;
     arms.push_back(std::move(p));
   }
   return arms;
