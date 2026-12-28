@@ -88,11 +88,15 @@ struct SavedWorldCreatureSchedulerPatch {
 };
 
 // Optional live-world patch specification applied on top of `world.raw`
-// (world tick, map cells, shroud grid, events, creatures, effects, world objects).
+// (world tick, map cells, shroud grid, diplomacy state slots, Magic Mist columns,
+// events, creatures, effects, world objects).
 struct SavedWorldLivePatch {
     std::optional<std::uint32_t> worldTick;
     const std::vector<SavedWorldMapCell>* mapCells = nullptr;
     const std::vector<std::int8_t>* mapShroudGrid = nullptr;
+    const std::vector<SavedWorldStateSlot>* stateSlots = nullptr;
+    const std::vector<SavedWorldMagicMistColumn>* magicMistColumns = nullptr;
+    std::optional<std::uint32_t> magicMistPhase;
     const std::vector<SavedWorldEvent>* events = nullptr;
     const std::vector<SavedWorldCreature>* creatures = nullptr;
     const std::vector<SavedWorldEffect>* effects = nullptr;

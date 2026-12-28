@@ -812,10 +812,23 @@ int main(int argc, char** argv) try {
         modEvents[1].postPause = 0;
         modEvents[1].artefactTriggerCount = 3;
         modEvents[2].postPause = 123;
+        auto modStateSlots = w.stateSlots;
+        if (!modStateSlots.empty()) {
+            modStateSlots[0].friendly[1] = 1u;
+            modStateSlots[0].canView[1] = 1u;
+            modStateSlots[0].allianceLocked[1] = 1u;
+        }
+        std::vector<SavedWorldMagicMistColumn> modMist{
+            SavedWorldMagicMistColumn{0u, 1u, 1, 3, 222u},
+        };
         SavedWorldLivePatch livePatch{};
         livePatch.worldTick = 1234u;
         if (!modShroud.empty())
             livePatch.mapShroudGrid = &modShroud;
+        if (!modStateSlots.empty())
+            livePatch.stateSlots = &modStateSlots;
+        livePatch.magicMistColumns = &modMist;
+        livePatch.magicMistPhase = 29u;
         livePatch.events = &modEvents;
         livePatch.effects = &modEffects;
         livePatch.worldObjects = &modObjects;
@@ -830,6 +843,14 @@ int main(int argc, char** argv) try {
         check(rw.schedulerCursor == 2u && rw.schedulerPhase20 == 7u &&
               rw.schedulerVisPhase == 11u && rw.schedulerPhase90 == 19u);
         check(rw.mapShroudGrid == modShroud);
+        if (!modStateSlots.empty()) {
+            check(!rw.stateSlots.empty() && rw.stateSlots[0].friendly[1] == 1u &&
+                  rw.stateSlots[0].canView[1] == 1u && rw.stateSlots[0].allianceLocked[1] == 1u);
+        }
+        check(rw.magicMistPhase == 29u && rw.magicMistColumns.size() == 1u &&
+              rw.magicMistColumns[0].x == 0u && rw.magicMistColumns[0].y == 1u &&
+              rw.magicMistColumns[0].zMin == 1 && rw.magicMistColumns[0].zMax == 3 &&
+              rw.magicMistColumns[0].life == 222u);
         check(rw.events.size() == 3u &&
               rw.events[1].state == 2u && rw.events[1].remainingActions == 0 &&
               rw.events[1].prePause == 0 && rw.events[1].artefactTriggerCount == 3 &&

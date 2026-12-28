@@ -188,6 +188,8 @@ int main(int argc, char **argv) {
   bool exportObjects = true;
   bool exportEvents = true;
   bool exportShroud = true;
+  bool exportDiplomacy = true;
+  bool exportMist = true;
 
   for (int i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
@@ -229,6 +231,10 @@ int main(int argc, char **argv) {
       exportEvents = false;
     } else if (arg == "--no-export-shroud") {
       exportShroud = false;
+    } else if (arg == "--no-export-diplomacy") {
+      exportDiplomacy = false;
+    } else if (arg == "--no-export-mist") {
+      exportMist = false;
     } else {
       std::cerr << "Unknown argument: " << arg << "\n";
       return 2;
@@ -736,7 +742,12 @@ int main(int argc, char **argv) {
       sc.suspensionDdf = mt.suspension;
       sc.earthbind110 = mt.flight110;
       sc.pestilence114 = (mt.status114 > 0u) ? 1u : 0u;
-      sc.upkeepDeadline118 = mt.status118;
+      // Exact Chaos.exe Creature::Load (0x00527c61 -> ApplyPestilence 0x00515f70):
+      // loading any Pestilence-infected creature resets +0x118 to g_gameTick + 50.
+      sc.upkeepDeadline118 =
+          (mt.status114 > 0u)
+              ? (c.native.tick + game::simulation::kPe32PestilenceTickInterval)
+              : mt.status118;
       sc.popNextTick100 = mt.upkeepDeadline;
       sc.block71d = static_cast<std::uint8_t>(mt.block71d & 0xffu);
       sc.status744 = mt.status744;
@@ -804,6 +815,33 @@ int main(int argc, char **argv) {
         sc.engaged664 = 0u;
         sc.incoming668 = 0u;
       }
+      // Clear stale template movement/routing/displacement/targeting leftovers so
+      // Chaos.exe does not resume an outdated destination or provoker on tick+1.
+      sc.chosenDestX650 = sc.tileX;
+      sc.chosenDestY654 = sc.tileY;
+      sc.chosenDestZ658 = sc.tileZ;
+      sc.targetMovingAttacker680 = 0u;
+      sc.targetMovingAttacker6a4 = 0u;
+      sc.routeMode698 = 0u;
+      sc.marker6a0 = 0u;
+      sc.routeRenewal6ac = 0u;
+      sc.recent6b0 = 0u;
+      sc.recent80d = 0u;
+      sc.displacementOwner6ec = -1;
+      sc.displacementPause6f0 = 0u;
+      sc.displacementActive6f4 = 0u;
+      sc.displacementDestX6f8 = 0;
+      sc.displacementDestY6fc = 0;
+      sc.displacementDestZ700 = 0;
+      sc.specialRate73c = 0u;
+      sc.regionDestX = 0;
+      sc.regionDestY = 0;
+      sc.regionDestZ = 0;
+      sc.regionDe7 = -1;
+      sc.hasHome = true;
+      sc.homeX = a.ai.home.x;
+      sc.homeY = a.ai.home.y;
+      sc.homeZ = a.ai.home.z;
       sc.motion618 = 0u;
       sc.motionActiveB77 = 0u;
       sc.motionResidualX = 0;
@@ -1267,12 +1305,129 @@ int main(int argc, char **argv) {
     }
   }
 
+  // Export live diplomacy state slots (eight-state-slots: friendly, canView, allianceLocked).
+  std::vector<assets::SavedWorldStateSlot> exportedStateSlots;
+  std::size_t modifiedDiplomacyCount = 0u;
+  if (exportDiplomacy && !savedWorld.stateSlots.empty()) {
+    exportedStateSlots = savedWorld.stateSlots;
+    std::array<int, 8> peToNativeOwner{};
+    peToNativeOwner.fill(-1);
+    for (int nat = 0; nat < 8; ++nat) {
+      const int pe = mission.pe32OwnerForNativeOwner(nat);
+      if (pe >= 0 && pe < 8 && peToNativeOwner[static_cast<std::size_t>(pe)] < 0)
+        peToNativeOwner[static_cast<std::size_t>(pe)] = nat;
+    }
+    const auto &dip = afterRunnerSnap.diplomacy;
+    auto findDipIdx = [&](const std::string &name) -> int {
+      const std::string low = asciiLowerStr(name);
+      for (std::size_t i = 0u; i < dip.armyNames.size(); ++i) {
+        if (asciiLowerStr(dip.armyNames[i]) == low)
+          return static_cast<int>(i);
+      }
+      return -1;
+    };
+    std::array<int, 8> peToDipIdx{};
+    peToDipIdx.fill(-1);
+    for (const auto &ss : exportedStateSlots) {
+      if (ss.slot < 8u && !ss.name.empty())
+        peToDipIdx[ss.slot] = findDipIdx(ss.name);
+    }
+    for (auto &ss : exportedStateSlots) {
+      if (!ss.hasDiplomacy || ss.slot >= 8u)
+        continue;
+      const int natA = peToNativeOwner[ss.slot];
+      const int dipA = peToDipIdx[ss.slot];
+      for (std::size_t peB = 0u; peB < 8u; ++peB) {
+        const int natB = peToNativeOwner[peB];
+        if (natA >= 0 && natB >= 0) {
+          const std::uint8_t newFriendly =
+              c.world.relation[static_cast<std::size_t>(natA)][static_cast<std::size_t>(natB)] != 0
+                  ? 1u
+                  : 0u;
+          if (ss.friendly[peB] != newFriendly) {
+            ss.friendly[peB] = newFriendly;
+            ++modifiedDiplomacyCount;
+          }
+          if (c.native.ownerVisibility) {
+            const std::uint8_t newView =
+                c.native.ownerVisibility->sharing[static_cast<std::size_t>(natA)]
+                                                 [static_cast<std::size_t>(natB)] != 0
+                    ? 1u
+                    : 0u;
+            if (ss.canView[peB] != newView) {
+              ss.canView[peB] = newView;
+              ++modifiedDiplomacyCount;
+            }
+          }
+        }
+        const int dipB = peToDipIdx[peB];
+        if (dipA >= 0 && dipB >= 0 &&
+            static_cast<std::size_t>(dipA) < dip.allianceLockMatrix.size() &&
+            static_cast<std::size_t>(dipB) <
+                dip.allianceLockMatrix[static_cast<std::size_t>(dipA)].size()) {
+          const std::uint8_t newLock =
+              dip.allianceLockMatrix[static_cast<std::size_t>(dipA)]
+                                    [static_cast<std::size_t>(dipB)] != 0u
+                  ? 1u
+                  : 0u;
+          if (ss.allianceLocked[peB] != newLock) {
+            ss.allianceLocked[peB] = newLock;
+            ++modifiedDiplomacyCount;
+          }
+        }
+      }
+    }
+  }
+
+  // Export live Magic Mist columns (optional-records-6, SPELL_77).
+  std::vector<assets::SavedWorldMagicMistColumn> exportedMistColumns;
+  bool shouldPatchMist = false;
+  if (exportMist && savedWorld.mapWidth > 0u && savedWorld.mapHeight > 0u && c.native.wizards) {
+    const bool hadMistBlock = std::any_of(
+        savedWorld.blocks.begin(), savedWorld.blocks.end(),
+        [](const auto &blk) { return blk.name == "optional-records-6"; });
+    if (hadMistBlock) {
+      for (std::size_t ei = 0u; ei < c.native.wizards->effects.size(); ++ei) {
+        const auto &ef = c.native.wizards->effects[ei];
+        if (!ef.active || ef.spell != 77u || !ef.extended)
+          continue;
+        const auto &ex = *ef.extended;
+        const std::uint64_t mistKey =
+            (static_cast<std::uint64_t>(ei) << 32u) | static_cast<std::uint64_t>(ef.generation);
+        const auto mit = c.native.wizards->magicMistColumns.find(mistKey);
+        if (mit == c.native.wizards->magicMistColumns.end())
+          continue;
+        const std::uint16_t life =
+            static_cast<std::uint16_t>(std::clamp<unsigned>(ex.remainingTicks, 1u, 65535u));
+        for (const auto &[colKey, zRange] : mit->second) {
+          const std::uint32_t cx = colKey & 0xffffu;
+          const std::uint32_t cy = (colKey >> 16u) & 0xffffu;
+          if (cx >= savedWorld.mapWidth || cy >= savedWorld.mapHeight)
+            continue;
+          assets::SavedWorldMagicMistColumn col{};
+          col.x = cx;
+          col.y = cy;
+          col.zMin = static_cast<std::int8_t>(std::clamp(zRange.first, -128, 127));
+          col.zMax = static_cast<std::int8_t>(std::clamp(zRange.second, -128, 127));
+          col.life = life;
+          exportedMistColumns.push_back(col);
+        }
+      }
+      if (!exportedMistColumns.empty() || !savedWorld.magicMistColumns.empty())
+        shouldPatchMist = true;
+    }
+  }
+
   assets::SavedWorldLivePatch patch{};
   patch.worldTick = c.native.tick;
   if (!exportedCells.empty())
     patch.mapCells = &exportedCells;
   if (!exportedShroud.empty())
     patch.mapShroudGrid = &exportedShroud;
+  if (modifiedDiplomacyCount > 0u)
+    patch.stateSlots = &exportedStateSlots;
+  if (shouldPatchMist)
+    patch.magicMistColumns = &exportedMistColumns;
   if (!exportedEvents.empty())
     patch.events = &exportedEvents;
   patch.creatures = &exportedCreatures;
@@ -1348,6 +1503,8 @@ int main(int argc, char **argv) {
             << ", \"postLoadShroudHash\": \"" << postLoadShroudHashBuf << "\""
             << ", \"postLoadShroudExplored\": " << postLoadShroudExplored
             << ", \"modifiedShroudCellsCount\": " << modifiedShroudCellsCount
+            << ", \"modifiedDiplomacyCount\": " << modifiedDiplomacyCount
+            << ", \"exportedMistColumnsCount\": " << exportedMistColumns.size()
             << ", \"exportedEventsCount\": " << exportedEvents.size()
             << ", \"modifiedEventsCount\": " << modifiedEventsCount
             << ", \"activeFlags\": [";

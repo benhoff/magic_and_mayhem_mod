@@ -119,6 +119,7 @@ DEFAULT_LIVE_CASES: list[dict[str, Any]] = [
         "expect_inventory_check": False,
         "expect_summon_check": False,
         "expect_effect_check": False,
+        "min_player_lock_ticks": 12,
     },
     {
         "name": "live_combat_inventory",
@@ -148,6 +149,8 @@ DEFAULT_LIVE_CASES: list[dict[str, Any]] = [
         "expect_inventory_check": True,
         "expect_summon_check": False,
         "expect_effect_check": False,
+        "expect_shroud_check": True,
+        "min_player_lock_ticks": 20,
     },
     {
         "name": "live_combat_effects_summons",
@@ -175,6 +178,45 @@ DEFAULT_LIVE_CASES: list[dict[str, Any]] = [
         "expect_inventory_check": False,
         "expect_summon_check": True,
         "expect_effect_check": True,
+        "expect_shroud_check": True,
+        "min_player_lock_ticks": 12,
+    },
+    {
+        "name": "live_medieval12_combat_exact",
+        "realm": "Medieval",
+        "region": 12,
+        "difficulty": 1,
+        "sav": "working/sim-sweep-37/overnight-all37/Medieval_R12/saves/ms_10.sav",
+        "pre_ticks": 80,
+        "post_ticks": 40,
+        "seed": 42105,
+        "pre_commands": [
+            # Zero-rival-wizard real Medieval_R12 combat anchor: tests buffs (Iron Skin + Haste),
+            # inventory items, newly summoned Redcap (10), Guardian Totem (69), Gooey Blob (33),
+            # Magic Mist (77 -> 35 live columns), EVTs, and 15k+ newly explored FOW shroud cells
+            # with full 40/40 EXACT forward Wine-vs-Native lockstep!
+            "stop {t+1} 0",
+            "give_item {t+2} 0 0",
+            "give_item {t+3} 0 1",
+            "cast {t+4} 74 0 0 -1 -1 -1 -1 -1 -1",
+            "cast {t+12} 82 0 0 -1 -1 -1 -1 -1 -1",
+            "cast {t+20} 10 0 -1 60 83 6 61 83 6",
+            "cast {t+31} 69 0 -1 -1 -1 -1 -1 1 1",
+            "cast {t+43} 33 0 -1 -1 -1 -1 -1 -1 1",
+            "cast {t+55} 77 0 -1 -1 -1 -1 -1 0 -1",
+        ],
+        "post_commands": [
+            "use_item {e+4} 0 1",
+            "cast {e+12} 41 0 0 -1 -1 -1 -1 -1 -1",
+        ],
+        "expect_nonzero_statuses": ("ironSkin", "haste"),
+        "expect_inventory_check": True,
+        "expect_summon_check": True,
+        "expect_effect_check": True,
+        "expect_shroud_check": True,
+        "expect_evt_check": True,
+        "expect_mist_check": True,
+        "require_exact_lockstep": True,
     },
     {
         "name": "live_evt_fow_shroud",
@@ -195,6 +237,7 @@ DEFAULT_LIVE_CASES: list[dict[str, Any]] = [
         "expect_effect_check": False,
         "expect_shroud_check": True,
         "expect_evt_check": True,
+        "require_exact_lockstep": True,
     },
     {
         "name": "live_baseline_march",
@@ -215,6 +258,7 @@ DEFAULT_LIVE_CASES: list[dict[str, Any]] = [
         "expect_effect_check": False,
         "expect_shroud_check": True,
         "expect_evt_check": False,
+        "min_player_lock_ticks": 35,
     },
 ]
 
@@ -720,6 +764,7 @@ def verify_wine_loaded_native_export(
     expect_effect_check: bool = False,
     expect_shroud_check: bool = False,
     expect_evt_check: bool = False,
+    expect_mist_check: bool = False,
 ) -> dict[str, Any]:
     """Verify live Wine Chaos.exe loaded Native's exported creatures, statuses, inventories,
     newly summoned units, live effects, FOW shroud grid, and EVT script states at `export_tick`."""
@@ -781,7 +826,9 @@ def verify_wine_loaded_native_export(
             wv = int(wst.get(wkey, wc.get(wkey, 0)))
             if wv > 0:
                 observed_nonzero_statuses.add(wkey)
-            if nv != wv:
+            # MnmOracle.dll packs status timers in u16 (saturating permanent scripted >65535 timers).
+            nv_wire = min(nv, 65535) if nv > 0 else nv
+            if nv_wire != wv:
                 failures.append(f"slot {slot} status {wkey} W={wv} N={nv}")
         if bool(nc.get("pestilence", 0)) != bool(wst.get("pestilence", False)):
             failures.append(f"slot {slot} status pestilence W={wst.get('pestilence')} N={nc.get('pestilence')}")
@@ -885,6 +932,10 @@ def verify_wine_loaded_native_export(
                     f"(prevState={tev.get('prevState')} -> state={tev.get('state')})"
                 )
 
+    exported_mist_columns = int(exp_meta.get("exportedMistColumnsCount", 0))
+    if expect_mist_check and exported_mist_columns <= 0:
+        failures.append(f"Expected exportedMistColumnsCount > 0 when expect_mist_check=True, got {exported_mist_columns}")
+
     return {
         "passed": len(failures) == 0,
         "failures": failures,
@@ -897,6 +948,69 @@ def verify_wine_loaded_native_export(
         "modifiedShroudCellsCount": modified_shroud_cells,
         "modifiedEventsCount": modified_events_count,
         "completedEventIds": completed_event_ids,
+        "exportedMistColumnsCount": exported_mist_columns,
+    }
+
+
+def verify_player_forward_lockstep(
+    wine_run: dict[str, Any],
+    native_trace: dict[str, Any],
+    *,
+    export_tick: int,
+    check_ticks: int,
+) -> dict[str, Any]:
+    """Verify player wizard (slot 0) state, FOW shroud hash, and carried inventory stay
+    strictly locked between Wine and Native across `[export_tick, export_tick + check_ticks)`,
+    even on rival-AI mid-battle maps where OwnerBrain drifts on enemy armies."""
+    w_snaps = {int(s["tick"]): s for s in (wine_run.get("simSnapshots") or [])}
+    n_snaps = {int(s["tick"]): s for s in (native_trace.get("simSnapshots") or [])}
+    w_fow = {int(f["tick"]): f for f in (wine_run.get("fowHashes") or [])}
+    n_fow = {int(f["tick"]): f for f in (native_trace.get("fowHashes") or [])}
+
+    locked = 0
+    first_diff: dict[str, Any] | None = None
+    for t in range(export_tick, export_tick + max(0, check_ticks)):
+        ws = w_snaps.get(t)
+        ns = n_snaps.get(t)
+        if ws is None or ns is None:
+            first_diff = {"tick": t, "field": "snapshot_missing"}
+            break
+        wc0 = next((c for c in (ws.get("creatures") or []) if int(c.get("slot", -1)) == 0), None)
+        nc0 = next((c for c in (ns.get("creatures") or []) if int(c.get("slot", -1)) == 0), None)
+        if wc0 is None or nc0 is None:
+            first_diff = {"tick": t, "field": "player_slot0_missing"}
+            break
+        for k in ("hp", "manaFp8", "cell", "fine", "statusMask"):
+            if wc0.get(k) != nc0.get(k):
+                first_diff = {"tick": t, "field": f"player.{k}", "wine": wc0.get(k), "native": nc0.get(k)}
+                break
+        if first_diff is not None:
+            break
+        wf = w_fow.get(t)
+        nf = n_fow.get(t)
+        if wf and nf:
+            w_sh = str(wf.get("shroudHash", "")).lower()
+            n_sh = str(nf.get("shroudHash", "")).lower()
+            if w_sh != n_sh or int(wf.get("shroudExplored", -1)) != int(nf.get("shroudExplored", -1)):
+                first_diff = {
+                    "tick": t,
+                    "field": "fow.shroud",
+                    "wine": (w_sh, wf.get("shroudExplored")),
+                    "native": (n_sh, nf.get("shroudExplored")),
+                }
+                break
+        if t > export_tick:
+            w_inv = extract_wine_inventory_at_tick(wine_run, t)
+            n_inv = extract_wine_inventory_at_tick(native_trace, t)
+            if (w_inv or n_inv) and w_inv != n_inv:
+                first_diff = {"tick": t, "field": "player.inventory", "wine": w_inv, "native": n_inv}
+                break
+        locked += 1
+    return {
+        "passed": first_diff is None and locked >= check_ticks,
+        "lockedTicks": locked,
+        "checkedTicks": check_ticks,
+        "firstDiff": first_diff,
     }
 
 
@@ -1003,6 +1117,7 @@ def run_live_native_export_case(
         difficulty=difficulty,
         seed=post_seed,
         ticks=stop_tick,
+        command_delay_ticks=2,
         command_script=cmd_script,
         sav_path=exported_sav,
         sav_base_tick=export_tick,
@@ -1018,6 +1133,7 @@ def run_live_native_export_case(
         expect_effect_check=bool(case.get("expect_effect_check", False)),
         expect_shroud_check=bool(case.get("expect_shroud_check", False)),
         expect_evt_check=bool(case.get("expect_evt_check", False)),
+        expect_mist_check=bool(case.get("expect_mist_check", False)),
     )
 
     wine_ticks_run = len(wine_run.get("simSnapshots") or [])
@@ -1045,8 +1161,17 @@ def run_live_native_export_case(
         and ticks_compared >= post_ticks
         and (first_div is None or int(first_div.get("tick", export_tick)) > export_tick)
     )
+    require_exact = bool(case.get("require_exact_lockstep", False))
+    exact_lockstep_ok = (not require_exact) or (first_div is None and locked_ticks >= post_ticks)
+    min_player_lock = int(case.get("min_player_lock_ticks", 0))
+    player_lock_check: dict[str, Any] | None = None
+    if min_player_lock > 0:
+        player_lock_check = verify_player_forward_lockstep(
+            wine_run, native_trace, export_tick=export_tick, check_ticks=min_player_lock,
+        )
+    player_lock_ok = True if player_lock_check is None else bool(player_lock_check["passed"])
     elapsed = round(time.monotonic() - t0, 2)
-    passed = bool(load_check["passed"]) and sav_load_exact
+    passed = bool(load_check["passed"]) and sav_load_exact and exact_lockstep_ok and player_lock_ok
     return {
         "name": name,
         "status": "PASS" if passed else "FAIL",
@@ -1059,9 +1184,12 @@ def run_live_native_export_case(
         "modifiedCellsCount": int(exp_meta.get("modifiedCellsCount", 0)),
         "modifiedShroudCellsCount": int(exp_meta.get("modifiedShroudCellsCount", 0)),
         "modifiedEventsCount": int(exp_meta.get("modifiedEventsCount", 0)),
+        "exportedMistColumnsCount": int(exp_meta.get("exportedMistColumnsCount", 0)),
         "loadCheck": load_check,
+        "playerLockCheck": player_lock_check,
         "wineTicksRun": wine_ticks_run,
         "savLoadExact": sav_load_exact,
+        "exactLockstepOk": exact_lockstep_ok,
         "lockedTicks": locked_ticks,
         "checkedTicks": ticks_compared,
         "firstDivergence": first_div,
@@ -1138,12 +1266,15 @@ def main() -> int:
             )
             results.append(r)
             lc = r.get("loadCheck") or {}
+            plc = r.get("playerLockCheck")
+            pl_str = f"pLock={plc['lockedTicks']}/{plc['checkedTicks']}" if plc else "pLock=-"
             print(
                 f"[{r['status']:4s}] {r['name']:28s} "
                 f"loadOk={lc.get('passed')} savLoadExact={r.get('savLoadExact')} "
-                f"lock={r.get('lockedTicks', 0):2d}/{r.get('checkedTicks', 0):2d} "
+                f"lock={r.get('lockedTicks', 0):2d}/{r.get('checkedTicks', 0):2d} {pl_str} "
                 f"statuses={lc.get('observedNonzeroStatuses', [])} "
                 f"effs={len(lc.get('exportedCombatEffects', []))} "
+                f"mist={r.get('exportedMistColumnsCount', 0)} "
                 f"summons={len(lc.get('summonedSlotsVerified', []))} "
                 f"shroudMod={r.get('modifiedShroudCellsCount', 0)} "
                 f"evtMod={r.get('modifiedEventsCount', 0)} "
@@ -1152,6 +1283,8 @@ def main() -> int:
             )
             if not lc.get("passed", True):
                 print(f"       loadFailures={lc.get('failures')}", flush=True)
+            if plc and not plc.get("passed", True):
+                print(f"       playerLockFirstDiff={plc.get('firstDiff')}", flush=True)
 
     summary = {
         "passed": sum(1 for r in results if r["status"] == "PASS"),

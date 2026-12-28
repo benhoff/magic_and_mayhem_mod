@@ -2252,7 +2252,10 @@ void restoreSavedActiveEffects(
       ex.appliedCount = 1u;
       ex.hopsRemaining = game::kPe32GooeyBlob2x2SiblingCount;
       ex.pulseInterval = (sm && sm->data1 > 0) ? static_cast<unsigned>(sm->data1) : 18u;
-      ex.pulseCounter = (se.aux1d6 > 0 && se.aux1d6 <= static_cast<std::int32_t>(ex.pulseInterval))
+      // Exact Chaos.exe 0x00497d79: `mov eax,[esi+0x1d6]; test eax,eax; lea edx,[eax-1];
+      // mov [esi+0x1d6],edx; jg skip; call 0x48b0f0`. Thus aux1d6 == 0 spreads on the
+      // very next tick (pulseCounter == 0), NOT pulseInterval!
+      ex.pulseCounter = (se.aux1d6 >= 0 && se.aux1d6 <= static_cast<std::int32_t>(ex.pulseInterval))
                             ? static_cast<unsigned>(se.aux1d6)
                             : ex.pulseInterval;
       ef.placement.parameters[4] =
@@ -4027,19 +4030,17 @@ std::set<std::uint32_t> CampaignMissionSession::restoreSavedEventsAndDiplomacy(
               snap.slots[i].actionsExecuted = std::max(snap.slots[i].actionsExecuted, 1u);
             }
           } else if (ev.type == assets::ScenarioEventType::dialogue) {
-            if (limit > 0 && se.remainingActions == 0) {
-              snap.slots[i].completed = true;
+            // Exact Chaos.exe EventManager::Update (0x00564b47): any DIALOGUE event saved
+            // in state == 1 with prePause == 0 and postPause == 0 (whether remainingActions == 0
+            // like Medieval_R12 EVENT_56 or > 0 like Celtic_R9 EVENT_4) remains ACTIVE
+            // (state == 1): it never re-fires and does NOT satisfy Complete1..5 on downstream
+            // chained dialogues until dismissed.
+            snap.slots[i].activeDialogue = true;
+            if (limit > 0 && se.remainingActions >= 0 && se.remainingActions <= limit) {
+              snap.slots[i].actionsExecuted =
+                  static_cast<std::uint32_t>(limit - se.remainingActions);
+            } else if (limit > 0 && se.remainingActions == 0) {
               snap.slots[i].actionsExecuted = static_cast<std::uint32_t>(limit);
-            } else {
-              // Exact Chaos.exe EventManager::Update (0x00564b47): a DIALOGUE event saved
-              // in state == 1 with prePause == 0, postPause == 0, and remainingActions != 0
-              // (e.g. Celtic_R9 EVENT_4 whose SpeechBox was superseded before close) remains
-              // ACTIVE (state == 1) and never re-fires or auto-completes on tick base+1.
-              snap.slots[i].activeDialogue = true;
-              if (limit > 0 && se.remainingActions >= 0 && se.remainingActions <= limit) {
-                snap.slots[i].actionsExecuted =
-                    static_cast<std::uint32_t>(limit - se.remainingActions);
-              }
             }
           } else if (limit > 0 && se.remainingActions >= 0 && se.remainingActions <= limit) {
             snap.slots[i].actionsExecuted =

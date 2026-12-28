@@ -212,6 +212,46 @@ def test_verify_wine_loaded_native_export() -> None:
     )
     assert not fail_ev["passed"] and any("Completed EVT 1 spuriously re-fired" in f for f in fail_ev["failures"]), fail_ev
 
+    # Magic Mist check requires exportedMistColumnsCount > 0
+    fail_mist = rt.verify_wine_loaded_native_export(
+        exp_evt_shroud, wine_evt_shroud, export_tick=48, expect_mist_check=True,
+    )
+    assert not fail_mist["passed"] and any("exportedMistColumnsCount" in f for f in fail_mist["failures"]), fail_mist
+    exp_evt_shroud["exportedMistColumnsCount"] = 12
+    ok_mist = rt.verify_wine_loaded_native_export(
+        exp_evt_shroud, wine_evt_shroud, export_tick=48, expect_mist_check=True,
+    )
+    assert ok_mist["passed"] and ok_mist["exportedMistColumnsCount"] == 12, ok_mist
+
+    # Permanent scripted status timers (>65535) clamp to 65535 in MnmOracle's u16 wire field
+    exp_perm = json.loads(json.dumps(exp_evt_shroud))
+    exp_perm["creatures"][0]["mitigation"] = 1999726
+    wine_perm = json.loads(json.dumps(wine_evt_shroud))
+    wine_perm["simSnapshots"][0]["creatures"][0]["statuses"]["ironSkin"] = 65535
+    ok_perm = rt.verify_wine_loaded_native_export(
+        exp_perm, wine_perm, export_tick=48, expect_nonzero_statuses=("ironSkin",),
+    )
+    assert ok_perm["passed"], ok_perm
+
+    # Player forward lockstep check must pass on matching traces and catch 2-tick mana/cast delay drift
+    t1 = {
+        "simSnapshots": [
+            {"tick": 48, "creatures": [{"slot": 0, "hp": 200, "manaFp8": 50688, "cell": [10, 20, 4], "fine": [320, 640, 64], "statusMask": 2}]},
+            {"tick": 49, "creatures": [{"slot": 0, "hp": 200, "manaFp8": 48128, "cell": [10, 20, 4], "fine": [320, 640, 64], "statusMask": 2}]},
+        ],
+        "fowHashes": [
+            {"tick": 48, "shroudHash": "0x1234abcd", "shroudExplored": 4200},
+            {"tick": 49, "shroudHash": "0x1234abcd", "shroudExplored": 4200},
+        ],
+        "playerItems": [{"tick": 48, "source": "inventory", "slotOrIndex": 1, "itemId": 0, "charges": 1}],
+    }
+    pl_ok = rt.verify_player_forward_lockstep(t1, t1, export_tick=48, check_ticks=2)
+    assert pl_ok["passed"] and pl_ok["lockedTicks"] == 2, pl_ok
+    t2 = json.loads(json.dumps(t1))
+    t2["simSnapshots"][1]["creatures"][0]["manaFp8"] = 50688
+    pl_bad = rt.verify_player_forward_lockstep(t1, t2, export_tick=48, check_ticks=2)
+    assert not pl_bad["passed"] and pl_bad["firstDiff"]["field"] == "player.manaFp8", pl_bad
+
 
 def test_partition_commands_at_cutover() -> None:
     cmds = (

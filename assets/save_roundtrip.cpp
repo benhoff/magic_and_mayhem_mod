@@ -79,6 +79,71 @@ PersistenceResult<WorldReencodeResult> applySavedWorldLivePatch(
                 base[shroudBlk->offset + 4u + i] = static_cast<std::uint8_t>((*patch.mapShroudGrid)[i]);
         }
 
+        // 3b. Optional diplomacy matrix updates in `"eight-state-slots"` (0x00465870).
+        if (patch.stateSlots && !patch.stateSlots->empty()) {
+            std::optional<std::uint32_t> stateSlotsParentIdx;
+            for (std::uint32_t i = 0u; i < world.blocks.size(); ++i) {
+                if (world.blocks[i].name == "eight-state-slots") {
+                    stateSlotsParentIdx = i;
+                    break;
+                }
+            }
+            if (stateSlotsParentIdx) {
+                std::vector<const WorldBlock*> slotBlks;
+                for (const auto& blk : world.blocks) {
+                    if (blk.name == "state-slot" && blk.parent == stateSlotsParentIdx)
+                        slotBlks.push_back(&blk);
+                }
+                for (const auto& ss : *patch.stateSlots) {
+                    if (!ss.hasDiplomacy || ss.slot >= slotBlks.size())
+                        continue;
+                    const auto* blk = slotBlks[ss.slot];
+                    if (blk->size < 4u + 0x150u || blk->offset + blk->size > base.size())
+                        continue;
+                    if (word(base, blk->offset) == 0u)
+                        continue;
+                    const std::size_t slotOff = blk->offset + 4u;
+                    for (std::size_t k = 0u; k < 8u; ++k) {
+                        base[slotOff + 0x14u + k] = ss.friendly[k];
+                        base[slotOff + 0x1cu + k] = ss.canView[k];
+                        base[slotOff + 0x24u + k] = ss.allianceLocked[k];
+                    }
+                }
+            }
+        }
+
+        // 3c. Optional Magic Mist columns & phase in `"optional-records-6"` (0x005346f0).
+        if (patch.magicMistColumns != nullptr || patch.magicMistPhase.has_value()) {
+            const auto* mistBlk = findBlock(world, "optional-records-6");
+            if (mistBlk && mistBlk->size >= 8u && mistBlk->offset + mistBlk->size <= base.size() &&
+                word(base, mistBlk->offset) != 0u) {
+                const auto n = word(base, mistBlk->offset + 4u);
+                const std::size_t mistBase = mistBlk->offset + 8u;
+                const std::size_t tableBytes = std::size_t(n) * 6u;
+                if (mistBase + tableBytes + 16u <= mistBlk->offset + mistBlk->size &&
+                    world.mapWidth > 0u && world.mapHeight > 0u &&
+                    n == world.mapWidth * world.mapHeight) {
+                    if (patch.magicMistColumns != nullptr) {
+                        std::fill(base.begin() + static_cast<std::ptrdiff_t>(mistBase),
+                                  base.begin() + static_cast<std::ptrdiff_t>(mistBase + tableBytes),
+                                  std::uint8_t(0u));
+                        for (const auto& col : *patch.magicMistColumns) {
+                            if (col.life == 0u || col.x >= world.mapWidth || col.y >= world.mapHeight)
+                                continue;
+                            const std::size_t idx =
+                                std::size_t(col.y) * std::size_t(world.mapWidth) + std::size_t(col.x);
+                            const std::size_t moff = mistBase + idx * 6u;
+                            putU16(base, moff + 0u, col.life);
+                            base[moff + 2u] = static_cast<std::uint8_t>(col.zMax);
+                            base[moff + 3u] = static_cast<std::uint8_t>(col.zMin);
+                        }
+                    }
+                    if (patch.magicMistPhase.has_value())
+                        putU32(base, mistBase + tableBytes, *patch.magicMistPhase);
+                }
+            }
+        }
+
         // 4. Optional EVT state updates in records-1148 (+4 skipped, +4 count, then N * 0x47c).
         if (patch.events && !patch.events->empty()) {
             const auto* evBlk = findBlock(world, "records-1148");
