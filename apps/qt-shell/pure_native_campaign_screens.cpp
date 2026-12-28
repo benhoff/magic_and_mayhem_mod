@@ -358,7 +358,7 @@ void PureNativeCampaignWindow::ensureSpellboxWidget() {
                   ++assignedCount;
                 }
               }
-              const int localSlot = std::clamp(mpLocalSlot_, 0, 3);
+              const int localSlot = std::clamp(mpLocalSlot_, 0, 7);
               if (assignedCount > 0)
                 mpWizardLoadouts_[std::size_t(localSlot)] = talismanSlots;
               else

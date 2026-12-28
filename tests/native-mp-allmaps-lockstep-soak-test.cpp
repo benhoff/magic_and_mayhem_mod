@@ -892,6 +892,475 @@ void subArm3RealLiveSessionDedicatedHybridWan(const fs::path& install, std::uint
               << ") PASSED (ms=" << ms << ")\n";
 }
 
+void subArm4RealLiveSessionMidGameReconnectAndAiReclaim(const fs::path& install,
+                                                        std::uint64_t seed) {
+    const auto t0 = std::chrono::steady_clock::now();
+    const auto wizPaths = installedQuickBattleWizardPaths(install);
+    require(wizPaths.size() >= 2u, "Need at least 2 installed .wzd files for Sub-arm 4");
+
+    enc::RealmBattleRequest req;
+    req.realm = "Multiplayer";
+    req.regionId = 44u;
+    req.regionSeed = static_cast<std::uint32_t>(seed + 4444u);
+    req.summonRoster = enc::allCreatureSpecies();
+    req.poolCapacity = 96u;
+    req.startingMana = 300u;
+    req.powerPointsOnly = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true; // Enable strategic AI so dropped wizard actively plays under AI!
+    req.quickBattleNoInitialGuards = true;
+    req.quickBattleHealth = 400u;
+    req.quickBattleControlLimit = 12u;
+    req.quickBattleLives = 1u;
+    req.quickBattleGameTime = 15u;
+    req.quickBattlePlacesOfPower = 4u;
+    req.quickBattleManaSprites = 6u;
+    req.quickBattleArtefacts = 4u;
+    req.talismans = {2u, 2u, 2u};
+    req.grantIngredients = {1u, 3u, 4u, 7u};
+    req.extraSpells = {1u, 3u, 71u, 72u};
+    for (unsigned w = 0u; w < 3u; ++w) {
+        req.wizards.push_back(
+            {wizPaths[w % wizPaths.size()], w, /*human=*/true, /*useAuthenticSpellbook=*/false});
+        req.wizardDisplayNames.push_back("ReconnPeer" + std::to_string(w + 1u));
+    }
+
+    const auto batBytes = enc::loadRealmBattleInputs(install, req);
+    const auto profile = enc::decodeInputs(batBytes);
+    auto rt = enc::runtime(profile);
+
+    net::DedicatedServerConfig dcfg;
+    dcfg.bindAddress = QHostAddress::LocalHost;
+    dcfg.port = 0;
+    dcfg.maxPlayers = 4u;
+    dcfg.gameName = QStringLiteral("LiveSession Reconnect Arena");
+    dcfg.lanDiscoveryPort = 0;
+    dcfg.netMode = net::LockstepNetMode::Hybrid;
+
+    net::QtDedicatedLobbyServer dedicated(dcfg);
+    std::string err;
+    require(dedicated.start(&err), "Sub-arm 4 dedicated start: " + err);
+
+    game::Pe32NetworkConfig cfg;
+    cfg.messageDelayFramesNet = 3;
+    cfg.messageResendDelayMs = 100;
+    const unsigned simSeed = static_cast<unsigned>(seed + 5555u);
+
+    std::array<std::unique_ptr<cs::LiveSession>, 3> lives;
+    std::array<std::unique_ptr<net::QtLockstepPeerClient>, 3> clients;
+    std::array<std::uint32_t, 3> curFrame{0u, 0u, 0u};
+    for (int i = 0; i < 3; ++i) {
+        const auto ui = static_cast<std::size_t>(i);
+        lives[ui] = std::make_unique<cs::LiveSession>(rt, simSeed);
+        clients[ui] = std::make_unique<net::QtLockstepPeerClient>(
+            0u, net::LockstepNetMode::Hybrid, game::Pe32LockstepTransport::TcpIp, cfg);
+        require(clients[ui]->connectToHost(QHostAddress::LocalHost, dedicated.listenPort(), &err),
+                "Sub-arm 4 connect: " + err);
+    }
+    require(waitUntil([&]() {
+                return clients[0]->isConnected() && clients[1]->isConnected() &&
+                       clients[2]->isConnected();
+            }, 4000),
+            "Sub-arm 4 all 3 connected");
+    require(clients[0]->sendSessionSetup("ReconnPeer1") &&
+                clients[1]->sendSessionSetup("ReconnPeer2") &&
+                clients[2]->sendSessionSetup("ReconnPeer3"),
+            "Sub-arm 4 setup");
+    require(waitUntil([&]() {
+                return clients[0]->peerSlot() == 1u && clients[1]->peerSlot() == 2u &&
+                       clients[2]->peerSlot() == 3u;
+            }, 4000),
+            "Sub-arm 4 slots 1..3 assigned");
+    for (auto& c : clients) {
+        c->primeInitialLookahead();
+        require(c->sendLobbyReady(), "Sub-arm 4 ready");
+    }
+    require(waitUntil([&]() {
+                return clients[0]->client().sessionStarted() &&
+                       clients[1]->client().sessionStarted() &&
+                       clients[2]->client().sessionStarted();
+            }, 4000),
+            "Sub-arm 4 started");
+
+    auto samplePrng = [](const cs::LiveSession& live) -> std::uint32_t {
+        const auto snap = game::encodeSnapshot(live.exportState());
+        return game::pe32PrngValidationWord(fnv1aBytes(snap), live.continuation().native.tick);
+    };
+
+    std::array<bool, 3> sawAiTakeover{false, false, false};
+    std::array<bool, 3> sawHumanReclaim{false, false, false};
+
+    auto applyEv = [&](int peerIdx, cs::LiveSession& live, const game::Pe32LockstepEvent& ev) {
+        const auto op = static_cast<game::Pe32LockstepOpcode>(ev.opcode);
+        if (op == game::Pe32LockstepOpcode::PlayerDrop) {
+            const auto slot = static_cast<std::uint8_t>(ev.arg0);
+            if (slot >= 1u && slot <= 8u) {
+                const unsigned ownerIdx = unsigned(slot - 1u);
+                const bool reclaim = (ev.arg1 == 1);
+                live.mutate([ownerIdx, reclaim](cs::Continuation& st) {
+                    st.world.human[ownerIdx] = reclaim;
+                });
+                if (slot == 2u) {
+                    if (reclaim) {
+                        sawHumanReclaim[static_cast<std::size_t>(peerIdx)] = true;
+                    } else {
+                        sawAiTakeover[static_cast<std::size_t>(peerIdx)] = true;
+                    }
+                }
+            }
+            return;
+        }
+        const auto& c = live.continuation();
+        if (ev.peerSlot == 0u || !c.native.wizards) {
+            return;
+        }
+        const unsigned ownerIdx = unsigned(ev.peerSlot - 1u);
+        if (ownerIdx >= c.native.wizards->controllers.size()) {
+            return;
+        }
+        const unsigned wizSlot = c.native.wizards->controllers[ownerIdx].actor;
+        if (wizSlot >= c.world.creatures.size() || wizSlot >= c.generations.size()) {
+            return;
+        }
+        const game::Handle wizH{wizSlot, c.generations[wizSlot]};
+        if (op == game::Pe32LockstepOpcode::BattleOrderMove) {
+            try {
+                live.command(game::CreatureIntent{
+                    wizH, game::CreatureOrderKind::move, game::Point{ev.arg1, ev.arg2, 1}, {}});
+            } catch (const std::exception&) {
+            }
+        }
+    };
+
+    // Wire donor snapshot on Peer 1 (ReconnPeer1).
+    std::size_t sentRawBytes = 0;
+    QObject::connect(clients[0].get(), &net::QtLockstepPeerClient::snapshotRequestedForReconnect,
+                     [&](quint8 targetSlot) {
+                         const game::Bytes snap = game::encodeSnapshot(lives[0]->exportState());
+                         sentRawBytes = snap.size();
+                         const QByteArray raw(reinterpret_cast<const char*>(snap.data()),
+                                              static_cast<qsizetype>(snap.size()));
+                         require(clients[0]->sendReconnectSnapshot(targetSlot, curFrame[0], raw,
+                                                                   false),
+                                 "Sub-arm 4 donor sendReconnectSnapshot");
+                     });
+
+    // Phase 1: Run frames 0..11 with all 3 peers.
+    for (std::uint32_t f = 0; f < 12u; ++f) {
+        for (int i = 0; i < 3; ++i) {
+            const auto ui = static_cast<std::size_t>(i);
+            if (f == 4u && i == 1) {
+                const auto& c = lives[ui]->continuation();
+                const auto pos = c.world.creatures[c.native.wizards->controllers[1].actor].ai.position;
+                game::Pe32LockstepEvent mv;
+                mv.opcode = static_cast<std::uint8_t>(game::Pe32LockstepOpcode::BattleOrderMove);
+                mv.arg1 = std::max(2, pos.x + 2);
+                mv.arg2 = std::max(2, pos.y + 2);
+                clients[ui]->queueLocalEvent(mv);
+            }
+            require(clients[ui]->sendFramePacket(f, samplePrng(*lives[ui])), "Sub-arm 4 p1 send");
+        }
+        require(waitUntil([&]() {
+                    return clients[0]->canAdvanceFrame(f) && clients[1]->canAdvanceFrame(f) &&
+                           clients[2]->canAdvanceFrame(f);
+                }, 4000),
+                "Sub-arm 4 p1 buffered");
+        for (int i = 0; i < 3; ++i) {
+            const auto ui = static_cast<std::size_t>(i);
+            const auto rep = clients[ui]->executeFrame(f, [&](const game::Pe32LockstepEvent& ev) {
+                applyEv(i, *lives[ui], ev);
+            });
+            require(rep.status == game::Pe32FrameExecuteStatus::Executed, "Sub-arm 4 p1 exec");
+            (void)lives[ui]->step();
+            ++curFrame[ui];
+        }
+    }
+
+    // Phase 2: Peer 2 abruptly disconnects -> AI takes over Wizard 2 on Peer 1 & Peer 3 for 14 ticks!
+    clients[1]->disconnectFromHost();
+    clients[1].reset();
+    lives[1].reset();
+    require(waitUntil([&]() { return dedicated.transport().host().isPeerDroppedInMatch(2u); },
+                      3000),
+            "Sub-arm 4 host marked Peer 2 dropped");
+
+    for (std::uint32_t f = 12u; f < 26u; ++f) {
+        for (int i : {0, 2}) {
+            const auto ui = static_cast<std::size_t>(i);
+            require(clients[ui]->sendFramePacket(f, samplePrng(*lives[ui])), "Sub-arm 4 p2 send");
+        }
+        require(waitUntil([&]() {
+                    return clients[0]->canAdvanceFrame(f) && clients[2]->canAdvanceFrame(f);
+                }, 4000),
+                "Sub-arm 4 p2 buffered");
+        for (int i : {0, 2}) {
+            const auto ui = static_cast<std::size_t>(i);
+            const auto rep = clients[ui]->executeFrame(f, [&](const game::Pe32LockstepEvent& ev) {
+                applyEv(i, *lives[ui], ev);
+            });
+            require(rep.status == game::Pe32FrameExecuteStatus::Executed, "Sub-arm 4 p2 exec");
+            (void)lives[ui]->step();
+            ++curFrame[ui];
+        }
+    }
+    require(sawAiTakeover[0] && sawAiTakeover[2],
+            "Sub-arm 4 surviving peers engaged deterministic AI takeover for Wizard 2");
+    require(!lives[0]->continuation().world.human[1] && !lives[2]->continuation().world.human[1],
+            "Sub-arm 4 Wizard 2 is AI-controlled while Peer 2 is disconnected");
+
+    // Phase 3: Peer 2 reconnects cold (brand-new LiveSession + client), downloads compressed snapshot!
+    clients[1] = std::make_unique<net::QtLockstepPeerClient>(
+        0u, net::LockstepNetMode::Hybrid, game::Pe32LockstepTransport::TcpIp, cfg);
+    bool gotSnapshot = false;
+    std::optional<std::uint32_t> commitFrame;
+    QObject::connect(clients[1].get(), &net::QtLockstepPeerClient::reconnectSnapshotReceived,
+                     [&](quint32 snapFrame, const QByteArray& raw, bool paused) {
+                         game::Bytes bytes(
+                             reinterpret_cast<const std::uint8_t*>(raw.constData()),
+                             reinterpret_cast<const std::uint8_t*>(raw.constData() + raw.size()));
+                         lives[1] = std::make_unique<cs::LiveSession>(
+                             cs::LiveSession::fromState(game::decodeSnapshot(bytes), rt));
+                         curFrame[1] = snapFrame;
+                         gotSnapshot = true;
+                         require(clients[1]->confirmReconnectSnapshotApplied(snapFrame, paused),
+                                 "Sub-arm 4 confirm snapshot");
+                     });
+    QObject::connect(clients[1].get(), &net::QtLockstepPeerClient::reconnectCompleted,
+                     [&](quint32 rf) { commitFrame = rf; });
+
+    require(clients[1]->connectToHost(QHostAddress::LocalHost, dedicated.listenPort(), &err),
+            "Sub-arm 4 Peer 2 reconnect");
+    require(waitUntil([&]() { return clients[1]->isConnected(); }, 3000),
+            "Sub-arm 4 Peer 2 connected");
+    require(clients[1]->sendSessionSetup("ReconnPeer2"), "Sub-arm 4 Peer 2 setup");
+    require(waitUntil([&]() { return gotSnapshot && commitFrame.has_value(); }, 8000),
+            "Sub-arm 4 Peer 2 received real LiveSession snapshot & REJOIN_GO");
+    require(clients[1]->peerSlot() == 2u, "Sub-arm 4 Peer 2 reclaimed slot 2");
+
+    // Phase 4: All 3 peers run to frame 46, Peer 2 reclaims Wizard 2 from AI and sends a live order!
+    const std::uint32_t kEndFrame = 46u;
+    QElapsedTimer guard;
+    guard.start();
+    while (curFrame[0] < kEndFrame || curFrame[1] < kEndFrame || curFrame[2] < kEndFrame) {
+        require(guard.elapsed() < 15000, "Sub-arm 4 post-reconnect timed out");
+        for (int i = 0; i < 3; ++i) {
+            const auto ui = static_cast<std::size_t>(i);
+            if (curFrame[ui] >= kEndFrame) {
+                continue;
+            }
+            if (clients[ui]->canAdvanceFrame(curFrame[ui])) {
+                if (i == 1 && curFrame[1] == *commitFrame + 2u) {
+                    const auto& c = lives[1]->continuation();
+                    const auto pos =
+                        c.world.creatures[c.native.wizards->controllers[1].actor].ai.position;
+                    game::Pe32LockstepEvent mv;
+                    mv.opcode =
+                        static_cast<std::uint8_t>(game::Pe32LockstepOpcode::BattleOrderMove);
+                    mv.arg1 = std::max(2, pos.x - 2);
+                    mv.arg2 = std::max(2, pos.y + 2);
+                    clients[1]->queueLocalEvent(mv);
+                }
+                require(clients[ui]->sendFramePacket(curFrame[ui], samplePrng(*lives[ui])),
+                        "Sub-arm 4 p4 send");
+                const auto rep = clients[ui]->executeFrame(
+                    curFrame[ui], [&](const game::Pe32LockstepEvent& ev) {
+                        applyEv(i, *lives[ui], ev);
+                    });
+                require(rep.status == game::Pe32FrameExecuteStatus::Executed,
+                        "Sub-arm 4 p4 exec failed: " + rep.diagnostic);
+                (void)lives[ui]->step();
+                ++curFrame[ui];
+            }
+        }
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+    }
+
+    require(sawHumanReclaim[0] && sawHumanReclaim[1] && sawHumanReclaim[2],
+            "Sub-arm 4 all 3 peers executed deterministic human reclaim");
+    for (int i = 0; i < 3; ++i) {
+        require(lives[static_cast<std::size_t>(i)]->continuation().world.human[1],
+                "Sub-arm 4 Wizard 2 reclaimed as human on peer " + std::to_string(i + 1));
+    }
+    const auto finalSnap0 = game::encodeSnapshot(lives[0]->exportState());
+    const auto finalSnap1 = game::encodeSnapshot(lives[1]->exportState());
+    const auto finalSnap2 = game::encodeSnapshot(lives[2]->exportState());
+    require(finalSnap0 == finalSnap1 && finalSnap1 == finalSnap2,
+            "Sub-arm 4 real LiveSession snapshots diverged after mid-game reconnect!");
+
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::steady_clock::now() - t0)
+                        .count();
+    std::cout << "[Sub-arm 4] Real LiveSession mid-game disconnect -> AI takeover -> reconnect "
+                 "-> compressed snapshot catch-up (" << sentRawBytes
+              << " B raw) -> wizard reclaim at f=" << *commitFrame
+              << " -> byte-identical state PASSED (ms=" << ms << ")\n";
+}
+
+void subArm5RealLiveSessionEightPeerDedicated(const fs::path& install, std::uint64_t seed) {
+    const auto t0 = std::chrono::steady_clock::now();
+    const auto wizPaths = installedQuickBattleWizardPaths(install);
+    require(!wizPaths.empty(), "Need installed .wzd files for Sub-arm 5");
+
+    enc::RealmBattleRequest req;
+    req.realm = "Multiplayer";
+    req.regionId = 44u;
+    req.regionSeed = static_cast<std::uint32_t>(seed + 8888u);
+    req.summonRoster = enc::allCreatureSpecies();
+    req.poolCapacity = 96u;
+    req.startingMana = 300u;
+    req.powerPointsOnly = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = false;
+    req.quickBattleNoInitialGuards = true;
+    req.quickBattleHealth = 400u;
+    req.quickBattleControlLimit = 12u;
+    req.quickBattleLives = 1u;
+    req.quickBattleGameTime = 15u;
+    req.quickBattlePlacesOfPower = 4u;
+    req.quickBattleManaSprites = 6u;
+    req.quickBattleArtefacts = 4u;
+    req.talismans = {2u, 2u, 2u};
+    req.grantIngredients = {1u, 3u, 4u, 7u};
+    req.extraSpells = {1u, 3u, 71u, 72u};
+    for (unsigned w = 0u; w < 8u; ++w) {
+        req.wizards.push_back(
+            {wizPaths[w % wizPaths.size()], w, /*human=*/true, /*useAuthenticSpellbook=*/false});
+        req.wizardDisplayNames.push_back("EightP" + std::to_string(w + 1u));
+    }
+
+    const auto batBytes = enc::loadRealmBattleInputs(install, req);
+    const auto profile = enc::decodeInputs(batBytes);
+    auto rt = enc::runtime(profile);
+
+    net::DedicatedServerConfig dcfg;
+    dcfg.bindAddress = QHostAddress::LocalHost;
+    dcfg.port = 0;
+    dcfg.maxPlayers = 8u;
+    dcfg.gameName = QStringLiteral("8P Real LiveSession");
+    dcfg.lanDiscoveryPort = 0;
+    dcfg.netMode = net::LockstepNetMode::Hybrid;
+
+    net::QtDedicatedLobbyServer dedicated(dcfg);
+    std::string err;
+    require(dedicated.start(&err), "Sub-arm 5 dedicated start: " + err);
+
+    game::Pe32NetworkConfig cfg;
+    cfg.messageDelayFramesNet = 3;
+    cfg.messageResendDelayMs = 150;
+    const unsigned simSeed = static_cast<unsigned>(seed + 9001u);
+
+    std::vector<std::unique_ptr<cs::LiveSession>> lives;
+    std::vector<std::unique_ptr<net::QtLockstepPeerClient>> clients;
+    for (int i = 0; i < 8; ++i) {
+        lives.push_back(std::make_unique<cs::LiveSession>(rt, simSeed));
+        auto c = std::make_unique<net::QtLockstepPeerClient>(
+            0u, net::LockstepNetMode::Hybrid, game::Pe32LockstepTransport::TcpIp, cfg);
+        require(c->connectToHost(QHostAddress::LocalHost, dedicated.listenPort(), &err),
+                "Sub-arm 5 connect");
+        clients.push_back(std::move(c));
+    }
+    require(waitUntil([&]() {
+                for (const auto& c : clients) {
+                    if (!c->isConnected()) {
+                        return false;
+                    }
+                }
+                return true;
+            }, 5000),
+            "Sub-arm 5 all 8 connected");
+    for (int i = 0; i < 8; ++i) {
+        require(clients[static_cast<std::size_t>(i)]->sendSessionSetup("EightP" +
+                                                                       std::to_string(i + 1)),
+                "Sub-arm 5 setup");
+    }
+    require(waitUntil([&]() {
+                for (int i = 0; i < 8; ++i) {
+                    if (clients[static_cast<std::size_t>(i)]->peerSlot() !=
+                        static_cast<std::uint8_t>(i + 1)) {
+                        return false;
+                    }
+                }
+                return dedicated.connectedHumanCount() == 8;
+            }, 5000),
+            "Sub-arm 5 all 8 slots assigned");
+
+    for (auto& c : clients) {
+        c->primeInitialLookahead();
+        require(c->sendLobbyReady(), "Sub-arm 5 ready");
+    }
+    require(waitUntil([&]() {
+                for (const auto& c : clients) {
+                    if (!c->client().sessionStarted()) {
+                        return false;
+                    }
+                }
+                return true;
+            }, 5000),
+            "Sub-arm 5 8-peer session started");
+
+    auto samplePrng = [](const cs::LiveSession& live) -> std::uint32_t {
+        const auto snap = game::encodeSnapshot(live.exportState());
+        return game::pe32PrngValidationWord(fnv1aBytes(snap), live.continuation().native.tick);
+    };
+
+    const std::uint32_t kFrames = 18u;
+    for (std::uint32_t f = 0; f < kFrames; ++f) {
+        for (int i = 0; i < 8; ++i) {
+            const auto ui = static_cast<std::size_t>(i);
+            if (f == static_cast<std::uint32_t>(2 + i)) {
+                const auto& c = lives[ui]->continuation();
+                const auto pos = c.world.creatures[c.native.wizards->controllers[ui].actor].ai.position;
+                game::Pe32LockstepEvent mv;
+                mv.opcode = static_cast<std::uint8_t>(game::Pe32LockstepOpcode::BattleOrderMove);
+                mv.arg1 = std::max(2, pos.x + ((i % 2 == 0) ? 2 : -2));
+                mv.arg2 = std::max(2, pos.y + 1);
+                clients[ui]->queueLocalEvent(mv);
+            }
+            require(clients[ui]->sendFramePacket(f, samplePrng(*lives[ui])), "Sub-arm 5 send");
+        }
+        require(waitUntil([&]() {
+                    for (const auto& c : clients) {
+                        if (!c->canAdvanceFrame(f)) {
+                            return false;
+                        }
+                    }
+                    return true;
+                }, 5000),
+                "Sub-arm 5 frame buffered");
+        for (int i = 0; i < 8; ++i) {
+            const auto ui = static_cast<std::size_t>(i);
+            const auto rep = clients[ui]->executeFrame(f, [&](const game::Pe32LockstepEvent& ev) {
+                const auto op = static_cast<game::Pe32LockstepOpcode>(ev.opcode);
+                const auto& c = lives[ui]->continuation();
+                if (op == game::Pe32LockstepOpcode::BattleOrderMove && ev.peerSlot >= 1u &&
+                    c.native.wizards && ev.peerSlot <= c.native.wizards->controllers.size()) {
+                    const unsigned wizSlot = c.native.wizards->controllers[ev.peerSlot - 1u].actor;
+                    const game::Handle wizH{wizSlot, c.generations[wizSlot]};
+                    try {
+                        lives[ui]->command(game::CreatureIntent{
+                            wizH, game::CreatureOrderKind::move, game::Point{ev.arg1, ev.arg2, 1}, {}});
+                    } catch (const std::exception&) {
+                    }
+                }
+            });
+            require(rep.status == game::Pe32FrameExecuteStatus::Executed, "Sub-arm 5 exec");
+            (void)lives[ui]->step();
+        }
+    }
+    const auto refSnap = game::encodeSnapshot(lives[0]->exportState());
+    for (int i = 1; i < 8; ++i) {
+        require(game::encodeSnapshot(lives[static_cast<std::size_t>(i)]->exportState()) == refSnap,
+                "Sub-arm 5 8-peer real LiveSession snapshot diverged on peer " +
+                    std::to_string(i + 1));
+    }
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::steady_clock::now() - t0)
+                        .count();
+    std::cout << "[Sub-arm 5] Real LiveSession 8-peer Dedicated Hybrid lockstep "
+                 "(8 wizards, " << kFrames << " frames, byte-identical state) PASSED (ms=" << ms
+              << ")\n";
+}
+
 } // namespace
 
 int main(int argc, char** argv) try {
@@ -923,6 +1392,12 @@ int main(int argc, char** argv) try {
     }
     if (onlySubArm == 0 || onlySubArm == 3) {
         subArm3RealLiveSessionDedicatedHybridWan(install, seed);
+    }
+    if (onlySubArm == 0 || onlySubArm == 4) {
+        subArm4RealLiveSessionMidGameReconnectAndAiReclaim(install, seed);
+    }
+    if (onlySubArm == 0 || onlySubArm == 5) {
+        subArm5RealLiveSessionEightPeerDedicated(install, seed);
     }
 
     const auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(

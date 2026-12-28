@@ -27,9 +27,9 @@ int main(int argc, char** argv) {
     parser.addOption({"name", "Lobby game name", "name", "Magic & Mayhem Dedicated"});
     parser.addOption({"map-id", "Map ID (e.g. celtic-forest)", "id", "celtic-forest"});
     parser.addOption({"map-name", "Map display name", "name", "Celtic Forest"});
-    parser.addOption({"max-players", "Max human slots (2..4)", "n", "4"});
-    parser.addOption({"ai", "AI filler wizards (0..3)", "n", "0"});
-    parser.addOption({"teams", "ffa or 2v2", "mode", "ffa"});
+    parser.addOption({"max-players", "Max human slots (2..8)", "n", "8"});
+    parser.addOption({"ai", "AI filler wizards (0..7)", "n", "0"});
+    parser.addOption({"teams", "ffa or teams (2v2/4v4)", "mode", "ffa"});
     parser.addOption({"sp1", "Enable UK SP1 balance ruleset"});
     parser.addOption({"seed", "Initial battle RNG seed", "seed", "2026"});
     parser.addOption({"discovery-port", "LAN UDP beacon port (0 disables)", "port", "27961"});
@@ -53,9 +53,13 @@ int main(int argc, char** argv) {
     cfg.gameName = parser.value("name");
     cfg.mapId = parser.value("map-id");
     cfg.mapName = parser.value("map-name");
-    cfg.maxPlayers = static_cast<std::uint8_t>(std::clamp(parser.value("max-players").toInt(), 2, 4));
-    cfg.aiFillers = std::clamp(parser.value("ai").toInt(), 0, 3);
-    cfg.teamMode = (parser.value("teams").toLower() == QStringLiteral("2v2")) ? 1 : 0;
+    cfg.maxPlayers = static_cast<std::uint8_t>(std::clamp(parser.value("max-players").toInt(), 2, 8));
+    cfg.aiFillers = std::clamp(parser.value("ai").toInt(), 0, 7);
+    const QString teamsLower = parser.value("teams").toLower();
+    cfg.teamMode = (teamsLower == QStringLiteral("2v2") || teamsLower == QStringLiteral("4v4") ||
+                    teamsLower == QStringLiteral("teams"))
+                       ? 1
+                       : 0;
     cfg.sp1Balance = parser.isSet("sp1");
     cfg.initialSeed = std::max<std::uint32_t>(1u, parser.value("seed").toUInt());
     cfg.lanDiscoveryPort = static_cast<std::uint16_t>(parser.value("discovery-port").toUInt());

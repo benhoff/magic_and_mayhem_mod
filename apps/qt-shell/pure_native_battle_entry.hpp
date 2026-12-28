@@ -81,6 +81,7 @@ struct PureNativeEmbeddedBattleSpec {
   bool quickBattleNoInitialGuards = false;
   int localOwner = 0;
   mnm::net::QtLockstepPeerClient *lockstepClient = nullptr;
+  bool awaitingReconnectSnapshot = false;
   QString exitButtonText;
   bool enableAudio = true;
   bool silentAudio = false;

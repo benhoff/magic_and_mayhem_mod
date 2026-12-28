@@ -26,6 +26,15 @@ std::uint16_t readBigEndianU16(const char* ptr) {
     return static_cast<std::uint16_t>((hi << 8u) | lo);
 }
 
+std::uint64_t fnv1a64Bytes(const char* data, std::size_t size) {
+    std::uint64_t h = 14695981039346656037ULL;
+    for (std::size_t i = 0; i < size; ++i) {
+        h ^= static_cast<std::uint8_t>(data[i]);
+        h *= 1099511628211ULL;
+    }
+    return h;
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -136,6 +145,8 @@ bool QtLockstepHostServer::kickPeer(std::uint8_t peerSlot, std::string_view reas
 
 void QtLockstepHostServer::resetForNewMatch() {
     host_.resetForNewMatch();
+    activeRejoin_.reset();
+    reconnectingTcpPeers_.clear();
     faultAlreadyDropped_ = false;
     droppedScheduledKeys_.clear();
 }
@@ -309,6 +320,8 @@ void QtLockstepHostServer::stop() {
     tcpRxBuffers_.clear();
     tcpSocketSlots_.clear();
     tcpPeers_.clear();
+    reconnectingTcpPeers_.clear();
+    activeRejoin_.reset();
     udpPeers_.clear();
     peerLastSeenMs_.clear();
     peerRttMs_.clear();
@@ -444,8 +457,11 @@ void QtLockstepHostServer::onUdpReadyRead() {
                 pkt.text.rfind("UPING:", 0) == 0) {
                 const std::string token = pkt.text.substr(6);
                 const auto tokIt = peerUdpTokens_.find(pkt.senderSlot);
+                const bool hasTcpPeer =
+                    tcpPeers_.find(pkt.senderSlot) != tcpPeers_.end() ||
+                    reconnectingTcpPeers_.find(pkt.senderSlot) != reconnectingTcpPeers_.end();
                 if (pkt.senderSlot < 1u || pkt.senderSlot > kPe32LockstepMaxPeers ||
-                    tcpPeers_.find(pkt.senderSlot) == tcpPeers_.end() ||
+                    !hasTcpPeer ||
                     tokIt == peerUdpTokens_.end() || tokIt->second.empty() ||
                     tokIt->second != token) {
                     ++stats_.rejectedPackets;
@@ -519,40 +535,47 @@ void QtLockstepHostServer::onTcpClientReadyRead() {
     if (!sock) {
         return;
     }
-    auto it = tcpRxBuffers_.find(sock.data());
-    if (it == tcpRxBuffers_.end()) {
-        return;
-    }
-    const QByteArray incoming = sock->readAll();
-    if (static_cast<std::size_t>(it->second.size() + incoming.size()) > kMaxTcpRxBufferBytes) {
-        ++stats_.rejectedPackets;
-        Q_EMIT packetRejected(QStringLiteral("TCP receive buffer exceeded 16 KiB limit"));
-        sock->disconnectFromHost();
-        return;
-    }
-    it->second.append(incoming);
-    for (;;) {
-        if (!sock) {
-            break;
+    while (sock && sock->bytesAvailable() > 0) {
+        auto it = tcpRxBuffers_.find(sock.data());
+        if (it == tcpRxBuffers_.end()) {
+            return;
         }
-        auto cur = tcpRxBuffers_.find(sock.data());
-        if (cur == tcpRxBuffers_.end()) {
-            break;
-        }
-        Pe32LockstepPacket pkt;
-        std::string err;
-        const TcpPopStatus st = tryPopTcpFramedLockstepPacket(cur->second, pkt, &err);
-        if (st == TcpPopStatus::NeedMoreBytes) {
-            break;
-        }
-        if (st == TcpPopStatus::ProtocolError) {
+        const std::size_t currentSize = static_cast<std::size_t>(it->second.size());
+        if (currentSize >= kMaxTcpRxBufferBytes) {
             ++stats_.rejectedPackets;
-            Q_EMIT packetRejected(QString::fromStdString(err));
+            Q_EMIT packetRejected(QStringLiteral("TCP receive buffer exceeded 16 KiB limit"));
             sock->disconnectFromHost();
+            return;
+        }
+        const qint64 maxRead = static_cast<qint64>(kMaxTcpRxBufferBytes - currentSize);
+        const QByteArray incoming = sock->read(maxRead);
+        if (incoming.isEmpty()) {
             break;
         }
-        ++stats_.rxPackets;
-        handleIncomingPacket(pkt, std::nullopt, sock.data());
+        it->second.append(incoming);
+        for (;;) {
+            if (!sock) {
+                return;
+            }
+            auto cur = tcpRxBuffers_.find(sock.data());
+            if (cur == tcpRxBuffers_.end()) {
+                return;
+            }
+            Pe32LockstepPacket pkt;
+            std::string err;
+            const TcpPopStatus st = tryPopTcpFramedLockstepPacket(cur->second, pkt, &err);
+            if (st == TcpPopStatus::NeedMoreBytes) {
+                break;
+            }
+            if (st == TcpPopStatus::ProtocolError) {
+                ++stats_.rejectedPackets;
+                Q_EMIT packetRejected(QString::fromStdString(err));
+                sock->disconnectFromHost();
+                return;
+            }
+            ++stats_.rxPackets;
+            handleIncomingPacket(pkt, std::nullopt, sock.data());
+        }
     }
 }
 
@@ -593,12 +616,56 @@ void QtLockstepHostServer::synthesizePeerDisconnect(std::uint8_t slot, bool time
         Q_EMIT peerTimedOut(slot);
     }
     Q_EMIT peerDisconnected(slot);
+
+    // If the disconnected peer was serving as snapshot donor for an in-flight rejoin,
+    // fail over to another surviving peer (or abort the rejoin cleanly).
+    if (activeRejoin_.has_value() && activeRejoin_->donorSlot == slot) {
+        const auto nextDonor = host_.firstActivePeerSlot();
+        if (nextDonor.has_value()) {
+            activeRejoin_->donorSlot = *nextDonor;
+            Pe32LockstepPacket req;
+            req.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientResendNotify);
+            req.senderSlot = 0;
+            req.sequence = activeRejoin_->targetSlot;
+            req.text = "SNAP_REQ";
+            (void)sendTcpPacketToPeer(*nextDonor, req);
+        } else {
+            const std::uint8_t targetSlot = activeRejoin_->targetSlot;
+            activeRejoin_.reset();
+            if (const auto rjIt = reconnectingTcpPeers_.find(targetSlot);
+                rjIt != reconnectingTcpPeers_.end()) {
+                QTcpSocket* rjSock = rjIt->second;
+                reconnectingTcpPeers_.erase(rjIt);
+                if (rjSock) {
+                    tcpSocketSlots_.erase(rjSock);
+                    tcpRxBuffers_.erase(rjSock);
+                    sendDirectRejectAndClose(std::nullopt, rjSock,
+                                             "No active peers left to sync match");
+                }
+            }
+        }
+    }
 }
 
 void QtLockstepHostServer::onTcpClientDisconnected() {
     auto* sock = qobject_cast<QTcpSocket*>(sender());
     if (!sock) {
         return;
+    }
+    for (auto it = reconnectingTcpPeers_.begin(); it != reconnectingTcpPeers_.end();) {
+        if (it->second == sock) {
+            const std::uint8_t slot = it->first;
+            it = reconnectingTcpPeers_.erase(it);
+            peerUdpTokens_.erase(slot);
+            peerUdpReady_.erase(slot);
+            udpPeers_.erase(slot);
+            peerLastSeenMs_.erase(slot);
+            if (activeRejoin_.has_value() && activeRejoin_->targetSlot == slot) {
+                activeRejoin_.reset();
+            }
+        } else {
+            ++it;
+        }
     }
     std::vector<std::uint8_t> departedSlots;
     for (auto it = tcpPeers_.begin(); it != tcpPeers_.end();) {
@@ -642,6 +709,78 @@ void QtLockstepHostServer::handleIncomingPacket(const Pe32LockstepPacket& packet
                                                 QTcpSocket* tcpFrom) {
     Pe32LockstepPacket effectivePacket = packet;
     bool dynamicallyAssigned = false;
+
+    // Mid-game reconnect over TCP/Hybrid: reclaim a dropped human peer slot and initiate
+    // compressed snapshot catch-up from a surviving donor peer.
+    if (host_.sessionStarted() && tcpFrom != nullptr &&
+        effectivePacket.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::SessionSetup) &&
+        tcpSocketSlots_.find(tcpFrom) == tcpSocketSlots_.end()) {
+        std::uint8_t rejoinSlot = 0u;
+        if (effectivePacket.senderSlot >= 1u &&
+            effectivePacket.senderSlot <= kPe32LockstepMaxPeers &&
+            host_.isPeerDroppedInMatch(effectivePacket.senderSlot)) {
+            rejoinSlot = effectivePacket.senderSlot;
+        } else if (effectivePacket.senderSlot == 0u) {
+            if (const auto byName = host_.findDroppedMatchPeerByName(effectivePacket.text)) {
+                rejoinSlot = *byName;
+            }
+        }
+        if (rejoinSlot != 0u) {
+            if (activeRejoin_.has_value() ||
+                reconnectingTcpPeers_.find(rejoinSlot) != reconnectingTcpPeers_.end()) {
+                ++stats_.rejectedPackets;
+                Q_EMIT packetRejected(QStringLiteral("another reconnect is already in progress"));
+                sendDirectRejectAndClose(
+                    std::nullopt, tcpFrom,
+                    "Another player is currently reconnecting; please retry in a moment");
+                return;
+            }
+            const auto donorSlot = host_.firstActivePeerSlot();
+            if (!donorSlot.has_value()) {
+                ++stats_.rejectedPackets;
+                Q_EMIT packetRejected(QStringLiteral("no active donor peer for reconnect"));
+                sendDirectRejectAndClose(std::nullopt, tcpFrom,
+                                         "No active peers available to sync match state");
+                return;
+            }
+            const std::string peerName = effectivePacket.text.empty()
+                                             ? host_.droppedMatchPeerName(rejoinSlot)
+                                             : effectivePacket.text;
+            reconnectingTcpPeers_[rejoinSlot] = tcpFrom;
+            tcpSocketSlots_[tcpFrom] = rejoinSlot;
+            peerLastSeenMs_[rejoinSlot] = serverClock_.elapsed();
+            activeRejoin_ = PendingRejoin{rejoinSlot, *donorSlot, peerName, 0u};
+
+            Pe32LockstepPacket setupAck;
+            setupAck.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::SessionSetup);
+            setupAck.senderSlot = 0;
+            setupAck.targetFrame = rejoinSlot;
+            setupAck.text = peerName;
+            (void)sendTcpPacketToPeer(rejoinSlot, setupAck);
+
+            Pe32LockstepPacket rejoinTag;
+            rejoinTag.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientResendNotify);
+            rejoinTag.senderSlot = 0;
+            rejoinTag.targetFrame = rejoinSlot;
+            rejoinTag.text = "REJOIN_SLOT";
+            (void)sendTcpPacketToPeer(rejoinSlot, rejoinTag);
+
+            if (mode_ == LockstepNetMode::Hybrid) {
+                sendHybridUdpTokenToPeer(rejoinSlot);
+            }
+
+            Q_EMIT peerEndpointBound(rejoinSlot);
+            Q_EMIT peerReconnecting(rejoinSlot, QString::fromStdString(peerName));
+
+            Pe32LockstepPacket snapReq;
+            snapReq.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientResendNotify);
+            snapReq.senderSlot = 0;
+            snapReq.sequence = rejoinSlot;
+            snapReq.text = "SNAP_REQ";
+            (void)sendTcpPacketToPeer(*donorSlot, snapReq);
+            return;
+        }
+    }
 
     // Optional dynamic slot assignment for unbound peers sending SessionSetup with senderSlot == 0.
     if (effectivePacket.senderSlot == 0u &&
@@ -770,6 +909,81 @@ void QtLockstepHostServer::handleIncomingPacket(const Pe32LockstepPacket& packet
             Q_EMIT peerUdpFastPathChanged(effectivePacket.senderSlot, false);
         }
         return;
+    }
+
+    // Intercept mid-game reconnect snapshot relay (donor -> host -> reconnecting peer)
+    // and SNAP_ACK commit (reconnecting peer -> host).
+    if (tcpFrom != nullptr &&
+        effectivePacket.opcode ==
+            static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientResendNotify)) {
+        if (effectivePacket.text.rfind("SNAP_HDR:", 0) == 0 ||
+            effectivePacket.text.rfind("SNPC:", 0) == 0) {
+            if (!activeRejoin_.has_value() ||
+                effectivePacket.senderSlot != activeRejoin_->donorSlot) {
+                return;
+            }
+            const bool isHdr = (effectivePacket.text.rfind("SNAP_HDR:", 0) == 0);
+            const std::uint8_t targetSlot =
+                isHdr ? static_cast<std::uint8_t>(effectivePacket.sequence & 0xffu)
+                      : static_cast<std::uint8_t>((effectivePacket.sequence >> 24u) & 0xffu);
+            if (targetSlot != activeRejoin_->targetSlot) {
+                return;
+            }
+            if (isHdr) {
+                activeRejoin_->snapshotFrame = effectivePacket.targetFrame;
+            }
+            Pe32LockstepPacket relay = effectivePacket;
+            relay.senderSlot = 0;
+            (void)sendTcpPacketToPeer(targetSlot, relay);
+            return;
+        }
+        if (effectivePacket.text == "SNAP_ACK") {
+            if (!activeRejoin_.has_value() ||
+                effectivePacket.senderSlot != activeRejoin_->targetSlot) {
+                return;
+            }
+            const std::uint8_t targetSlot = activeRejoin_->targetSlot;
+            const std::string peerName = activeRejoin_->peerName;
+            const std::uint32_t snapFrame = effectivePacket.targetFrame;
+            const std::uint32_t clientDelay = std::clamp<std::uint32_t>(
+                effectivePacket.sequence, 0u,
+                static_cast<std::uint32_t>(kPe32MaxMessageDelayFrames));
+            const std::uint32_t rejoinFrame =
+                std::max(host_.highestKnownFrame() + 1u, snapFrame + clientDelay);
+
+            std::vector<Pe32LockstepPacket> flushed;
+            if (!host_.admitRejoiningPeer(targetSlot, peerName, rejoinFrame, flushed)) {
+                return;
+            }
+            Pe32LockstepPacket goPkt;
+            goPkt.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientResendNotify);
+            goPkt.senderSlot = 0;
+            goPkt.sequence = snapFrame;
+            goPkt.targetFrame = rejoinFrame;
+            goPkt.text = "REJOIN_GO";
+            (void)sendTcpPacketToPeer(targetSlot, goPkt);
+
+            const auto catchUpFrames = host_.authoritativeFramesFrom(snapFrame);
+            for (const auto& cf : catchUpFrames) {
+                (void)sendTcpPacketToPeer(targetSlot, cf);
+            }
+
+            if (const auto rjIt = reconnectingTcpPeers_.find(targetSlot);
+                rjIt != reconnectingTcpPeers_.end()) {
+                tcpPeers_[targetSlot] = rjIt->second;
+                reconnectingTcpPeers_.erase(rjIt);
+            }
+            activeRejoin_.reset();
+
+            for (const auto& out : flushed) {
+                broadcastPacket(out);
+                if (out.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::LockstepFrame)) {
+                    Q_EMIT authoritativeFrameBroadcast(out.targetFrame);
+                }
+            }
+            Q_EMIT peerRejoined(targetSlot, QString::fromStdString(peerName), rejoinFrame);
+            return;
+        }
     }
 
     // Intercept transport-level heartbeat PING (ClientResendNotify with text "PING").
@@ -929,12 +1143,17 @@ bool QtLockstepHostServer::sendUdpPacketToEndpoint(const UdpEndpoint& ep,
 
 bool QtLockstepHostServer::sendTcpPacketToPeer(std::uint8_t peerSlot,
                                                const Pe32LockstepPacket& packet) {
-    const auto it = tcpPeers_.find(peerSlot);
-    if (it == tcpPeers_.end() || !it->second ||
-        it->second->state() != QAbstractSocket::ConnectedState) {
+    QTcpSocket* rawSock = nullptr;
+    if (const auto it = tcpPeers_.find(peerSlot); it != tcpPeers_.end()) {
+        rawSock = it->second;
+    } else if (const auto rjIt = reconnectingTcpPeers_.find(peerSlot);
+               rjIt != reconnectingTcpPeers_.end()) {
+        rawSock = rjIt->second;
+    }
+    if (!rawSock || rawSock->state() != QAbstractSocket::ConnectedState) {
         return false;
     }
-    QPointer<QTcpSocket> sock = it->second;
+    QPointer<QTcpSocket> sock = rawSock;
     QByteArray framed;
     std::string err;
     if (!appendTcpFramedLockstepPacket(packet, framed, &err)) {
@@ -1167,6 +1386,9 @@ void QtLockstepPeerClient::disconnectFromHost() {
     udpProbeAttempts_ = 0;
     lastUdpRxMs_ = 0;
     waitingPeerMask_ = 0u;
+    reconnectingMidGame_ = false;
+    incomingSnapshot_ = IncomingSnapshotBuffer{};
+    pendingReconnectSnapshot_.reset();
     udpConnected_ = false;
     if (udpSocket_) {
         udpSocket_->close();
@@ -1204,7 +1426,86 @@ void QtLockstepPeerClient::resetForNewMatch() {
     stopStallResendWatcher();
     recentSentFrames_.clear();
     waitingPeerMask_ = 0u;
+    reconnectingMidGame_ = false;
+    incomingSnapshot_ = IncomingSnapshotBuffer{};
+    pendingReconnectSnapshot_.reset();
     client_.resetForNewMatch();
+}
+
+bool QtLockstepPeerClient::sendReconnectSnapshot(std::uint8_t targetSlot,
+                                                 std::uint32_t snapshotFrame,
+                                                 const QByteArray& rawSnapshotBytes,
+                                                 bool paused) {
+    if (!isConnected() || mode_ == LockstepNetMode::Udp || targetSlot < 1u ||
+        targetSlot > kPe32LockstepMaxPeers || rawSnapshotBytes.isEmpty()) {
+        return false;
+    }
+    const QByteArray compressed = qCompress(rawSnapshotBytes, 6);
+    if (compressed.isEmpty() ||
+        static_cast<std::size_t>(compressed.size()) > kMaxReconnectSnapshotBytes) {
+        return false;
+    }
+    const std::size_t compBytes = static_cast<std::size_t>(compressed.size());
+    const std::size_t chunkCount =
+        (compBytes + kReconnectSnapshotChunkBytes - 1u) / kReconnectSnapshotChunkBytes;
+    const std::uint64_t hash = fnv1a64Bytes(compressed.constData(), compBytes);
+
+    std::ostringstream hdrOss;
+    hdrOss << "SNAP_HDR:" << compBytes << ':' << chunkCount << ':'
+           << static_cast<std::size_t>(rawSnapshotBytes.size()) << ':'
+           << (paused ? 1 : 0) << ':' << std::hex << std::setfill('0') << std::setw(16) << hash;
+
+    Pe32LockstepPacket hdr;
+    hdr.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientResendNotify);
+    hdr.senderSlot = client_.peerSlot();
+    hdr.sequence = targetSlot;
+    hdr.targetFrame = snapshotFrame;
+    hdr.text = hdrOss.str();
+    if (!sendPacketOverTcp(hdr)) {
+        return false;
+    }
+    for (std::size_t i = 0; i < chunkCount; ++i) {
+        const std::size_t off = i * kReconnectSnapshotChunkBytes;
+        const std::size_t len = std::min(kReconnectSnapshotChunkBytes, compBytes - off);
+        Pe32LockstepPacket chunkPkt;
+        chunkPkt.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientResendNotify);
+        chunkPkt.senderSlot = client_.peerSlot();
+        chunkPkt.sequence =
+            (static_cast<std::uint32_t>(targetSlot) << 24u) | static_cast<std::uint32_t>(i);
+        chunkPkt.targetFrame = snapshotFrame;
+        chunkPkt.text.reserve(5u + len);
+        chunkPkt.text.append("SNPC:", 5u);
+        chunkPkt.text.append(compressed.constData() + off, len);
+        if (!sendPacketOverTcp(chunkPkt)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool QtLockstepPeerClient::confirmReconnectSnapshotApplied(std::uint32_t snapshotFrame,
+                                                           bool paused) {
+    if (!isConnected() || mode_ == LockstepNetMode::Udp || client_.peerSlot() == 0u) {
+        return false;
+    }
+    recentSentFrames_.clear();
+    waitingPeerMask_ = 0u;
+    pendingReconnectSnapshot_.reset();
+    client_.prepareForReconnect(snapshotFrame, paused);
+    Pe32LockstepPacket ack;
+    ack.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientResendNotify);
+    ack.senderSlot = client_.peerSlot();
+    ack.sequence = static_cast<std::uint32_t>(std::max<std::int32_t>(0, client_.delayFrames()));
+    ack.targetFrame = snapshotFrame;
+    ack.text = "SNAP_ACK";
+    return sendPacketOverTcp(ack);
+}
+
+std::optional<QtLockstepPeerClient::PendingReconnectSnapshot>
+QtLockstepPeerClient::takePendingReconnectSnapshot() {
+    auto out = std::move(pendingReconnectSnapshot_);
+    pendingReconnectSnapshot_.reset();
+    return out;
 }
 
 bool QtLockstepPeerClient::sendSessionControl(std::string_view text) {
@@ -1277,6 +1578,10 @@ bool QtLockstepPeerClient::sendUdpProbe() {
 
 bool QtLockstepPeerClient::sendFramePacket(std::uint32_t currentFrame,
                                            std::uint32_t localPrngWord) {
+    if (!client_.shouldSendFramePacketFor(currentFrame)) {
+        client_.recordLocalPrngWord(currentFrame, localPrngWord);
+        return true;
+    }
     const Pe32LockstepPacket pkt = client_.buildClientFramePacket(currentFrame, localPrngWord);
     if (mode_ == LockstepNetMode::Hybrid) {
         recentSentFrames_.push_back(pkt);
@@ -1454,32 +1759,39 @@ void QtLockstepPeerClient::onTcpDisconnected() {
 }
 
 void QtLockstepPeerClient::onTcpReadyRead() {
-    if (!tcpSocket_) {
-        return;
-    }
-    const QByteArray incoming = tcpSocket_->readAll();
-    if (static_cast<std::size_t>(tcpRxBuffer_.size() + incoming.size()) > kMaxTcpRxBufferBytes) {
-        ++stats_.rejectedPackets;
-        Q_EMIT packetRejected(QStringLiteral("client TCP receive buffer exceeded 16 KiB limit"));
-        tcpSocket_->disconnectFromHost();
-        return;
-    }
-    tcpRxBuffer_.append(incoming);
-    for (;;) {
-        Pe32LockstepPacket pkt;
-        std::string err;
-        const TcpPopStatus st = tryPopTcpFramedLockstepPacket(tcpRxBuffer_, pkt, &err);
-        if (st == TcpPopStatus::NeedMoreBytes) {
-            break;
-        }
-        if (st == TcpPopStatus::ProtocolError) {
+    while (tcpSocket_ && tcpSocket_->bytesAvailable() > 0) {
+        const std::size_t currentSize = static_cast<std::size_t>(tcpRxBuffer_.size());
+        if (currentSize >= kMaxTcpRxBufferBytes) {
             ++stats_.rejectedPackets;
-            Q_EMIT packetRejected(QString::fromStdString(err));
+            Q_EMIT packetRejected(QStringLiteral("client TCP receive buffer exceeded 16 KiB limit"));
             tcpSocket_->disconnectFromHost();
+            return;
+        }
+        const qint64 maxRead = static_cast<qint64>(kMaxTcpRxBufferBytes - currentSize);
+        const QByteArray incoming = tcpSocket_->read(maxRead);
+        if (incoming.isEmpty()) {
             break;
         }
-        ++stats_.rxPackets;
-        handleIncomingPacket(pkt, /*fromUdp=*/false);
+        tcpRxBuffer_.append(incoming);
+        for (;;) {
+            if (!tcpSocket_) {
+                return;
+            }
+            Pe32LockstepPacket pkt;
+            std::string err;
+            const TcpPopStatus st = tryPopTcpFramedLockstepPacket(tcpRxBuffer_, pkt, &err);
+            if (st == TcpPopStatus::NeedMoreBytes) {
+                break;
+            }
+            if (st == TcpPopStatus::ProtocolError) {
+                ++stats_.rejectedPackets;
+                Q_EMIT packetRejected(QString::fromStdString(err));
+                tcpSocket_->disconnectFromHost();
+                return;
+            }
+            ++stats_.rxPackets;
+            handleIncomingPacket(pkt, /*fromUdp=*/false);
+        }
     }
 }
 
@@ -1580,6 +1892,97 @@ void QtLockstepPeerClient::handleIncomingPacket(const Pe32LockstepPacket& packet
                 waitingPeerMask_ = packet.targetFrame;
                 Q_EMIT waitingOnPeersChanged(waitingPeerMask_);
             }
+            return;
+        }
+        if (!fromUdp && packet.text == "REJOIN_SLOT") {
+            reconnectingMidGame_ = true;
+            const auto slot = static_cast<std::uint8_t>(
+                packet.targetFrame >= 1u && packet.targetFrame <= kPe32LockstepMaxPeers
+                    ? packet.targetFrame
+                    : client_.peerSlot());
+            Q_EMIT midGameReconnectAccepted(slot);
+            return;
+        }
+        if (!fromUdp && packet.text == "SNAP_REQ") {
+            const auto targetSlot = static_cast<std::uint8_t>(packet.sequence & 0xffu);
+            if (targetSlot >= 1u && targetSlot <= kPe32LockstepMaxPeers) {
+                Q_EMIT snapshotRequestedForReconnect(targetSlot);
+            }
+            return;
+        }
+        if (!fromUdp && packet.text.rfind("SNAP_HDR:", 0) == 0) {
+            const QStringList parts =
+                QString::fromStdString(packet.text.substr(9)).split(QLatin1Char(':'));
+            if (parts.size() == 5) {
+                bool ok0 = false, ok1 = false, ok2 = false, ok3 = false, ok4 = false;
+                const auto compBytes = static_cast<std::size_t>(parts[0].toULongLong(&ok0));
+                const auto chunkCount = static_cast<std::size_t>(parts[1].toULongLong(&ok1));
+                const auto rawBytes = static_cast<std::size_t>(parts[2].toULongLong(&ok2));
+                const int pausedInt = parts[3].toInt(&ok3);
+                const std::uint64_t expectedHash = parts[4].toULongLong(&ok4, 16);
+                if (ok0 && ok1 && ok2 && ok3 && ok4 && compBytes > 0u &&
+                    compBytes <= kMaxReconnectSnapshotBytes && chunkCount > 0u &&
+                    chunkCount <= 8192u) {
+                    incomingSnapshot_ = IncomingSnapshotBuffer{};
+                    incomingSnapshot_.active = true;
+                    incomingSnapshot_.snapshotFrame = packet.targetFrame;
+                    incomingSnapshot_.totalCompressedBytes = compBytes;
+                    incomingSnapshot_.totalChunks = chunkCount;
+                    incomingSnapshot_.rawBytes = rawBytes;
+                    incomingSnapshot_.paused = (pausedInt != 0);
+                    incomingSnapshot_.expectedHash = expectedHash;
+                    incomingSnapshot_.chunks.resize(chunkCount);
+                }
+            }
+            return;
+        }
+        if (!fromUdp && packet.text.rfind("SNPC:", 0) == 0) {
+            if (!incomingSnapshot_.active) {
+                return;
+            }
+            const std::size_t chunkIdx = static_cast<std::size_t>(packet.sequence & 0x00ffffffu);
+            if (chunkIdx >= incomingSnapshot_.totalChunks) {
+                return;
+            }
+            if (incomingSnapshot_.chunks[chunkIdx].isEmpty()) {
+                ++incomingSnapshot_.receivedChunks;
+            }
+            incomingSnapshot_.chunks[chunkIdx] = QByteArray(
+                packet.text.data() + 5, static_cast<qsizetype>(packet.text.size() - 5u));
+            if (incomingSnapshot_.receivedChunks == incomingSnapshot_.totalChunks) {
+                QByteArray compressed;
+                compressed.reserve(static_cast<qsizetype>(incomingSnapshot_.totalCompressedBytes));
+                for (const auto& ch : incomingSnapshot_.chunks) {
+                    compressed.append(ch);
+                }
+                const std::uint32_t snapFrame = incomingSnapshot_.snapshotFrame;
+                const std::size_t expectedComp = incomingSnapshot_.totalCompressedBytes;
+                const std::size_t expectedRaw = incomingSnapshot_.rawBytes;
+                const bool snapPaused = incomingSnapshot_.paused;
+                const std::uint64_t expectedHash = incomingSnapshot_.expectedHash;
+                incomingSnapshot_ = IncomingSnapshotBuffer{};
+
+                if (static_cast<std::size_t>(compressed.size()) != expectedComp ||
+                    fnv1a64Bytes(compressed.constData(), expectedComp) != expectedHash) {
+                    Q_EMIT errorOccurred(
+                        QStringLiteral("Reconnect snapshot checksum or size mismatch"));
+                    return;
+                }
+                const QByteArray raw = qUncompress(compressed);
+                if (static_cast<std::size_t>(raw.size()) != expectedRaw) {
+                    Q_EMIT errorOccurred(
+                        QStringLiteral("Reconnect snapshot decompression failed"));
+                    return;
+                }
+                pendingReconnectSnapshot_ = PendingReconnectSnapshot{snapFrame, raw, snapPaused};
+                Q_EMIT reconnectSnapshotReceived(snapFrame, raw, snapPaused);
+            }
+            return;
+        }
+        if (!fromUdp && packet.text == "REJOIN_GO") {
+            reconnectingMidGame_ = false;
+            client_.setRejoinCommitFrame(packet.targetFrame);
+            Q_EMIT reconnectCompleted(packet.targetFrame);
             return;
         }
         if (packet.text == "WAIT") {

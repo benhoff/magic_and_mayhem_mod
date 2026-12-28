@@ -57,7 +57,25 @@ int main(int argc,char**argv) {
         const int before=starts;composer->setText("   ");QApplication::sendEvent(composer,&enter);require(chats==0&&starts==before,"blank chat cannot start");composer->setText("  <b>literal chat</b>  ");QApplication::sendEvent(composer,&enter);require(chats==1&&sent=="<b>literal chat</b>"&&composer->text().isEmpty()&&starts==before,"chat trims sends once and clears without starting");composer->setText("held draft");QApplication::sendEvent(composer,&repeat);require(chats==1&&composer->text()=="held draft","chat repeat ignored");QApplication::sendEvent(chat,&enter);require(starts==before&&chats==1,"reading chat cannot start");
         const QVector<MultiplayerLobbyWidget::Message> initialMessages{{"Other","<b>literal</b>"}},invalidMessages{{"","Bad"}};
         require(widget.setMessages(initialMessages,&error)&&chat->toPlainText()=="Other: <b>literal</b>","messages plain text");for(int i=0;i<105;++i)require(widget.appendMessage({"Player",QString::number(i)},&error),"bounded append");require(widget.messages().size()==100&&widget.messages().front().text=="5"&&widget.messages().back().text=="104","bounded history retains latest messages");const auto previous=chat->toPlainText();require(!widget.setMessages(invalidMessages,&error)&&!error.isEmpty()&&chat->toPlainText()==previous,"invalid history is transactional");require(!widget.appendMessage({"Player","two\nlines"},&error)&&widget.messages().size()==100&&chat->toPlainText()==previous,"invalid append preserves history");
-        auto invalid=lobby;invalid.values[0]=51;require(!widget.setLobby(invalid,&error)&&widget.lobby().sessionId=="opaque-session","off-step model rejected");invalid=lobby;invalid.localSlot=4;require(!widget.setLobby(invalid,&error),"invalid local slot");invalid=lobby;invalid.mapName.clear();require(!widget.setLobby(invalid,&error),"partial map");if(host){invalid=lobby;invalid.localReady=true;require(!widget.setLobby(invalid,&error),"host has no Ready state");}
+        auto invalid=lobby;invalid.values[0]=51;require(!widget.setLobby(invalid,&error)&&widget.lobby().sessionId=="opaque-session","off-step model rejected");invalid=lobby;invalid.localSlot=8;require(!widget.setLobby(invalid,&error),"invalid local slot");invalid=lobby;invalid.mapName.clear();require(!widget.setLobby(invalid,&error),"partial map");if(host){invalid=lobby;invalid.localReady=true;require(!widget.setLobby(invalid,&error),"host has no Ready state");}
+        // Verify 8-slot lobby paging (Slots 1-4 <-> Slots 5-8).
+        {
+            auto lobby8=lobby;
+            for(int i=4;i<8;++i){lobby8.players[i]={true,QString("Player %1").arg(i),"wizard","W1",QString::number(i%4),"Red",(i-4)*5};}
+            if(!host){lobby8.localSlot=5;}
+            require(widget.setLobby(lobby8,&error),"8-slot lobby accepted");
+            if(!host){require(widget.slotPage()==1,"guest in slot 6 auto-pages to Slots 5-8");}
+            else{
+                require(widget.slotPage()==0,"host stays on Slots 1-4");
+                auto* pageBtn=button("SlotPage");require(pageBtn&&pageBtn->isVisible(),"slot page button visible");
+                pageBtn->click();require(widget.slotPage()==1,"page button switches to Slots 5-8");
+                require(widget.findChild<QLabel*>("multiplayerLobbyText1")->text()=="Player 4","slot 5 displayed on page 2 row 0");
+                slider(14)->setValue(25);require(widget.lobby().players[4].handicap==25,"page 2 row 0 handicap updates slot 5");
+                removed=-1;button("Remove0")->click();require(removed==4,"host can remove slot 5 on page 2");
+                pageBtn->click();require(widget.slotPage()==0,"page button switches back to Slots 1-4");
+            }
+            require(widget.setLobby(lobby,&error)&&widget.slotPage()==0,"restore 4-slot lobby on page 1");
+        }
         auto inactive=lobby;inactive.players[inactive.localSlot].active=false;require(widget.setLobby(inactive)&&!button("Start")->isEnabled()&&!composer->isEnabled(),"inactive local actions disabled");require(widget.setLobby(lobby),"restore model");
         QApplication::sendEvent(composer,&escape);QApplication::sendEvent(button("Cancel"),&enter);require(cancels==2,"Escape and focused Cancel");
         widget.resize(1200,600);app.processEvents();require(widget.contentRect()==QRect(200,0,800,600)&&composer->geometry()==QRect(225,540,749,35)&&chat->geometry()==QRect(225,325,350,200),"wide lobby geometry");const auto capture=widget.grab().toImage();require(capture.pixelColor(10,10)==QColor(Qt::black)&&qAbs(capture.pixelColor(210,590).blue()-150)<4,"background and letterboxing");widget.resize(400,600);app.processEvents();require(composer->geometry()==QRect(13,420,375,18),"scaled composer");

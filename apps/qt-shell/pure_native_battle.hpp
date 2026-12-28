@@ -93,6 +93,7 @@ struct PureNativeBattleOptions {
   bool quickBattleNoInitialGuards = false;
   int localOwner = 0;
   mnm::net::QtLockstepPeerClient *lockstepClient = nullptr;
+  bool awaitingReconnectSnapshot = false;
   QString exitButtonText;
   std::optional<std::filesystem::path> replayPath;
   std::optional<std::filesystem::path> autoSaveReplayDir;
@@ -281,6 +282,9 @@ private:
   bool advanceOneSimulationTick(bool &stopLoop);
   void applyLockstepEvent(const mnm::game::Pe32LockstepEvent &ev);
   void applyLockstepFrameEvents(const std::vector<mnm::game::Pe32LockstepEvent> &events);
+  void applyLockstepReconnectSnapshot(std::uint32_t snapshotFrame,
+                                      const QByteArray &rawSnapshotBytes,
+                                      bool paused);
   bool localWizardWonTimeLimit() const;
   QString peerDisplayNameForSlot(std::uint8_t slot) const;
   void refreshNetworkOverlay();
@@ -546,6 +550,8 @@ private:
   QElapsedTimer lockstepStallTimer_;
   bool lockstepStalled_ = false;
   bool lockstepDesyncReported_ = false;
+  bool lockstepAwaitingSnapshot_ = false;
+  std::optional<std::uint32_t> lockstepCatchUpTargetFrame_;
   std::optional<std::uint8_t> lockstepPausedBySlot_;
 
   bool benchmarkStarted_ = false;

@@ -120,13 +120,13 @@ QString defaultColourName(int idx) {
 }
 
 int defaultPortraitForSlot(int slot) {
-  static constexpr int kDefaults[4] = {0, 7, 4, 9};
-  return kDefaults[std::clamp(slot, 0, 3)];
+  static constexpr int kDefaults[8] = {0, 7, 4, 9, 2, 5, 6, 11};
+  return kDefaults[std::clamp(slot, 0, 7)];
 }
 
 int defaultColourForSlot(int slot) {
-  static constexpr int kDefaults[4] = {2, 1, 0, 3};
-  return kDefaults[std::clamp(slot, 0, 3)];
+  static constexpr int kDefaults[8] = {2, 1, 0, 3, 4, 5, 6, 7};
+  return kDefaults[std::clamp(slot, 0, 7)];
 }
 
 MultiplayerLobbyWidget::Player makeLobbyPlayer(const QString &name, int portraitIdx, int colourIdx,
@@ -191,14 +191,14 @@ void PureNativeCampaignWindow::ensureMultiplayerLobbyBar() {
 
   mpLobbyAiSpin_ = new QSpinBox(mpLobbyBar_);
   mpLobbyAiSpin_->setObjectName(QStringLiteral("mpLobbyAiSpin"));
-  mpLobbyAiSpin_->setRange(0, 3);
+  mpLobbyAiSpin_->setRange(0, 7);
   mpLobbyAiSpin_->setValue(0);
   mpLobbyAiSpin_->setFocusPolicy(Qt::NoFocus);
   mpLobbyAiSpin_->setStyleSheet(QStringLiteral(
       "QSpinBox { background:#231b13; color:#fff2cc; border:1px solid #7d6236; padding:1px 4px; font-size:11px; }"));
   lay->addWidget(mpLobbyAiSpin_);
   connect(mpLobbyAiSpin_, qOverload<int>(&QSpinBox::valueChanged), this, [this](int count) {
-    mpAiFillerCount_ = std::clamp(count, 0, 3);
+    mpAiFillerCount_ = std::clamp(count, 0, 7);
     if (mpIsHost_ && mpHostLobby_) {
       syncMultiplayerAiSlots();
       broadcastMultiplayerLobbyState(QStringLiteral("sync"));
@@ -213,7 +213,7 @@ void PureNativeCampaignWindow::ensureMultiplayerLobbyBar() {
   mpLobbyTeamCombo_->setObjectName(QStringLiteral("mpLobbyTeamCombo"));
   mpLobbyTeamCombo_->addItem(QStringLiteral("Free-For-All"),
                              int(mnm::shell::QuickBattleTeamMode::FreeForAll));
-  mpLobbyTeamCombo_->addItem(QStringLiteral("2 Teams (2v2)"),
+  mpLobbyTeamCombo_->addItem(QStringLiteral("2 Teams (2v2 / 4v4)"),
                              int(mnm::shell::QuickBattleTeamMode::TwoTeams));
   mpLobbyTeamCombo_->setFocusPolicy(Qt::NoFocus);
   mpLobbyTeamCombo_->setStyleSheet(QStringLiteral(
@@ -251,7 +251,7 @@ void PureNativeCampaignWindow::syncMultiplayerAiSlots() {
   auto lobby = mpHostLobby_->lobby();
   int aiPlaced = 0;
   int aiOrdinal = 1;
-  for (int s = 1; s < 4; ++s) {
+  for (int s = 1; s < MultiplayerLobbyWidget::kMaxPlayers; ++s) {
     if (mpHumanSlots_[std::size_t(s)])
       continue;
     if (aiPlaced < mpAiFillerCount_) {
@@ -381,7 +381,7 @@ void PureNativeCampaignWindow::refreshMultiplayerLanBeacon() {
   info.gameName = lobby.gameName;
   info.mapName = lobby.mapName;
   info.currentPlayers = std::max(1, humans);
-  info.maxPlayers = 4;
+  info.maxPlayers = MultiplayerLobbyWidget::kMaxPlayers;
   info.protocolVersion = kMpLobbyProtocolVersion;
   info.sp1Balance = nativeOptions_.sp1Balance;
   info.dedicated = false;
@@ -505,7 +505,7 @@ bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
                                 QStringLiteral("127.0.0.1"));
     barLayout->addWidget(mpCreateBindCombo_);
     barLayout->addWidget(
-        new QLabel(QStringLiteral("LAN IP: %1 (2-4P Auto UDP/TCP)").arg(detectLanIpv4Address()),
+        new QLabel(QStringLiteral("LAN IP: %1 (2-8P Auto UDP/TCP)").arg(detectLanIpv4Address()),
                    bar));
     barLayout->addStretch(1);
     root->addWidget(bar);
@@ -546,7 +546,7 @@ bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
                                            ? QStringLiteral("Native Arena")
                                            : req.gameName.trimmed();
               mpHostServer_->expectPeerSlot(1u, hostName.toStdString());
-              mpHostServer_->setDynamicSlotRange(2u, 4u);
+              mpHostServer_->setDynamicSlotRange(2u, 8u);
 
               std::string netErr;
               if (!mpHostServer_->startListening(bindAddr, port, &netErr)) {
@@ -585,7 +585,8 @@ bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
                         });
                 connect(mpHostLobby_, &MultiplayerLobbyWidget::playerChangeRequested, this,
                         [this](int slot) {
-                          if (!mpHostLobby_ || slot < 0 || slot >= 4)
+                          if (!mpHostLobby_ || slot < 0 ||
+                              slot >= MultiplayerLobbyWidget::kMaxPlayers)
                             return;
                           auto lobby = mpHostLobby_->lobby();
                           if (!lobby.players[slot].active)
@@ -600,7 +601,8 @@ bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
                         });
                 connect(mpHostLobby_, &MultiplayerLobbyWidget::colourChangeRequested, this,
                         [this](int slot) {
-                          if (!mpHostLobby_ || slot < 0 || slot >= 4)
+                          if (!mpHostLobby_ || slot < 0 ||
+                              slot >= MultiplayerLobbyWidget::kMaxPlayers)
                             return;
                           auto lobby = mpHostLobby_->lobby();
                           if (!lobby.players[slot].active)
@@ -616,7 +618,8 @@ bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
                         });
                 connect(mpHostLobby_, &MultiplayerLobbyWidget::playerRemovalRequested, this,
                         [this](int slot) {
-                          if (!mpHostLobby_ || !mpHostServer_ || slot <= 0 || slot >= 4)
+                          if (!mpHostLobby_ || !mpHostServer_ || slot <= 0 ||
+                              slot >= MultiplayerLobbyWidget::kMaxPlayers)
                             return;
                           if (mpHumanSlots_[std::size_t(slot)]) {
                             (void)mpHostServer_->kickPeer(static_cast<std::uint8_t>(slot + 1),
@@ -657,12 +660,12 @@ bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
                               mpHostServer_->maxPeerRttMs());
                           mpStartLobby_ = lobby;
                           broadcastMultiplayerLobbyState(QStringLiteral("start"));
-                          for (int s = 0; s < 4; ++s) {
+                          for (int s = 0; s < MultiplayerLobbyWidget::kMaxPlayers; ++s) {
                             if (mpWizardLoadouts_[std::size_t(s)].has_value())
                               broadcastMultiplayerLoadout(s);
                           }
                           int waitingHumans = 0;
-                          for (int s = 1; s < 4; ++s) {
+                          for (int s = 1; s < MultiplayerLobbyWidget::kMaxPlayers; ++s) {
                             if (mpHumanSlots_[std::size_t(s)] &&
                                 mpReadyPeers_.count(static_cast<std::uint8_t>(s + 1)) == 0u) {
                               ++waitingHumans;
@@ -701,7 +704,7 @@ bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
 
               connect(mpHostServer_.get(), &mnm::net::QtLockstepHostServer::peerSessionSetup, this,
                       [this](quint8 peerSlot, const QString &peerName) {
-                        if (peerSlot < 2u || peerSlot > 4u || !mpHostLobby_)
+                        if (peerSlot < 2u || peerSlot > 8u || !mpHostLobby_)
                           return;
                         const int slotIdx = int(peerSlot - 1u);
                         mpHumanSlots_[std::size_t(slotIdx)] = true;
@@ -713,7 +716,7 @@ bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
                         mpHostLobby_->setLobby(lobby);
                         syncMultiplayerAiSlots();
                         broadcastMultiplayerLobbyState(QStringLiteral("sync"));
-                        for (int s = 0; s < 4; ++s) {
+                        for (int s = 0; s < MultiplayerLobbyWidget::kMaxPlayers; ++s) {
                           if (mpWizardLoadouts_[std::size_t(s)].has_value())
                             broadcastMultiplayerLoadout(s);
                         }
@@ -725,7 +728,7 @@ bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
                       });
               connect(mpHostServer_.get(), &mnm::net::QtLockstepHostServer::peerSessionControl, this,
                       [this](quint8 peerSlot, const QString &jsonText) {
-                        if (peerSlot < 2u || peerSlot > 4u || !mpHostLobby_)
+                        if (peerSlot < 2u || peerSlot > 8u || !mpHostLobby_)
                           return;
                         const int slotIdx = int(peerSlot - 1u);
                         const QJsonDocument doc = QJsonDocument::fromJson(jsonText.toUtf8());
@@ -805,7 +808,7 @@ bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
                       });
               connect(mpHostServer_.get(), &mnm::net::QtLockstepHostServer::peerLobbyReady, this,
                       [this](quint8 peerSlot, const QString &peerName) {
-                        if (peerSlot >= 2u && peerSlot <= 4u) {
+                        if (peerSlot >= 2u && peerSlot <= 8u) {
                           mpReadyPeers_.insert(peerSlot);
                           mpGuestReady_ = !mpReadyPeers_.empty();
                           statusBar()->showMessage(
@@ -814,15 +817,27 @@ bool PureNativeCampaignWindow::openMultiplayerCreate(QString *error) {
                                   .arg(peerSlot));
                         }
                       });
+              connect(mpHostServer_.get(), &mnm::net::QtLockstepHostServer::peerReconnecting, this,
+                      [this](quint8 peerSlot, const QString &peerName) {
+                        if (peerSlot >= 2u && peerSlot <= 8u) {
+                          const int slotIdx = int(peerSlot - 1u);
+                          mpHumanSlots_[std::size_t(slotIdx)] = true;
+                          sendMultiplayerRejoinStateToPeer(peerSlot);
+                          statusBar()->showMessage(
+                              QStringLiteral("'%1' is reconnecting to slot %2 — sending match state...")
+                                  .arg(peerName)
+                                  .arg(peerSlot));
+                        }
+                      });
               connect(mpHostServer_.get(), &mnm::net::QtLockstepHostServer::peerDisconnected, this,
                       [this](quint8 peerSlot) {
-                        if (peerSlot >= 2u && peerSlot <= 4u) {
+                        if (peerSlot >= 2u && peerSlot <= 8u) {
                           const int slotIdx = int(peerSlot - 1u);
                           mpHumanSlots_[std::size_t(slotIdx)] = false;
                           mpReadyPeers_.erase(peerSlot);
-                          mpWizardLoadouts_[std::size_t(slotIdx)].reset();
                           mpGuestReady_ = !mpReadyPeers_.empty();
                           if (mpHostLobby_ && screen_ == Screen::MultiplayerLobby) {
+                            mpWizardLoadouts_[std::size_t(slotIdx)].reset();
                             mpHandshakeMismatchReason_.clear();
                             auto lobby = mpHostLobby_->lobby();
                             lobby.players[slotIdx] = MultiplayerLobbyWidget::Player{};
@@ -1066,7 +1081,7 @@ bool PureNativeCampaignWindow::openMultiplayerJoin(QString *error) {
               mnm::game::Pe32NetworkConfig netCfg;
               netCfg.messageDelayFramesNet = 3;
               netCfg.messageDelayFramesLan = 3;
-              // Request dynamic slot (2..4) from Host on SessionSetup (TCP control + auto UDP fast-path).
+              // Request dynamic slot (2..8, or 1..8 on dedicated) from Host on SessionSetup.
               mpPeerClient_ = std::make_unique<mnm::net::QtLockstepPeerClient>(
                   0u, mnm::net::LockstepNetMode::Hybrid, mnm::game::Pe32LockstepTransport::TcpIp,
                   netCfg, nullptr);
@@ -1082,7 +1097,8 @@ bool PureNativeCampaignWindow::openMultiplayerJoin(QString *error) {
                       });
               connect(mpPeerClient_.get(), &mnm::net::QtLockstepPeerClient::slotAssigned, this,
                       [this](quint8 assignedSlot) {
-                        mpLocalSlot_ = std::clamp(int(assignedSlot) - 1, 0, 3);
+                        mpLocalSlot_ = std::clamp(int(assignedSlot) - 1, 0,
+                                                  MultiplayerLobbyWidget::kMaxPlayers - 1);
                         if (mpJoinLobby_) {
                           auto lobby = mpJoinLobby_->lobby();
                           lobby.localSlot = mpLocalSlot_;
@@ -1179,7 +1195,7 @@ bool PureNativeCampaignWindow::openMultiplayerSpellbox(QString *error) {
   quickBattleConfig_.talismans = {unsigned(std::clamp(lobby.values[4], 0, 21)),
                                   unsigned(std::clamp(lobby.values[5], 0, 21)),
                                   unsigned(std::clamp(lobby.values[6], 0, 21))};
-  const int localSlot = std::clamp(mpLocalSlot_, 0, 3);
+  const int localSlot = std::clamp(mpLocalSlot_, 0, MultiplayerLobbyWidget::kMaxPlayers - 1);
   quickBattleConfig_.talismanAssignments = mpWizardLoadouts_[std::size_t(localSlot)];
 
   ensureSpellboxWidget();
@@ -1242,7 +1258,7 @@ bool PureNativeCampaignWindow::openMultiplayerSpellbox(QString *error) {
 }
 
 void PureNativeCampaignWindow::broadcastMultiplayerLoadout(int slot) {
-  if (slot < 0 || slot >= 4)
+  if (slot < 0 || slot >= MultiplayerLobbyWidget::kMaxPlayers)
     return;
   QJsonObject obj;
   obj.insert(QStringLiteral("k"), QStringLiteral("loadout"));
@@ -1300,7 +1316,7 @@ void PureNativeCampaignWindow::broadcastMultiplayerLobbyState(const QString &kin
   const QString mapChecksum = computeMultiplayerMapChecksum(
       lobby.mapId, quickBattleMaps_, options_.assetsRoot, nativeOptions_.sp1Balance);
   int humanMask = 0;
-  for (int i = 0; i < 4; ++i) {
+  for (int i = 0; i < MultiplayerLobbyWidget::kMaxPlayers; ++i) {
     if (mpHumanSlots_[std::size_t(i)])
       humanMask |= (1 << i);
   }
@@ -1313,9 +1329,9 @@ void PureNativeCampaignWindow::broadcastMultiplayerLobbyState(const QString &kin
   obj.insert(QStringLiteral("ai"), mpAiFillerCount_);
   obj.insert(QStringLiteral("tm"), int(mpTeamMode_));
   obj.insert(QStringLiteral("hs"), humanMask);
-  obj.insert(QStringLiteral("g"), lobby.gameName);
+  obj.insert(QStringLiteral("g"), lobby.gameName.left(32));
   obj.insert(QStringLiteral("mi"), lobby.mapId);
-  obj.insert(QStringLiteral("mn"), lobby.mapName);
+  obj.insert(QStringLiteral("mn"), lobby.mapName.left(32));
   obj.insert(QStringLiteral("s"), int(mpBattleSeed_));
   QJsonArray vals;
   for (int v : lobby.values)
@@ -1324,11 +1340,15 @@ void PureNativeCampaignWindow::broadcastMultiplayerLobbyState(const QString &kin
   QJsonArray players;
   for (const auto &p : lobby.players) {
     QJsonObject po;
-    po.insert(QStringLiteral("a"), p.active);
-    po.insert(QStringLiteral("n"), p.name);
-    po.insert(QStringLiteral("p"), p.portraitIndex);
-    po.insert(QStringLiteral("c"), p.colourIndex);
-    po.insert(QStringLiteral("h"), p.handicap);
+    if (p.active) {
+      po.insert(QStringLiteral("a"), true);
+      po.insert(QStringLiteral("n"), p.name.left(24));
+      po.insert(QStringLiteral("p"), p.portraitIndex);
+      po.insert(QStringLiteral("c"), p.colourIndex);
+      po.insert(QStringLiteral("h"), p.handicap);
+    } else {
+      po.insert(QStringLiteral("a"), false);
+    }
     players.append(po);
   }
   obj.insert(QStringLiteral("pl"), players);
@@ -1337,6 +1357,66 @@ void PureNativeCampaignWindow::broadcastMultiplayerLobbyState(const QString &kin
       std::string_view(compact.constData(), std::size_t(compact.size())));
   if (kind == QStringLiteral("sync"))
     refreshMultiplayerLanBeacon();
+}
+
+void PureNativeCampaignWindow::sendMultiplayerRejoinStateToPeer(std::uint8_t peerSlot) {
+  if (!mpHostServer_)
+    return;
+  for (int s = 0; s < MultiplayerLobbyWidget::kMaxPlayers; ++s) {
+    if (!mpWizardLoadouts_[std::size_t(s)].has_value())
+      continue;
+    QJsonObject lo;
+    lo.insert(QStringLiteral("k"), QStringLiteral("loadout"));
+    lo.insert(QStringLiteral("sl"), s);
+    lo.insert(QStringLiteral("lo"), encodeLoadoutCompact(mpWizardLoadouts_[std::size_t(s)]));
+    const QByteArray lb = QJsonDocument(lo).toJson(QJsonDocument::Compact);
+    (void)mpHostServer_->sendSessionControlToPeer(
+        peerSlot, std::string_view(lb.constData(), std::size_t(lb.size())));
+  }
+  const auto &lobby = mpStartLobby_;
+  const QString mapChecksum = computeMultiplayerMapChecksum(
+      lobby.mapId, quickBattleMaps_, options_.assetsRoot, nativeOptions_.sp1Balance);
+  int humanMask = 0;
+  for (int i = 0; i < MultiplayerLobbyWidget::kMaxPlayers; ++i) {
+    if (mpHumanSlots_[std::size_t(i)])
+      humanMask |= (1 << i);
+  }
+  QJsonObject obj;
+  obj.insert(QStringLiteral("k"), QStringLiteral("start"));
+  obj.insert(QStringLiteral("rejoin"), true);
+  obj.insert(QStringLiteral("pv"), kMpLobbyProtocolVersion);
+  obj.insert(QStringLiteral("sp1"), nativeOptions_.sp1Balance);
+  obj.insert(QStringLiteral("mc"), mapChecksum);
+  obj.insert(QStringLiteral("df"), int(mpDelayFrames_));
+  obj.insert(QStringLiteral("ai"), mpAiFillerCount_);
+  obj.insert(QStringLiteral("tm"), int(mpTeamMode_));
+  obj.insert(QStringLiteral("hs"), humanMask);
+  obj.insert(QStringLiteral("g"), lobby.gameName.left(32));
+  obj.insert(QStringLiteral("mi"), lobby.mapId);
+  obj.insert(QStringLiteral("mn"), lobby.mapName.left(32));
+  obj.insert(QStringLiteral("s"), int(mpBattleSeed_));
+  QJsonArray vals;
+  for (int v : lobby.values)
+    vals.append(v);
+  obj.insert(QStringLiteral("v"), vals);
+  QJsonArray players;
+  for (const auto &p : lobby.players) {
+    QJsonObject po;
+    if (p.active) {
+      po.insert(QStringLiteral("a"), true);
+      po.insert(QStringLiteral("n"), p.name.left(24));
+      po.insert(QStringLiteral("p"), p.portraitIndex);
+      po.insert(QStringLiteral("c"), p.colourIndex);
+      po.insert(QStringLiteral("h"), p.handicap);
+    } else {
+      po.insert(QStringLiteral("a"), false);
+    }
+    players.append(po);
+  }
+  obj.insert(QStringLiteral("pl"), players);
+  const QByteArray compact = QJsonDocument(obj).toJson(QJsonDocument::Compact);
+  (void)mpHostServer_->sendSessionControlToPeer(
+      peerSlot, std::string_view(compact.constData(), std::size_t(compact.size())));
 }
 
 void PureNativeCampaignWindow::applyMultiplayerLobbyControl(const QString &jsonText) {
@@ -1359,7 +1439,7 @@ void PureNativeCampaignWindow::applyMultiplayerLobbyControl(const QString &jsonT
   }
   if (kind == QStringLiteral("loadout")) {
     const int sl = obj.value(QStringLiteral("sl")).toInt(-1);
-    if (sl >= 0 && sl < 4) {
+    if (sl >= 0 && sl < MultiplayerLobbyWidget::kMaxPlayers) {
       mpWizardLoadouts_[std::size_t(sl)] =
           decodeLoadoutCompact(obj.value(QStringLiteral("lo")).toArray());
     }
@@ -1378,21 +1458,21 @@ void PureNativeCampaignWindow::applyMultiplayerLobbyControl(const QString &jsonT
     mpDelayFrames_ = mnm::game::pe32ClampMessageDelayFrames(obj.value(QStringLiteral("df")).toInt(3));
   }
   if (obj.contains(QStringLiteral("ai")))
-    mpAiFillerCount_ = std::clamp(obj.value(QStringLiteral("ai")).toInt(0), 0, 3);
+    mpAiFillerCount_ = std::clamp(obj.value(QStringLiteral("ai")).toInt(0), 0, 7);
   if (obj.contains(QStringLiteral("tm"))) {
     mpTeamMode_ = static_cast<mnm::shell::QuickBattleTeamMode>(
         std::clamp(obj.value(QStringLiteral("tm")).toInt(0), 0, 2));
   }
   if (obj.contains(QStringLiteral("hs"))) {
     const int mask = obj.value(QStringLiteral("hs")).toInt(3);
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < MultiplayerLobbyWidget::kMaxPlayers; ++i)
       mpHumanSlots_[std::size_t(i)] = ((mask & (1 << i)) != 0);
   }
   const QJsonArray vals = obj.value(QStringLiteral("v")).toArray();
   for (int i = 0; i < 13 && i < vals.size(); ++i)
     lobby.values[i] = vals[i].toInt(lobby.values[i]);
   const QJsonArray players = obj.value(QStringLiteral("pl")).toArray();
-  for (int i = 0; i < 4 && i < players.size(); ++i) {
+  for (int i = 0; i < MultiplayerLobbyWidget::kMaxPlayers && i < players.size(); ++i) {
     const QJsonObject po = players[i].toObject();
     if (po.value(QStringLiteral("a")).toBool(false)) {
       lobby.players[i] = makeLobbyPlayer(
@@ -1404,7 +1484,7 @@ void PureNativeCampaignWindow::applyMultiplayerLobbyControl(const QString &jsonT
       lobby.players[i] = MultiplayerLobbyWidget::Player{};
     }
   }
-  lobby.localSlot = std::clamp(mpLocalSlot_, 0, 3);
+  lobby.localSlot = std::clamp(mpLocalSlot_, 0, MultiplayerLobbyWidget::kMaxPlayers - 1);
   mpJoinLobby_->setLobby(lobby);
   mpStartLobby_ = lobby;
 
@@ -1444,9 +1524,13 @@ void PureNativeCampaignWindow::applyMultiplayerLobbyControl(const QString &jsonT
       statusBar()->showMessage(QStringLiteral("Lobby mismatch: %1").arg(mismatch));
     }
   }
+  if (kind == QStringLiteral("start") && obj.value(QStringLiteral("rejoin")).toBool(false) &&
+      mpHandshakeMismatchReason_.isEmpty()) {
+    launchMultiplayerBattleFromLobby(/*awaitingReconnectSnapshot=*/true);
+  }
 }
 
-void PureNativeCampaignWindow::launchMultiplayerBattleFromLobby() {
+void PureNativeCampaignWindow::launchMultiplayerBattleFromLobby(bool awaitingReconnectSnapshot) {
   if (!mpPeerClient_ || screen_ == Screen::Battle)
     return;
   if (!mpHandshakeMismatchReason_.isEmpty()) {
@@ -1463,13 +1547,13 @@ void PureNativeCampaignWindow::launchMultiplayerBattleFromLobby() {
   const auto &lobby = mpIsHost_ ? (mpHostLobby_ ? mpHostLobby_->lobby() : mpStartLobby_)
                                 : mpStartLobby_;
 
-  // Collect active wizard slots (2..4) preserving slot order so peerSlot-1 matches owner index.
+  // Collect active wizard slots (2..8) preserving slot order so peerSlot-1 matches owner index.
   unsigned wizardCount = 0u;
-  for (int i = 0; i < 4; ++i) {
+  for (int i = 0; i < MultiplayerLobbyWidget::kMaxPlayers; ++i) {
     if (lobby.players[i].active)
       wizardCount = unsigned(i + 1);
   }
-  wizardCount = std::clamp(wizardCount, 2u, 4u);
+  wizardCount = std::clamp(wizardCount, 2u, unsigned(MultiplayerLobbyWidget::kMaxPlayers));
 
   mnm::shell::PureNativeQuickBattleConfig cfg = quickBattleConfig_;
   if (!lobby.mapId.isEmpty()) {
@@ -1534,6 +1618,7 @@ void PureNativeCampaignWindow::launchMultiplayerBattleFromLobby() {
 
   spec.localOwner = std::clamp(mpLocalSlot_, 0, int(wizardCount) - 1);
   spec.lockstepClient = mpPeerClient_.get();
+  spec.awaitingReconnectSnapshot = awaitingReconnectSnapshot;
   spec.exitButtonText = QStringLiteral("Leave Match");
   spec.enableAudio = options_.enableAudio;
   spec.silentAudio = options_.silentAudio;

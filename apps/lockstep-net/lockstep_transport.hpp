@@ -48,6 +48,8 @@ TcpPopStatus tryPopTcpFramedLockstepPacket(QByteArray& rxBuffer,
 
 inline constexpr std::size_t kMaxTcpRxBufferBytes = 16384u;
 inline constexpr std::size_t kMaxTcpConnections = 16u;
+inline constexpr std::size_t kMaxReconnectSnapshotBytes = 4u * 1024u * 1024u;
+inline constexpr std::size_t kReconnectSnapshotChunkBytes = 900u;
 inline constexpr std::uint32_t kDefaultHeartbeatIntervalMs = 2000u;
 inline constexpr std::uint32_t kDefaultPeerInactivityTimeoutMs = 15000u;
 inline constexpr std::uint32_t kDefaultHybridUdpFallbackMs = 1500u;
@@ -137,6 +139,8 @@ Q_SIGNALS:
     void peerLobbyReady(quint8 peerSlot, const QString& peerName);
     void peerDisconnected(quint8 peerSlot);
     void peerTimedOut(quint8 peerSlot);
+    void peerReconnecting(quint8 peerSlot, const QString& peerName);
+    void peerRejoined(quint8 peerSlot, const QString& peerName, quint32 rejoinFrame);
     void peerRttUpdated(quint8 peerSlot, quint32 rttMs);
     void peerUdpFastPathChanged(quint8 peerSlot, bool active);
     void aboutToStartSession();
@@ -204,10 +208,19 @@ private:
     std::map<std::uint8_t, std::string> peerUdpTokens_;
     std::map<std::uint8_t, bool> peerUdpReady_;
 
+    struct PendingRejoin {
+        std::uint8_t targetSlot = 0;
+        std::uint8_t donorSlot = 0;
+        std::string peerName;
+        std::uint32_t snapshotFrame = 0;
+    };
+
     std::unique_ptr<QUdpSocket> udpSocket_;
     std::unique_ptr<QTcpServer> tcpServer_;
     std::map<std::uint8_t, UdpEndpoint> udpPeers_;
     std::map<std::uint8_t, QTcpSocket*> tcpPeers_;
+    std::map<std::uint8_t, QTcpSocket*> reconnectingTcpPeers_;
+    std::optional<PendingRejoin> activeRejoin_;
     std::map<QTcpSocket*, std::uint8_t> tcpSocketSlots_;
     std::map<QTcpSocket*, QByteArray> tcpRxBuffers_;
 };
@@ -254,7 +267,26 @@ public:
     bool setDelayFrames(std::int32_t frames) { return client_.setDelayFrames(frames); }
     void resetForNewMatch();
     void primeInitialLookahead() { client_.primeInitialLookahead(); }
+    bool isMidGameReconnecting() const { return reconnectingMidGame_; }
+    std::optional<std::uint32_t> rejoinCommitFrame() const {
+        return client_.rejoinCommitFrame();
+    }
+    struct PendingReconnectSnapshot {
+        std::uint32_t snapshotFrame = 0;
+        QByteArray rawSnapshotBytes;
+        bool paused = false;
+    };
+
+    bool sendReconnectSnapshot(std::uint8_t targetSlot,
+                               std::uint32_t snapshotFrame,
+                               const QByteArray& rawSnapshotBytes,
+                               bool paused = false);
+    bool confirmReconnectSnapshotApplied(std::uint32_t snapshotFrame, bool paused = false);
+    std::optional<PendingReconnectSnapshot> takePendingReconnectSnapshot();
     bool queueLocalEvent(mnm::game::Pe32LockstepEvent event) {
+        if (reconnectingMidGame_) {
+            return false;
+        }
         return client_.queueLocalEvent(std::move(event));
     }
     bool sendFramePacket(std::uint32_t currentFrame, std::uint32_t localPrngWord);
@@ -283,6 +315,12 @@ Q_SIGNALS:
     void connected();
     void disconnected();
     void slotAssigned(quint8 peerSlot);
+    void midGameReconnectAccepted(quint8 peerSlot);
+    void snapshotRequestedForReconnect(quint8 targetSlot);
+    void reconnectSnapshotReceived(quint32 snapshotFrame,
+                                   const QByteArray& rawSnapshotBytes,
+                                   bool paused);
+    void reconnectCompleted(quint32 rejoinFrame);
     void sessionStarted();
     void sessionControlReceived(const QString& text);
     void peerDropped(quint8 peerSlot);
@@ -344,6 +382,21 @@ private:
     std::optional<std::uint32_t> lastRttMs_;
     std::uint32_t waitingPeerMask_ = 0u;
     std::size_t lastChatCount_ = 0;
+
+    struct IncomingSnapshotBuffer {
+        bool active = false;
+        std::uint32_t snapshotFrame = 0;
+        std::size_t totalCompressedBytes = 0;
+        std::size_t totalChunks = 0;
+        std::size_t rawBytes = 0;
+        bool paused = false;
+        std::uint64_t expectedHash = 0;
+        std::vector<QByteArray> chunks;
+        std::size_t receivedChunks = 0;
+    };
+    bool reconnectingMidGame_ = false;
+    IncomingSnapshotBuffer incomingSnapshot_;
+    std::optional<PendingReconnectSnapshot> pendingReconnectSnapshot_;
 };
 
 } // namespace mnm::net

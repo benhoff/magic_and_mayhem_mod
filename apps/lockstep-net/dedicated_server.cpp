@@ -10,13 +10,13 @@ namespace mnm::net {
 
 namespace {
 int defaultPortraitForSlot(int slot) {
-    static constexpr int kDefaults[4] = {0, 7, 4, 9};
-    return kDefaults[std::clamp(slot, 0, 3)];
+    static constexpr int kDefaults[8] = {0, 7, 4, 9, 2, 5, 6, 11};
+    return kDefaults[std::clamp(slot, 0, 7)];
 }
 
 int defaultColourForSlot(int slot) {
-    static constexpr int kDefaults[4] = {2, 1, 0, 3};
-    return kDefaults[std::clamp(slot, 0, 3)];
+    static constexpr int kDefaults[8] = {2, 1, 0, 3, 4, 5, 6, 7};
+    return kDefaults[std::clamp(slot, 0, 7)];
 }
 
 QJsonArray encodeLoadoutCompact(const std::optional<std::array<int, 63>>& loadout) {
@@ -59,8 +59,8 @@ QtDedicatedLobbyServer::QtDedicatedLobbyServer(DedicatedServerConfig config, QOb
       server_(config_.netMode, this),
       lanBeacon_(this),
       seed_(config_.initialSeed) {
-    config_.maxPlayers = std::clamp<std::uint8_t>(config_.maxPlayers, 2u, 4u);
-    config_.aiFillers = std::clamp(config_.aiFillers, 0, 3);
+    config_.maxPlayers = std::clamp<std::uint8_t>(config_.maxPlayers, 2u, 8u);
+    config_.aiFillers = std::clamp(config_.aiFillers, 0, 7);
     config_.teamMode = std::clamp(config_.teamMode, 0, 2);
 
     connect(&server_, &QtLockstepHostServer::peerSessionSetup, this,
@@ -73,6 +73,10 @@ QtDedicatedLobbyServer::QtDedicatedLobbyServer(DedicatedServerConfig config, QOb
             &QtDedicatedLobbyServer::onPeerLobbyReady);
     connect(&server_, &QtLockstepHostServer::peerDisconnected, this,
             &QtDedicatedLobbyServer::onPeerDisconnected);
+    connect(&server_, &QtLockstepHostServer::peerReconnecting, this,
+            &QtDedicatedLobbyServer::onPeerReconnecting);
+    connect(&server_, &QtLockstepHostServer::peerRejoined, this,
+            &QtDedicatedLobbyServer::onPeerRejoined);
     connect(&server_, &QtLockstepHostServer::aboutToStartSession, this,
             &QtDedicatedLobbyServer::onAboutToStartSession);
     connect(&server_, &QtLockstepHostServer::sessionStarted, this,
@@ -179,13 +183,9 @@ void QtDedicatedLobbyServer::refreshLanBeacon() {
     lanBeacon_.setBeaconInfo(std::move(info));
 }
 
-void QtDedicatedLobbyServer::broadcastLobbyState(const QString& kind) {
-    if (!server_.isListening()) {
-        return;
-    }
-    delayFrames_ = recommendedLockstepDelayFramesForRttMs(server_.maxPeerRttMs());
+QByteArray QtDedicatedLobbyServer::buildLobbyStateJson(const QString& kind, bool rejoin) const {
     int humanMask = 0;
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < kDedicatedLobbyMaxSlots; ++i) {
         if (slots_[static_cast<std::size_t>(i)].active &&
             slots_[static_cast<std::size_t>(i)].human) {
             humanMask |= (1 << i);
@@ -193,6 +193,9 @@ void QtDedicatedLobbyServer::broadcastLobbyState(const QString& kind) {
     }
     QJsonObject obj;
     obj.insert(QStringLiteral("k"), kind);
+    if (rejoin) {
+        obj.insert(QStringLiteral("rejoin"), true);
+    }
     obj.insert(QStringLiteral("pv"), kDedicatedLobbyProtocolVersion);
     obj.insert(QStringLiteral("sp1"), config_.sp1Balance);
     if (!config_.mapChecksum.isEmpty()) {
@@ -202,9 +205,9 @@ void QtDedicatedLobbyServer::broadcastLobbyState(const QString& kind) {
     obj.insert(QStringLiteral("ai"), config_.aiFillers);
     obj.insert(QStringLiteral("tm"), config_.teamMode);
     obj.insert(QStringLiteral("hs"), humanMask);
-    obj.insert(QStringLiteral("g"), config_.gameName);
+    obj.insert(QStringLiteral("g"), config_.gameName.left(32));
     obj.insert(QStringLiteral("mi"), config_.mapId);
-    obj.insert(QStringLiteral("mn"), config_.mapName);
+    obj.insert(QStringLiteral("mn"), config_.mapName.left(32));
     obj.insert(QStringLiteral("s"), int(seed_));
     QJsonArray vals;
     for (int v : config_.ruleValues) {
@@ -212,24 +215,50 @@ void QtDedicatedLobbyServer::broadcastLobbyState(const QString& kind) {
     }
     obj.insert(QStringLiteral("v"), vals);
     QJsonArray players;
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < kDedicatedLobbyMaxSlots; ++i) {
         const auto& p = slots_[static_cast<std::size_t>(i)];
         QJsonObject po;
-        po.insert(QStringLiteral("a"), p.active);
-        po.insert(QStringLiteral("n"), p.name);
-        po.insert(QStringLiteral("p"), p.portraitIndex);
-        po.insert(QStringLiteral("c"), p.colourIndex);
-        po.insert(QStringLiteral("h"), p.handicap);
+        if (p.active) {
+            po.insert(QStringLiteral("a"), true);
+            po.insert(QStringLiteral("n"), p.name.left(24));
+            po.insert(QStringLiteral("p"), p.portraitIndex);
+            po.insert(QStringLiteral("c"), p.colourIndex);
+            po.insert(QStringLiteral("h"), p.handicap);
+        } else {
+            po.insert(QStringLiteral("a"), false);
+        }
         players.append(po);
     }
     obj.insert(QStringLiteral("pl"), players);
-    const QByteArray compact = QJsonDocument(obj).toJson(QJsonDocument::Compact);
+    return QJsonDocument(obj).toJson(QJsonDocument::Compact);
+}
+
+void QtDedicatedLobbyServer::broadcastLobbyState(const QString& kind) {
+    if (!server_.isListening()) {
+        return;
+    }
+    delayFrames_ = recommendedLockstepDelayFramesForRttMs(server_.maxPeerRttMs());
+    const QByteArray compact = buildLobbyStateJson(kind, /*rejoin=*/false);
     (void)server_.broadcastSessionControl(
         std::string_view(compact.constData(), static_cast<std::size_t>(compact.size())));
 }
 
+void QtDedicatedLobbyServer::sendLoadoutToPeer(std::uint8_t peerSlot, int slotIdx) {
+    if (slotIdx < 0 || slotIdx >= kDedicatedLobbyMaxSlots) {
+        return;
+    }
+    QJsonObject obj;
+    obj.insert(QStringLiteral("k"), QStringLiteral("loadout"));
+    obj.insert(QStringLiteral("sl"), slotIdx);
+    obj.insert(QStringLiteral("lo"),
+               encodeLoadoutCompact(slots_[static_cast<std::size_t>(slotIdx)].loadout));
+    const QByteArray bytes = QJsonDocument(obj).toJson(QJsonDocument::Compact);
+    (void)server_.sendSessionControlToPeer(
+        peerSlot, std::string_view(bytes.constData(), static_cast<std::size_t>(bytes.size())));
+}
+
 void QtDedicatedLobbyServer::broadcastLoadout(int slotIdx) {
-    if (slotIdx < 0 || slotIdx >= 4) {
+    if (slotIdx < 0 || slotIdx >= kDedicatedLobbyMaxSlots) {
         return;
     }
     QJsonObject obj;
@@ -260,7 +289,7 @@ void QtDedicatedLobbyServer::resetLobbyForNextMatch(bool notifyPeers) {
 }
 
 void QtDedicatedLobbyServer::onPeerSessionSetup(quint8 peerSlot, const QString& peerName) {
-    if (peerSlot < 1u || peerSlot > 4u) {
+    if (peerSlot < 1u || peerSlot > kDedicatedLobbyMaxSlots) {
         return;
     }
     const int idx = int(peerSlot - 1u);
@@ -277,7 +306,7 @@ void QtDedicatedLobbyServer::onPeerSessionSetup(quint8 peerSlot, const QString& 
 
     syncAiFillers();
     broadcastLobbyState(QStringLiteral("sync"));
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < kDedicatedLobbyMaxSlots; ++i) {
         if (slots_[static_cast<std::size_t>(i)].loadout.has_value()) {
             broadcastLoadout(i);
         }
@@ -293,7 +322,7 @@ void QtDedicatedLobbyServer::onPeerSessionSetup(quint8 peerSlot, const QString& 
 }
 
 void QtDedicatedLobbyServer::onPeerSessionControl(quint8 peerSlot, const QString& jsonText) {
-    if (peerSlot < 1u || peerSlot > 4u) {
+    if (peerSlot < 1u || peerSlot > kDedicatedLobbyMaxSlots) {
         return;
     }
     const int idx = int(peerSlot - 1u);
@@ -371,8 +400,13 @@ void QtDedicatedLobbyServer::onPeerLobbyReady(quint8 peerSlot, const QString& pe
 }
 
 void QtDedicatedLobbyServer::onPeerDisconnected(quint8 peerSlot) {
-    if (peerSlot >= 1u && peerSlot <= 4u) {
-        slots_[static_cast<std::size_t>(peerSlot - 1u)] = SlotState{};
+    if (peerSlot >= 1u && peerSlot <= kDedicatedLobbyMaxSlots) {
+        if (inMatch_) {
+            // Preserve slot visual/loadout metadata during an active match for mid-game reconnect.
+            slots_[static_cast<std::size_t>(peerSlot - 1u)].human = false;
+        } else {
+            slots_[static_cast<std::size_t>(peerSlot - 1u)] = SlotState{};
+        }
         readyPeers_.erase(peerSlot);
     }
     Q_EMIT playerLeft(peerSlot);
@@ -382,6 +416,9 @@ void QtDedicatedLobbyServer::onPeerDisconnected(quint8 peerSlot) {
             .arg(connectedHumanCount()));
     if (inMatch_ && server_.host().activePeerCount() == 0u) {
         // Match finished / everyone left: automatically reset persistent dedicated server.
+        for (auto& s : slots_) {
+            s = SlotState{};
+        }
         resetLobbyForNextMatch(/*notifyPeers=*/false);
         return;
     }
@@ -394,10 +431,46 @@ void QtDedicatedLobbyServer::onPeerDisconnected(quint8 peerSlot) {
     }
 }
 
+void QtDedicatedLobbyServer::onPeerReconnecting(quint8 peerSlot, const QString& peerName) {
+    if (peerSlot < 1u || peerSlot > kDedicatedLobbyMaxSlots) {
+        return;
+    }
+    const int idx = int(peerSlot - 1u);
+    auto& sl = slots_[static_cast<std::size_t>(idx)];
+    sl.active = true;
+    sl.human = true;
+    if (!peerName.trimmed().isEmpty()) {
+        sl.name = peerName.trimmed();
+    }
+    for (int i = 0; i < kDedicatedLobbyMaxSlots; ++i) {
+        if (slots_[static_cast<std::size_t>(i)].loadout.has_value()) {
+            sendLoadoutToPeer(peerSlot, i);
+        }
+    }
+    const QByteArray compact = buildLobbyStateJson(QStringLiteral("start"), /*rejoin=*/true);
+    (void)server_.sendSessionControlToPeer(
+        peerSlot, std::string_view(compact.constData(), static_cast<std::size_t>(compact.size())));
+    Q_EMIT logMessage(
+        QStringLiteral("Player '%1' reconnecting to slot %2 — streaming snapshot...")
+            .arg(sl.name)
+            .arg(peerSlot));
+}
+
+void QtDedicatedLobbyServer::onPeerRejoined(quint8 peerSlot,
+                                            const QString& peerName,
+                                            quint32 rejoinFrame) {
+    Q_EMIT playerJoined(peerSlot, peerName);
+    Q_EMIT logMessage(
+        QStringLiteral("Player '%1' reclaimed slot %2 at frame %3")
+            .arg(peerName)
+            .arg(peerSlot)
+            .arg(rejoinFrame));
+}
+
 void QtDedicatedLobbyServer::onAboutToStartSession() {
     // Synchronously broadcast loadouts and final "start" JSON strictly BEFORE SessionStart
     // so every connected peer locks in identical delayFrames, seed, map, and loadouts.
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < kDedicatedLobbyMaxSlots; ++i) {
         if (slots_[static_cast<std::size_t>(i)].loadout.has_value()) {
             broadcastLoadout(i);
         }

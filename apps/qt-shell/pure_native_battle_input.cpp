@@ -88,6 +88,11 @@ void PureNativeBattleWindow::choose(unsigned spell) {
       }
     }
     if (lockstepClient_) {
+      if (lockstepAwaitingSnapshot_ || lockstepCatchUpTargetFrame_.has_value()) {
+        feedback_ = QStringLiteral("Catching up to multiplayer match...");
+        refreshHudOnly();
+        return;
+      }
       mnm::game::Pe32LockstepEvent ev;
       ev.opcode = static_cast<std::uint8_t>(mnm::game::Pe32LockstepOpcode::BattleOrderItem);
       ev.peerSlot = lockstepClient_->peerSlot();
@@ -590,7 +595,8 @@ void PureNativeBattleWindow::queueLockstepGroupOrder(
     const std::vector<SceneIdentity> &units, hud::CommanderDirective directive,
     std::optional<SceneIdentity> targetActor, std::optional<game::Point> groundCell,
     std::optional<std::uint32_t> doorId, std::optional<unsigned> worldObjectId, bool queued) {
-  if (!lockstepClient_ || !session_)
+  if (!lockstepClient_ || !session_ || lockstepAwaitingSnapshot_ ||
+      lockstepCatchUpTargetFrame_.has_value())
     return;
   std::vector<SceneIdentity> friendly;
   friendly.reserve(units.size());
@@ -686,7 +692,8 @@ void PureNativeBattleWindow::queueLockstepGroupOrder(
 }
 
 void PureNativeBattleWindow::queueLockstepStopOrder(const std::vector<SceneIdentity> &units) {
-  if (!lockstepClient_ || !session_)
+  if (!lockstepClient_ || !session_ || lockstepAwaitingSnapshot_ ||
+      lockstepCatchUpTargetFrame_.has_value())
     return;
   std::size_t count = 0u;
   for (const auto &sid : units) {

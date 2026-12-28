@@ -106,21 +106,37 @@ void PureNativeBattleWindow::applyLockstepFrameEvents(
     const auto &c = session_->committed();
 
     if (op == mnm::game::Pe32LockstepOpcode::PlayerDrop) {
-      const auto droppedSlot = static_cast<std::uint8_t>(ev.arg0);
-      bool tookOver = false;
-      if (droppedSlot >= 1u) {
-        const unsigned droppedOwner = unsigned(droppedSlot - 1u);
-        tookOver = session_->setWizardAiControlled(droppedOwner, true);
+      const auto slot = static_cast<std::uint8_t>(ev.arg0);
+      const bool isRejoin = (ev.arg1 == 1);
+      if (isRejoin) {
+        bool reclaimed = false;
+        if (slot >= 1u) {
+          reclaimed = session_->setWizardAiControlled(unsigned(slot - 1u), false);
+        }
+        const QString msg =
+            reclaimed
+                ? QStringLiteral("%1 reconnected and reclaimed control from AI")
+                      .arg(peerDisplayNameForSlot(slot))
+                : QStringLiteral("%1 reconnected to multiplayer session")
+                      .arg(peerDisplayNameForSlot(slot));
+        feedback_ = msg;
+        appendMultiplayerChatLine(QStringLiteral("[System]: %1").arg(msg));
+        showViewportToast(msg, 4000);
+      } else {
+        bool tookOver = false;
+        if (slot >= 1u) {
+          tookOver = session_->setWizardAiControlled(unsigned(slot - 1u), true);
+        }
+        const QString msg =
+            tookOver
+                ? QStringLiteral("%1 disconnected — AI has taken control")
+                      .arg(peerDisplayNameForSlot(slot))
+                : QStringLiteral("%1 disconnected from multiplayer session")
+                      .arg(peerDisplayNameForSlot(slot));
+        feedback_ = msg;
+        appendMultiplayerChatLine(QStringLiteral("[System]: %1").arg(msg));
+        showViewportToast(msg, 4000);
       }
-      const QString msg =
-          tookOver
-              ? QStringLiteral("%1 disconnected — AI has taken control")
-                    .arg(peerDisplayNameForSlot(droppedSlot))
-              : QStringLiteral("%1 disconnected from multiplayer session")
-                    .arg(peerDisplayNameForSlot(droppedSlot));
-      feedback_ = msg;
-      appendMultiplayerChatLine(QStringLiteral("[System]: %1").arg(msg));
-      showViewportToast(msg, 4000);
       ++i;
       continue;
     }
@@ -330,6 +346,10 @@ bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
   }
 
   if (lockstepClient_) {
+    if (lockstepAwaitingSnapshot_) {
+      refreshNetworkOverlay();
+      return false;
+    }
     const std::uint32_t frame = lockstepFrame_;
     if (!lockstepLastSentFrame_ || *lockstepLastSentFrame_ != frame) {
       const auto &c = session_->committed();
@@ -384,6 +404,10 @@ bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
         });
     applyLockstepFrameEvents(frameEvents);
     ++lockstepFrame_;
+    if (lockstepCatchUpTargetFrame_.has_value() && lockstepFrame_ >= *lockstepCatchUpTargetFrame_) {
+      lockstepCatchUpTargetFrame_.reset();
+      showViewportToast(QStringLiteral("Caught up — reclaimed live control!"), 3000);
+    }
     if (report.status == mnm::game::Pe32FrameExecuteStatus::PrngDesync ||
         report.status == mnm::game::Pe32FrameExecuteStatus::AlreadyAborted) {
       if (!lockstepDesyncReported_) {
@@ -553,11 +577,18 @@ void PureNativeBattleWindow::tickPresentationFrame() {
 
     const auto adv = frameClock_.advance(elapsedMs, false);
     recordPresentedFrame(elapsedMs);
+    unsigned targetSteps = adv.simSteps;
+    if (lockstepClient_ && !lockstepAwaitingSnapshot_ && lockstepCatchUpTargetFrame_.has_value() &&
+        lockstepFrame_ < *lockstepCatchUpTargetFrame_) {
+      targetSteps = std::max(targetSteps, 8u);
+    }
     unsigned executedSimSteps = 0;
     bool stopLoop = false;
-    for (unsigned s = 0; s < adv.simSteps && !stopLoop; ++s) {
+    for (unsigned s = 0; s < targetSteps && !stopLoop; ++s) {
       if (advanceOneSimulationTick(stopLoop))
         ++executedSimSteps;
+      else if (lockstepCatchUpTargetFrame_.has_value())
+        break;
     }
     if (executedSimSteps > 0u)
       runtimeError_.reset();
@@ -1624,6 +1655,38 @@ void PureNativeBattleWindow::startReplayAndLoopIfReady(
     viewport_->setFocus();
 }
 
+void PureNativeBattleWindow::applyLockstepReconnectSnapshot(std::uint32_t snapshotFrame,
+                                                            const QByteArray &rawSnapshotBytes,
+                                                            bool paused) {
+  if (!session_ || !lockstepClient_ || rawSnapshotBytes.isEmpty())
+    return;
+  mnm::game::Bytes bytes(
+      reinterpret_cast<const std::uint8_t *>(rawSnapshotBytes.constData()),
+      reinterpret_cast<const std::uint8_t *>(rawSnapshotBytes.constData() + rawSnapshotBytes.size()));
+  if (!session_->restoreReplaySnapshotInPlace(bytes)) {
+    feedback_ = QStringLiteral("Failed to restore reconnect snapshot");
+    showViewportToast(feedback_, 4500);
+    return;
+  }
+  if (options_.localOwner >= 0) {
+    (void)session_->setLocalOwner(options_.localOwner);
+  }
+  if (const auto st = session_->battle()) {
+    members_ = {st->wizard};
+  }
+  lockstepFrame_ = snapshotFrame;
+  lockstepLastSentFrame_.reset();
+  lockstepStalled_ = false;
+  lockstepDesyncReported_ = false;
+  lockstepAwaitingSnapshot_ = false;
+  lockstepStallTimer_.restart();
+  (void)lockstepClient_->confirmReconnectSnapshotApplied(snapshotFrame, paused);
+  feedback_ = QStringLiteral("Snapshot restored at tick %1 — catching up...").arg(snapshotFrame);
+  showViewportToast(feedback_, 3000);
+  refreshNetworkOverlay();
+  refreshHudOnly();
+}
+
 void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoint,
                                    std::uint32_t seed) {
   if (startingSession_)
@@ -1699,6 +1762,8 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
   lockstepLastSentFrame_.reset();
   lockstepStalled_ = false;
   lockstepDesyncReported_ = false;
+  lockstepAwaitingSnapshot_ = options_.awaitingReconnectSnapshot;
+  lockstepCatchUpTargetFrame_.reset();
   lockstepPausedBySlot_.reset();
   mpChatLines_.clear();
   if (mpChatLogOverlay_)
@@ -1707,7 +1772,9 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
   if (lockstepClient_) {
     speedMultiplier_ = 1.0;
     frameClock_.setSpeedMultiplier(1.0);
-    lockstepClient_->primeInitialLookahead();
+    if (!lockstepAwaitingSnapshot_) {
+      lockstepClient_->primeInitialLookahead();
+    }
     lockstepStallTimer_.start();
     disconnect(lockstepClient_, &mnm::net::QtLockstepPeerClient::peerDropped, this, nullptr);
     connect(lockstepClient_, &mnm::net::QtLockstepPeerClient::peerDropped, this,
@@ -1718,6 +1785,36 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
               appendMultiplayerChatLine(QStringLiteral("[System]: %1").arg(msg));
               showViewportToast(msg, 3500);
               refreshHudOnly();
+            });
+    disconnect(lockstepClient_, &mnm::net::QtLockstepPeerClient::snapshotRequestedForReconnect,
+               this, nullptr);
+    connect(lockstepClient_, &mnm::net::QtLockstepPeerClient::snapshotRequestedForReconnect, this,
+            [this](quint8 targetSlot) {
+              if (!session_ || !lockstepClient_ || lockstepAwaitingSnapshot_)
+                return;
+              const auto snap = session_->encodeReplaySnapshot();
+              const QByteArray raw(reinterpret_cast<const char *>(snap.data()),
+                                   static_cast<qsizetype>(snap.size()));
+              if (lockstepClient_->sendReconnectSnapshot(targetSlot, lockstepFrame_, raw,
+                                                         lockstepClient_->client().paused())) {
+                const QString msg = QStringLiteral("%1 is reconnecting — syncing battlefield...")
+                                        .arg(peerDisplayNameForSlot(targetSlot));
+                appendMultiplayerChatLine(QStringLiteral("[System]: %1").arg(msg));
+                showViewportToast(msg, 3000);
+              }
+            });
+    disconnect(lockstepClient_, &mnm::net::QtLockstepPeerClient::reconnectSnapshotReceived, this,
+               nullptr);
+    connect(lockstepClient_, &mnm::net::QtLockstepPeerClient::reconnectSnapshotReceived, this,
+            [this](quint32 snapshotFrame, const QByteArray &rawSnapshotBytes, bool paused) {
+              applyLockstepReconnectSnapshot(snapshotFrame, rawSnapshotBytes, paused);
+            });
+    disconnect(lockstepClient_, &mnm::net::QtLockstepPeerClient::reconnectCompleted, this, nullptr);
+    connect(lockstepClient_, &mnm::net::QtLockstepPeerClient::reconnectCompleted, this,
+            [this](quint32 rejoinFrame) {
+              lockstepCatchUpTargetFrame_ = rejoinFrame;
+              lockstepAwaitingSnapshot_ = false;
+              refreshNetworkOverlay();
             });
     disconnect(lockstepClient_, &mnm::net::QtLockstepPeerClient::chatReceived, this, nullptr);
     connect(lockstepClient_, &mnm::net::QtLockstepPeerClient::chatReceived, this,
@@ -1737,6 +1834,12 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
                nullptr);
     connect(lockstepClient_, &mnm::net::QtLockstepPeerClient::waitingOnPeersChanged, this,
             [this](quint32) { refreshNetworkOverlay(); });
+    if (lockstepAwaitingSnapshot_) {
+      if (auto pending = lockstepClient_->takePendingReconnectSnapshot()) {
+        applyLockstepReconnectSnapshot(pending->snapshotFrame, pending->rawSnapshotBytes,
+                                       pending->paused);
+      }
+    }
   }
   refreshNetworkOverlay();
   const auto refreshedStatus = session_->battle();

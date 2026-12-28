@@ -38,6 +38,7 @@ QWidget *createEmbeddedPureNativeBattle(PureNativeEmbeddedBattleSpec spec, QWidg
   opts.quickBattleNoInitialGuards = spec.quickBattleNoInitialGuards;
   opts.localOwner = spec.localOwner;
   opts.lockstepClient = spec.lockstepClient;
+  opts.awaitingReconnectSnapshot = spec.awaitingReconnectSnapshot;
   opts.exitButtonText = std::move(spec.exitButtonText);
   opts.seed = spec.seed;
   opts.enableAudio = spec.enableAudio;

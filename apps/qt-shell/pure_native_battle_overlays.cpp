@@ -738,6 +738,33 @@ void PureNativeBattleWindow::refreshNetworkOverlay() {
         "}"));
     networkOverlay_->setText(
         QStringLiteral("DESYNC DETECTED  •  Ping: %1  •  Delay: %2t").arg(pingStr).arg(delayFrames));
+  } else if (lockstepAwaitingSnapshot_) {
+    networkOverlay_->setStyleSheet(QStringLiteral(
+        "QLabel#battleNetworkOverlay {"
+        "  background: rgba(20, 36, 54, 232);"
+        "  color: #c8ecff;"
+        "  border: 1px solid #59b4e6;"
+        "  border-radius: 4px;"
+        "  padding: 3px 9px;"
+        "  font-size: 11px;"
+        "  font-weight: 700;"
+        "}"));
+    networkOverlay_->setText(QStringLiteral("RECONNECTING  •  Downloading battlefield snapshot..."));
+  } else if (lockstepCatchUpTargetFrame_.has_value() &&
+             lockstepFrame_ < *lockstepCatchUpTargetFrame_) {
+    networkOverlay_->setStyleSheet(QStringLiteral(
+        "QLabel#battleNetworkOverlay {"
+        "  background: rgba(20, 36, 54, 232);"
+        "  color: #c8ecff;"
+        "  border: 1px solid #59b4e6;"
+        "  border-radius: 4px;"
+        "  padding: 3px 9px;"
+        "  font-size: 11px;"
+        "  font-weight: 700;"
+        "}"));
+    networkOverlay_->setText(QStringLiteral("CATCHING UP  •  Tick %1 / %2")
+                                 .arg(lockstepFrame_)
+                                 .arg(*lockstepCatchUpTargetFrame_));
   } else if (lockstepStalled_) {
     const qint64 stallMs = std::max<qint64>(0, lockstepStallTimer_.elapsed());
     const std::uint32_t mask = lockstepClient_->waitingPeerMask();

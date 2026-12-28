@@ -17,18 +17,19 @@
 namespace mnm::net {
 
 inline constexpr int kDedicatedLobbyProtocolVersion = 3;
+inline constexpr int kDedicatedLobbyMaxSlots = 8;
 
 struct DedicatedServerConfig {
     QHostAddress bindAddress = QHostAddress::AnyIPv4;
     std::uint16_t port = 27960u;
-    std::uint8_t maxPlayers = 4u; // 2..4
+    std::uint8_t maxPlayers = 8u; // 2..8
     QString gameName = QStringLiteral("Magic & Mayhem Dedicated");
     QString mapId = QStringLiteral("celtic-forest");
     QString mapName = QStringLiteral("Celtic Forest");
     QString mapChecksum; // Optional precomputed 16-hex checksum (empty skips mismatch check)
     bool sp1Balance = false;
-    int aiFillers = 0; // 0..3
-    int teamMode = 0;  // 0 = Free-For-All, 1 = Two Teams (2v2)
+    int aiFillers = 0; // 0..7
+    int teamMode = 0;  // 0 = Free-For-All, 1 = Two Teams (even/odd slots)
     std::uint32_t initialSeed = 2026u;
     std::uint16_t lanDiscoveryPort = kDefaultLanDiscoveryPort; // 0 disables LAN beacon
     std::uint32_t inactivityTimeoutMs = kDefaultPeerInactivityTimeoutMs;
@@ -81,6 +82,8 @@ private Q_SLOTS:
     void onPeerRttUpdated(quint8 peerSlot, quint32 rttMs);
     void onPeerLobbyReady(quint8 peerSlot, const QString& peerName);
     void onPeerDisconnected(quint8 peerSlot);
+    void onPeerReconnecting(quint8 peerSlot, const QString& peerName);
+    void onPeerRejoined(quint8 peerSlot, const QString& peerName, quint32 rejoinFrame);
     void onAboutToStartSession();
     void onSessionStarted();
 
@@ -96,7 +99,9 @@ private:
     };
 
     void syncAiFillers();
+    QByteArray buildLobbyStateJson(const QString& kind, bool rejoin = false) const;
     void broadcastLobbyState(const QString& kind);
+    void sendLoadoutToPeer(std::uint8_t peerSlot, int slotIdx);
     void broadcastLoadout(int slotIdx);
     void refreshLanBeacon();
     void resetLobbyForNextMatch(bool notifyPeers);
@@ -104,7 +109,7 @@ private:
     DedicatedServerConfig config_;
     QtLockstepHostServer server_;
     QtLanDiscoveryBroadcaster lanBeacon_;
-    std::array<SlotState, 4> slots_{};
+    std::array<SlotState, kDedicatedLobbyMaxSlots> slots_{};
     std::set<std::uint8_t> readyPeers_;
     std::uint32_t seed_ = 2026u;
     std::int32_t delayFrames_ = 3;

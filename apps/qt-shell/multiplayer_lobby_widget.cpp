@@ -37,14 +37,15 @@ MultiplayerLobbyWidget::MultiplayerLobbyWidget(Mode mode,QWidget* parent):QWidge
         slider->setStyleSheet("QSlider::groove:horizontal { height: 3px; background: #ac915a; }"
             "QSlider::handle:horizontal { width: 12px; margin: -6px 0; background: #3e2313; border: 1px solid #ac915a; }");
         connect(slider,&QSlider::valueChanged,this,[this,i](int value) {
+            const int slot = (i < 13) ? -1 : (slotPage_ * kVisibleSlotsPerPage + (i - 13));
             if (!sliders_[i]->isEnabled()) {
-                QSignalBlocker blocker(sliders_[i]);sliders_[i]->setValue(i<13?lobby_.values[i]:lobby_.players[i-13].handicap);return;
+                QSignalBlocker blocker(sliders_[i]);sliders_[i]->setValue(i<13?lobby_.values[i]:lobby_.players[slot].handicap);return;
             }
             // Snap pointer input as well as keyboard input to the configured step.
             const int snapped=qBound(minimum_[i],minimum_[i]+((value-minimum_[i]+step_[i]/2)/step_[i])*step_[i],maximum_[i]);
             QSignalBlocker blocker(sliders_[i]);sliders_[i]->setValue(snapped);
             if (i<13) {lobby_.values[i]=snapped;labels_[27+i]->setText(QString::number(snapped));}
-            else {lobby_.players[i-13].handicap=snapped;labels_[i-9]->setText(QString::number(snapped));}
+            else {lobby_.players[slot].handicap=snapped;labels_[i-9]->setText(QString::number(snapped));}
             arrange();
         });
     }
@@ -57,14 +58,23 @@ MultiplayerLobbyWidget::MultiplayerLobbyWidget(Mode mode,QWidget* parent):QWidge
         colours_[i]=button(QString("multiplayerLobbyColour%1").arg(i),"—");
         portraits_[i]->setAccessibleName(QString("Choose player %1 portrait").arg(i+1));
         colours_[i]->setAccessibleName(QString("Choose player %1 colour").arg(i+1));
-        connect(portraits_[i],&QPushButton::clicked,this,[this,i]{emit playerChangeRequested(i);});
-        connect(colours_[i],&QPushButton::clicked,this,[this,i]{emit colourChangeRequested(i);});
+        connect(portraits_[i],&QPushButton::clicked,this,[this,i]{emit playerChangeRequested(slotPage_*kVisibleSlotsPerPage+i);});
+        connect(colours_[i],&QPushButton::clicked,this,[this,i]{emit colourChangeRequested(slotPage_*kVisibleSlotsPerPage+i);});
     }
-    for (int i=0;i<3;++i) {
-        remove_[i]=button(QString("multiplayerLobbyRemove%1").arg(i+1),"×");
-        remove_[i]->setAccessibleName(QString("Remove player %1").arg(i+2));
-        connect(remove_[i],&QPushButton::clicked,this,[this,i]{emit playerRemovalRequested(i+1);});
+    for (int i=0;i<4;++i) {
+        remove_[i]=button(QString("multiplayerLobbyRemove%1").arg(i),"×");
+        remove_[i]->setAccessibleName(QString("Remove player %1").arg(i+1));
+        connect(remove_[i],&QPushButton::clicked,this,[this,i]{emit playerRemovalRequested(slotPage_*kVisibleSlotsPerPage+i);});
     }
+    slotPageButton_=new QPushButton("Slots 1-4  ▸  View 5-8",this);
+    slotPageButton_->setObjectName("multiplayerLobbySlotPage");
+    slotPageButton_->setCursor(Qt::PointingHandCursor);
+    slotPageButton_->installEventFilter(this);
+    slotPageButton_->setStyleSheet(
+        "QPushButton { color: #3e2313; background: rgba(172,145,90,90); border: 1px solid #7d6236; "
+        "border-radius: 3px; padding: 0px 6px; font-weight: 600; }"
+        "QPushButton:hover { background: rgba(206,174,110,150); color: #241309; }");
+    connect(slotPageButton_,&QPushButton::clicked,this,[this]{setSlotPage(slotPage_==0?1:0);});
     cancel_=button("multiplayerLobbyCancel","Cancel");start_=button("multiplayerLobbyStart","Start");map_=button("multiplayerLobbyMap","Map");
     start_->setCheckable(mode_==Mode::Join);
     start_->setStyleSheet(mnm::ui::menuButtonStyle()+"QPushButton:checked { color: #fff5d6; background: #302719; }");
@@ -81,8 +91,9 @@ MultiplayerLobbyWidget::MultiplayerLobbyWidget(Mode mode,QWidget* parent):QWidge
     for (int i=0;i<4;++i) {
         if (i) QWidget::setTabOrder(previous,portraits_[i]);
         QWidget::setTabOrder(portraits_[i],colours_[i]);QWidget::setTabOrder(colours_[i],sliders_[13+i]);previous=sliders_[13+i];
-        if (i>=1) {QWidget::setTabOrder(previous,remove_[i-1]);previous=remove_[i-1];}
+        QWidget::setTabOrder(previous,remove_[i]);previous=remove_[i];
     }
+    QWidget::setTabOrder(previous,slotPageButton_);previous=slotPageButton_;
     QWidget::setTabOrder(previous,map_);previous=map_;
     for (auto* slider:sliders_) { if (slider==sliders_[13]) break;QWidget::setTabOrder(previous,slider);previous=slider; }
     QWidget::setTabOrder(previous,start_);QWidget::setTabOrder(start_,cancel_);QWidget::setTabOrder(cancel_,chat_);QWidget::setTabOrder(chat_,composer_);populate();
@@ -112,12 +123,13 @@ bool MultiplayerLobbyWidget::loadAssets(const QString& root,QString* error) {
             if (minimum[i]>=maximum[i] || step[i]<1 || step[i]>maximum[i]-minimum[i] || (maximum[i]-minimum[i])%step[i])
                 throw std::runtime_error("Invalid battle setup slider range or step");
         }
-        std::array<QRect,4> portraits,colours;std::array<QRect,3> remove;
+        std::array<QRect,4> portraits,colours;std::array<QRect,4> remove;
         for (int i=0;i<4;++i) {
             portraits[i]=mnm::ui::rectangle(assets.layout.value(QString("STANDARDBUTTON_%1").arg(i+1)).value("Rect2"));
             colours[i]=mnm::ui::rectangle(assets.layout.value(QString("STANDARDBUTTON_%1").arg(i+5)).value("Rect2"));
-            if (i>=1) remove[i-1]=mnm::ui::rectangle(host.value(QString("STANDARDBUTTON_%1").arg(i)).value("Rect2"));
+            if (i>=1) remove[i]=mnm::ui::rectangle(host.value(QString("STANDARDBUTTON_%1").arg(i)).value("Rect2"));
         }
+        remove[0]=remove[1].translated(0,portraits[0].y()-portraits[1].y());
         std::array<QRect,3> buttons;std::array<QString,3> buttonTexts;
         for (int i=0;i<3;++i) {
             const auto entry=i==0?assets.layout.value("TEXTBUTTON_1"):i==1?modeLayout.value(mode_==Mode::Host?"TEXTBUTTON_2":"TEXTBUTTON_1"):host.value("TEXTBUTTON_1");buttons[i]=mnm::ui::rectangle(entry.value("Rect2"));
@@ -146,10 +158,15 @@ bool MultiplayerLobbyWidget::loadAssets(const QString& root,QString* error) {
 }
 bool MultiplayerLobbyWidget::validLobby(const Lobby& value,const std::array<int,17>& minimum,const std::array<int,17>& maximum,const std::array<int,17>& step) const {
     if (value.mapId.isEmpty()!=value.mapName.isEmpty() || value.sessionId.isEmpty()!=value.gameName.isEmpty() ||
-        value.localSlot<0 || value.localSlot>3 || (mode_==Mode::Host && (value.localSlot!=0 || value.localReady))) return false;
-    for (int i=0;i<17;++i) {
-        const int n=i<13?value.values[i]:value.players[i-13].handicap;
+        value.localSlot<0 || value.localSlot>=kMaxPlayers || (mode_==Mode::Host && (value.localSlot!=0 || value.localReady))) return false;
+    for (int i=0;i<13;++i) {
+        const int n=value.values[i];
         if (n<minimum[i] || n>maximum[i] || (n-minimum[i])%step[i]) return false;
+    }
+    for (int i=0;i<kMaxPlayers;++i) {
+        const int si=13+(i%4);
+        const int n=value.players[i].handicap;
+        if (n<minimum[si] || n>maximum[si] || (n-minimum[si])%step[si]) return false;
     }
     for (const auto& player:value.players) {
         if (player.portraitIndex<-1 || player.portraitIndex>11 || player.colourIndex<-1 || player.colourIndex>7) return false;
@@ -192,32 +209,69 @@ void MultiplayerLobbyWidget::applyQuickBattleDefaults(
 bool MultiplayerLobbyWidget::setLobby(const Lobby& value,QString* error) {
     if (error) error->clear();
     if (!validLobby(value,minimum_,maximum_,step_)) {if (error) *error="Invalid battle setup model.";return false;}
-    lobby_=value;populate();arrange();return true;
+    const bool localSlotChanged = (value.localSlot != lobby_.localSlot);
+    lobby_=value;
+    if (localSlotChanged) {
+        slotPage_ = (lobby_.localSlot >= kVisibleSlotsPerPage) ? 1 : 0;
+    }
+    populate();arrange();return true;
+}
+void MultiplayerLobbyWidget::setSlotPage(int page) {
+    const int clamped = qBound(0, page, 1);
+    if (slotPage_ == clamped) return;
+    slotPage_ = clamped;
+    populate();arrange();
 }
 MultiplayerLobbyWidget::Lobby MultiplayerLobbyWidget::lobby() const { return lobby_; }
 void MultiplayerLobbyWidget::setLiveViewOnly(bool enabled) {liveViewOnly_=enabled;populate();}
 void MultiplayerLobbyWidget::populate() {
+    const int base = slotPage_ * kVisibleSlotsPerPage;
+    int activeTotal = 0;
+    int activePage2 = 0;
+    for (int s=0;s<kMaxPlayers;++s) {
+        if (lobby_.players[s].active) {
+            ++activeTotal;
+            if (s >= kVisibleSlotsPerPage) ++activePage2;
+        }
+    }
     for (int i=0;i<4;++i) {
-        const auto& player=lobby_.players[i];labels_[i]->setText(player.active?player.name:noPlayer_);
+        const int slot = base + i;
+        const auto& player=lobby_.players[slot];
+        labels_[i]->setText(player.active?player.name:noPlayer_);
         labels_[4+i]->setText(QString::number(player.handicap));labels_[4+i]->setVisible(player.active);
         portraits_[i]->setText(player.active?player.portraitText:"+");colours_[i]->setText(player.active?player.colourText:"—");
+        portraits_[i]->setAccessibleName(QString("Choose player %1 portrait").arg(slot+1));
+        colours_[i]->setAccessibleName(QString("Choose player %1 colour").arg(slot+1));
+        sliders_[13+i]->setAccessibleName(QString("Player %1 handicap").arg(slot+1));
         auto* portrait=static_cast<mnm::ui::SpriteButton*>(portraits_[i]);auto* colour=static_cast<mnm::ui::SpriteButton*>(colours_[i]);
         if (player.active && player.portraitIndex>=0 && !sprites_.isEmpty()) portrait->setSprites(mnm::ui::spriteStates(sprites_,27+player.portraitIndex*3),portraitRectangles_[i].size());else portrait->clearSprites();
         if (player.active && player.colourIndex>=0 && !sprites_.isEmpty()) colour->setSprites(mnm::ui::spriteStates(sprites_,player.colourIndex*3),colourRectangles_[i].size());else colour->clearSprites();
         portrait->setFullOpacityWhenDisabled(player.active);
         colour->setFullOpacityWhenDisabled(player.active);
         portraits_[i]->setToolTip(player.active?player.name:"Choose sample player");colours_[i]->setToolTip(player.colourText);
-        portraits_[i]->setEnabled(player.active && i==lobby_.localSlot);
-        colours_[i]->setEnabled(player.active && i==lobby_.localSlot);
-        sliders_[13+i]->setEnabled(player.active && (mode_==Mode::Host || i==lobby_.localSlot));
+        portraits_[i]->setEnabled(player.active && slot==lobby_.localSlot);
+        colours_[i]->setEnabled(player.active && slot==lobby_.localSlot);
+        sliders_[13+i]->setEnabled(player.active && (mode_==Mode::Host || slot==lobby_.localSlot));
         labels_[8+i]->setVisible(false); // Shared caption overlaps the native handicap slider.
-        if (i>=1) {remove_[i-1]->setVisible(mode_==Mode::Host);remove_[i-1]->setEnabled(mode_==Mode::Host && player.active && i!=lobby_.localSlot);}
+        const bool showRemove = (mode_==Mode::Host && slot > 0);
+        remove_[i]->setVisible(showRemove);
+        remove_[i]->setEnabled(showRemove && player.active && slot!=lobby_.localSlot);
+        remove_[i]->setAccessibleName(QString("Remove player %1").arg(slot+1));
+    }
+    if (slotPageButton_) {
+        slotPageButton_->setVisible(!liveViewOnly_);
+        slotPageButton_->setText(
+            slotPage_==0
+                ? QString("Slots 1-4 (%1/8 active%2)  ▸  View Slots 5-8")
+                      .arg(activeTotal)
+                      .arg(activePage2>0?QString(", %1 on 5-8").arg(activePage2):QString())
+                : QString("Slots 5-8 (%1/8 active)  ◂  View Slots 1-4").arg(activeTotal));
     }
     labels_[12]->setText(lobby_.gameName);labels_[12]->setVisible(!lobby_.gameName.isEmpty());
     labels_[13]->setText(lobby_.mapName);labels_[13]->setVisible(!lobby_.mapName.isEmpty());
-    for (int i=0;i<17;++i) {QSignalBlocker blocker(sliders_[i]);sliders_[i]->setValue(i<13?lobby_.values[i]:lobby_.players[i-13].handicap);}
+    for (int i=0;i<17;++i) {QSignalBlocker blocker(sliders_[i]);sliders_[i]->setValue(i<13?lobby_.values[i]:lobby_.players[base+(i-13)].handicap);}
     for (int i=0;i<13;++i) labels_[27+i]->setText(QString::number(lobby_.values[i]));
-    bool opponent=false;for (int i=1;i<4;++i) opponent|=lobby_.players[i].active;
+    bool opponent=false;for (int i=1;i<kMaxPlayers;++i) opponent|=lobby_.players[i].active;
     for (int i=0;i<13;++i) {sliders_[i]->setVisible(mode_==Mode::Host);sliders_[i]->setEnabled(mode_==Mode::Host);}
     map_->setVisible(mode_==Mode::Host);map_->setEnabled(mode_==Mode::Host);
     const bool local=lobby_.players[lobby_.localSlot].active;
@@ -248,7 +302,11 @@ void MultiplayerLobbyWidget::arrange() {
     for (int i=0;i<4;++i) {
         portraits_[i]->setGeometry(map(portraitRectangles_[i]));colours_[i]->setGeometry(map(colourRectangles_[i]));
         auto compact=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Tooltip,scale);portraits_[i]->setFont(compact);colours_[i]->setFont(compact);
-        if (i>=1) {remove_[i-1]->setGeometry(map(removeRectangles_[i-1]));remove_[i-1]->setFont(font);}
+        remove_[i]->setGeometry(map(removeRectangles_[i]));remove_[i]->setFont(font);
+    }
+    if (slotPageButton_) {
+        slotPageButton_->setGeometry(map(slotPageRectangle_));
+        slotPageButton_->setFont(mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Tooltip,scale));
     }
     cancel_->setGeometry(map(cancelRectangle_));start_->setGeometry(map(startRectangle_));map_->setGeometry(map(mapRectangle_));
     for (auto* button:{cancel_,start_,map_}) button->setFont(font);

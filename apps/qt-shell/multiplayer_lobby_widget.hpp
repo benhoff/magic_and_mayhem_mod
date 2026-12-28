@@ -28,15 +28,19 @@ public:
         int handicap = 0;
         int portraitIndex = -1, colourIndex = -1; // Explicit artwork selections; -1 retains text.
     };
+    static constexpr int kMaxPlayers = 8;
+    static constexpr int kVisibleSlotsPerPage = 4;
     struct Lobby {
         QString sessionId, gameName, mapId, mapName;
         int localSlot = 0;
         bool localReady = false;
-        std::array<Player,4> players{};
+        std::array<Player,kMaxPlayers> players{};
         std::array<int,13> values{50,100,0,30,0,0,0,0,1,0,0,0,0};
     };
     explicit MultiplayerLobbyWidget(Mode mode, QWidget* parent = nullptr);
     Mode mode() const { return mode_; }
+    int slotPage() const { return slotPage_; }
+    void setSlotPage(int page);
     bool setMessages(const QVector<Message>& messages, QString* error = nullptr);
     bool appendMessage(const Message& message, QString* error = nullptr);
     QVector<Message> messages() const { return messages_; }
@@ -72,6 +76,7 @@ private:
     void arrange();
     const Mode mode_;
     bool liveViewOnly_=false;
+    int slotPage_=0;
     Lobby lobby_;
     QVector<Message> messages_;
     QPlainTextEdit* chat_ = nullptr;
@@ -91,8 +96,10 @@ private:
     std::array<int,17> step_{10,20,1,10,1,1,1,5,1,1,1,5,1,5,5,5,5};
     std::array<QPushButton*,4> portraits_{}, colours_{};
     std::array<QRect,4> portraitRectangles_{},colourRectangles_{};
-    std::array<QPushButton*,3> remove_{};
-    std::array<QRect,3> removeRectangles_{};
+    std::array<QPushButton*,4> remove_{};
+    std::array<QRect,4> removeRectangles_{};
+    QPushButton* slotPageButton_ = nullptr;
+    QRect slotPageRectangle_{25,302,350,21};
     QPushButton* cancel_ = nullptr;
     QPushButton* start_ = nullptr;
     QPushButton* map_ = nullptr;

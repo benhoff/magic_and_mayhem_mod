@@ -595,6 +595,10 @@ bool Pe32LockstepHost::removePeer(std::uint8_t peerSlot) {
 void Pe32LockstepHost::resetForNewMatch() {
     pendingByFrame_.clear();
     authoritativeHistory_.clear();
+    droppedMatchPeers_.clear();
+    rejoinStartFrameByPeer_.clear();
+    pendingHostEvents_.clear();
+    scheduledHostEvents_.clear();
     sessionStarted_ = false;
     for (auto& kv : peers_) {
         kv.second.ready = false;
@@ -615,6 +619,101 @@ std::string Pe32LockstepHost::peerName(std::uint8_t peerSlot) const {
     return (it != peers_.end()) ? it->second.name : std::string{};
 }
 
+bool Pe32LockstepHost::isPeerDroppedInMatch(std::uint8_t peerSlot) const {
+    return sessionStarted_ && droppedMatchPeers_.find(peerSlot) != droppedMatchPeers_.end();
+}
+
+std::optional<std::uint8_t> Pe32LockstepHost::findDroppedMatchPeerByName(
+    std::string_view name) const {
+    if (!sessionStarted_ || name.empty()) {
+        return std::nullopt;
+    }
+    const std::string needle = toLowerAscii(trimAscii(name));
+    if (needle.empty()) {
+        return std::nullopt;
+    }
+    for (const auto& kv : droppedMatchPeers_) {
+        if (toLowerAscii(trimAscii(kv.second)) == needle) {
+            return kv.first;
+        }
+    }
+    return std::nullopt;
+}
+
+std::string Pe32LockstepHost::droppedMatchPeerName(std::uint8_t peerSlot) const {
+    auto it = droppedMatchPeers_.find(peerSlot);
+    return (it != droppedMatchPeers_.end()) ? it->second : std::string{};
+}
+
+std::optional<std::uint8_t> Pe32LockstepHost::firstActivePeerSlot() const {
+    if (peers_.empty()) {
+        return std::nullopt;
+    }
+    return peers_.begin()->first;
+}
+
+std::uint32_t Pe32LockstepHost::latestAuthoritativeFrame() const {
+    return authoritativeHistory_.empty() ? 0u : authoritativeHistory_.rbegin()->first;
+}
+
+std::uint32_t Pe32LockstepHost::highestKnownFrame() const {
+    std::uint32_t highest = latestAuthoritativeFrame();
+    if (!pendingByFrame_.empty()) {
+        highest = std::max(highest, pendingByFrame_.rbegin()->first);
+    }
+    return highest;
+}
+
+std::vector<Pe32LockstepPacket> Pe32LockstepHost::authoritativeFramesFrom(
+    std::uint32_t fromFrame) const {
+    std::vector<Pe32LockstepPacket> out;
+    for (auto it = authoritativeHistory_.lower_bound(fromFrame);
+         it != authoritativeHistory_.end(); ++it) {
+        out.push_back(it->second);
+    }
+    return out;
+}
+
+bool Pe32LockstepHost::admitRejoiningPeer(
+    std::uint8_t peerSlot,
+    std::string name,
+    std::uint32_t rejoinFrame,
+    std::vector<Pe32LockstepPacket>& outBroadcasts) {
+    if (!sessionStarted_ || peerSlot == 0u || peerSlot > kPe32LockstepMaxPeers ||
+        isPeerConnected(peerSlot)) {
+        return false;
+    }
+    if (!authoritativeHistory_.empty() && rejoinFrame <= latestAuthoritativeFrame()) {
+        return false;
+    }
+    const auto droppedIt = droppedMatchPeers_.find(peerSlot);
+    std::string effectiveName = std::move(name);
+    if (effectiveName.empty() && droppedIt != droppedMatchPeers_.end()) {
+        effectiveName = droppedIt->second;
+    }
+    if (effectiveName.empty()) {
+        effectiveName = "Peer" + std::to_string(peerSlot);
+    }
+    if (droppedIt != droppedMatchPeers_.end()) {
+        droppedMatchPeers_.erase(droppedIt);
+    }
+    PeerState state;
+    state.name = std::move(effectiveName);
+    state.ready = true;
+    peers_[peerSlot] = std::move(state);
+    rejoinStartFrameByPeer_[peerSlot] = rejoinFrame;
+
+    Pe32LockstepEvent reclaimEv;
+    reclaimEv.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::PlayerDrop);
+    reclaimEv.peerSlot = 0;
+    reclaimEv.arg0 = peerSlot;
+    reclaimEv.arg1 = 1; // 1 = reclaim wizard control from AI takeover
+    scheduledHostEvents_[rejoinFrame].push_back(reclaimEv);
+
+    flushCompletedPendingFrames(outBroadcasts);
+    return true;
+}
+
 std::optional<std::uint32_t> Pe32LockstepHost::oldestPendingFrame() const {
     if (pendingByFrame_.empty()) {
         return std::nullopt;
@@ -630,6 +729,10 @@ std::uint32_t Pe32LockstepHost::missingPeerMaskForFrame(std::uint32_t frame) con
     std::uint32_t mask = 0u;
     for (const auto& kv : peers_) {
         if (kv.first == 0u || kv.first > kPe32LockstepMaxPeers) {
+            continue;
+        }
+        const auto rjIt = rejoinStartFrameByPeer_.find(kv.first);
+        if (rjIt != rejoinStartFrameByPeer_.end() && frame < rjIt->second) {
             continue;
         }
         if (pit == pendingByFrame_.end() || pit->second.find(kv.first) == pit->second.end()) {
@@ -663,6 +766,10 @@ void Pe32LockstepHost::flushCompletedPendingFrames(
         auto& slotMap = it->second;
         bool complete = true;
         for (const auto& peerKv : peers_) {
+            const auto rjIt = rejoinStartFrameByPeer_.find(peerKv.first);
+            if (rjIt != rejoinStartFrameByPeer_.end() && frame < rjIt->second) {
+                continue;
+            }
             if (slotMap.find(peerKv.first) == slotMap.end()) {
                 complete = false;
                 break;
@@ -677,8 +784,28 @@ void Pe32LockstepHost::flushCompletedPendingFrames(
         auth.senderSlot = 0;
         auth.targetFrame = frame;
         auth.sequence = nextSequence_++;
+        if (!pendingHostEvents_.empty()) {
+            for (const auto& hev : pendingHostEvents_) {
+                auth.events.push_back(hev);
+            }
+            pendingHostEvents_.clear();
+        }
+        if (const auto schedIt = scheduledHostEvents_.find(frame);
+            schedIt != scheduledHostEvents_.end()) {
+            for (const auto& hev : schedIt->second) {
+                auth.events.push_back(hev);
+            }
+            scheduledHostEvents_.erase(schedIt);
+        }
         // Deterministic merge ordered strictly by ascending surviving peerSlot.
         for (const auto& peerKv : peers_) {
+            const auto rjIt = rejoinStartFrameByPeer_.find(peerKv.first);
+            if (rjIt != rejoinStartFrameByPeer_.end()) {
+                if (frame < rjIt->second) {
+                    continue;
+                }
+                rejoinStartFrameByPeer_.erase(rjIt);
+            }
             const auto& evs = slotMap[peerKv.first];
             for (auto ev : evs) {
                 ev.peerSlot = peerKv.first;
@@ -756,8 +883,15 @@ bool Pe32LockstepHost::ingestClientPacket(
             return true;
         }
         case Pe32LockstepOpcode::HostClientDisconnect: {
-            if (peers_.erase(packet.senderSlot) == 0) {
+            const auto peerIt = peers_.find(packet.senderSlot);
+            if (peerIt == peers_.end()) {
                 return false;
+            }
+            const std::string droppedName = peerIt->second.name;
+            peers_.erase(peerIt);
+            rejoinStartFrameByPeer_.erase(packet.senderSlot);
+            if (sessionStarted_) {
+                droppedMatchPeers_[packet.senderSlot] = droppedName;
             }
             Pe32LockstepPacket dc;
             dc.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::ClientHostDisconnect);
@@ -768,8 +902,16 @@ bool Pe32LockstepHost::ingestClientPacket(
             dropEv.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::PlayerDrop);
             dropEv.peerSlot = packet.senderSlot;
             dropEv.arg0 = packet.senderSlot;
+            dropEv.arg1 = 0;
             dc.events.push_back(dropEv);
             outBroadcasts.push_back(std::move(dc));
+            if (sessionStarted_) {
+                // Also attach deterministic PlayerDrop to the next authoritative frame so
+                // surviving peers engage AI takeover on the exact same simulation tick.
+                Pe32LockstepEvent syncDropEv = dropEv;
+                syncDropEv.peerSlot = 0;
+                pendingHostEvents_.push_back(syncDropEv);
+            }
             // Flush any already-queued frames that are now complete for all surviving peers
             // so mid-battle disconnects never deadlock surviving peers on in-flight turns.
             flushCompletedPendingFrames(outBroadcasts);
@@ -830,6 +972,7 @@ void Pe32LockstepClient::resetForNewMatch() {
     outgoingEvents_.clear();
     localPrngRing_.clear();
     turnBuffer_.clear();
+    rejoinCommitFrame_.reset();
     lastResendFrame_ = 0xffffffffu;
     lastResendBucket_ = 0;
 }
@@ -851,6 +994,42 @@ void Pe32LockstepClient::primeInitialLookahead() {
         emptyFrame.sequence = 0;
         turnBuffer_.emplace(static_cast<std::uint32_t>(f), std::move(emptyFrame));
     }
+}
+
+void Pe32LockstepClient::prepareForReconnect(std::uint32_t snapshotFrame, bool paused) {
+    sessionStarted_ = true;
+    paused_ = paused;
+    desynced_ = false;
+    quitPosted_ = false;
+    lastDiagnostic_.clear();
+    outgoingEvents_.clear();
+    localPrngRing_.clear();
+    turnBuffer_.clear();
+    lastResendFrame_ = 0xffffffffu;
+    lastResendBucket_ = 0;
+    rejoinCommitFrame_ = std::numeric_limits<std::uint32_t>::max();
+    const auto primedLimit = static_cast<std::uint32_t>(std::max<std::int32_t>(0, delayFrames_));
+    for (std::uint32_t f = snapshotFrame; f < primedLimit; ++f) {
+        Pe32LockstepPacket emptyFrame;
+        emptyFrame.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::LockstepFrame);
+        emptyFrame.senderSlot = 0;
+        emptyFrame.targetFrame = f;
+        emptyFrame.sequence = 0;
+        turnBuffer_.emplace(f, std::move(emptyFrame));
+    }
+}
+
+void Pe32LockstepClient::setRejoinCommitFrame(std::uint32_t rejoinFrame) {
+    rejoinCommitFrame_ = rejoinFrame;
+}
+
+bool Pe32LockstepClient::shouldSendFramePacketFor(std::uint32_t currentFrame) const {
+    if (!rejoinCommitFrame_.has_value()) {
+        return true;
+    }
+    const auto targetFrame =
+        currentFrame + static_cast<std::uint32_t>(std::max<std::int32_t>(0, delayFrames_));
+    return targetFrame >= *rejoinCommitFrame_;
 }
 
 void Pe32LockstepClient::recordLocalPrngWord(std::uint32_t sampledFrame,
@@ -1021,7 +1200,11 @@ Pe32FrameExecuteReport Pe32LockstepClient::executeFrame(
                 break;
             }
             case Pe32LockstepOpcode::PlayerDrop: {
-                droppedPeers_.insert(static_cast<std::uint8_t>(ev.arg0));
+                if (ev.arg1 == 1) {
+                    droppedPeers_.erase(static_cast<std::uint8_t>(ev.arg0));
+                } else {
+                    droppedPeers_.insert(static_cast<std::uint8_t>(ev.arg0));
+                }
                 ++report.executedEvents;
                 if (callback) {
                     callback(ev);

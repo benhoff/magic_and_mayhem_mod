@@ -259,9 +259,10 @@ private:
   void refreshMultiplayerLanBeacon();
   void teardownMultiplayerSession();
   void broadcastMultiplayerLobbyState(const QString &kind);
+  void sendMultiplayerRejoinStateToPeer(std::uint8_t peerSlot);
   void broadcastMultiplayerLoadout(int slot);
   void applyMultiplayerLobbyControl(const QString &jsonText);
-  void launchMultiplayerBattleFromLobby();
+  void launchMultiplayerBattleFromLobby(bool awaitingReconnectSnapshot = false);
   void teardownActiveBattle();
   void refreshReplayBrowserList();
   void applyReplayBrowserFilter();
@@ -299,11 +300,11 @@ private:
   bool mpSelectingMap_ = false;
   bool mpGuestReady_ = false;
   int mpLocalSlot_ = 0;
-  std::array<bool, 4> mpHumanSlots_{false, false, false, false};
+  std::array<bool, 8> mpHumanSlots_{false, false, false, false, false, false, false, false};
   std::set<std::uint8_t> mpReadyPeers_;
   int mpAiFillerCount_ = 0;
   mnm::shell::QuickBattleTeamMode mpTeamMode_ = mnm::shell::QuickBattleTeamMode::FreeForAll;
-  std::array<std::optional<std::array<int, 63>>, 4> mpWizardLoadouts_{};
+  std::array<std::optional<std::array<int, 63>>, 8> mpWizardLoadouts_{};
   std::uint32_t mpBattleSeed_ = 2026u;
   std::int32_t mpDelayFrames_ = 3;
   QString mpHandshakeMismatchReason_;

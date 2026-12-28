@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -1313,6 +1314,406 @@ void testWanLatencyJitterLossAndReorder() {
     runWanProfile("harsh-3p", 3, 35u, 60u, 25u, 12.0, 15.0, 99887766u);
 }
 
+void testEightPeerDedicatedServer() {
+    DedicatedServerConfig dcfg;
+    dcfg.bindAddress = QHostAddress::LocalHost;
+    dcfg.port = 0;
+    dcfg.maxPlayers = 8u;
+    dcfg.gameName = QStringLiteral("8P Dedicated Arena");
+    dcfg.lanDiscoveryPort = 0;
+    dcfg.netMode = LockstepNetMode::Hybrid;
+
+    QtDedicatedLobbyServer server(dcfg);
+    std::string err;
+    require(server.start(&err), "8P dedicated start: " + err);
+
+    Pe32NetworkConfig cfg;
+    cfg.messageDelayFramesNet = 2;
+    cfg.messageResendDelayMs = 100;
+
+    std::vector<std::unique_ptr<QtLockstepPeerClient>> peers;
+    std::vector<TestPeerSim> sims;
+    for (int i = 0; i < 8; ++i) {
+        auto p = std::make_unique<QtLockstepPeerClient>(
+            0u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+        require(p->connectToHost(QHostAddress::LocalHost, server.listenPort(), &err),
+                "8P peer connect");
+        peers.push_back(std::move(p));
+        sims.emplace_back();
+    }
+    require(waitUntil([&]() {
+                for (const auto& p : peers) {
+                    if (!p->isConnected()) {
+                        return false;
+                    }
+                }
+                return true;
+            }, 3000),
+            "8P all connected");
+
+    for (int i = 0; i < 8; ++i) {
+        require(peers[static_cast<std::size_t>(i)]->sendSessionSetup("Wiz" + std::to_string(i + 1)),
+                "8P setup");
+    }
+    require(waitUntil([&]() {
+                for (int i = 0; i < 8; ++i) {
+                    if (peers[static_cast<std::size_t>(i)]->peerSlot() !=
+                        static_cast<std::uint8_t>(i + 1)) {
+                        return false;
+                    }
+                }
+                return server.connectedHumanCount() == 8;
+            }, 3000),
+            "8P dynamic slots 1..8 assigned");
+
+    // 9th peer must be rejected with Lobby is full.
+    QtLockstepPeerClient ninth(0u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+    QString ninthReject;
+    QObject::connect(&ninth, &QtLockstepPeerClient::sessionControlReceived,
+                     [&](const QString& txt) { ninthReject = txt; });
+    require(ninth.connectToHost(QHostAddress::LocalHost, server.listenPort(), &err), "9th connect");
+    require(waitUntil([&]() { return ninth.isConnected(); }), "9th connected");
+    require(ninth.sendSessionSetup("OverflowWiz"), "9th setup");
+    require(waitUntil([&]() { return ninthReject.contains("Lobby is full"); }, 2000),
+            "9th peer rejected when 8 slots full");
+
+    for (auto& p : peers) {
+        p->primeInitialLookahead();
+        require(p->sendLobbyReady(), "8P ready");
+    }
+    require(waitUntil([&]() {
+                for (const auto& p : peers) {
+                    if (!p->client().sessionStarted()) {
+                        return false;
+                    }
+                }
+                return true;
+            }, 3000),
+            "8P session started");
+
+    for (std::uint32_t f = 0; f < 20u; ++f) {
+        for (int i = 0; i < 8; ++i) {
+            auto& p = *peers[static_cast<std::size_t>(i)];
+            if (f == static_cast<std::uint32_t>(i + 1)) {
+                Pe32LockstepEvent ev;
+                ev.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::BattleOrderMove);
+                ev.arg1 = 2 + i;
+                ev.arg2 = 3 + i;
+                p.queueLocalEvent(ev);
+            }
+            require(p.sendFramePacket(f, sims[static_cast<std::size_t>(i)].samplePrng()), "8P send");
+        }
+        require(waitUntil([&]() {
+                    for (const auto& p : peers) {
+                        if (!p->canAdvanceFrame(f)) {
+                            return false;
+                        }
+                    }
+                    return true;
+                }, 3000),
+                "8P frame buffered");
+        for (int i = 0; i < 8; ++i) {
+            const auto rep = peers[static_cast<std::size_t>(i)]->executeFrame(
+                f, [&](const Pe32LockstepEvent& ev) {
+                    sims[static_cast<std::size_t>(i)].applyEvent(ev);
+                });
+            require(rep.status == Pe32FrameExecuteStatus::Executed, "8P exec");
+            (void)sims[static_cast<std::size_t>(i)].world.step();
+            sims[static_cast<std::size_t>(i)].advanceRng();
+        }
+    }
+    const Bytes refSnap = encodeSnapshot(sims[0].world.state());
+    for (int i = 1; i < 8; ++i) {
+        require(encodeSnapshot(sims[static_cast<std::size_t>(i)].world.state()) == refSnap,
+                "8P snapshots diverged");
+    }
+    std::cout << "  [8P Dedicated] PASS: 8 human peers, 20 lockstep frames, byte-identical state\n";
+}
+
+void testMidGameReconnectSnapshotCatchUp() {
+    DedicatedServerConfig dcfg;
+    dcfg.bindAddress = QHostAddress::LocalHost;
+    dcfg.port = 0;
+    dcfg.maxPlayers = 4u;
+    dcfg.gameName = QStringLiteral("Reconnect Arena");
+    dcfg.lanDiscoveryPort = 0;
+    dcfg.netMode = LockstepNetMode::Hybrid;
+
+    QtDedicatedLobbyServer dedicated(dcfg);
+    std::string err;
+    require(dedicated.start(&err), "reconnect dedicated start: " + err);
+
+    Pe32NetworkConfig cfg;
+    cfg.messageDelayFramesNet = 3;
+    cfg.messageResendDelayMs = 100;
+
+    std::vector<std::unique_ptr<QtLockstepPeerClient>> peers;
+    std::vector<TestPeerSim> sims;
+    std::vector<std::uint32_t> curFrame(3u, 0u);
+    for (int i = 0; i < 3; ++i) {
+        auto p = std::make_unique<QtLockstepPeerClient>(
+            0u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+        require(p->connectToHost(QHostAddress::LocalHost, dedicated.listenPort(), &err),
+                "reconnect peer connect");
+        peers.push_back(std::move(p));
+        sims.emplace_back();
+    }
+    require(waitUntil([&]() {
+                return peers[0]->isConnected() && peers[1]->isConnected() &&
+                       peers[2]->isConnected();
+            }),
+            "reconnect 3 peers connected");
+    require(peers[0]->sendSessionSetup("Alice") && peers[1]->sendSessionSetup("Bob") &&
+                peers[2]->sendSessionSetup("Carol"),
+            "reconnect setup");
+    require(waitUntil([&]() {
+                return peers[0]->peerSlot() == 1u && peers[1]->peerSlot() == 2u &&
+                       peers[2]->peerSlot() == 3u;
+            }),
+            "reconnect slots assigned");
+
+    for (auto& p : peers) {
+        p->primeInitialLookahead();
+        require(p->sendLobbyReady(), "reconnect ready");
+    }
+    require(waitUntil([&]() {
+                return peers[0]->client().sessionStarted() &&
+                       peers[1]->client().sessionStarted() &&
+                       peers[2]->client().sessionStarted();
+            }),
+            "reconnect session started");
+
+    // Helper: serialize TestPeerSim (World snapshot + rngA + rngB + 32 KiB padding to exercise chunking).
+    auto packSimSnapshot = [](const TestPeerSim& sim) -> QByteArray {
+        const Bytes wb = encodeSnapshot(sim.world.state());
+        QByteArray out;
+        const std::uint32_t wLen = static_cast<std::uint32_t>(wb.size());
+        out.append(reinterpret_cast<const char*>(&wLen), 4);
+        out.append(reinterpret_cast<const char*>(&sim.rngA), 4);
+        out.append(reinterpret_cast<const char*>(&sim.rngB), 4);
+        out.append(reinterpret_cast<const char*>(wb.data()), static_cast<qsizetype>(wb.size()));
+        // Append structured payload to exercise multi-chunk compressed TCP streaming (> 30 chunks).
+        for (int k = 0; k < 28000; ++k) {
+            out.append(static_cast<char>((k * 73 + 19) & 0xff));
+        }
+        return out;
+    };
+    auto unpackSimSnapshot = [](const QByteArray& raw, TestPeerSim& sim) {
+        require(raw.size() >= 12, "packed sim snapshot too small");
+        std::uint32_t wLen = 0, rngA = 0, rngB = 0;
+        std::memcpy(&wLen, raw.constData() + 0, 4);
+        std::memcpy(&rngA, raw.constData() + 4, 4);
+        std::memcpy(&rngB, raw.constData() + 8, 4);
+        require(raw.size() >= static_cast<qsizetype>(12u + wLen), "packed sim truncated");
+        Bytes wb(reinterpret_cast<const std::uint8_t*>(raw.constData() + 12),
+                 reinterpret_cast<const std::uint8_t*>(raw.constData() + 12 + wLen));
+        sim.world.restore(decodeSnapshot(wb));
+        sim.rngA = rngA;
+        sim.rngB = rngB;
+    };
+
+    // Wire donor snapshot handler on Peer 1 (Alice).
+    bool donorServedSnapshot = false;
+    QObject::connect(peers[0].get(), &QtLockstepPeerClient::snapshotRequestedForReconnect,
+                     [&](quint8 targetSlot) {
+                         donorServedSnapshot = true;
+                         const QByteArray snap = packSimSnapshot(sims[0]);
+                         require(peers[0]->sendReconnectSnapshot(targetSlot, curFrame[0], snap,
+                                                                 false),
+                                 "donor sendReconnectSnapshot");
+                     });
+
+    // Step 1: Run 10 frames with all 3 peers.
+    for (std::uint32_t f = 0; f < 10u; ++f) {
+        for (int i = 0; i < 3; ++i) {
+            if (f == 4u && i == 1) {
+                Pe32LockstepEvent ev;
+                ev.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::BattleOrderMove);
+                ev.arg1 = 5;
+                ev.arg2 = 4;
+                peers[1]->queueLocalEvent(ev);
+            }
+            require(peers[static_cast<std::size_t>(i)]->sendFramePacket(
+                        f, sims[static_cast<std::size_t>(i)].samplePrng()),
+                    "pre-drop send");
+        }
+        require(waitUntil([&]() {
+                    return peers[0]->canAdvanceFrame(f) && peers[1]->canAdvanceFrame(f) &&
+                           peers[2]->canAdvanceFrame(f);
+                }),
+                "pre-drop frame buffered");
+        for (int i = 0; i < 3; ++i) {
+            const auto rep = peers[static_cast<std::size_t>(i)]->executeFrame(
+                f, [&](const Pe32LockstepEvent& ev) {
+                    sims[static_cast<std::size_t>(i)].applyEvent(ev);
+                });
+            require(rep.status == Pe32FrameExecuteStatus::Executed, "pre-drop exec");
+            (void)sims[static_cast<std::size_t>(i)].world.step();
+            sims[static_cast<std::size_t>(i)].advanceRng();
+            ++curFrame[static_cast<std::size_t>(i)];
+        }
+    }
+
+    // Step 2: Peer 2 (Bob) abruptly disconnects!
+    bool bobDroppedInFrameOnAlice = false;
+    bool bobDroppedInFrameOnCarol = false;
+    peers[1]->disconnectFromHost();
+    peers[1].reset();
+    require(waitUntil([&]() { return dedicated.transport().host().isPeerDroppedInMatch(2u); }),
+            "host recorded Bob as dropped-but-reclaimable in match");
+
+    // A stranger ("Dave") trying to join mid-match must still be rejected.
+    QtLockstepPeerClient stranger(0u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+    QString strangerReject;
+    QObject::connect(&stranger, &QtLockstepPeerClient::sessionControlReceived,
+                     [&](const QString& txt) { strangerReject = txt; });
+    require(stranger.connectToHost(QHostAddress::LocalHost, dedicated.listenPort(), &err),
+            "stranger connect");
+    require(waitUntil([&]() { return stranger.isConnected(); }), "stranger connected");
+    require(stranger.sendSessionSetup("Dave"), "stranger setup");
+    require(waitUntil([&]() { return strangerReject.contains("Match already in progress"); }),
+            "stranger rejected mid-match");
+
+    // Step 3: Surviving peers Alice & Carol advance 12 more frames (10..21) without Bob.
+    for (std::uint32_t f = 10u; f < 22u; ++f) {
+        for (int i : {0, 2}) {
+            if (f == 15u && i == 0) {
+                Pe32LockstepEvent ev;
+                ev.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::BattleOrderMove);
+                ev.arg1 = 7;
+                ev.arg2 = 6;
+                peers[0]->queueLocalEvent(ev);
+            }
+            require(peers[static_cast<std::size_t>(i)]->sendFramePacket(
+                        f, sims[static_cast<std::size_t>(i)].samplePrng()),
+                    "solo send");
+        }
+        require(waitUntil([&]() {
+                    return peers[0]->canAdvanceFrame(f) && peers[2]->canAdvanceFrame(f);
+                }),
+                "solo frame buffered");
+        for (int i : {0, 2}) {
+            const auto rep = peers[static_cast<std::size_t>(i)]->executeFrame(
+                f, [&](const Pe32LockstepEvent& ev) {
+                    if (ev.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::PlayerDrop) &&
+                        ev.arg0 == 2u && ev.arg1 == 0) {
+                        if (i == 0) {
+                            bobDroppedInFrameOnAlice = true;
+                        } else {
+                            bobDroppedInFrameOnCarol = true;
+                        }
+                    }
+                    sims[static_cast<std::size_t>(i)].applyEvent(ev);
+                });
+            require(rep.status == Pe32FrameExecuteStatus::Executed, "solo exec");
+            (void)sims[static_cast<std::size_t>(i)].world.step();
+            sims[static_cast<std::size_t>(i)].advanceRng();
+            ++curFrame[static_cast<std::size_t>(i)];
+        }
+    }
+    require(bobDroppedInFrameOnAlice && bobDroppedInFrameOnCarol,
+            "deterministic PlayerDrop(2, arg1=0) fired on all surviving peers");
+
+    // Step 4: Bob reconnects with a brand-new QtLockstepPeerClient & fresh LockstepWorldSim!
+    peers[1] = std::make_unique<QtLockstepPeerClient>(
+        0u, LockstepNetMode::Hybrid, Pe32LockstepTransport::TcpIp, cfg);
+    sims[1] = TestPeerSim{};
+    bool bobRejoinAccepted = false;
+    bool bobGotRejoinStart = false;
+    bool bobGotSnapshot = false;
+    std::optional<std::uint32_t> bobRejoinCommitFrame;
+    QObject::connect(peers[1].get(), &QtLockstepPeerClient::midGameReconnectAccepted,
+                     [&](quint8 slot) {
+                         if (slot == 2u) {
+                             bobRejoinAccepted = true;
+                         }
+                     });
+    QObject::connect(peers[1].get(), &QtLockstepPeerClient::sessionControlReceived,
+                     [&](const QString& txt) {
+                         if (txt.contains("\"rejoin\":true")) {
+                             bobGotRejoinStart = true;
+                         }
+                     });
+    QObject::connect(peers[1].get(), &QtLockstepPeerClient::reconnectSnapshotReceived,
+                     [&](quint32 snapFrame, const QByteArray& raw, bool paused) {
+                         unpackSimSnapshot(raw, sims[1]);
+                         curFrame[1] = snapFrame;
+                         bobGotSnapshot = true;
+                         require(peers[1]->confirmReconnectSnapshotApplied(snapFrame, paused),
+                                 "Bob confirmReconnectSnapshotApplied");
+                     });
+    QObject::connect(peers[1].get(), &QtLockstepPeerClient::reconnectCompleted,
+                     [&](quint32 commitFrame) { bobRejoinCommitFrame = commitFrame; });
+
+    require(peers[1]->connectToHost(QHostAddress::LocalHost, dedicated.listenPort(), &err),
+            "Bob reconnect TCP");
+    require(waitUntil([&]() { return peers[1]->isConnected(); }), "Bob reconnected TCP");
+    require(peers[1]->sendSessionSetup("bob"), "Bob case-insensitive name reconnect");
+    require(waitUntil([&]() {
+                return bobRejoinAccepted && bobGotRejoinStart && donorServedSnapshot &&
+                       bobGotSnapshot && bobRejoinCommitFrame.has_value();
+            }, 5000),
+            "Bob snapshot catch-up and REJOIN_GO completed");
+    require(peers[1]->peerSlot() == 2u, "Bob reclaimed exact slot 2");
+
+    // Step 5: Advance ALL 3 peers to frame 45; verify reclaim event fires on exact same tick on all 3!
+    std::array<std::optional<std::uint32_t>, 3> reclaimFrameByPeer{};
+    const std::uint32_t kEndFrame = 45u;
+    QElapsedTimer guard;
+    guard.start();
+    while (curFrame[0] < kEndFrame || curFrame[1] < kEndFrame || curFrame[2] < kEndFrame) {
+        require(guard.elapsed() < 8000, "post-reconnect lockstep timed out");
+        for (int i = 0; i < 3; ++i) {
+            const auto ui = static_cast<std::size_t>(i);
+            if (curFrame[ui] >= kEndFrame) {
+                continue;
+            }
+            if (peers[ui]->canAdvanceFrame(curFrame[ui])) {
+                if (i == 1 && curFrame[1] == *bobRejoinCommitFrame + 2u) {
+                    Pe32LockstepEvent mv;
+                    mv.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::BattleOrderMove);
+                    mv.arg1 = 4;
+                    mv.arg2 = 7;
+                    peers[1]->queueLocalEvent(mv);
+                }
+                require(peers[ui]->sendFramePacket(curFrame[ui], sims[ui].samplePrng()),
+                        "post-reconnect send");
+                const auto rep = peers[ui]->executeFrame(
+                    curFrame[ui], [&](const Pe32LockstepEvent& ev) {
+                        if (ev.opcode == static_cast<std::uint8_t>(Pe32LockstepOpcode::PlayerDrop) &&
+                            ev.arg0 == 2u && ev.arg1 == 1) {
+                            reclaimFrameByPeer[ui] = curFrame[ui];
+                        }
+                        sims[ui].applyEvent(ev);
+                    });
+                require(rep.status == Pe32FrameExecuteStatus::Executed,
+                        "post-reconnect exec (desync=" + rep.diagnostic + ")");
+                (void)sims[ui].world.step();
+                sims[ui].advanceRng();
+                ++curFrame[ui];
+            }
+        }
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+    }
+
+    require(reclaimFrameByPeer[0].has_value() &&
+                reclaimFrameByPeer[0] == reclaimFrameByPeer[1] &&
+                reclaimFrameByPeer[1] == reclaimFrameByPeer[2] &&
+                *reclaimFrameByPeer[0] == *bobRejoinCommitFrame,
+            "deterministic reclaim event fired on exact same frame on all 3 peers");
+    require(peers[0]->client().droppedPeers().count(2u) == 0u &&
+                peers[2]->client().droppedPeers().count(2u) == 0u,
+            "Bob removed from droppedPeers after reclaim");
+    const Bytes snap0 = encodeSnapshot(sims[0].world.state());
+    const Bytes snap1 = encodeSnapshot(sims[1].world.state());
+    const Bytes snap2 = encodeSnapshot(sims[2].world.state());
+    require(snap0 == snap1 && snap1 == snap2,
+            "all 3 peers have byte-identical world state after mid-game reconnect & catch-up");
+    std::cout << "  [Reconnect] PASS: Bob dropped at f=10, caught up via chunked snapshot, "
+                 "reclaimed at f=" << *bobRejoinCommitFrame
+              << ", byte-identical state at f=" << kEndFrame << "\n";
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1330,6 +1731,8 @@ int main(int argc, char** argv) {
     testLanDiscoveryBroadcasterAndBrowser();
     testDedicatedLobbyServerLifecycle();
     testWanLatencyJitterLossAndReorder();
+    testEightPeerDedicatedServer();
+    testMidGameReconnectSnapshotCatchUp();
     std::cout << "qt-lockstep-transport-test: all checks passed\n";
     return 0;
 }

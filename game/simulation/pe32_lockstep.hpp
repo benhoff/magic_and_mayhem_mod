@@ -263,6 +263,17 @@ public:
     bool isPeerConnected(std::uint8_t peerSlot) const;
     bool isPeerReady(std::uint8_t peerSlot) const;
     std::string peerName(std::uint8_t peerSlot) const;
+    bool isPeerDroppedInMatch(std::uint8_t peerSlot) const;
+    std::optional<std::uint8_t> findDroppedMatchPeerByName(std::string_view name) const;
+    std::string droppedMatchPeerName(std::uint8_t peerSlot) const;
+    std::optional<std::uint8_t> firstActivePeerSlot() const;
+    std::uint32_t latestAuthoritativeFrame() const;
+    std::uint32_t highestKnownFrame() const;
+    std::vector<Pe32LockstepPacket> authoritativeFramesFrom(std::uint32_t fromFrame) const;
+    bool admitRejoiningPeer(std::uint8_t peerSlot,
+                            std::string name,
+                            std::uint32_t rejoinFrame,
+                            std::vector<Pe32LockstepPacket>& outBroadcasts);
     std::optional<std::uint32_t> oldestPendingFrame() const;
     std::uint32_t missingPeerMaskForFrame(std::uint32_t frame) const;
     bool sessionStarted() const { return sessionStarted_; }
@@ -286,6 +297,10 @@ private:
     };
 
     std::map<std::uint8_t, PeerState> peers_;
+    std::map<std::uint8_t, std::string> droppedMatchPeers_;
+    std::map<std::uint8_t, std::uint32_t> rejoinStartFrameByPeer_;
+    std::vector<Pe32LockstepEvent> pendingHostEvents_;
+    std::map<std::uint32_t, std::vector<Pe32LockstepEvent>> scheduledHostEvents_;
     std::map<std::uint32_t, std::map<std::uint8_t, std::vector<Pe32LockstepEvent>>> pendingByFrame_;
     std::map<std::uint32_t, Pe32LockstepPacket> authoritativeHistory_;
     std::uint32_t nextSequence_ = 1;
@@ -339,6 +354,13 @@ public:
     // execute while inputs scheduled at targetFrame = 0 + delayFrames are in flight.
     void primeInitialLookahead();
 
+    // Prepares the client to catch up from a mid-game snapshot captured at
+    // snapshotFrame (immediately before executing snapshotFrame).
+    void prepareForReconnect(std::uint32_t snapshotFrame, bool paused = false);
+    void setRejoinCommitFrame(std::uint32_t rejoinFrame);
+    std::optional<std::uint32_t> rejoinCommitFrame() const { return rejoinCommitFrame_; }
+    bool shouldSendFramePacketFor(std::uint32_t currentFrame) const;
+
     // Records local PRNG word (rngA ^ rngB) for sampledFrame so opcode 3 can
     // validate remote peers when targetFrame = sampledFrame + delayFrames runs.
     void recordLocalPrngWord(std::uint32_t sampledFrame, std::uint32_t prngWord);
@@ -389,6 +411,7 @@ private:
     std::vector<Pe32LockstepEvent> outgoingEvents_;
     std::map<std::uint32_t, std::uint32_t> localPrngRing_;
     std::map<std::uint32_t, Pe32LockstepPacket> turnBuffer_;
+    std::optional<std::uint32_t> rejoinCommitFrame_;
 };
 
 // Battle-log record matching 20-byte (0x14) header + <= 1024-byte (0x400) payload.
