@@ -501,9 +501,12 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
               ? std::max<std::uint32_t>(stallPruneTicks,
                                         runner.policy().maxRechargeTicks + 600u)
               : 0u;
+      const bool hardRechargeStall =
+          (armIndex == 0u && maxTicks <= 18000u && runner.state().rechargingMana &&
+           runner.state().tick >= lastProgressTick + 8500u);
       if (effectiveStallPrune > 0u && !waitingForScriptSpawn &&
           runner.session().portals().empty() &&
-          !runner.state().rechargingMana &&
+          (!runner.state().rechargingMana || hardRechargeStall) &&
           runner.state().tick >= lastProgressTick + effectiveStallPrune &&
           runner.state().tick >= 4000u) {
         break;
@@ -511,7 +514,7 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
       const double extendedDeadlineMs = std::min(
           hardPhaseDeadlineMs,
           budgetDeadlineMs +
-              ((runner.policy().strictBossHoardFloor && maxTicks >= 26000u) ? 75000.0 : 35000.0));
+              ((runner.policy().strictBossHoardFloor && maxTicks >= 26000u) ? 75000.0 : 60000.0));
       const double activeDeadlineMs =
           (hardPhaseDeadlineMs > budgetDeadlineMs &&
            (curOpenPortals > 0u || bestBossPct < 35u ||
@@ -567,7 +570,9 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
     }
   }
 
-  // Phase 0: Proven Baseline (Arm 0) — zero overhead on already-passing maps!
+  // Phase 0: Proven Baseline (Arm 0) — zero overhead on already-passing maps, with a
+  // generous 5500-tick stagnation cap when search is enabled so hopelessly stalled Arm 0
+  // traces don't burn 180s before Phase 1b specialist arms can run.
   std::optional<ArmTrace> baseTraceOpt;
   if (skippedHintArmIdx != 0u) {
     if (skippedHintArmIdx < arms.size())
@@ -578,7 +583,7 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
         maxTicks,
         captureCkpts,
         /*budgetDeadlineMs=*/0.0,
-        /*stallPruneTicks=*/0u,
+        /*stallPruneTicks=*/(captureCkpts && arms.size() > 1u && maxTicks <= 18000u) ? 8500u : 0u,
         /*chargeTickBudget=*/false);
     if (baseTrace.runner.isVictory() || !captureCkpts || arms.size() <= 1u)
       return finalizeWinner(baseTrace.runner);
@@ -592,7 +597,10 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
 
   const double searchStartMs = elapsedMs();
   const double totalBudgetMs = static_cast<double>(oracleOpts.searchBudgetMs);
-  const double searchDeadlineMs = searchStartMs + totalBudgetMs;
+  // Keep total wall-clock (Phase 0 + search) safely within budget + 120s (well below the
+  // 420s subprocess timeout) while giving rank-0 specialist arms enough time under 16-way load.
+  const double searchDeadlineMs =
+      std::min(searchStartMs + totalBudgetMs, totalBudgetMs + 120000.0);
 
   // Failure-Category-Guided Arm Ordering: prioritize specialist arms matching Arm 0's
   // observed FailureCategory so high-leverage arms (7..10) never starve behind early indices!
@@ -607,13 +615,14 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
       const auto &p = arms[ai];
       switch (cat) {
       case FailureCategory::BossRegenStall:
-        if (p.strictBossHoardFloor) return 0;
+        if (maxTicks <= 18000u && p.enableSquadRallyBurst && !p.enableBossHoardBurst) return 0;
+        if (p.strictBossHoardFloor) return 1;
+        if (p.enableSquadRallyBurst && !p.enableBossHoardBurst) return 2;
         if (p.enableBossHoardBurst && p.enablePlayguideControlSpells && !p.strictBossHoardFloor &&
-            !p.enablePreAggroStaging) return 1;
-        if (p.enableBossHoardBurst && p.enablePlayguideControlSpells) return 2;
-        if (p.enableSquadRallyBurst) return 3;
-        if (p.overlordFlyKite) return 4;
-        if (p.popSniperClearHarasser) return 5;
+            !p.enablePreAggroStaging) return 3;
+        if (p.enableBossHoardBurst && p.enablePlayguideControlSpells) return 4;
+        if (p.overlordFlyKite) return 5;
+        if (p.popSniperClearHarasser) return 6;
         return 10 + int(ai);
       case FailureCategory::EscortDied:
         if (p.strictBossHoardFloor) return 0;
@@ -624,17 +633,20 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
         return 10 + int(ai);
       case FailureCategory::NavStuck:
       case FailureCategory::PortalUnreachable:
-        if (p.enableGoalDagPlanner && p.enableStuckCellBlacklist) return 0;
-        if (p.enablePreAggroStaging && p.enableGoalDagPlanner) return 1;
-        if (p.enableTerrainUnlockGraph && p.prioritizeSwitchesOverCombat) return 2;
-        if (p.enableStuckCellBlacklist) return 3;
+        if (p.strictBossHoardFloor) return 0;
+        if (p.enableGoalDagPlanner && p.enableStuckCellBlacklist) return 1;
+        if (p.overlordFlyKite) return 2;
+        if (p.enablePreAggroStaging && p.enableGoalDagPlanner) return 3;
+        if (p.enableTerrainUnlockGraph && p.prioritizeSwitchesOverCombat) return 4;
+        if (p.enableStuckCellBlacklist) return 5;
         return 10 + int(ai);
       case FailureCategory::WizardDied:
         if (p.overlordFlyKite) return 0;
         if (p.strictBossHoardFloor) return 1;
-        if (p.enablePreAggroStaging && p.enableTacticalArtifacts) return 2;
-        if (p.enableBossHoardBurst && p.enablePlayguideControlSpells) return 3;
-        if (p.preferFarthestSafePoP) return 4;
+        if (p.enableSquadRallyBurst && !p.enableBossHoardBurst) return 2;
+        if (p.enablePreAggroStaging && p.enableTacticalArtifacts) return 3;
+        if (p.enableBossHoardBurst && p.enablePlayguideControlSpells) return 4;
+        if (p.preferFarthestSafePoP) return 5;
         return 10 + int(ai);
       case FailureCategory::ManaStarved:
         if (p.strictBossHoardFloor) return 0;
@@ -746,7 +758,8 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
             /*saveCheckpoints=*/true,
             effDeadline,
             /*stallPruneTicks=*/1800u,
-            /*chargeTickBudget=*/true);
+            /*chargeTickBudget=*/true,
+            searchDeadlineMs);
         if (br.runner.isVictory())
           return std::move(br.runner);
         recordBest(br);
@@ -783,7 +796,8 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
             /*saveCheckpoints=*/true,
             effDeadline,
             /*stallPruneTicks=*/2400u,
-            /*chargeTickBudget=*/true);
+            /*chargeTickBudget=*/true,
+            searchDeadlineMs);
         if (extended.runner.isVictory())
           return std::move(extended.runner);
         recordBest(extended);
@@ -818,25 +832,28 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
     return std::nullopt;
   };
 
-  // Phase 1a (Fast Arm 0 Milestone-Beam Backtrack — 25% when Arm 0 stalled on a healthy boss,
-  // else 35% of search budget): rescues high-progress Arm 0 traces quickly while leaving
-  // ample budget for Phase 1b specialist arms (e.g. Greek R11 Playguide Burst).
+  // Phase 1a (Fast Arm 0 Milestone-Beam Backtrack — 15% when Arm 0 stalled without denting
+  // the boss, 25% when stalled on a wounded boss, else 35% of remaining search budget).
+  const double remainingSearchMs = std::max(0.0, searchDeadlineMs - searchStartMs);
   const double phase1aFraction =
-      (!bestResult.defeat && bestResult.bossMinHpPct >= 35u) ? 0.25 : 0.35;
-  const double phase1aDeadlineMs = searchStartMs + totalBudgetMs * phase1aFraction;
+      (!bestResult.defeat && bestResult.bossMinHpPct >= 50u)
+          ? 0.15
+          : ((!bestResult.defeat && bestResult.bossMinHpPct >= 35u) ? 0.25 : 0.35);
+  const double phase1aDeadlineMs = searchStartMs + remainingSearchMs * phase1aFraction;
   if (baseTraceOpt && hasSearchBudget(phase1aDeadlineMs)) {
     if (auto won = tryMilestoneBeamBacktrack(*baseTraceOpt, /*maxDepth=*/2, phase1aDeadlineMs))
       return finalizeWinner(*won);
   }
 
-  // Phase 1b (Failure-Category-Guided Diverse-Arm Sweep from t=0 — up to 85% of total budget):
-  // Give the top-2 priority specialist arms a generous slice (>= 55s) so full-mission wins
-  // (like Greek R11 on fresh-playguide-burst-control) never get cut short at 26s!
-  const double phase1bDeadlineMs = searchStartMs + totalBudgetMs * 0.85;
+  // Phase 1b (Failure-Category-Guided Diverse-Arm Sweep from t=0 — up to 85% of remaining budget):
+  // Avoid cutting off progressing specialist arms with tiny 26s wall-clock slices under parallel
+  // CPU load (which causes non-deterministic flakiness); rely on deterministic stallPruneTicks
+  // to prune stuck arms while letting actively progressing arms finish cleanly!
+  const double phase1bDeadlineMs = searchStartMs + remainingSearchMs * 0.85;
   const std::size_t nonZeroArms = arms.size() > 1u ? (arms.size() - 1u) : 1u;
   const double phase1bRemainingMs = std::max(0.0, phase1bDeadlineMs - elapsedMs());
   const double basePerArmSliceMs =
-      std::max(26000.0, phase1bRemainingMs / static_cast<double>(std::min<std::size_t>(nonZeroArms, 5u)));
+      std::max(45000.0, phase1bRemainingMs / static_cast<double>(std::min<std::size_t>(nonZeroArms, 4u)));
   std::size_t phase1bArmRank = 0u;
   for (std::size_t ai : guidedOrder) {
     if (ai == 0u || ai == skippedHintArmIdx)
@@ -845,20 +862,26 @@ RegionRunResult runCompletionBotWithSearch(const fs::path &installRoot,
       break;
     ++branchesExplored;
     const double thisArmSliceMs =
-        (arms[ai].strictBossHoardFloor && maxTicks >= 26000u)
-            ? std::max(95000.0, basePerArmSliceMs)
-            : ((phase1bArmRank < 3u) ? std::max(55000.0, basePerArmSliceMs) : basePerArmSliceMs);
+        (phase1bArmRank == 0u)
+            ? std::max(arms[ai].strictBossHoardFloor ? 180000.0 : 120000.0,
+                       phase1bRemainingMs * 0.70)
+            : ((arms[ai].strictBossHoardFloor && maxTicks >= 26000u)
+                   ? std::max(95000.0, basePerArmSliceMs)
+                   : ((phase1bArmRank < 4u) ? std::max(75000.0, basePerArmSliceMs)
+                                            : basePerArmSliceMs));
     ++phase1bArmRank;
     const double armDeadlineMs = std::min(phase1bDeadlineMs, elapsedMs() + thisArmSliceMs);
+    const std::uint32_t armStallPrune =
+        (arms[ai].strictBossHoardFloor && phase1bArmRank <= 2u) ? 5500u : 2800u;
     auto trace = runArmWithCheckpoints(
         BotRunner::create(ctx, arms[ai], recordTape, /*verbose=*/false),
         ai,
         maxTicks,
         /*saveCheckpoints=*/true,
         armDeadlineMs,
-        /*stallPruneTicks=*/2800u,
+        /*stallPruneTicks=*/armStallPrune,
         /*chargeTickBudget=*/true,
-        phase1bDeadlineMs);
+        searchDeadlineMs);
     if (trace.runner.isVictory())
       return finalizeWinner(trace.runner);
     recordBest(trace);

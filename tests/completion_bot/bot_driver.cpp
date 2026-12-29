@@ -888,8 +888,8 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
     const double len = std::hypot(double(dx), double(dy));
     if (len < 2.0)
       return false;
-    auto contCopy = c;
-    cs::NativeCreatureGeometry geom(contCopy, session.profile().native);
+    auto &contRef = const_cast<cs::Continuation &>(c);
+    cs::NativeCreatureGeometry geom(contRef, session.profile().native);
     auto hasWalkableExits = [&](cs::model::Cell pt) -> bool {
       int exits = 0;
       for (int oy = -1; oy <= 1; ++oy) {
@@ -1381,8 +1381,10 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
                    wizCopy.ai.health * 100u >= wizCopy.ai.maximumHealth * 65u))
                      ? (wizCopy.ai.maximumHealth * (maxManaFn() > 600u ? 40u : 35u) / 100u)
                      : ((policy_.strictBossHoardFloor && maxManaFn() <= 600u &&
-                         earlyPopCount == 4u && keyCharacterSlots.size() >= 2u && tick < 900u)
-                            ? (wizCopy.ai.maximumHealth / 2u)
+                         ((earlyPopCount == 4u && keyCharacterSlots.size() >= 2u && tick < 900u) ||
+                          (earlyPopCount == 5u && keyCharacterSlots.empty() && rechargingMana &&
+                           curManaFn() < 225u && nearestHostileDist > 6)))
+                            ? (wizCopy.ai.maximumHealth * 35u / 100u)
                             : ((!keyCharacterSlots.empty() && maxManaFn() <= 500u &&
                                 curManaFn() < 80u &&
                                 wizCopy.ai.health * 100u >= wizCopy.ai.maximumHealth * 80u)
@@ -1516,12 +1518,16 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
           const unsigned allyHealPct =
               (policy_.prioritizeEscortHealing && !lowManaPopRecovery)
                   ? 90u
-                  : (needMorePoPBrownies
-                         ? (isMed8PoP ? 80u : 55u)
-                         : ((rechargingMana &&
-                             (hasFlat5PoPKnightEscort || (maxManaFn() > 600u && curManaFn() < 120u)))
-                                ? (isMed8PoP ? 80u : 65u)
-                                : 85u));
+                  : ((isMed8PoP && policy_.strictBossHoardFloor && rechargingMana &&
+                      curManaFn() < 160u)
+                         ? 65u
+                         : (needMorePoPBrownies
+                                ? (isMed8PoP ? 80u : 55u)
+                                : ((rechargingMana &&
+                                    (hasFlat5PoPKnightEscort ||
+                                     (maxManaFn() > 600u && curManaFn() < 120u)))
+                                       ? (isMed8PoP ? 80u : 65u)
+                                       : 85u)));
           const std::size_t earlyPopCount =
               loaded.profile.mps ? loaded.profile.mps->powerPoints.size() : 0u;
           const bool greekR11AllyPace =
@@ -1549,8 +1555,16 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
             }
             return false;
           }();
-          if (!needUrgentSelfCure && !dinasKeepFlightReturnMana && curManaFn() >= spellCost(41u) &&
-              (poisoned || hpPct < allyHealPct) && ad <= 10 &&
+          const bool highRoofKeepFlightMana =
+              (!session.portals().empty() && spellLearned(84u) &&
+               wizPos.z >= session.portals()[0].arenaPosition.z + 4 &&
+               hpPct >= 45u && curManaFn() < spellCost(41u) + spellCost(84u));
+          const bool allowPoisonCure =
+              poisoned && !(maxManaFn() > 600u && earlyPopCount != 4u && a.ai.type == 0u &&
+                            rechargingMana && curManaFn() < 120u && hpPct >= 80u);
+          if (!needUrgentSelfCure && !dinasKeepFlightReturnMana && !highRoofKeepFlightMana &&
+              curManaFn() >= spellCost(41u) &&
+              (allowPoisonCure || hpPct < allyHealPct) && ad <= 10 &&
               tick >= lastCureTick + allyCureWait && hpPct < bestHealPct) {
             bool anotherKeyCritical = false;
             if (maxManaFn() > 600u && curManaFn() < 25u && hpPct >= 40u && !poisoned) {
@@ -1800,7 +1814,7 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
         !loaded.profile.mps->powerPoints.empty() && !playerSummons.empty()) {
       const std::size_t popCount = loaded.profile.mps->powerPoints.size();
       const std::size_t wantHolders = std::min<std::size_t>(
-          predeployedZeroManaArmy
+          (predeployedZeroManaArmy && !rechargingMana)
               ? 0u
               : (fromSav
                      ? (spellLearned(41u) ? 2u : 1u)
@@ -1903,7 +1917,7 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
                   isPoPGuardedByAnyNpc(pp, isPoPInHostileDiplomacyTrigger(pp));
               if (policy_.strictBossHoardFloor && (maxManaFn() <= 600u || popCount >= 8u) &&
                   rechargingMana && a.ai.type == 1u &&
-                  (ppCloseHostile || ppGuarded))
+                  (ppCloseHostile || (ppGuarded && (!popHolderSlots.empty() || curManaFn() >= 200u))))
                 continue;
               const int contestPenalty = ppContested ? 200 : 0;
               const int score = dist3D(a.ai.position, pp, dims) + typePenalty + contestPenalty;
@@ -2293,15 +2307,31 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
            maxManaFn() > 600u && mapPopCount == 8u && !keyCharacterSlots.empty() &&
            rechargingMana && popHolderSummonCount < 4u && otherFreePoPCount > 0u &&
            allKeysAbove45 && cm >= spellCost(1u) + (popHolderSummonCount < 2u ? 0u : 4u));
+      const bool med10HeavyHostileClose = [&]() {
+        if (!(policy_.strictBossHoardFloor && rechargingMana && maxManaFn() > 600u &&
+              mapPopCount == 8u && !keyCharacterSlots.empty()))
+          return false;
+        const auto &scM = session.continuation();
+        for (unsigned h : curHostiles) {
+          if (h < scM.world.creatures.size() && isLiving(scM.world.creatures[h]) &&
+              scM.world.creatures[h].ai.type != 15u &&
+              scM.world.creatures[h].ai.maximumHealth >= 200u &&
+              chebDistXY(wizPos, scM.world.creatures[h].ai.position, dims) <= 8)
+            return true;
+        }
+        return false;
+      }();
       const bool strictMed10SafeBrownie =
           (policy_.strictBossHoardFloor && rechargingMana && maxManaFn() > 600u &&
            mapPopCount == 8u && !keyCharacterSlots.empty() && standingOnAnyPoPForSummon &&
-           allKeysAbove45 && nearestHostileDist > 10 && cm >= 25u &&
+           allKeysAbove45 && !med10HeavyHostileClose && cm >= 25u &&
            popHolderSummonCount < 4u);
       const bool strictGreekSafeBrownie =
           (policy_.strictBossHoardFloor && rechargingMana && maxManaFn() <= 600u &&
            standingOnAnyPoPForSummon && nearestHostileDist > 8 &&
-           cm >= 22u && popHolderSummonCount < wantHoldersCount);
+           cm >= 22u &&
+           popHolderSummonCount <
+               ((mapPopCount == 5u && keyCharacterSlots.empty()) ? 1u : wantHoldersCount));
       const bool strictMed10HoldBrownies =
           (policy_.strictBossHoardFloor && rechargingMana && maxManaFn() > 600u &&
            mapPopCount == 8u && !keyCharacterSlots.empty() && !strictMed10SafeBrownie &&
@@ -2373,15 +2403,22 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
                    cm < 45u && session.continuation().world.creatures[0].ai.behavior == 9) &&
                  cm >= spellCost(groundSummonSp) +
                            (rechargingMana
-                                ? ((carleonSecondBrownie || dinasNeedEmergencyPoPBrownie ||
-                                    (popHolderSummonCount == 0u && otherFreePoPCount > 0u))
-                                       ? 0u
-                                       : (medSecondBrownie ? (popHolderSummonCount < 2u ? 0u : 4u)
-                                                           : 14u))
+                                ? ((!keyCharacterSlots.empty() && policy_.escortCureManaReserve > 0u)
+                                       ? std::min<unsigned>(policy_.escortCureManaReserve, 25u)
+                                       : ((carleonSecondBrownie || dinasNeedEmergencyPoPBrownie ||
+                                           (popHolderSummonCount == 0u && otherFreePoPCount > 0u))
+                                              ? 0u
+                                              : (medSecondBrownie
+                                                     ? (popHolderSummonCount < 2u ? 0u : 4u)
+                                                     : 14u)))
                                 : (balgurEncounter ? 30u : (fromSav ? 10u : 55u)))) {
         summonSpell = groundSummonSp; // Ground PoP holder (prefers Brownie 7 mp)!
       } else if ((!rechargingMana ||
                   (policy_.popSniperClearHarasser && combatSummons.empty() &&
+                   !(policy_.strictBossHoardFloor && maxManaFn() <= 600u && mapPopCount == 5u &&
+                     keyCharacterSlots.empty() && cm < 225u &&
+                     session.continuation().world.creatures[0].ai.health * 100u >=
+                         session.continuation().world.creatures[0].ai.maximumHealth * 70u) &&
                    tick >= rechargeStartTick + 200u && cm >= 45u) ||
                   (fromSav && mapPopCount > 0u &&
                    (popHolderSummonCount >= 1u || otherFreePoPCount == 0u))) &&
@@ -2400,6 +2437,8 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
                                         !keyCharacterSlots.empty())
                                            ? 560u
                                            : 320u)))) &&
+                 !(policy_.strictBossHoardFloor && maxManaFn() <= 600u && mapPopCount == 5u &&
+                   keyCharacterSlots.empty() && cm < 260u) &&
                  !(policy_.strictBossHoardFloor && maxManaFn() <= 600u && mapPopCount == 5u &&
                    keyCharacterSlots.empty() && playerSummons.size() >= 1u && cm < 450u) &&
                  !knossosOpeningBlitz &&
@@ -2436,7 +2475,10 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
                          : (spellLearned(41u) ? (spellCost(41u) + 12u) : 6u));
           const unsigned escortReserve =
               (!keyCharacterSlots.empty() ? policy_.escortCureManaReserve : 0u);
-          const unsigned survReserve = std::max(escortReserve, policy_.savSurvivalManaReserve);
+          const unsigned openPortalEscortReserve =
+              (!fromSav && !session.portals().empty() && !keyCharacterSlots.empty()) ? 55u : 0u;
+          const unsigned survReserve =
+              std::max({escortReserve, policy_.savSurvivalManaReserve, openPortalEscortReserve});
           const unsigned reserveNear =
               fromSav ? std::max(savReserve, survReserve) : (95u + survReserve);
           const unsigned reserveMore =
@@ -2739,8 +2781,8 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
         }
         const bool bypassPortalNow =
             !(fromSav && (wiz.ai.flying != 0 || wiz.flag104 != 0u)) &&
-            !(policy_.strictBossHoardFloor && maxMana <= 600u && mapPopCount == 4u &&
-              !keyCharacterSlots.empty()) &&
+            !(policy_.strictBossHoardFloor && maxMana >= 500u && maxMana <= 600u &&
+              mapPopCount == 4u && !keyCharacterSlots.empty()) &&
             ((hasPortalSwitchTrap && portalStallTicks >= (fromSav && !hasPortalCollapseTrap && spellLearned(84u) ? 360u : 160u) &&
               chebDistXY(wizPos, *stand, dims) >= 2) ||
              (fromSav && !spellLearned(84u) && !spellLearned(55u) &&
@@ -3046,12 +3088,21 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
           (!fromSav && policy_.enableStaticTerrainBfsFallback && !session.portals().empty() &&
            !hasPortalCollapseTrap && exitGateBlocked &&
            (wizPos.z <= 3 || curMana < 40u));
-      if (!sewerEscapeOpenPortal && threatToAlly != UINT32_MAX &&
+      const bool skipWeakThreatDuringHoardRecharge =
+          (rechargingMana && policy_.strictBossHoardFloor && maxMana > 600u &&
+           mapPopCount == 8u && !keyCharacterSlots.empty() &&
+           curMana < 140u && threatToAlly != UINT32_MAX &&
+           threatToAlly < c.world.creatures.size() &&
+           c.world.creatures[threatToAlly].ai.type != 0u &&
+           (c.world.creatures[threatToAlly].ai.type == 15u ||
+            c.world.creatures[threatToAlly].ai.maximumHealth <= 150u));
+      if (!sewerEscapeOpenPortal && !skipWeakThreatDuringHoardRecharge &&
+          threatToAlly != UINT32_MAX &&
           chebDistXY(wizPos, allyPos, dims) <= 14) {
         goalKind = GoalKind::killActor;
         goalActorSlot = threatToAlly;
         goalCell = c.world.creatures[threatToAlly].ai.position;
-      } else if (!sewerEscapeOpenPortal) {
+      } else if (!sewerEscapeOpenPortal && !skipWeakThreatDuringHoardRecharge) {
         goalKind = GoalKind::moveCell;
         goalCell = allyPos;
       }
@@ -3401,12 +3452,17 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
               if (overlordNearAlly && openPortalStand &&
                   chebDistXY(allyC.destination, *openPortalStand, dims) <= 4 &&
                   allyC.ai.health * 100u >= allyC.ai.maximumHealth * 50u) {
-                const int wx = std::clamp(openPortalStand->x + 6, 1, dims.x - 2);
-                const int wy = std::clamp(openPortalStand->y + 6, 1, dims.y - 2);
-                if (auto waitSpot = findLegalStandNearCell(
-                        session, 0u, {wx, wy, openPortalStand->z}, 3, false)) {
-                  goalKind = GoalKind::moveCell;
-                  goalCell = *waitSpot;
+                static constexpr int kWaitOffs[5][2] = {
+                    {0, -10}, {-10, 0}, {10, 0}, {0, 10}, {6, 6}};
+                for (int wi = 0; wi < 5; ++wi) {
+                  const int wx = std::clamp(openPortalStand->x + kWaitOffs[wi][0], 1, dims.x - 2);
+                  const int wy = std::clamp(openPortalStand->y + kWaitOffs[wi][1], 1, dims.y - 2);
+                  if (auto waitSpot = findLegalStandNearCell(
+                          session, 0u, {wx, wy, openPortalStand->z}, 4, false, 3)) {
+                    goalKind = GoalKind::moveCell;
+                    goalCell = *waitSpot;
+                    break;
+                  }
                 }
                 break;
               }
@@ -3642,6 +3698,8 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
             wantArt = *cond.itemGained;
           }
           if (!criticalKillsOnly && wantArt &&
+              !(ev.type == ScenarioEventType::experience && !session.portals().empty() &&
+                exitGateBlocked && criticalEvents.count(ev.id) == 0u) &&
               !(policy_.enablePreAggroStaging && preAggroPlan.shouldDeferTrigger &&
                 preAggroPlan.guardedArtifactIds.count(*wantArt) > 0u)) {
             // (a) Ground world object matching wantArt — for competing diplomacy OR-branches
@@ -3752,9 +3810,13 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
 
           // (ii) Required kill (DependentCharacterStatus == DEAD_IN_BATTLE / DEAD)
           // Skip alternate PORTAL-opening kill events (e.g. Medieval R4 E137) when an exit
-          // portal is ALREADY open and exitGateBlocked is false!
+          // portal is ALREADY open and exitGateBlocked is false, and skip optional DIALOGUE
+          // kill side-events (e.g. Greek R7 E30 Percival) when an exit portal is ALREADY open
+          // and we are only waiting for an allied KeyCharacter to exit!
           if (!(ev.type == ScenarioEventType::portal && !session.portals().empty() &&
                 !exitGateBlocked) &&
+              !(ev.type == ScenarioEventType::dialogue && !session.portals().empty() &&
+                exitGateBlocked && exitGateEvents.count(ev.id) == 0u) &&
               cond.dependentCharacter && !cond.dependentCharacter->empty() &&
               cond.dependentCharacterStatus && !cond.dependentCharacterStatus->empty()) {
             const std::string st = toLower(*cond.dependentCharacterStatus);
@@ -3841,7 +3903,9 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
                         break;
                       }
                     }
-                    if (pass == 0 || hasActiveLocationCommand)
+                    if (pass == 0 || hasActiveLocationCommand ||
+                        (ev.type == ScenarioEventType::trap && cond.dependentLocation &&
+                         !cond.dependentLocation->empty()))
                       foreignCharOnly = true;
                     else
                       foreignCharOnly = false;
@@ -4188,7 +4252,10 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
                           : (approachingFreshHugeBoss
                                  ? (maxMana <= 600u
                                         ? (untouchedManaSpriteNearby ? 320u : 140u)
-                                        : 120u)
+                                        : ((mapPopCount == 5u && !hasFlat5PoPKnightEscort &&
+                                            !keyCharacterSlots.empty())
+                                               ? 260u
+                                               : 120u))
                                  : (fightingHugeBoss ? flightSafeLow : flightSafeLow))));
     bool deadOverlordWizard = false;
     if (maxMana > 600u && mapPopCount >= 9u) {
@@ -4566,10 +4633,11 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
            curMana >= (fightingOverlordBoss
                            ? 90u
                            : ((!fromSav && maxMana >= 500u && spellLearned(84u)) ? 90u : 70u))) ||
-          (c.world.creatures[goalActorSlot].ai.health <= 75u &&
-           curMana >= (fightingOverlordBoss
-                           ? 45u
-                           : ((!fromSav && maxMana >= 500u && spellLearned(84u)) ? 50u : 25u)))));
+          (c.world.creatures[goalActorSlot].ai.health <= (mapPopCount > 2u ? 130u : 80u) &&
+           c.world.creatures[goalActorSlot].ai.maximumHealth < 5000u &&
+           chebDistXY(wizPos, c.world.creatures[goalActorSlot].ai.position, dims) <=
+               (mapPopCount > 2u ? 10 : 8) &&
+           curMana >= (fightingOverlordBoss ? 45u : (mapPopCount > 2u ? 15u : 25u)))));
     // Zero-mana pre-deployed army arena fights (e.g. Medieval R10 Malduc inside sealed arena):
     // let the pre-deployed army beat Malduc to 50% HP to open the arena gate instead of
     // slamming into locked walls trying to reach outside PoPs!
@@ -4596,7 +4664,7 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
         ((policy_.prioritizeEscortHealing || policy_.enableEscortTether ||
           (policy_.overlordFlyKite && exitGateBlocked)) &&
          !fromSav && !keyCharacterSlots.empty() && blacklistedPoPs.size() < 2u &&
-         curMana < (rechargingMana ? 120u : 85u) &&
+         curMana < (rechargingMana ? 140u : 85u) &&
          goalKind == GoalKind::moveCell && wizPos.z >= 5 && goalCell.z <= 3);
     if (dungeonRescueNeedsMana && !rechargingMana) {
       rechargingMana = true;
@@ -4609,8 +4677,35 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
       rechargePoPStartCasts = state_.castsIssued;
       bestRechargePoPDist = INT32_MAX;
     }
+    const bool openPortalEscortSafeTopUp = [&]() {
+      if (!exitGateRequiresAllyExit || fromSav || curMana >= 150u ||
+          urgentAllyToHeal != UINT32_MAX || allyThreatToIntercept != UINT32_MAX ||
+          !loaded.profile.mps || loaded.profile.mps->powerPoints.empty() ||
+          blacklistedPoPs.size() >= loaded.profile.mps->powerPoints.size())
+        return false;
+      for (unsigned ks : keyCharacterSlots) {
+        if (ks < c.world.creatures.size() && isLiving(c.world.creatures[ks])) {
+          const auto &ka = c.world.creatures[ks];
+          if (ka.ai.maximumHealth > 0u && ka.ai.health * 100u < ka.ai.maximumHealth * 92u)
+            return false;
+        }
+      }
+      return true;
+    }();
+    if (openPortalEscortSafeTopUp && !rechargingMana && curMana < 110u) {
+      rechargingMana = true;
+      rechargeStartTick = tick;
+      rechargePoPIdx = UINT32_MAX;
+      rechargePoPWalkTicks = 0u;
+      rechargePoPChargeTicks = 0u;
+      rechargePoPStartMana = curMana;
+      rechargePoPStartHp = wiz.ai.health;
+      rechargePoPStartCasts = state_.castsIssued;
+      bestRechargePoPDist = INT32_MAX;
+    }
     const bool escortingAllyToOpenPortal =
-        (exitGateRequiresAllyExit && curMana >= 10u && !dungeonRescueNeedsMana);
+        (exitGateRequiresAllyExit && curMana >= 10u && !dungeonRescueNeedsMana &&
+         !(openPortalEscortSafeTopUp && rechargingMana));
     const bool closeHostileWizardDuel =
         (goalKind == GoalKind::killActor && goalActorSlot < c.world.creatures.size() &&
          c.world.creatures[goalActorSlot].ai.type == 0u && curMana >= 120u &&
@@ -4697,9 +4792,11 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
           curMana >= 8u) ||
          (goalKind == GoalKind::moveCell && goalEventId != 0u &&
           criticalEvents.count(goalEventId) > 0u && wizPos.z <= 8 &&
+          !(policy_.strictBossHoardFloor && rechargingMana && !openPortalWaiting &&
+            curMana < 140u) &&
           (maxMana <= 600u || !zeroManaEmergency || wizPos.z >= 3) &&
           wiz.ai.health * 100u >= wiz.ai.maximumHealth * 70u) ||
-         (!fromSav && policy_.enableStaticTerrainBfsFallback &&
+         (!fromSav &&
           goalKind == GoalKind::moveCell && !session.portals().empty() &&
           !hasPortalCollapseTrap && wizPos.z <= 3 && goalCell.z >= 5 &&
           wiz.ai.health * 100u >= wiz.ai.maximumHealth * 35u) ||
@@ -4775,8 +4872,10 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
           (maxMana <= 600u ||
            (maxMana > 600u && mapPopCount == 8u && !keyCharacterSlots.empty())) &&
           curMana >= ((policy_.strictBossHoardFloor && !keyCharacterSlots.empty())
-                          ? 80u
-                          : ((maxMana > 600u && mapPopCount == 8u) ? 30u : 65u)) &&
+                          ? std::max<unsigned>(80u, policy_.escortCureManaReserve + 40u)
+                          : ((!keyCharacterSlots.empty() && policy_.escortCureManaReserve > 0u)
+                                 ? (policy_.escortCureManaReserve + 40u)
+                                 : ((maxMana > 600u && mapPopCount == 8u) ? 30u : 65u))) &&
           curMana < 150u &&
           nearestHostile != UINT32_MAX && nearestHostileDist <= 6 &&
           nearestHostile < c.world.creatures.size() &&
@@ -4785,6 +4884,8 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
         if (nhc.ai.type != 0u &&
             nhc.ai.maximumHealth > ((maxMana > 600u && mapPopCount == 8u) ? 95u : 150u) &&
             nhc.ai.maximumHealth <= 550u &&
+            (nhc.ai.maximumHealth < 300u || nearestHostileDist <= 2 ||
+             wiz.ai.health * 100u < wiz.ai.maximumHealth * 85u) &&
             nhc.protection8c9 == 0u &&
             std::abs(nhc.ai.position.z - wizPos.z) <= 1 &&
             loaded.profile.mps && rechargePoPIdx < loaded.profile.mps->powerPoints.size() &&
@@ -4796,9 +4897,15 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
       // elevation directly FROM the PoP while preserving escortCureManaReserve. During active
       // Boss Hoard-and-Burst recharge, only snipe point-blank attackers (d<=2, or d<=3 when hurt)
       // so weak passersby never drain the boss burst bank!
+      const bool med10HoldPoPCasts =
+          (policy_.strictBossHoardFloor && maxMana > 600u && mapPopCount == 8u &&
+           !keyCharacterSlots.empty() && goalKind == GoalKind::rechargePoP &&
+           wizPos == goalCell && curMana < 160u &&
+           wiz.ai.health * 100u >= wiz.ai.maximumHealth * 65u);
       const bool strictHoardSniper =
           (policy_.enableBossHoardBurst && (state_.bossHoardActive || curMana < 220u));
       if (policy_.popSniperClearHarasser && !isTutorial && !needUrgentSelfCure &&
+          !med10HoldPoPCasts &&
           nearestHostile != UINT32_MAX &&
           (nearestHostileDist <= (strictHoardSniper ? 2 : 4) ||
            (nearestHostileDist <= (strictHoardSniper ? 3 : 8) &&
@@ -5135,7 +5242,9 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
                             (policy_.enableBossHoardBurst && mapPopCount <= 2u &&
                              nearestSafePoPDist <= 14) ||
                             (policy_.strictBossHoardFloor && curMana >= 60u &&
-                             nearestSafePoPDist <= 18))
+                             nearestSafePoPDist <= 18) ||
+                            (maxMana > 600u && mapPopCount == 8u && !keyCharacterSlots.empty() &&
+                             !provenWorkingPoPs.empty() && popHolderSummonCount >= 2u))
                                ? 0 // Never walk off an active PoP, chase sprites during commander siege, or delay ally Cure!
                                : ((policy_.enableBossHoardBurst && mapPopCount <= 2u)
                                       ? 10
@@ -5285,8 +5394,10 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
                !provenWorkingPoPs.count(pi))
                   ? policy_.extraCliffPenalty
                   : 0;
+          const int undergroundPenalty =
+              (wizPos.z >= 5 && pp.z <= 3 && !provenWorkingPoPs.count(pi)) ? 900 : 0;
           const int cliffPenalty =
-              policyCliffPenalty +
+              policyCliffPenalty + undergroundPenalty +
               ((policy_.enableBossHoardBurst && isDinasEmrys && !wiz.ai.flying &&
                 wiz.flag104 == 0u && wizPos.z < 12 && pp.z >= 14 && curMana < spellCost(84u))
                    ? 800
@@ -5303,24 +5414,38 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
           const int provenBonus =
               (provenWorkingPoPs.count(pi) && !dipTrapped && !contested && !nearHostileWizard &&
                wiz.ai.health * 100u >= wiz.ai.maximumHealth * 55u)
-                  ? ((maxMana > 600u && mapPopCount >= 9u) ? -400 : -80)
+                  ? ((maxMana > 600u && mapPopCount >= 9u)
+                         ? -400
+                         : (mapPopCount <= 2u ? -80 : -220))
                   : 0;
           const int standingBonus =
               (wizPos == pp)
                   ? -1000
-                  : ((curMana < 20u && provenWorkingPoPs.count(pi) &&
+                  : (((curMana < 20u ||
+                       (maxMana > 600u && mapPopCount == 8u && !keyCharacterSlots.empty() &&
+                        d <= 6)) &&
+                      provenWorkingPoPs.count(pi) &&
                       d <= ((maxMana <= 600u || isOverlordArena || mapPopCount == 8u) ? 12 : 4) &&
                       !((maxMana <= 600u || isOverlordArena || mapPopCount == 8u)
                             ? veryNearHostileWizard
                             : nearHostileWizard))
                          ? -900
-                         : ((maxMana > 600u && mapPopCount >= 8u &&
+                         : ((mapPopCount > 2u &&
                              rechargePoPIdx == static_cast<std::uint32_t>(pi) &&
                              !veryNearHostileWizard && !contested)
                                 ? -60
                                 : 0));
+          const bool keyAllyStandingOnPoP = [&]() {
+            for (unsigned ks : keyCharacterSlots) {
+              if (ks < c.world.creatures.size() && isLiving(c.world.creatures[ks]) &&
+                  c.world.creatures[ks].ai.position == pp)
+                return true;
+            }
+            return false;
+          }();
           const int allyPenalty =
               (keyAllyPos ? std::min(30, dist3D(pp, *keyAllyPos, dims) / 2) : 0) +
+              (keyAllyStandingOnPoP ? 500 : 0) +
               ((policy_.enableBossHoardBurst && isDinasEmrys && deadOverlordWizard &&
                 [&]() {
                   for (unsigned ks : keyCharacterSlots) {
@@ -5404,7 +5529,11 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
               bestRechargePoPDist = 0;
               // Reset baseline if we cast Cure/Fireball (so defensive casts never blacklist a working PoP!),
               // and require at least +1 mp (savSlowPoPPatience) or +2 mp (default) within chargeLimit ticks.
-              const unsigned minManaGain = policy_.savSlowPoPPatience ? 1u : 2u;
+              const unsigned minManaGain =
+                  (policy_.savSlowPoPPatience ||
+                   (mapPopCount > 2u && provenWorkingPoPs.count(bestIdx)))
+                      ? 1u
+                      : 2u;
               if (curMana >= rechargePoPStartMana + minManaGain)
                 provenWorkingPoPs.insert(bestIdx);
               const bool r16DragonCampedPoP =
@@ -5435,6 +5564,9 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
                    (maxMana >= 500u && maxMana <= 600u && mapPopCount == 4u && curMana < 40u &&
                     tick >= rechargeStartTick + 2400u) ||
                    (curMana < 45u && nearestHostileDist <= 6 &&
+                    !(policy_.strictBossHoardFloor && maxMana > 600u && mapPopCount == 8u &&
+                      !keyCharacterSlots.empty() &&
+                      wiz.ai.health * 100u >= wiz.ai.maximumHealth * 45u) &&
                     wiz.ai.health + 180u <= rechargePoPStartHp &&
                     wiz.ai.health * 100u < wiz.ai.maximumHealth * 70u))) {
                 provenWorkingPoPs.erase(bestIdx);
@@ -5515,7 +5647,7 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
                   ? ((curMana < 20u ||
                       (policy_.strictBossHoardFloor && (maxMana <= 600u || mapPopCount >= 8u)))
                          ? 600u
-                         : 192u)
+                         : (mapPopCount <= 2u ? 192u : 400u))
                   : (policy_.savSlowPoPPatience ? 220u : 96u);
           if (rechargePoPWalkTicks >= walkLimit || rechargePoPChargeTicks >= chargeLimit) {
             if (rechargePoPChargeTicks >= chargeLimit && !fightingOverlordBoss && curMana >= 260u) {
@@ -5583,17 +5715,24 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
       // 2) Blast the pinning creature immediately (6-mp Fireball 1-shots 21-HP Basilisks!)
       //    On strictBossHoardFloor with key allies, preserve a 40-mp Cure reserve while recharging
       //    and never spam ground Fireballs at hovering flying Sprites (ai.flying != 0).
+      const bool med10HoldPoPPinCast =
+          (policy_.strictBossHoardFloor && maxMana > 600u && mapPopCount == 8u &&
+           !keyCharacterSlots.empty() && goalKind == GoalKind::rechargePoP &&
+           wizPos == goalCell && curMana < 160u &&
+           wiz.ai.health * 100u >= wiz.ai.maximumHealth * 65u);
       const unsigned pinReserve =
-          (policy_.strictBossHoardFloor && !keyCharacterSlots.empty() && rechargingMana) ? 40u : 0u;
-      if (!needUrgentSelfCure && tick >= lastCombatCastTick + 8u &&
+          (!keyCharacterSlots.empty() && rechargingMana)
+              ? std::max<unsigned>(40u, policy_.escortCureManaReserve)
+              : 0u;
+      if (!needUrgentSelfCure && !med10HoldPoPPinCast && tick >= lastCombatCastTick + 8u &&
           !(policy_.strictBossHoardFloor && pinHostile.ai.type == 15u) &&
           curMana >= spellCost(71u) + pinReserve) {
         bool pinCastOk = false;
         if (pinHostile.protection8c9 > 0u && spellLearned(72u) &&
-            curMana >= spellCost(72u) + 10u) {
+            curMana >= spellCost(72u) + std::max<unsigned>(10u, pinReserve)) {
           pinCastOk = tryCast(72u, pinHandle, std::nullopt);
         } else if (pinDz <= 2 && pinHostile.ai.health > 75u && spellLearned(89u) &&
-                   curMana >= spellCost(89u) + 15u &&
+                   curMana >= spellCost(89u) + std::max<unsigned>(15u, pinReserve) &&
                    wiz.ai.health * 100u >= wiz.ai.maximumHealth * 70u) {
           pinCastOk = tryCast(89u, pinHandle, std::nullopt);
         } else if (pinDz <= 2 && spellLearned(71u)) {
@@ -5660,42 +5799,121 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
             (urgentAllyToHeal < c.world.creatures.size() &&
              c.world.creatures[urgentAllyToHeal].ai.health * 100u <
                  c.world.creatures[urgentAllyToHeal].ai.maximumHealth * 65u);
+        const bool nearOpenPortalWaitingAlly =
+            (exitGateRequiresAllyExit && !session.portals().empty() &&
+             chebDistXY(wizPos, session.portals()[0].arenaPosition, dims) <= 22);
         const int evadeRadius =
             policy_.overlordFlyKite
-                ? 20
-                : ((hc.ai.flying != 0u)
-                       ? (vulnerable ? 17 : 13)
-                       : ((rushingCriticalAlly && wiz.ai.health * 100u >= wiz.ai.maximumHealth * 60u)
-                              ? 0
-                              : 9));
+                ? ((rushingCriticalAlly && wiz.ai.health * 100u >= wiz.ai.maximumHealth * 55u) ? 5
+                                                                                              : 20)
+                : ((rushingCriticalAlly && wiz.ai.health * 100u >= wiz.ai.maximumHealth * 55u)
+                       ? 0
+                       : (nearOpenPortalWaitingAlly
+                              ? 18
+                              : ((hc.ai.flying != 0u) ? (vulnerable ? 17 : 13) : 9)));
         if (od <= evadeRadius) {
           if (!fromSav && !wiz.ai.flying && wiz.flag104 == 0u && wiz.mode == 0 &&
               spellLearned(84u) && curMana >= spellCost(84u) &&
-              (policy_.overlordFlyKite || od <= 8 || stagnantMoveTicks >= 8u) &&
+              (policy_.overlordFlyKite || exitGateRequiresAllyExit || od <= 8 ||
+               stagnantMoveTicks >= 8u) &&
               (lastOrnithopterTick == 0u || tick >= lastOrnithopterTick + 120u)) {
             if (tryCast(84u, playerHandle(), std::nullopt))
               lastOrnithopterTick = tick;
           }
-          int dx = wizPos.x - hc.ai.position.x;
-          int dy = wizPos.y - hc.ai.position.y;
-          if (dx == 0 && dy == 0)
-            dx = 1;
-          if (stagnantMoveTicks >= 8u || wizPos.x <= 4 || wizPos.x >= dims.x - 5 ||
-              wizPos.y <= 4 || wizPos.y >= dims.y - 5) {
-            const int tmp = dx;
-            dx = ((tick / 16u) % 2u == 0u) ? -dy : dy;
-            dy = ((tick / 16u) % 2u == 0u) ? tmp : -tmp;
+          int ex = wizPos.x;
+          int ey = wizPos.y;
+          bool foundSafeSpot = false;
+          cs::model::Cell chosenSafeSpot = wizPos;
+          if (exitGateRequiresAllyExit && !session.portals().empty()) {
+            // Steer cleanly away from the unkillable Overlord toward a safe ground-level spot
+            // near the open exit portal without ever landing on a high temple roof (z > pPos.z+2)
+            // where Cornelius could be stranded once Fly expires (Greek_R7 Thebes!).
+            const auto pPos = session.portals()[0].arenaPosition;
+            const int maxGroundZ = pPos.z + 2;
+            const bool needGroundLanding = !policy_.overlordFlyKite;
+            int pdx = pPos.x - wizPos.x;
+            int pdy = pPos.y - wizPos.y;
+            if (dims.x > 0) {
+              if (pdx > dims.x / 2) pdx -= dims.x;
+              else if (pdx < -dims.x / 2) pdx += dims.x;
+            }
+            if (dims.y > 0) {
+              if (pdy > dims.y / 2) pdy -= dims.y;
+              else if (pdy < -dims.y / 2) pdy += dims.y;
+            }
+            const int sdx = (pdx > 8) ? 14 : ((pdx < -8) ? -14 : 0);
+            const int sdy = (pdy > 8) ? 14 : ((pdy < -8) ? -14 : 0);
+            if (sdx != 0 || sdy != 0) {
+              ex = ((wizPos.x + sdx) % dims.x + dims.x) % dims.x;
+              ey = ((wizPos.y + sdy) % dims.y + dims.y) % dims.y;
+              if (needGroundLanding) {
+                if (auto direct = findLegalStandNearCell(session, 0u, {ex, ey, pPos.z}, 4, false);
+                    direct && direct->z <= maxGroundZ) {
+                  chosenSafeSpot = *direct;
+                  foundSafeSpot = true;
+                }
+              }
+            }
+            if (!foundSafeSpot) {
+              // Pick the flat-ground open direction that maximizes clearance from the Overlord
+              // and hostile wizards while moving toward the portal without climbing temple walls
+              // or stepping into the portal early.
+              static constexpr int kOrbitDirs[8][2] = {
+                  {0, -1}, {0, 1}, {-1, 0}, {1, 0}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
+              int bestOrbitScore = INT32_MIN;
+              const int refZ = std::min(wizPos.z, pPos.z);
+              for (int di = 0; di < 8; ++di) {
+                const int cx = ((wizPos.x + kOrbitDirs[di][0] * 12) % dims.x + dims.x) % dims.x;
+                const int cy = ((wizPos.y + kOrbitDirs[di][1] * 12) % dims.y + dims.y) % dims.y;
+                auto end = findLegalStandNearCell(session, 0u, {cx, cy, refZ}, 3, false, 1);
+                if (!end || end->z > maxGroundZ)
+                  continue;
+                if (chebDistXY(*end, pPos, dims) <= 3)
+                  continue;
+                int minWizDist = chebDistXY(*end, hc.ai.position, dims);
+                for (unsigned h2 : curHostiles) {
+                  if (h2 < c.world.creatures.size() && isLiving(c.world.creatures[h2]) &&
+                      c.world.creatures[h2].ai.type == 0u) {
+                    minWizDist = std::min(
+                        minWizDist, chebDistXY(*end, c.world.creatures[h2].ai.position, dims));
+                  }
+                }
+                const int score = minWizDist * 10 - chebDistXY(*end, pPos, dims) * 2;
+                if (score > bestOrbitScore) {
+                  bestOrbitScore = score;
+                  chosenSafeSpot = *end;
+                  foundSafeSpot = true;
+                  ex = end->x;
+                  ey = end->y;
+                }
+              }
+            }
+          } else {
+            int dx = wizPos.x - hc.ai.position.x;
+            int dy = wizPos.y - hc.ai.position.y;
+            if (dx == 0 && dy == 0)
+              dx = 1;
+            if (stagnantMoveTicks >= 8u || wizPos.x <= 4 || wizPos.x >= dims.x - 5 ||
+                wizPos.y <= 4 || wizPos.y >= dims.y - 5) {
+              const int tmp = dx;
+              dx = ((tick / 16u) % 2u == 0u) ? -dy : dy;
+              dy = ((tick / 16u) % 2u == 0u) ? tmp : -tmp;
+            }
+            ex = std::clamp(wizPos.x + (dx >= 0 ? 14 : -14), 2, dims.x - 3);
+            ey = std::clamp(wizPos.y + (dy >= 0 ? 14 : -14), 2, dims.y - 3);
           }
-          const int ex = std::clamp(wizPos.x + (dx >= 0 ? 14 : -14), 2, dims.x - 3);
-          const int ey = std::clamp(wizPos.y + (dy >= 0 ? 14 : -14), 2, dims.y - 3);
           const bool preferAirEscape =
               (policy_.overlordFlyKite && (wiz.ai.flying != 0u || wiz.flag104 != 0u));
           int escapeZ = wizPos.z;
           if (preferAirEscape && !session.portals().empty()) {
             escapeZ = std::min(dims.z - 2, std::max(wizPos.z, session.portals()[0].arenaPosition.z));
           }
-          if (auto safeSpot = findLegalStandNearCell(session, 0u, {ex, ey, escapeZ}, 4,
-                                                     preferAirEscape)) {
+          if (foundSafeSpot) {
+            goalKind = GoalKind::moveCell;
+            goalCell = chosenSafeSpot;
+            goalEventId = 0u;
+          } else if (auto safeSpot = findLegalStandNearCell(session, 0u, {ex, ey, escapeZ}, 4,
+                                                            preferAirEscape)) {
             goalKind = GoalKind::moveCell;
             goalCell = *safeSpot;
             goalEventId = 0u;
@@ -6030,7 +6248,10 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
           (fromSav && !spellLearned(41u))
               ? 0u
               : std::max(
-                    freshFlightFloor,
+                    std::max(freshFlightFloor,
+                             (!keyCharacterSlots.empty() && tgt.ai.type != 0u)
+                                 ? policy_.escortCureManaReserve
+                                 : 0u),
                     (isTutorial || tgt.ai.health <= 30u || dinasLowHpBossExecute ||
                      (tgt.ai.type == 0u && tgt.ai.health <= 340u &&
                       wiz.ai.health * 100u >= wiz.ai.maximumHealth * 80u))
@@ -6075,7 +6296,7 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
              tgt.ai.health * 100u > tgt.ai.maximumHealth * 35u &&
              tick < lastCombatCastTick + (dinasLawNoHealPush ? 8u : 24u))));
       const bool summonsCanFinishBoss =
-          (!isTutorial && tgt.ai.type == 0u &&
+          (!isTutorial && tgt.ai.type == 0u && tgt.ai.health > 100u &&
            (fightingOverlordBoss || !(maxMana <= 600u && keyCharacterSlots.size() == 1u) ||
             tgt.ai.health > 60u) &&
            tgt.ai.health <= 150u &&
@@ -6853,10 +7074,15 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
              wiz.ai.health * 100u >= wiz.ai.maximumHealth * 65u &&
              !(wiz.ai.behavior == 8 && curMana >= 30u));
         const bool strictSkipPoPTrash =
-            (policy_.strictBossHoardFloor && rechargingMana &&
-             ((nearestHostile < scDef.world.creatures.size() &&
-               scDef.world.creatures[nearestHostile].ai.type == 15u) ||
-              (!keyCharacterSlots.empty() && curMana < 40u)));
+            (rechargingMana && !keyCharacterSlots.empty() &&
+             ((policy_.escortCureManaReserve > 0u &&
+               curMana < spellCost(71u) + std::min<unsigned>(policy_.escortCureManaReserve, 30u)) ||
+              (policy_.strictBossHoardFloor &&
+               ((nearestHostile < scDef.world.creatures.size() &&
+                 scDef.world.creatures[nearestHostile].ai.type == 15u) ||
+                curMana < 40u)))) ||
+            (escortingAllyToOpenPortal && curMana < 55u &&
+             wiz.ai.health * 100u >= wiz.ai.maximumHealth * 50u);
         if (!popStormCast && !needUrgentSelfCure && !saveForCure && !r4ReserveForLedgeSummon &&
             !celticPortalRunSaveMana && !wiz.ai.flying && !strictSkipPoPTrash &&
             !(maxMana > 600u && mapPopCount >= 9u &&
@@ -7221,7 +7447,7 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
                     break;
                   }
                 }
-                if (feedsGateSeal ||
+                if ((feedsGateSeal && ad <= 20) ||
                     (aa.ai.motion != 0u && std::abs(wizPos.z - aa.ai.position.z) <= 1 && ad <= 8)) {
                   goalStallTicks = 0u;
                 } else if ((ad > 6 || (hasPortalCollapseTrap &&
@@ -7438,9 +7664,10 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
               (goalKind == GoalKind::portal &&
                wiz.ai.health * 100u < wiz.ai.maximumHealth * 80u)));
         const bool popMeleeEscape =
-            (goalKind == GoalKind::rechargePoP && stagnantMoveTicks >= 16u &&
-             wiz.ai.health * 100u < wiz.ai.maximumHealth * (mapPopCount <= 2u ? 85u : 55u) &&
-             !(wizPos == goalCell));
+            (goalKind == GoalKind::rechargePoP && !(wizPos == goalCell) &&
+             ((stagnantMoveTicks >= 16u &&
+               wiz.ai.health * 100u < wiz.ai.maximumHealth * (mapPopCount <= 2u ? 85u : 55u)) ||
+              stagnantMoveTicks >= 32u));
         if ((portalMeleeEscape || popMeleeEscape) &&
             curMana < 25u &&
             nearestHostile != UINT32_MAX && nearestHostileDist <= 2 &&
@@ -7468,7 +7695,10 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
         }
         // Persistent full-map 3D walkable BFS route follower for stalled fromSav open-portal walks
         // AND fresh multi-floor dungeon/sewer moveCell descents (e.g. Medieval R9 Camelot sewer)!
+        const bool freshDungeonExitBfs =
+            (!fromSav && goalKind == GoalKind::moveCell && wizPos.z <= 3 && goalCell.z >= 5);
         const bool freshDungeonMoveBfs =
+            freshDungeonExitBfs ||
             (!fromSav && policy_.overlordFlyKite && policy_.enableStaticTerrainBfsFallback &&
              goalKind == GoalKind::moveCell &&
              ((goalCell.z <= 3 && (wizPos.z >= 4 || chebDistXY(wizPos, goalCell, dims) > 6)) ||
@@ -7476,8 +7706,11 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
               (!session.portals().empty() && !hasPortalCollapseTrap &&
                (stagnantMoveTicks >= 20u || goalStallTicks >= 48u))));
         if (((goalKind == GoalKind::portal &&
-              (fromSav || (policy_.strictBossHoardFloor && !hasPortalCollapseTrap &&
-                           (stagnantMoveTicks >= 20u || portalStallTicks >= 48u)))) ||
+              (fromSav ||
+               ((policy_.strictBossHoardFloor ||
+                 (maxMana >= 500u && maxMana <= 600u && curMana < 30u)) &&
+                !hasPortalCollapseTrap &&
+                (stagnantMoveTicks >= 12u || portalStallTicks >= 48u)))) ||
              freshDungeonMoveBfs) &&
             !wiz.ai.flying && wiz.flag104 == 0u) {
           if (!(bfsPortalGoal == moveGoal) ||
@@ -7497,11 +7730,15 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
           }
           if (bfsPortalPath.empty() &&
               (freshDungeonMoveBfs || stagnantMoveTicks >= 24u || goalStallTicks >= 48u ||
+               (goalKind == GoalKind::portal && maxMana >= 500u && maxMana <= 600u &&
+                curMana < 30u && stagnantMoveTicks >= 12u) ||
                (policy_.enableRoofAwareFlight && !hasOpenSkyAbove(session, wizPos, 4))) &&
               tick >= bfsPortalRecomputeTick + 48u) {
             bool reachedBfs = false;
             auto fullPath = findWalkablePath(session, 0u, wizPos, moveGoal, 25000, &reachedBfs, false);
-            if (!reachedBfs && policy_.enableStaticTerrainBfsFallback) {
+            if (!reachedBfs && (policy_.enableStaticTerrainBfsFallback || freshDungeonExitBfs ||
+                                (goalKind == GoalKind::portal && maxMana >= 500u &&
+                                 maxMana <= 600u && curMana < 30u))) {
               bool staticReached = false;
               auto staticPath = findWalkablePath(session, 0u, wizPos, moveGoal, 25000, &staticReached, true);
               if (staticReached && !staticPath.empty()) {
@@ -7962,6 +8199,10 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
                stagnantMoveTicks >= 80u && curMana >= spellCost(55u) + 30u);
           if (!mobilityUsed && !isTutorial && !r4IndoorCastleNoFly && !inDungeonToDungeon &&
               !(dinasActiveAllyRescue && curMana < 120u) &&
+              !(maxMana > 600u && !keyCharacterSlots.empty() && mapPopCount == 5u &&
+                !hasFlat5PoPKnightEscort && goalKind == GoalKind::moveCell &&
+                !portalGoal && wizPos.z > int(loaded.profile.waterLevel) &&
+                stagnantMoveTicks < 96u) &&
               (goalKind != GoalKind::rechargePoP || wizPos.z <= int(loaded.profile.waterLevel) ||
                dinasStuckRechargeTeleport) &&
               stagnantMoveTicks >= (portalGoal ? 28u : 48u) &&

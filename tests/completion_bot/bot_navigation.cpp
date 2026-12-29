@@ -42,7 +42,7 @@ std::optional<cs::model::Cell> findStandInBox(const enc::CampaignMissionSession 
                                               const game::ScenarioAreaBox &box,
                                               bool allowAir,
                                               bool preferCenter) {
-  auto cont = session.continuation();
+  auto &cont = const_cast<cs::Continuation &>(session.continuation());
   const auto dims = cont.world.dimensions;
   if (actorSlot >= cont.world.creatures.size())
     return std::nullopt;
@@ -138,7 +138,7 @@ std::vector<cs::model::Cell> findWalkablePath(const enc::CampaignMissionSession 
   if (reachedGoalOut)
     *reachedGoalOut = false;
   std::vector<cs::model::Cell> result;
-  auto cont = session.continuation();
+  auto &cont = const_cast<cs::Continuation &>(session.continuation());
   const auto dims = cont.world.dimensions;
   if (actorSlot >= cont.world.creatures.size() || dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
     return result;
@@ -262,7 +262,7 @@ std::optional<cs::model::Cell> findLegalStandNearCell(const enc::CampaignMission
                                                       int maxRadius,
                                                       bool allowAir,
                                                       int minRadius) {
-  auto cont = session.continuation();
+  auto &cont = const_cast<cs::Continuation &>(session.continuation());
   const auto dims = cont.world.dimensions;
   if (actorSlot >= cont.world.creatures.size())
     return std::nullopt;
@@ -318,7 +318,7 @@ std::optional<cs::model::Cell> findOpenSkyTakeoffCell(const enc::CampaignMission
                                                       unsigned actorSlot,
                                                       cs::model::Cell start,
                                                       int maxRadius) {
-  auto cont = session.continuation();
+  auto &cont = const_cast<cs::Continuation &>(session.continuation());
   const auto dims = cont.world.dimensions;
   if (actorSlot >= cont.world.creatures.size() || dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
     return std::nullopt;

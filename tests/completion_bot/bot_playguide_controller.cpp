@@ -78,12 +78,16 @@ BossHoardBurstPlan assessBossHoardBurst(const enc::CampaignMissionSession &sessi
       policy.strictBossHoardFloor
           ? ((maxMana <= 600u && mapPopCount <= 2u)
                  ? 225u
-                 : (isGreek5PoP ? 325u : ((maxMana > 600u && mapPopCount == 8u) ? 400u : 340u)))
+                 : (isGreek5PoP
+                        ? (boss.ai.health <= 450u ? 195u : 265u)
+                        : ((maxMana > 600u && mapPopCount == 8u) ? 400u : 340u)))
           : 360u;
   const unsigned hoardFloor =
       policy.strictBossHoardFloor
           ? std::min<unsigned>(
-                maxMana * (isGreek5PoP ? 59u : ((maxMana > 600u && mapPopCount == 8u) ? 58u : 50u)) /
+                maxMana *
+                    (isGreek5PoP ? (boss.ai.health <= 450u ? 36u : 49u)
+                                 : ((maxMana > 600u && mapPopCount == 8u) ? 58u : 50u)) /
                     100u,
                 hoardCap)
           : std::min<unsigned>(maxMana * 70u / 100u, hoardCap);
@@ -120,7 +124,7 @@ BossHoardBurstPlan assessBossHoardBurst(const enc::CampaignMissionSession &sessi
       (policy.strictBossHoardFloor && boss.ai.maximumHealth >= 2800u &&
        boss.ai.health > 400u)
           ? 110u
-          : 30u;
+          : ((policy.strictBossHoardFloor && isGreek5PoP) ? 6u : 30u);
   if (policy.strictBossHoardFloor && state.squadBurstActive && curMana < burstStopMana &&
       !bossLowHp) {
     state.squadBurstActive = false;
@@ -154,8 +158,11 @@ BossHoardBurstPlan assessBossHoardBurst(const enc::CampaignMissionSession &sessi
     state.squadBurstActive = true;
     state.squadBurstUntilTick =
         state.tick +
-        ((policy.strictBossHoardFloor && boss.ai.maximumHealth >= 2200u && bossDist > 14) ? 600u
-                                                                                          : 220u);
+        ((policy.strictBossHoardFloor && isGreek5PoP)
+             ? 700u
+             : ((policy.strictBossHoardFloor && boss.ai.maximumHealth >= 2200u && bossDist > 14)
+                    ? 600u
+                    : 220u));
     state.bossHoardActive = false;
     plan.burstWindowActive = true;
     plan.popSpriteMidBurst = (curMana + 15u <= maxMana && curMana * 100u < maxMana * 70u);
