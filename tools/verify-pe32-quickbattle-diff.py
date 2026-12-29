@@ -1123,7 +1123,204 @@ def summarize_qb_sim_ai(snaps: list[dict[str, Any]], start_wizards: list[dict[st
     }
 
 
-def diff_scenario(name: str, sc: dict[str, Any], wine_trace: dict[str, Any], native_out: dict[str, Any]) -> dict[str, Any]:
+def evaluate_qb_oracle_channels(
+    sc: dict[str, Any],
+    wine_trace: dict[str, Any],
+    native_out: dict[str, Any],
+    *,
+    require_records: bool = False,
+) -> dict[str, Any]:
+    """Compare the 5 MnmOracle.dll channels (terrain, wizard, campaign, diplomacy, danger) in Quick Battle.
+
+    Quick Battle map section stitching and magic-item sampling use independent PRNG
+    streams in Wine vs Native, so exact bit-for-bit invariants are enforced on:
+      - terrainHashes: mapDims, nonEmptyCells > 0, and static-map invariance when magicItems == 0
+      - wizardStates: per-owner controlLimit (with handicaps), talismanCounts, hasSpellbox,
+        zero-item spell/ingredient lock, and magicItems > 0 ingredient popcount & AI spells
+      - campaignStates: difficulty, gameMode, regionId, realmCode, flags/regions hashes,
+        and zero worldBalance when magicItems == 0
+      - diplomacyStates: 100% bit-exact 8x8 matrix (friendlyMask, canViewMask,
+        allianceLockedHash, activeOwnersMask, friendlyDmgHash24) across all common ticks
+      - dangerHashes: positive regionCount, non-zero hashes, and tick-1 zero totals parity
+    """
+    diffs: list[str] = []
+    w_th = wine_trace.get("terrainHashes") or []
+    n_th = native_out.get("terrainHashes") or []
+    w_ws = wine_trace.get("wizardStates") or []
+    n_ws = native_out.get("wizardStates") or []
+    w_cs = wine_trace.get("campaignStates") or []
+    n_cs = native_out.get("campaignStates") or []
+    w_dp = wine_trace.get("diplomacyStates") or []
+    n_dp = native_out.get("diplomacyStates") or []
+    w_dg = wine_trace.get("dangerHashes") or []
+    n_dg = native_out.get("dangerHashes") or []
+
+    has_wine_channels = bool(w_th or w_ws or w_cs or w_dp or w_dg)
+    if not has_wine_channels and not require_records:
+        return {"checked": False, "diffs": [], "ticksCompared": {}}
+
+    for label, wa, na in (
+        ("terrainHashes", w_th, n_th),
+        ("wizardStates", w_ws, n_ws),
+        ("campaignStates", w_cs, n_cs),
+        ("diplomacyStates", w_dp, n_dp),
+        ("dangerHashes", w_dg, n_dg),
+    ):
+        if not wa:
+            diffs.append(f"oracle.{label}: missing in wine trace")
+        if not na:
+            diffs.append(f"oracle.{label}: missing in native output")
+
+    # 1. terrainHashes
+    w_th_by_t = {int(r["tick"]): r for r in w_th if "tick" in r}
+    n_th_by_t = {int(r["tick"]): r for r in n_th if "tick" in r}
+    th_common = sorted(set(w_th_by_t) & set(n_th_by_t))
+    for t in th_common:
+        wt = w_th_by_t[t]
+        nt = n_th_by_t[t]
+        if list(wt.get("mapDims") or []) != list(nt.get("mapDims") or []):
+            diffs.append(f"oracle.terrainHash@t{t}.mapDims: wine={wt.get('mapDims')} native={nt.get('mapDims')}")
+            break
+        if int(wt.get("nonEmptyCells", 0)) <= 0 or int(nt.get("nonEmptyCells", 0)) <= 0:
+            diffs.append(f"oracle.terrainHash@t{t}.nonEmptyCells: wine={wt.get('nonEmptyCells')} native={nt.get('nonEmptyCells')}")
+            break
+    if int(sc.get("magicItems", 0)) == 0 and len(th_common) >= 2:
+        w_hashes = {str(w_th_by_t[t].get("terrainHash", "")).lower() for t in th_common}
+        n_hashes = {str(n_th_by_t[t].get("terrainHash", "")).lower() for t in th_common}
+        if len(w_hashes) != 1:
+            diffs.append(f"oracle.terrainHash.wineStaticDrift: {sorted(w_hashes)[:4]}")
+        if len(n_hashes) != 1:
+            diffs.append(f"oracle.terrainHash.nativeStaticDrift: {sorted(n_hashes)[:4]}")
+
+    # 2. wizardStates (tick 1 exact loadout/talisman/controlLimit parity)
+    w_ws_t1 = {int(r["owner"]): r for r in w_ws if int(r.get("tick", 0)) == 1}
+    n_ws_t1 = {int(r["owner"]): r for r in n_ws if int(r.get("tick", 0)) == 1}
+    wiz_cnt = int(sc["wizards"])
+    expected_items = min(21, max(0, int(sc.get("magicItems", 0))))
+    if w_ws and n_ws:
+      for o in range(wiz_cnt):
+        ww = w_ws_t1.get(o)
+        nw = n_ws_t1.get(o)
+        if ww is None or nw is None:
+            diffs.append(f"oracle.wizardState@t1.owner[{o}]: missing in {'wine' if ww is None else 'native'}")
+            continue
+        if int(ww.get("controlLimit", -1)) != int(nw.get("controlLimit", -1)):
+            diffs.append(
+                f"oracle.wizardState@t1.owner[{o}].controlLimit: wine={ww.get('controlLimit')} native={nw.get('controlLimit')}"
+            )
+        if list(ww.get("talismanCounts") or []) != list(nw.get("talismanCounts") or []):
+            diffs.append(
+                f"oracle.wizardState@t1.owner[{o}].talismanCounts: wine={ww.get('talismanCounts')} native={nw.get('talismanCounts')}"
+            )
+        if bool(ww.get("hasSpellbox")) != bool(nw.get("hasSpellbox")):
+            diffs.append(
+                f"oracle.wizardState@t1.owner[{o}].hasSpellbox: wine={ww.get('hasSpellbox')} native={nw.get('hasSpellbox')}"
+            )
+        if expected_items == 0:
+            for fld in ("unlockedSpellCount", "spellsHash", "ingredientMask"):
+                wv = str(ww.get(fld)).lower() if isinstance(ww.get(fld), str) else ww.get(fld)
+                nv = str(nw.get(fld)).lower() if isinstance(nw.get(fld), str) else nw.get(fld)
+                if wv != nv:
+                    diffs.append(f"oracle.wizardState@t1.owner[{o}].{fld}: wine={wv} native={nv}")
+        else:
+            w_pop = bin(int(ww.get("ingredientMask", 0)) & 0x1FFFFF).count("1")
+            n_pop = bin(int(nw.get("ingredientMask", 0)) & 0x1FFFFF).count("1")
+            if w_pop != expected_items or n_pop != expected_items:
+                diffs.append(
+                    f"oracle.wizardState@t1.owner[{o}].ingredientCount: expected={expected_items} wine={w_pop} native={n_pop}"
+                )
+            if o > 0 and (int(ww.get("unlockedSpellCount", 0)) == 0 or int(nw.get("unlockedSpellCount", 0)) == 0):
+                diffs.append(
+                    f"oracle.wizardState@t1.owner[{o}].aiUnlockedSpells: wine={ww.get('unlockedSpellCount')} native={nw.get('unlockedSpellCount')}"
+                )
+
+    # 3. campaignStates
+    w_cs_by_t = {int(r["tick"]): r for r in w_cs if "tick" in r}
+    n_cs_by_t = {int(r["tick"]): r for r in n_cs if "tick" in r}
+    cs_common = sorted(set(w_cs_by_t) & set(n_cs_by_t))
+    if cs_common:
+        t1 = cs_common[0]
+        wc = w_cs_by_t[t1]
+        nc = n_cs_by_t[t1]
+        for fld in (
+            "ratingMax",
+            "ratingEarned",
+            "campaignFlagsHash",
+            "completedRegionsHash",
+            "regionId",
+            "difficulty",
+            "gameMode",
+            "activeFlagsCount",
+            "completedRegionsCount",
+            "realmCode",
+        ):
+            wv = str(wc.get(fld)).lower() if isinstance(wc.get(fld), str) else wc.get(fld)
+            nv = str(nc.get(fld)).lower() if isinstance(nc.get(fld), str) else nc.get(fld)
+            if wv != nv:
+                diffs.append(f"oracle.campaignState@t{t1}.{fld}: wine={wv} native={nv}")
+    if expected_items == 0:
+        for t in cs_common:
+            if int(w_cs_by_t[t].get("worldBalance", 0)) != 0 or int(n_cs_by_t[t].get("worldBalance", 0)) != 0:
+                diffs.append(
+                    f"oracle.campaignState@t{t}.worldBalance: wine={w_cs_by_t[t].get('worldBalance')} native={n_cs_by_t[t].get('worldBalance')}"
+                )
+                break
+
+    # 4. diplomacyStates (100% bit-exact tick-for-tick)
+    w_dp_by_t = {int(r["tick"]): r for r in w_dp if "tick" in r}
+    n_dp_by_t = {int(r["tick"]): r for r in n_dp if "tick" in r}
+    dp_common = sorted(set(w_dp_by_t) & set(n_dp_by_t))
+    for t in dp_common:
+        wdp = w_dp_by_t[t]
+        ndp = n_dp_by_t[t]
+        for fld in ("friendlyMask", "canViewMask", "allianceLockedHash", "activeOwnersMask", "friendlyDmgHash24"):
+            wv = str(wdp.get(fld)).lower() if isinstance(wdp.get(fld), str) else wdp.get(fld)
+            nv = str(ndp.get(fld)).lower() if isinstance(ndp.get(fld), str) else ndp.get(fld)
+            if wv != nv:
+                diffs.append(f"oracle.diplomacy@t{t}.{fld}: wine={wv} native={nv}")
+                break
+        if diffs and diffs[-1].startswith("oracle.diplomacy@"):
+            break
+
+    # 5. dangerHashes
+    w_dg_by_t = {int(r["tick"]): r for r in w_dg if "tick" in r}
+    n_dg_by_t = {int(r["tick"]): r for r in n_dg if "tick" in r}
+    dg_common = sorted(set(w_dg_by_t) & set(n_dg_by_t))
+    if dg_common:
+        t1 = dg_common[0]
+        wdg = w_dg_by_t[t1]
+        ndg = n_dg_by_t[t1]
+        if int(wdg.get("regionCount", 0)) <= 0 or int(ndg.get("regionCount", 0)) <= 0:
+            diffs.append(
+                f"oracle.danger@t{t1}.regionCount: wine={wdg.get('regionCount')} native={ndg.get('regionCount')}"
+            )
+        for fld in ("dangerTotalsHash", "deductionTotalsHash"):
+            wv = str(wdg.get(fld, "")).lower()
+            nv = str(ndg.get(fld, "")).lower()
+            if wv != nv:
+                diffs.append(f"oracle.danger@t{t1}.{fld}: wine={wv} native={nv}")
+
+    return {
+        "checked": True,
+        "diffs": diffs,
+        "ticksCompared": {
+            "terrainHash": len(th_common),
+            "wizardStateOwnersT1": len(set(w_ws_t1) & set(n_ws_t1)),
+            "campaignState": len(cs_common),
+            "diplomacy": len(dp_common),
+            "danger": len(dg_common),
+        },
+    }
+
+
+def diff_scenario(
+    name: str,
+    sc: dict[str, Any],
+    wine_trace: dict[str, Any],
+    native_out: dict[str, Any],
+    *,
+    require_oracle_channels: bool = False,
+) -> dict[str, Any]:
     ws = summarize_wine_qb(wine_trace)
     nhdr = native_out["header"]
     n_wos = native_out["worldObjects"]
@@ -1442,6 +1639,11 @@ def diff_scenario(name: str, sc: dict[str, Any], wine_trace: dict[str, Any], nat
                 if n_ms_delta != 0:
                     diffs.append(f"scripted.nativeSkipSpriteOnDeath: activeManaSpriteCount delta={n_ms_delta} (expected 0)")
 
+    oracle_channels = evaluate_qb_oracle_channels(
+        sc, wine_trace, native_out, require_records=require_oracle_channels
+    )
+    diffs.extend(oracle_channels["diffs"])
+
     return {
         "scenario": name,
         "status": "EXACT_MATCH" if not diffs else "DIVERGED",
@@ -1450,6 +1652,7 @@ def diff_scenario(name: str, sc: dict[str, Any], wine_trace: dict[str, Any], nat
         "wineSummary": ws,
         "simParity": sim_summary,
         "scriptedParity": scripted_summary,
+        "oracleChannels": oracle_channels,
         "nativeHeader": nhdr,
         "nativeWizards": n_wiz,
     }
@@ -1475,6 +1678,11 @@ def main() -> int:
     ap.add_argument("--handicap0", type=int, default=0)
     ap.add_argument("--sp1", action="store_true")
     ap.add_argument("--stop-tick", type=int, default=20)
+    ap.add_argument(
+        "--require-oracle-channels",
+        action="store_true",
+        help="Fail if Wine/Native Quick Battle traces lack any of the 5 MnmOracle.dll channels",
+    )
     args = ap.parse_args()
 
     if args.cmd == "probe":
@@ -1550,7 +1758,13 @@ def main() -> int:
         ws = summarize_wine_qb(wine_trace)
         inferred_hc = infer_wine_handicaps(ws, sc)
         native_out = run_native_quick_battle(sc, dump_bin=dump_bin, actual_handicaps=inferred_hc)
-        res = diff_scenario(name, sc, wine_trace, native_out)
+        res = diff_scenario(
+            name,
+            sc,
+            wine_trace,
+            native_out,
+            require_oracle_channels=args.require_oracle_channels,
+        )
         results.append(res)
         if res["status"] == "EXACT_MATCH":
             exact += 1

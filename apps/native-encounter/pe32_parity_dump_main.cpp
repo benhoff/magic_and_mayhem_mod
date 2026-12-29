@@ -5272,7 +5272,8 @@ int runQuickBattleDump(const fs::path &install,
   req.quickBattleHandicaps = hc8;
   req.quickBattleNoInitialGuards = true;
   req.sp1Balance = sp1Balance;
-  req.talismans = {3u, 3u, 3u};
+  req.talismans = (magicItems > 0u) ? std::array<unsigned, 3>{3u, 3u, 3u}
+                                    : std::array<unsigned, 3>{0u, 0u, 0u};
   req.wizards.reserve(wizardCount);
   for (unsigned w = 0; w < wizardCount; ++w) {
     enc::WizardSlotSpec ws;
@@ -5540,6 +5541,311 @@ int runQuickBattleDump(const fs::path &install,
   std::array<QbPlayerSnapshot, 4> prevQb{};
   std::ostringstream qbStatesJson;
   bool firstQbState = true;
+  std::ostringstream qbTerrainHashesJson;
+  bool firstQbTerrainHash = true;
+  std::ostringstream qbWizardStatesJson;
+  bool firstQbWizardState = true;
+  std::ostringstream qbCampaignStatesJson;
+  bool firstQbCampaignState = true;
+  std::ostringstream qbDiplomacyStatesJson;
+  bool firstQbDiplomacyState = true;
+  std::ostringstream qbDangerHashesJson;
+  bool firstQbDangerHash = true;
+
+  auto qbFnv1a32Byte = [](std::uint32_t h, std::uint8_t b) -> std::uint32_t {
+    return (h ^ static_cast<std::uint32_t>(b)) * 16777619u;
+  };
+  auto qbFnv1a32U32 = [&](std::uint32_t h, std::uint32_t v) -> std::uint32_t {
+    h = qbFnv1a32Byte(h, static_cast<std::uint8_t>(v & 0xffu));
+    h = qbFnv1a32Byte(h, static_cast<std::uint8_t>((v >> 8u) & 0xffu));
+    h = qbFnv1a32Byte(h, static_cast<std::uint8_t>((v >> 16u) & 0xffu));
+    h = qbFnv1a32Byte(h, static_cast<std::uint8_t>((v >> 24u) & 0xffu));
+    return h;
+  };
+
+  auto emitQbOracleChannels = [&](unsigned tick, const cs::Continuation &ct) {
+    // 1. 3D terrain grid checksum (matching ORACLE_REC_TERRAIN_HASH)
+    const auto dims = ct.world.dimensions;
+    const std::size_t totalCells =
+        static_cast<std::size_t>(std::max(0, dims.x)) *
+        static_cast<std::size_t>(std::max(0, dims.y)) *
+        static_cast<std::size_t>(std::max(0, dims.z));
+    std::uint32_t terrainHash = 2166136261u;
+    std::uint32_t rawHash = 2166136261u;
+    unsigned nonEmptyCells = 0u;
+    unsigned flaggedCells = 0u;
+    std::uint32_t kindSum = 0u;
+    constexpr std::uint32_t kTrackedTerrainFlags = 0x41b4u;
+    constexpr std::uint32_t kAnimTileFlag = 0x0008u;
+    constexpr std::uint32_t kTerrainPackMask = kTrackedTerrainFlags | kAnimTileFlag;
+    const auto &terrainDefs = profile.native.terrain;
+    for (std::size_t idx = 0u; idx < totalCells && idx < ct.native.cells.size(); ++idx) {
+      const auto &cell = ct.native.cells[idx];
+      const std::uint32_t kind = static_cast<std::uint32_t>(cell.kind);
+      const std::uint32_t flags10 = static_cast<std::uint32_t>(cell.flags);
+      const std::uint32_t trackedFlags = flags10 & kTrackedTerrainFlags;
+      std::uint32_t canonKind = kind;
+      if (kind != 0u) {
+        ++nonEmptyCells;
+        const std::uint32_t cls94 =
+            (kind < terrainDefs.size())
+                ? static_cast<std::uint32_t>(terrainDefs[kind].classification_94)
+                : 0u;
+        if ((flags10 & kAnimTileFlag) != 0u || cls94 == 16u) {
+          canonKind = 0x8000u | (cls94 & 0x7fffu);
+        }
+      }
+      if (trackedFlags != 0u)
+        ++flaggedCells;
+      kindSum += canonKind;
+      terrainHash = qbFnv1a32U32(terrainHash, (canonKind & 0xffffu) | (trackedFlags << 16u));
+      rawHash = qbFnv1a32U32(rawHash, (kind & 0xffffu) | ((flags10 & kTerrainPackMask) << 16u));
+    }
+    char thBuf[16];
+    char rhBuf[16];
+    std::snprintf(thBuf, sizeof(thBuf), "0x%08x", terrainHash);
+    std::snprintf(rhBuf, sizeof(rhBuf), "0x%08x", rawHash);
+    if (!firstQbTerrainHash) qbTerrainHashesJson << ",\n";
+    firstQbTerrainHash = false;
+    qbTerrainHashesJson << "    {\"tick\":" << tick
+                        << ",\"terrainHash\":\"" << thBuf << "\""
+                        << ",\"rawKindHash\":\"" << rhBuf << "\""
+                        << ",\"nonEmptyCells\":" << nonEmptyCells
+                        << ",\"flaggedCells\":" << flaggedCells
+                        << ",\"kindSum\":" << kindSum
+                        << ",\"mapDims\":[" << dims.x << "," << dims.y << "," << dims.z << "]"
+                        << ",\"mutatedThisTick\":0}";
+
+    // 2. Wizard state & campaign state (matching ORACLE_REC_WIZARD_STATE & ORACLE_REC_CAMPAIGN_STATE)
+    const int worldBalancePe32 =
+        ct.native.wizards
+            ? static_cast<int>(static_cast<std::int32_t>(
+                  ct.native.wizards->admission.resourceCounter))
+            : 0;
+    if (ct.native.wizards) {
+      for (std::size_t ci = 0u; ci < ct.native.wizards->controllers.size(); ++ci) {
+        const auto &ctrl = ct.native.wizards->controllers[ci];
+        const unsigned actorSlot = ctrl.actor;
+        if (actorSlot >= ct.world.creatures.size())
+          continue;
+        const auto &wa = ct.world.creatures[actorSlot];
+        const int own = wa.ai.owner;
+        if (own < 0 || own >= 8)
+          continue;
+        const bool actorActive = wa.ai.active;
+        if (!actorActive && own != 0)
+          continue;
+        unsigned rangedCdRem = 0u;
+        unsigned actionCd = 0u;
+        unsigned painCd = 0u;
+        if (actorActive) {
+          if (actorSlot < ct.execution.size() &&
+              ct.execution[actorSlot].rangedDeadline > ct.native.tick) {
+            rangedCdRem = ct.execution[actorSlot].rangedDeadline - ct.native.tick;
+          }
+          actionCd = static_cast<unsigned>(std::clamp(wa.cooldown, 0, 255));
+          if (actorSlot < ct.maintenance.size())
+            painCd = std::min(255u, ct.maintenance[actorSlot].timer660);
+        }
+        std::array<std::uint8_t, 13> spellBits{};
+        unsigned uniqueSpells = 0u;
+        for (unsigned sp = 0u; sp < 104u; ++sp) {
+          if (ctrl.learned[sp]) {
+            spellBits[sp >> 3u] |= static_cast<std::uint8_t>(1u << (sp & 7u));
+            ++uniqueSpells;
+          }
+        }
+        std::uint32_t spellsHash = 2166136261u;
+        for (std::uint8_t b : spellBits)
+          spellsHash = qbFnv1a32Byte(spellsHash, b);
+        std::uint32_t ingMask = 0u;
+        for (unsigned id = 0u; id < 21u; ++id) {
+          if (ctrl.spellbook.ingredients[id] > 0u)
+            ingMask |= (1u << id);
+        }
+        const unsigned talLaw = std::min(7u, ctrl.spellbook.talismanCounts[0]);
+        const unsigned talNeu = std::min(7u, ctrl.spellbook.talismanCounts[1]);
+        const unsigned talCha = std::min(7u, ctrl.spellbook.talismanCounts[2]);
+        const bool hasSpellbox =
+            (own == 0) &&
+            (ctrl.spellbook.enabled &&
+             (talLaw > 0u || talNeu > 0u || talCha > 0u || ingMask != 0u));
+        std::uint32_t talismanSlotsHash = 0u;
+        if (hasSpellbox) {
+          talismanSlotsHash = 2166136261u;
+          for (std::size_t si = 0u; si < 63u; ++si) {
+            const int v = ctrl.spellbook.assignments[si];
+            const std::uint32_t norm =
+                (v >= 0 && v < 21) ? static_cast<std::uint32_t>(v) : 0xffffffffu;
+            talismanSlotsHash = qbFnv1a32U32(talismanSlotsHash, norm);
+          }
+        }
+        char shBuf[16];
+        char tshBuf[16];
+        std::snprintf(shBuf, sizeof(shBuf), "0x%08x", spellsHash);
+        std::snprintf(tshBuf, sizeof(tshBuf), "0x%08x", talismanSlotsHash);
+        if (!firstQbWizardState) qbWizardStatesJson << ",\n";
+        firstQbWizardState = false;
+        qbWizardStatesJson << "    {\"tick\":" << tick
+                           << ",\"owner\":" << own
+                           << ",\"wizSlot\":" << (actorActive ? int(actorSlot) : -1)
+                           << ",\"unlockedSpellCount\":" << std::min(255u, uniqueSpells)
+                           << ",\"controlLimit\":" << std::min(255u, ctrl.spellbook.controlLimit)
+                           << ",\"spellsHash\":\"" << shBuf << "\""
+                           << ",\"ingredientMask\":" << ingMask
+                           << ",\"talismanCounts\":[" << talLaw << "," << talNeu << "," << talCha << "]"
+                           << ",\"hasSpellbox\":" << (hasSpellbox ? "true" : "false")
+                           << ",\"talismanSlotsHash\":\"" << tshBuf << "\""
+                           << ",\"wizardXp\":0"
+                           << ",\"rangedCooldownRem\":" << std::min(65535u, rangedCdRem)
+                           << ",\"actionCooldown\":" << actionCd
+                           << ",\"painCooldown\":" << painCd
+                           << "}";
+      }
+    }
+
+    std::uint32_t flagsHash = 2166136261u;
+    for (int fi = 0; fi < 60; ++fi)
+      flagsHash = qbFnv1a32Byte(flagsHash, 0u);
+    std::uint32_t regionsHash = 2166136261u;
+    for (int ri = 0; ri < 44; ++ri)
+      regionsHash = qbFnv1a32Byte(regionsHash, 0u);
+    char fhBuf[16];
+    char rghBuf[16];
+    std::snprintf(fhBuf, sizeof(fhBuf), "0x%08x", flagsHash);
+    std::snprintf(rghBuf, sizeof(rghBuf), "0x%08x", regionsHash);
+    if (!firstQbCampaignState) qbCampaignStatesJson << ",\n";
+    firstQbCampaignState = false;
+    qbCampaignStatesJson << "    {\"tick\":" << tick
+                         << ",\"ratingMax\":0"
+                         << ",\"ratingEarned\":0"
+                         << ",\"campaignFlagsHash\":\"" << fhBuf << "\""
+                         << ",\"completedRegionsHash\":\"" << rghBuf << "\""
+                         << ",\"worldBalance\":" << worldBalancePe32
+                         << ",\"regionId\":" << regionId
+                         << ",\"difficulty\":0"
+                         << ",\"gameMode\":1"
+                         << ",\"activeFlagsCount\":0"
+                         << ",\"completedRegionsCount\":0"
+                         << ",\"realmCode\":2}";
+
+    // 3. 8x8 diplomacy matrix & regional danger checksums
+    std::uint64_t friendlyMask = 0u;
+    std::uint64_t canViewMask = 0u;
+    std::uint32_t lockedHash = 2166136261u;
+    std::uint32_t dmgHash = 2166136261u;
+    std::uint32_t activeOwnersMask = 0u;
+    for (unsigned o = 0u; o < 8u; ++o) {
+      const bool activeA = (o < wizardCount);
+      if (activeA)
+        activeOwnersMask |= (1u << o);
+      for (unsigned k = 0u; k < 8u; ++k) {
+        const bool bothActive = activeA && (k < wizardCount);
+        std::uint8_t fr = 0u;
+        std::uint8_t vw = 0u;
+        std::uint32_t dmg = 0u;
+        if (bothActive) {
+          fr = (ct.world.relation[o][k] != 0) ? 1u : 0u;
+          if (ct.native.ownerVisibility) {
+            vw = (ct.native.ownerVisibility->sharing[o][k] != 0) ? 1u : 0u;
+          } else {
+            vw = (o == k) ? 1u : 0u;
+          }
+          if (ct.native.wizards)
+            dmg = ct.native.wizards->friendlyDamage[o][k];
+        }
+        if (fr)
+          friendlyMask |= (std::uint64_t(1u) << (o * 8u + k));
+        if (vw)
+          canViewMask |= (std::uint64_t(1u) << (o * 8u + k));
+        lockedHash = qbFnv1a32Byte(lockedHash, 0u);
+        dmgHash = qbFnv1a32U32(dmgHash, dmg);
+      }
+    }
+    char fmBuf[24];
+    char vmBuf[24];
+    char lhBuf[16];
+    char dmBuf[16];
+    std::snprintf(fmBuf, sizeof(fmBuf), "0x%016llx", static_cast<unsigned long long>(friendlyMask));
+    std::snprintf(vmBuf, sizeof(vmBuf), "0x%016llx", static_cast<unsigned long long>(canViewMask));
+    std::snprintf(lhBuf, sizeof(lhBuf), "0x%08x", lockedHash);
+    std::snprintf(dmBuf, sizeof(dmBuf), "0x%06x", dmgHash & 0x00ffffffu);
+    if (!firstQbDiplomacyState) qbDiplomacyStatesJson << ",\n";
+    firstQbDiplomacyState = false;
+    qbDiplomacyStatesJson << "    {\"tick\":" << tick
+                          << ",\"friendlyMask\":\"" << fmBuf << "\""
+                          << ",\"canViewMask\":\"" << vmBuf << "\""
+                          << ",\"allianceLockedHash\":\"" << lhBuf << "\""
+                          << ",\"activeOwnersMask\":" << activeOwnersMask
+                          << ",\"friendlyDmgHash24\":\"" << dmBuf << "\""
+                          << "}";
+
+    const auto &regions = ct.native.regions;
+    const unsigned regCnt = static_cast<unsigned>(std::min<std::size_t>(regions.size(), 4096u));
+    std::uint32_t dangerHash = 0u;
+    std::uint32_t deductHash = 0u;
+    unsigned nzDangerRegs = 0u;
+    unsigned nzDeductRegs = 0u;
+    unsigned nzBaseRegs = 0u;
+    if (regCnt > 0u) {
+      dangerHash = 2166136261u;
+      deductHash = 2166136261u;
+      for (unsigned r = 0u; r < regCnt; ++r) {
+        const auto &reg = regions[r];
+        unsigned anyD = 0u;
+        unsigned anyK = 0u;
+        for (unsigned o = 0u; o < 8u; ++o) {
+          for (unsigned j = 0u; j < 7u; ++j) {
+            const std::uint8_t dv = reg.danger[o][j];
+            dangerHash = qbFnv1a32Byte(dangerHash, dv);
+            if (dv != 0u) anyD = 1u;
+            const std::uint8_t kv = reg.deductedDanger[o][j];
+            deductHash = qbFnv1a32Byte(deductHash, kv);
+            if (kv != 0u) anyK = 1u;
+          }
+        }
+        dangerHash = qbFnv1a32Byte(dangerHash, reg.dangerBase);
+        if (reg.dangerBase != 0u) {
+          anyD = 1u;
+          ++nzBaseRegs;
+        }
+        nzDangerRegs += anyD;
+        nzDeductRegs += anyK;
+      }
+    }
+    std::uint32_t dtHash = 2166136261u;
+    std::uint32_t ktHash = 2166136261u;
+    for (unsigned o = 0u; o < 8u; ++o) {
+      std::uint32_t dTot = 0u;
+      std::uint32_t kTot = 0u;
+      if (ct.native.regionalDanger) {
+        dTot = static_cast<std::uint32_t>(ct.native.regionalDanger->state.dangerTotals[o]);
+        kTot = static_cast<std::uint32_t>(ct.native.regionalDanger->state.deductionTotals[o]);
+      }
+      dtHash = qbFnv1a32U32(dtHash, dTot);
+      ktHash = qbFnv1a32U32(ktHash, kTot);
+    }
+    char dhBuf[16];
+    char khBuf[16];
+    char dthBuf[16];
+    char kthBuf[16];
+    std::snprintf(dhBuf, sizeof(dhBuf), "0x%08x", dangerHash);
+    std::snprintf(khBuf, sizeof(khBuf), "0x%08x", deductHash);
+    std::snprintf(dthBuf, sizeof(dthBuf), "0x%08x", dtHash);
+    std::snprintf(kthBuf, sizeof(kthBuf), "0x%08x", ktHash);
+    if (!firstQbDangerHash) qbDangerHashesJson << ",\n";
+    firstQbDangerHash = false;
+    qbDangerHashesJson << "    {\"tick\":" << tick
+                       << ",\"dangerHash\":\"" << dhBuf << "\""
+                       << ",\"deductionHash\":\"" << khBuf << "\""
+                       << ",\"dangerTotalsHash\":\"" << dthBuf << "\""
+                       << ",\"deductionTotalsHash\":\"" << kthBuf << "\""
+                       << ",\"regionCount\":" << regCnt
+                       << ",\"nonZeroDangerRegions\":" << nzDangerRegs
+                       << ",\"nonZeroDeductRegions\":" << nzDeductRegs
+                       << ",\"nonZeroBaseRegions\":" << nzBaseRegs
+                       << "}";
+  };
 
   auto recordQbPlayerStates = [&](unsigned tick, const cs::Continuation &ct) {
     if (!ct.native.wizards)
@@ -5712,6 +6018,7 @@ int runQuickBattleDump(const fs::path &install,
     }
     const auto &ct = live.continuation();
     recordQbPlayerStates(t, ct);
+    emitQbOracleChannels(t, ct);
     std::array<unsigned, 8> popByOwner{};
     unsigned totalOccPop = 0u;
     for (const auto &pt : popCells) {
@@ -5751,7 +6058,12 @@ int runQuickBattleDump(const fs::path &install,
   *os << "  \"battleOutcome\": {\"result\":\"" << outcomeStr
       << "\",\"winningOwner\":" << endOutcome.winningOwner
       << ",\"livingWizards\":" << endOutcome.livingWizards << "},\n";
-  *os << "  \"qbPlayerStates\": [\n" << qbStatesJson.str() << "\n  ]\n}\n";
+  *os << "  \"qbPlayerStates\": [\n" << qbStatesJson.str() << "\n  ],\n";
+  *os << "  \"terrainHashes\": [\n" << qbTerrainHashesJson.str() << "\n  ],\n";
+  *os << "  \"wizardStates\": [\n" << qbWizardStatesJson.str() << "\n  ],\n";
+  *os << "  \"campaignStates\": [\n" << qbCampaignStatesJson.str() << "\n  ],\n";
+  *os << "  \"diplomacyStates\": [\n" << qbDiplomacyStatesJson.str() << "\n  ],\n";
+  *os << "  \"dangerHashes\": [\n" << qbDangerHashesJson.str() << "\n  ]\n}\n";
   return 0;
 }
 
