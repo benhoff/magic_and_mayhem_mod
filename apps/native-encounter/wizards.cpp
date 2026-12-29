@@ -39,12 +39,17 @@ ManaSite manaSite(const cs::Continuation &c) {
 std::vector<RealmPowerSite> realmPowerSites(const cs::Continuation &c,
                                             const Profile &profile) {
   std::vector<RealmPowerSite> out;
-  if (!profile.mps)
+  const std::vector<cs::model::Cell> *powerPoints = nullptr;
+  if (c.native.wizards && !c.native.wizards->strategic.powerPoints.empty())
+    powerPoints = &c.native.wizards->strategic.powerPoints;
+  else if (profile.mps && !profile.mps->powerPoints.empty())
+    powerPoints = &profile.mps->powerPoints;
+  if (!powerPoints)
     return out;
-  out.reserve(profile.mps->powerPoints.size());
+  out.reserve(powerPoints->size());
   const unsigned local =
       (c.world.localOwner >= 0 && c.world.localOwner < 8) ? unsigned(c.world.localOwner) : 0u;
-  for (const auto &pt : profile.mps->powerPoints) {
+  for (const auto &pt : *powerPoints) {
     RealmPowerSite site;
     site.position = pt;
     int firstOwner = -1;
@@ -338,13 +343,18 @@ unsigned WizardFrame::ownerManaProducers(int owner) const {
   if (isRealmBattle(profile.bytes)) {
     unsigned count = 0;
     if (owner >= 0 && owner < 8) {
-      if (s.economy.originalRules && profile.mps) {
+      const std::vector<cs::model::Cell> *livePowerPoints = nullptr;
+      if (!s.strategic.powerPoints.empty())
+        livePowerPoints = &s.strategic.powerPoints;
+      else if (profile.mps && !profile.mps->powerPoints.empty())
+        livePowerPoints = &profile.mps->powerPoints;
+      if (s.economy.originalRules && livePowerPoints) {
         // Exact Chaos.exe Creature::Update PoP pulse (0x00509f90..0x0050a035) and
         // SetOnPoP (0x004684cb -> 0x0051e7d0): every living non-illusion creature
         // whose footprint directly overlaps a Place of Power tile (+0xfc onPoP)
         // pulses ManaRecovery << 8 for its owner — adjacent hostile creatures at
         // d == 1 do NOT contest or suppress PoP mana generation.
-        for (const auto &pt : profile.mps->powerPoints) {
+        for (const auto &pt : *livePowerPoints) {
           for (const auto &a : c.world.creatures) {
             if (!living(a) || a.block7c != 0u || a.ai.type == 27u || a.ai.owner != owner)
               continue;

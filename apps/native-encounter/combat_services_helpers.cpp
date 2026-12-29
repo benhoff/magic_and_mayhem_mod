@@ -517,23 +517,35 @@ void Combat::expireCreatureStatus(m::AutonomousCreature &a) {
     st.pestilenceNextTick = mt.status118;
     st.pestilenceSourceHandle = int(mt.status74c);
 
-    // Exact Chaos.exe 0x00507ce7..0x00507d41: draw cureRoll FIRST (only while living)
-    // with & 0x7fffffff before scanning the 8/12 same-Z neighbor ring cells.
+    // Exact Chaos.exe 0x00507ce7..0x00507d85:
+    //   1) Draw cureRoll (while living) and clear status114/audio if cured.
+    //   2) Apply Pestilence DOT damage via AdjustHealth (0x005076f0) BEFORE
+    //      scanning the 8/12-cell contagion ring (0x00507d8a), so lethal
+    //      Pestilence ticks execute Creature::Die (and its PRNG/occupancy
+    //      updates) before contagion rolls at 0x00507e4f.
     const int cureRoll =
         st.alive ? int((m::nextRandom(c.native.random) & 0x7fffffffu) % 100u) : 0;
 
     const bool strictPest = p->pe32StatusTick.strictPe32PestilenceQuirks;
     const std::uint32_t pestStrength =
         static_cast<std::uint32_t>(std::max<std::int32_t>(0, p->pe32StatusTick.spell65Strength));
-    // Exact Chaos.exe 0x00507d4b -> 0x00507e7b -> 0x00507ee0: cure clears [self+0x114]
-    // BEFORE the 8/12-cell contagion scan runs, so under strictPe32PestilenceQuirks a
-    // self-occupying ring cell (e.g. mid-move or 2x2 creature) sees status114 == 0 and
-    // can immediately re-infect itself on the same tick.
     const std::uint32_t selfStayDenom =
         pestStrength + static_cast<std::uint32_t>(std::max<std::int32_t>(0, traits.immuneSystem));
     const int selfStayChance =
         (selfStayDenom > 0u) ? int((pestStrength * 100u) / selfStayDenom) : 0;
-    const bool selfCuredPreScan = strictPest && st.alive && (cureRoll > selfStayChance);
+    const bool selfCured = st.alive && (cureRoll > selfStayChance);
+    if (selfCured) {
+      mt.status114 = 0u;
+      if (mt.statusEffect == 0x2c9u)
+        mt.statusEffect.reset();
+    }
+    const int pestDamage =
+        (st.alive && !st.invulnerableDamageFlag && (strictPest || !selfCured))
+            ? p->pe32StatusTick.spell65Damage
+            : 0;
+    if (pestDamage > 0 && a.ai.active && a.ai.health)
+      health(a, m::Entry::signedHealth, -pestDamage, int(mt.status74c), -1, true);
+
     auto neighborSpreadChance = [&](int neighborImmune) -> int {
       const std::int32_t resist = strictPest ? traits.intelligence : neighborImmune;
       const std::uint32_t denom =
@@ -571,10 +583,7 @@ void Combat::expireCreatureStatus(m::AutonomousCreature &a) {
         if (otherSlot >= c.world.creatures.size() ||
             (!strictPest && otherSlot == a.ai.slot))
           continue;
-        const bool alreadyInf =
-            (otherSlot == a.ai.slot && selfCuredPreScan)
-                ? false
-                : (c.maintenance.at(otherSlot).status114 != 0u);
+        const bool alreadyInf = (c.maintenance.at(otherSlot).status114 != 0u);
         const auto otherType = c.world.creatures.at(otherSlot).ai.type;
         const int otherImmune =
             (otherType < p->native.types.size())
@@ -620,12 +629,7 @@ void Combat::expireCreatureStatus(m::AutonomousCreature &a) {
     const auto pest = game::simulation::StepPe32PestilenceTick(
         st, traits, p->pe32StatusTick, c.native.tick, cureRoll, neighbors,
         strictPest);
-    mt.status114 = st.pestilenceActive ? 2u : 0u;
     mt.status118 = pest.nextTick;
-    if (!st.pestilenceActive && mt.statusEffect == 0x2c9u)
-      mt.statusEffect.reset();
-    if (pest.damageDealt > 0 && a.ai.active && a.ai.health)
-      health(a, m::Entry::signedHealth, -pest.damageDealt, int(mt.status74c), -1, true);
     for (const std::size_t idx : pest.newlyInfectedIndices) {
       auto &nm = c.maintenance.at(neighborSlots[idx]);
       nm.status114 = 2u;

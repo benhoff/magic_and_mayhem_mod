@@ -19,6 +19,7 @@
 #include "pe32_fow_driver.hpp"
 #include "campaign_mission.hpp"
 #include "pe32_dual_owner_brain.hpp"
+#include "spell_catalog.hpp"
 #include "species.hpp"
 #include <algorithm>
 #include <cctype>
@@ -3167,16 +3168,55 @@ int runMicroDiff(const fs::path &install,
             mission.command(intent);
             accepted = true;
           } else if (cmd.args[0] > 0 && cmd.args[0] < 124) {
-            // Exact Chaos.exe 0x0057bc28..0x0057bdcd (NetClient opcode 4 cast):
+            // Exact Chaos.exe 0x0057b7e1..0x0057c118 (NetClient opcode 4 cast):
             // when the caster creature is already dead/missing (source == -1),
-            // Chaos.exe skips mana checks and still plays the cast sound at
-            // (sx, sy, sz + 2) before failing delivery.
+            // Chaos.exe skips mana checks, plays the cast sound at (sx, sy, sz + 2),
+            // and still enters the spell dispatch jump table. For ET 30 (case 2,
+            // esi == 3: spells 78/79/83/84/85/86), 0x0057c0df only requires
+            // target != -1 and still spawns Effect Type 30 at target's last cell.
             const unsigned spellId = unsigned(cmd.args[0]);
             const cs::model::Cell castPos{effSrc.x, effSrc.y, effSrc.z + 2};
             enc::recordSimulationCue(
                 mission.continuation(),
                 {0u, mission.continuation().native.tick, enc::SimulationCueKind::cast,
                  spellId, UINT32_MAX, 0u, castPos});
+            const bool isEt30Spell =
+                spellId == 78u || spellId == 79u || spellId == 83u ||
+                spellId == 84u || spellId == 85u || spellId == 86u;
+            if (isEt30Spell && effTgtSlot >= 0) {
+              auto resolveAnySlot = [&](int pe32Idx) -> std::optional<unsigned> {
+                if (pe32Idx < 0)
+                  return std::nullopt;
+                if (auto h = makeHandle(pe32Idx))
+                  return h->slot;
+                if (const auto lit = lastNativeForPe32.find(unsigned(pe32Idx));
+                    lit != lastNativeForPe32.end() &&
+                    lit->second < c.world.creatures.size()) {
+                  return lit->second;
+                }
+                if (!c.native.pe32PhaseSlots.empty()) {
+                  for (unsigned s = 0u;
+                       s < c.world.creatures.size() && s < c.native.pe32PhaseSlots.size();
+                       ++s) {
+                    if (c.native.pe32PhaseSlots[s] == unsigned(pe32Idx))
+                      return s;
+                  }
+                }
+                if (cachedDormantPrefix.has_value() &&
+                    *cachedDormantPrefix + unsigned(pe32Idx) < c.world.creatures.size()) {
+                  return *cachedDormantPrefix + unsigned(pe32Idx);
+                }
+                return std::nullopt;
+              };
+              const auto deadSrc = resolveAnySlot(cmd.args[1]);
+              const auto deadTgt = resolveAnySlot(effTgtSlot);
+              if (deadSrc && deadTgt) {
+                accepted = mission.spawnDeadCasterEt30Cast(
+                    spellId, *deadSrc, *deadTgt,
+                    cs::model::Cell{effSrc.x, effSrc.y, effSrc.z},
+                    cs::model::Cell{effDst.x, effDst.y, effDst.z});
+              }
+            }
           }
         } else if (cmd.kind == "cast_owner" && cmd.args.size() >= 3) {
           auto ah = makeHandle(cmd.args[1]);

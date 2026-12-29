@@ -238,8 +238,12 @@ inline bool hasActiveHostileHumanArmy(const cs::Continuation &c, int owner) noex
         break;
       }
     }
-    armies[a].active = hasLiving;
-    armies[a].initialized4 = hasLiving && c.world.human.at(a);
+    // Exact Chaos.exe 0x00466980 (ArmyManager::HasActiveHostileHumanArmy):
+    // tests Army[a].active (+0x00) != 0 && Army[a].human (+0x04) != 0 &&
+    // !Army[a].allied[owner]. A human army remains active (+0x00=1, +0x04=1)
+    // even after all human creatures/wizard die.
+    armies[a].active = hasLiving || c.world.human.at(a);
+    armies[a].initialized4 = c.world.human.at(a);
     for (std::size_t b = 0; b < game::kPe32ArmySlotCount; ++b)
       armies[a].alliedWith[b] = isAllied(c, int(a), int(b));
   }

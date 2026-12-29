@@ -1605,13 +1605,42 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
     for (unsigned o = 0; o < 8u; ++o)
       br.storage.sources.controllers[o] = livingCommanderForOwner(c, o);
 
+    // Exact Chaos.exe 0x00415cc0..0x00416360 (OwnerBrain::Update) +
+    // 0x004168d0/0x00416b57 (Brain::RegisterCreature):
+    //   - Newly registered leaves enter with activity = 1 (invisible to mode 2/3).
+    //   - Unregistered/dead leaves drop 3 -> 2 (visible to active decision mode 2,
+    //     hidden from mode 3) or 1 -> 0 until flushed.
+    //   - Pending activity transitions (1 -> 3, 2 -> 0) flush ONLY when
+    //     !br.hasDecision at tick start, or once when an active decision finishes.
     for (unsigned nid : br.storage.manager.nodes) {
       auto &node = br.storage.sources.graph[nid];
       if (!node.actor)
         continue;
       const unsigned slot = *node.actor;
-      node.activity = creatureAdmittedToBrain(c, b, slot) ? 3u : 0u;
+      if (!creatureAdmittedToBrain(c, b, slot)) {
+        if (node.activity == 3u)
+          node.activity = 2u;
+        else if (node.activity == 1u)
+          node.activity = 0u;
+      }
     }
+    bool flushedActivityThisTick = false;
+    auto flushPendingSourceActivity = [&]() {
+      if (flushedActivityThisTick)
+        return;
+      flushedActivityThisTick = true;
+      for (unsigned nid : br.storage.manager.nodes) {
+        auto &node = br.storage.sources.graph[nid];
+        if (!node.actor)
+          continue;
+        if (node.activity == 1u)
+          node.activity = 3u;
+        else if (node.activity == 2u)
+          node.activity = 0u;
+      }
+    };
+    if (!br.hasDecision)
+      flushPendingSourceActivity();
 
     auto retireTaskForRoot = [&](unsigned root) {
       const auto it = br.sourceTasks.find(root);
@@ -2977,6 +3006,7 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
       }
       br.hasDecision = false;
       br.hasOther = false;
+      flushPendingSourceActivity();
     };
 
     services.tasks = [&]() {

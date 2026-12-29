@@ -7944,25 +7944,28 @@ int main(int argc, char **argv) try {
             "Greek R8 player wizard without KeyCharacter=True must not set keyCharacter=true");
     (void)sess.step();
     const std::uint32_t deathTick = sess.continuation().native.tick;
-    // Kill player wizard directly on deathTick.
+    // Kill player wizard directly on deathTick (deactivated corpse: localPlayer == -1).
     auto cp = sess.exportCheckpoint();
     {
       auto cont = mnm::command_session::decode(cp.simulationState.systems);
       cont.world.creatures.at(0).ai.health = 0u;
+      cont.world.creatures.at(0).ai.active = false;
       cp.simulationState.systems = mnm::command_session::encode(cont);
     }
     auto resumed = loaded.resume(encodeMissionCheckpoint(cp));
-    // First tick after death: still ongoing (countdown starts at 120 -> 119).
+    // First tick after deactivation (startTick = deathTick + 1): still ongoing.
     auto rep = resumed.step();
     require(rep.outcome == MissionOutcome::inProgress,
             "non-KeyCharacter player death must not trigger immediate defeat on tick 0");
-    // Step to tick deathTick + 118: must still be ongoing.
-    while (resumed.continuation().native.tick < deathTick + 119u) {
+    // Step through startTick + 120 (deathTick + 121): must still be ongoing
+    // (Chaos.exe 0x0046b191 tests old == 0 before decrementing after World::Update;
+    // confirmed by Medieval_R12 Wine oracle: localPlayer=-1 at t=1070, defeat at t=1191).
+    while (resumed.continuation().native.tick < deathTick + 121u) {
       rep = resumed.step();
       require(rep.outcome == MissionOutcome::inProgress,
               "non-KeyCharacter player defeat must wait for full 120-tick countdown (0x0046b133)");
     }
-    // Next tick (deathTick + 120, i.e. first step at >= deathTick + 119 + 1): defeat!
+    // Next tick (startTick + 121 = deathTick + 122): defeat!
     rep = resumed.step();
     require(rep.outcome == MissionOutcome::defeat,
             "non-KeyCharacter player defeat must trigger after 120-tick countdown");

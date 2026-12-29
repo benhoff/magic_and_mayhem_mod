@@ -847,12 +847,17 @@ void Combat::advancePreCreatureSystems() {
         return true;
       };
       std::optional<m::Cell> chosenRespawn;
-      if (p->mps && !p->mps->powerPoints.empty()) {
-        const std::size_t nPops = p->mps->powerPoints.size();
+      const std::vector<m::Cell> *livePowerPoints = nullptr;
+      if (c.native.wizards && !c.native.wizards->strategic.powerPoints.empty())
+        livePowerPoints = &c.native.wizards->strategic.powerPoints;
+      else if (p->mps && !p->mps->powerPoints.empty())
+        livePowerPoints = &p->mps->powerPoints;
+      if (livePowerPoints) {
+        const std::size_t nPops = livePowerPoints->size();
         const std::size_t startIdx =
             std::size_t(m::nextRandom(c.native.wizards->random) & 0x7fffffffu) % nPops;
         for (std::size_t i = 0u; i < nPops; ++i) {
-          const auto &pt = p->mps->powerPoints[(startIdx + i) % nPops];
+          const auto &pt = (*livePowerPoints)[(startIdx + i) % nPops];
           if (footprintFree(pt) && geom.legal(wiz, pt)) {
             chosenRespawn = pt;
             break;

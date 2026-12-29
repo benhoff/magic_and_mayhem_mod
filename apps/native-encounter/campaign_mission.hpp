@@ -454,6 +454,12 @@ public:
   // Inspection accessors.
   const cs::LiveSession &session() const { return session_; }
   const cs::Continuation &continuation() const { return session_.continuation(); }
+  // Exact Chaos.exe 0x0057b7e1..0x0057c0fa (NetClient opcode 4 cast):
+  // when a dead/inactive caster casts an ET 30 spell (78/79/83/84/85/86),
+  // Chaos.exe skips mana checks and still spawns ET 30 on target != -1.
+  bool spawnDeadCasterEt30Cast(unsigned spellId, unsigned srcSlot,
+                               unsigned tgtSlot, cs::model::Cell srcCell,
+                               cs::model::Cell dstCell);
   const game::ScenarioRunner &runner() const { return runner_; }
   const Profile &profile() const { return profile_; }
   const CampaignMissionConfig &config() const { return config_; }

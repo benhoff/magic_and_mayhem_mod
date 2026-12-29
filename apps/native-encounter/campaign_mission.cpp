@@ -516,6 +516,45 @@ void CampaignMissionSession::command(const game::CreatureIntent &intent) {
   session_.command(intent);
 }
 
+bool CampaignMissionSession::spawnDeadCasterEt30Cast(
+    unsigned spellId, unsigned srcSlot, unsigned tgtSlot,
+    cs::model::Cell srcCell, cs::model::Cell dstCell) {
+  bool spawned = false;
+  session_.mutateWithCommands(
+      [&](cs::Continuation &mut, cs::model::OwnedCreatureCommands &commands) {
+        if (!mut.native.wizards || srcSlot >= mut.world.creatures.size() ||
+            tgtSlot >= mut.world.creatures.size()) {
+          return;
+        }
+        auto &ws = *mut.native.wizards;
+        unsigned freeSlot = UINT32_MAX;
+        for (unsigned j = 0u; j < ws.effects.size(); ++j) {
+          if (!ws.effects[j].active) {
+            freeSlot = j;
+            break;
+          }
+        }
+        if (freeSlot == UINT32_MAX)
+          return;
+        mnm::reconstruction::casting::CastEffectDescriptor desc{};
+        desc[0] = unsigned(std::max(0, srcCell.x * 32 + 16));
+        desc[1] = unsigned(std::max(0, srcCell.y * 32 + 16));
+        desc[2] = unsigned(std::max(0, srcCell.z * 16 + 8));
+        desc[3] = unsigned(std::max(0, dstCell.x * 32 + 16));
+        desc[4] = unsigned(std::max(0, dstCell.y * 32 + 16));
+        desc[5] = unsigned(std::max(0, dstCell.z * 16 + 8));
+        desc[6] = srcSlot;
+        desc[7] = tgtSlot;
+        desc[8] = spellId;
+        desc[9] = 0u;
+        desc[10] = 1u;
+        createExtendedSpellEffect(mut, profile_, commands, {}, freeSlot, 30u,
+                                  desc);
+        spawned = true;
+      });
+  return spawned;
+}
+
 bool CampaignMissionSession::activateInventoryArtifact(unsigned actorSlot, unsigned invIndex) {
   std::optional<std::int32_t> activatedType;
   std::string armyName;
@@ -1577,11 +1616,15 @@ void CampaignMissionSession::updateMissionOutcome() {
     if (isPlayer && !actor.keyCharacter) {
       // Exact Chaos.exe 0x0046b133..0x0046b22e: local player wizard death without
       // an explicit script KeyCharacter=True entry starts a 120-tick (0x78)
-      // defeat countdown (decrementing immediately on the death tick to 119,
-      // then triggering DefeatDialog / 0x006deed0=1 on deathTick + 119).
+      // defeat countdown once localPlayer becomes -1 (corpse deactivated,
+      // !ai.active). 0x0046b191 tests old == 0 before decrementing, running
+      // after World::Update (so 120 ticks after startTick, defeat becomes visible
+      // on startTick + 121).
+      if (c.world.creatures[actor.slot].ai.active)
+        continue;
       if (!playerDefeatStartTick_)
         playerDefeatStartTick_ = c.native.tick;
-      if (c.native.tick >= *playerDefeatStartTick_ + 119u) {
+      if (c.native.tick >= *playerDefeatStartTick_ + 121u) {
         outcome_ = MissionOutcome::defeat;
         defeatReason_ = "You were killed.";
         return;
@@ -2498,6 +2541,21 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
           commands.reset(a);
         else
           commands.move(a, cand.destination);
+        // Exact Chaos.exe 0x0044166e..0x004416bb (owner_campaign_interaction.cpp:259):
+        // update roamHome (+0xbcf..+0xbd7) when the actor belongs to a wizardless
+        // army (0x0051e790) or has flag704 (+0x704) != 0.
+        const bool hasOwnerWizard =
+            a.ai.owner >= 0 && a.ai.owner < 8 &&
+            std::any_of(mut.world.creatures.begin(), mut.world.creatures.end(),
+                        [&](const auto &cr) {
+                          return isLiving(cr) && cr.ai.owner == a.ai.owner &&
+                                 cs::model::isWizardKind(cr.ai.kind) &&
+                                 cr.block7c == 0u;
+                        });
+        if ((!hasOwnerWizard || a.ai.flag704 != 0u) &&
+            cand.actorSlot < mut.execution.size()) {
+          mut.execution[cand.actorSlot].roamHome = cand.destination;
+        }
         // Exact Chaos.exe 0x00441748 (owner_campaign_interaction.cpp:274):
         // if actor is currently in action 2 (moving), add 0x1200 / motionSpeed.
         if (a.ai.action == 2u) {
@@ -2694,9 +2752,9 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
       // skip re-issuing move whenever queued destination already matches or actor
       // is movement-locked (transformed, block723, or autonomous retreat behavior 11).
       if (periodic && a.block7c == 0u && a.block723 == 0u && a.ai.behavior != 11u) {
-        if (a.ai.behavior == 1u &&
-            cs::model::creatureDistance(a.ai.position, cand.destination, dims) < 6) {
-          cand.destination = a.ai.position;
+        if (a.ai.behavior == 1u) {
+          if (cs::model::creatureDistance(a.ai.position, cand.destination, dims) < 6)
+            cand.destination = a.ai.position;
           commands.move(a, cand.destination);
         } else if (!(a.destination == cand.destination)) {
           commands.move(a, cand.destination);

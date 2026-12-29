@@ -810,8 +810,13 @@ void Combat::handleLethalCreatureCleanup(m::AutonomousCreature &a, int source,
       if (victimRt.remainingLives > 1u) {
         // Exact 0x004f3930: count Places of Power currently held by OTHER active owners.
         unsigned otherHeldPoPs = 0u;
-        if (p->mps && !p->mps->powerPoints.empty()) {
-          for (const auto &pt : p->mps->powerPoints) {
+        const std::vector<m::Cell> *livePowerPoints = nullptr;
+        if (c.native.wizards && !c.native.wizards->strategic.powerPoints.empty())
+          livePowerPoints = &c.native.wizards->strategic.powerPoints;
+        else if (p->mps && !p->mps->powerPoints.empty())
+          livePowerPoints = &p->mps->powerPoints;
+        if (livePowerPoints) {
+          for (const auto &pt : *livePowerPoints) {
             bool heldByOther = false;
             for (const auto &cr : c.world.creatures) {
               if (cr.ai.active && cr.ai.health > 0u &&

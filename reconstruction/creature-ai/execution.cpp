@@ -41,40 +41,56 @@ void scheduleCreatures(AutonomousWorld &w, CreatureScheduler &p,
   bool wrapped = false, yielded = false;
   if (s.phaseSlotIndex && !w.creatures.empty()) {
     // Exact Chaos.exe 0x0052a780 (CreatureManager::Update): route scheduling
-    // advances its cursor in PE32 CreatureManager pool-slot order so .sav slot
-    // compaction (wizards placed before non-wizards) never reorders who gets
-    // route budget on a given tick.
+    // advances its cursor in PE32 CreatureManager pool-slot order up to the
+    // active high-water mark ([edi+0x228], maintained by 0x0052bc35..0x0052bc9f
+    // as highest active PE32 slot + 1). Wrapping after the highest active slot
+    // avoids stepping into trailing dormant pool slots and wasting the next
+    // tick's entire route budget on wrap.
     std::vector<std::pair<unsigned, unsigned>> order;
     order.reserve(w.creatures.size());
-    for (unsigned i = 0; i < w.creatures.size(); ++i)
-      order.emplace_back(s.phaseSlotIndex(i), i);
-    std::sort(order.begin(), order.end());
-    std::size_t ordIdx = 0;
-    for (std::size_t k = 0; k < order.size(); ++k) {
-      if (order[k].second == unsigned(p.cursor)) {
-        ordIdx = k;
-        break;
-      }
+    for (unsigned i = 0; i < w.creatures.size(); ++i) {
+      if (w.creatures[i].ai.active)
+        order.emplace_back(s.phaseSlotIndex(i), i);
     }
-    while (!wrapped && p.budget > 0) {
-      const unsigned slot = order[ordIdx].second;
-      p.cursor = int(slot);
-      auto &a = w.creatures.at(slot);
-      if (a.ai.active && a.ai.health) {
-        yielded = s.route(slot, p);
-        if (!yielded && p.continuation)
-          p.continuation = false;
-        if (p.continuation)
+    std::sort(order.begin(), order.end());
+    if (!order.empty()) {
+      const unsigned curSlot = unsigned(std::max(0, p.cursor));
+      const unsigned curPhase =
+          curSlot < w.creatures.size() ? s.phaseSlotIndex(curSlot) : 0u;
+      std::size_t ordIdx = order.size();
+      for (std::size_t k = 0; k < order.size(); ++k) {
+        if (order[k].second == curSlot || order[k].first >= curPhase) {
+          ordIdx = k;
           break;
+        }
       }
-      ++ordIdx;
       if (ordIdx >= order.size()) {
-        ordIdx = 0;
+        // Cursor was on a trailing high-water slot that deactivated: Chaos.exe
+        // skips the inactive slot, increments past activeLimit, wraps to 0, and
+        // sets wrapped=1 for this tick (0x0052a7fa..0x0052a81e).
+        p.cursor = int(order[0].second);
         wrapped = true;
       }
-      p.cursor = int(order[ordIdx].second);
-      if (yielded)
-        break;
+      while (!wrapped && p.budget > 0) {
+        const unsigned slot = order[ordIdx].second;
+        p.cursor = int(slot);
+        auto &a = w.creatures.at(slot);
+        if (a.ai.active && a.ai.health) {
+          yielded = s.route(slot, p);
+          if (!yielded && p.continuation)
+            p.continuation = false;
+          if (p.continuation)
+            break;
+        }
+        ++ordIdx;
+        if (ordIdx >= order.size()) {
+          ordIdx = 0;
+          wrapped = true;
+        }
+        p.cursor = int(order[ordIdx].second);
+        if (yielded)
+          break;
+      }
     }
   } else {
     while (!wrapped && p.budget > 0) {

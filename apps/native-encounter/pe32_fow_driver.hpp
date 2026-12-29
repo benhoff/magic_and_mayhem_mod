@@ -338,7 +338,7 @@ public:
           if (nowAlive)
             prevProbePos_[s] = cr.ai.position;
         }
-        if (!grid.forceRefreshPending()) {
+        if (!grid.forceRefreshPending() && grid.fowSubTick() != 0) {
           for (std::size_t hs : preFowHermesSpawns)
             skipProbeThisTick[hs] = true;
         }
