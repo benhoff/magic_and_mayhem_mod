@@ -8885,6 +8885,15 @@ def evaluate_real_mission_parity(
     compare_effect_positions: bool = False,
     compare_anim_sequences: bool = False,
     compare_sounds_2d: bool = False,
+    compare_terrain_hash: bool = False,
+    compare_wizard_state: bool = False,
+    compare_diplomacy_danger: bool = False,
+    compare_magic_mist: bool = False,
+    compare_pop_timers: bool = False,
+    compare_effect_pool: bool = False,
+    compare_door_trap_portal: bool = False,
+    compare_order_route: bool = False,
+    compare_owner_brain: bool = False,
 ) -> dict:
     """Classify a perturbed real-mission run: EXACT vs AI_DRIFT_ONLY vs real FAIL.
 
@@ -8907,6 +8916,15 @@ def evaluate_real_mission_parity(
         or compare_effect_positions
         or compare_anim_sequences
         or compare_sounds_2d
+        or compare_terrain_hash
+        or compare_wizard_state
+        or compare_diplomacy_danger
+        or compare_magic_mist
+        or compare_pop_timers
+        or compare_effect_pool
+        or compare_door_trap_portal
+        or compare_order_route
+        or compare_owner_brain
     )
     locked_end = (int(first_div_t) - 1) if first_div_t is not None else end_tick
     if any_extra and sav_load_exact and locked_end >= (base_tick + 1):
@@ -8929,12 +8947,31 @@ def evaluate_real_mission_parity(
             compare_world_deltas=False,
             compare_inventory=False,
             compare_evt=False,
+            compare_terrain_hash=compare_terrain_hash,
+            compare_wizard_state=compare_wizard_state,
+            compare_diplomacy_danger=compare_diplomacy_danger,
+            compare_magic_mist=compare_magic_mist,
+            compare_pop_timers=compare_pop_timers,
+            compare_effect_pool=compare_effect_pool,
+            compare_door_trap_portal=compare_door_trap_portal,
+            compare_order_route=compare_order_route,
+            compare_owner_brain=compare_owner_brain,
         )
         for cand in (
             ex_diff.get("firstSoundDivergence"),
             ex_diff.get("firstEffectPosDivergence"),
             ex_diff.get("firstAnimDivergence"),
             ex_diff.get("firstSound2dDivergence"),
+            ex_diff.get("firstTerrainHashDivergence"),
+            ex_diff.get("firstWizardStateDivergence"),
+            ex_diff.get("firstDiplomacyDivergence"),
+            ex_diff.get("firstDangerDivergence"),
+            ex_diff.get("firstMagicMistDivergence"),
+            ex_diff.get("firstPopTimersDivergence"),
+            ex_diff.get("firstEffectPoolDivergence"),
+            ex_diff.get("firstDoorTrapPortalDivergence"),
+            ex_diff.get("firstOrderRouteDivergence"),
+            ex_diff.get("firstOwnerBrainDivergence"),
         ):
             if cand is not None and (
                 extra_first_div is None or int(cand["tick"]) < int(extra_first_div["tick"])
@@ -9168,6 +9205,15 @@ def evaluate_ai_duel_parity(
     compare_sounds_2d: bool = False,
     compare_brain_prng: bool = False,
     compare_fow: bool = False,
+    compare_terrain_hash: bool = False,
+    compare_wizard_state: bool = False,
+    compare_diplomacy_danger: bool = False,
+    compare_magic_mist: bool = False,
+    compare_pop_timers: bool = False,
+    compare_effect_pool: bool = False,
+    compare_door_trap_portal: bool = False,
+    compare_order_route: bool = False,
+    compare_owner_brain: bool = False,
 ) -> dict:
     """Evaluate strict opening exact-match + full-horizon AI duel parity invariants."""
     failures: list[str] = []
@@ -9215,6 +9261,15 @@ def evaluate_ai_duel_parity(
             compare_sounds_2d=compare_sounds_2d,
             compare_brain_prng=compare_brain_prng,
             compare_fow=compare_fow,
+            compare_terrain_hash=compare_terrain_hash,
+            compare_wizard_state=compare_wizard_state,
+            compare_diplomacy_danger=compare_diplomacy_danger,
+            compare_magic_mist=compare_magic_mist,
+            compare_pop_timers=compare_pop_timers,
+            compare_effect_pool=compare_effect_pool,
+            compare_door_trap_portal=compare_door_trap_portal,
+            compare_order_route=compare_order_route,
+            compare_owner_brain=compare_owner_brain,
         )
         opening_exact = bool(opening_diff.get("exactMatch")) and opening_diff.get("ticksCompared", 0) >= opening_ticks
         opening_first_div = opening_diff.get("firstDivergence")
@@ -9369,6 +9424,16 @@ def run_paired_case(
     compare_evt: bool = False,
     compare_brain_prng: bool = False,
     compare_fow: bool = False,
+    compare_terrain_hash: bool = False,
+    compare_wizard_state: bool = False,
+    compare_diplomacy_danger: bool = False,
+    compare_magic_mist: bool = False,
+    compare_pop_timers: bool = False,
+    compare_effect_pool: bool = False,
+    compare_door_trap_portal: bool = False,
+    compare_order_route: bool = False,
+    compare_owner_brain: bool = False,
+    pe32_ownerbrain_lockstep: bool = False,
     sav_direction: str = "wine-to-native",
     export_bin: Path | None = None,
     timeout_s: int = 120,
@@ -9481,6 +9546,7 @@ def run_paired_case(
                 command_script=post_cmd_text,
                 sav_path=exported_sav,
                 sav_base_tick=actual_save_tick,
+                pe32_ownerbrain_lockstep=pe32_ownerbrain_lockstep,
             )
             rt_mod = v4.load_tool_module("verify_pe32_sav_roundtrip", "tools/verify-pe32-sav-roundtrip.py")
             n2w_load_check = rt_mod.verify_wine_loaded_native_export(
@@ -9556,6 +9622,7 @@ def run_paired_case(
                 command_script=native_cmd_text,
                 sav_path=eff_sav_path,
                 sav_base_tick=eff_base_tick,
+                pe32_ownerbrain_lockstep=pe32_ownerbrain_lockstep,
             )
         elif case.sav_save_tick is not None:
             if out_dir is not None:
@@ -9608,6 +9675,7 @@ def run_paired_case(
                 script_override=arena.script,
                 player_wzd=eff_player_wzd,
                 command_script=cmd_text,
+                pe32_ownerbrain_lockstep=pe32_ownerbrain_lockstep,
             )
             n_trace = v4.run_native_micro_diff(
                 clean_dir=clean_dir,
@@ -9624,6 +9692,7 @@ def run_paired_case(
                 sav_path=sav_file,
                 sav_base_tick=actual_save_tick,
                 sav_continuous_commands=True,
+                pe32_ownerbrain_lockstep=pe32_ownerbrain_lockstep,
             )
         else:
             n_trace = v4.run_native_micro_diff(
@@ -9638,6 +9707,7 @@ def run_paired_case(
                 script_override=arena.script,
                 player_wzd=eff_player_wzd,
                 command_script=cmd_text,
+                pe32_ownerbrain_lockstep=pe32_ownerbrain_lockstep,
             )
             w_trace = v4.run_wine_pe32_headless(
                 name=f"fuzz_{case.name}",
@@ -9688,6 +9758,15 @@ def run_paired_case(
         compare_evt=compare_evt or is_real_mission,
         compare_brain_prng=compare_brain_prng,
         compare_fow=compare_fow,
+        compare_terrain_hash=compare_terrain_hash if not is_real_mission else False,
+        compare_wizard_state=compare_wizard_state if not is_real_mission else False,
+        compare_diplomacy_danger=compare_diplomacy_danger if not is_real_mission else False,
+        compare_magic_mist=compare_magic_mist if not is_real_mission else False,
+        compare_pop_timers=compare_pop_timers if not is_real_mission else False,
+        compare_effect_pool=compare_effect_pool if not is_real_mission else False,
+        compare_door_trap_portal=compare_door_trap_portal if not is_real_mission else False,
+        compare_order_route=compare_order_route if not is_real_mission else False,
+        compare_owner_brain=compare_owner_brain if not is_real_mission else False,
     )
     if n_pre_trace is not None and actual_save_tick is not None and not (arena is not None and arena.ai_duel):
         # Stop pre-cutover diff at actual_save_tick - 1 because Chaos.exe's ORACLE_CMD_SAVE
@@ -9713,6 +9792,15 @@ def run_paired_case(
             compare_evt=compare_evt,
             compare_brain_prng=compare_brain_prng,
             compare_fow=compare_fow,
+            compare_terrain_hash=compare_terrain_hash,
+            compare_wizard_state=compare_wizard_state,
+            compare_diplomacy_danger=compare_diplomacy_danger,
+            compare_magic_mist=compare_magic_mist,
+            compare_pop_timers=compare_pop_timers,
+            compare_effect_pool=compare_effect_pool,
+            compare_door_trap_portal=compare_door_trap_portal,
+            compare_order_route=compare_order_route,
+            compare_owner_brain=compare_owner_brain,
         )
         diff = _merge_pre_cutover_diff(pre_diff, diff)
     diff["case"] = case.name
@@ -9768,6 +9856,15 @@ def run_paired_case(
             compare_effect_positions=compare_effect_positions,
             compare_anim_sequences=compare_anim_sequences,
             compare_sounds_2d=compare_sounds_2d,
+            compare_terrain_hash=compare_terrain_hash,
+            compare_wizard_state=compare_wizard_state,
+            compare_diplomacy_danger=compare_diplomacy_danger,
+            compare_magic_mist=compare_magic_mist,
+            compare_pop_timers=compare_pop_timers,
+            compare_effect_pool=compare_effect_pool,
+            compare_door_trap_portal=compare_door_trap_portal,
+            compare_order_route=compare_order_route,
+            compare_owner_brain=compare_owner_brain,
         )
     elif arena is not None and arena.ai_duel:
         diff["mode"] = "ai_duel"
@@ -9787,6 +9884,15 @@ def run_paired_case(
             compare_sounds_2d=compare_sounds_2d,
             compare_brain_prng=compare_brain_prng,
             compare_fow=compare_fow,
+            compare_terrain_hash=compare_terrain_hash,
+            compare_wizard_state=compare_wizard_state,
+            compare_diplomacy_danger=compare_diplomacy_danger,
+            compare_magic_mist=compare_magic_mist,
+            compare_pop_timers=compare_pop_timers,
+            compare_effect_pool=compare_effect_pool,
+            compare_door_trap_portal=compare_door_trap_portal,
+            compare_order_route=compare_order_route,
+            compare_owner_brain=compare_owner_brain,
         )
         if n_pre_trace is not None and actual_save_tick is not None:
             pre_ai = evaluate_ai_duel_parity(
@@ -9814,6 +9920,15 @@ def run_paired_case(
                 compare_sounds_2d=compare_sounds_2d,
                 compare_brain_prng=compare_brain_prng,
                 compare_fow=compare_fow,
+                compare_terrain_hash=compare_terrain_hash,
+                compare_wizard_state=compare_wizard_state,
+                compare_diplomacy_danger=compare_diplomacy_danger,
+                compare_magic_mist=compare_magic_mist,
+                compare_pop_timers=compare_pop_timers,
+                compare_effect_pool=compare_effect_pool,
+                compare_door_trap_portal=compare_door_trap_portal,
+                compare_order_route=compare_order_route,
+                compare_owner_brain=compare_owner_brain,
             )
             diff["aiDuelPreCutoverParity"] = pre_ai
             if not pre_ai["passed"]:
@@ -9938,6 +10053,20 @@ def main() -> int:
         sp.add_argument("--no-compare-brain-prng", dest="compare_brain_prng", action="store_false")
         sp.add_argument("--compare-fow", action="store_true", default=False)
         sp.add_argument("--no-compare-fow", dest="compare_fow", action="store_false")
+        sp.add_argument("--compare-terrain-hash", action="store_true", default=False)
+        sp.add_argument("--compare-wizard-state", action="store_true", default=False)
+        sp.add_argument("--compare-diplomacy-danger", action="store_true", default=False)
+        sp.add_argument("--compare-oracle-channels", action="store_true", default=False, help="Enable v4 oracle channels 32..36 (terrain_hash, wizard_state, diplomacy_danger)")
+        sp.add_argument("--compare-magic-mist", action="store_true", default=False)
+        sp.add_argument("--compare-pop-timers", action="store_true", default=False)
+        sp.add_argument("--compare-effect-pool", action="store_true", default=False)
+        sp.add_argument("--compare-door-trap-portal", action="store_true", default=False)
+        sp.add_argument("--compare-order-route", action="store_true", default=False)
+        sp.add_argument("--compare-owner-brain", action="store_true", default=False)
+        sp.add_argument("--compare-sim-channels", action="store_true", default=False, help="Enable all 6 v4 simulation oracle channels (records 37..42)")
+        sp.add_argument("--pe32-ownerbrain-lockstep", action="store_true", default=False, help="Enable native Pe32DualOwnerBrain lockstep")
+        sp.add_argument("--shard-index", type=int, default=0, help="0-based shard index for parallel sweeps")
+        sp.add_argument("--shard-count", type=int, default=1, help="Total shard count for parallel sweeps")
         sp.add_argument(
             "--compare-all-channels",
             action="store_true",
@@ -9964,6 +10093,17 @@ def main() -> int:
         args.compare_effect_positions = True
         args.compare_anim_sequences = True
         args.compare_world_deltas = True
+    if args.compare_oracle_channels:
+        args.compare_terrain_hash = True
+        args.compare_wizard_state = True
+        args.compare_diplomacy_danger = True
+    if args.compare_sim_channels:
+        args.compare_magic_mist = True
+        args.compare_pop_timers = True
+        args.compare_effect_pool = True
+        args.compare_door_trap_portal = True
+        args.compare_order_route = True
+        args.compare_owner_brain = True
     micro_mod = _load_micro_diff_module()
 
     cases: list[FuzzCase] = []
@@ -10298,6 +10438,10 @@ def main() -> int:
         ]
 
     args.out.mkdir(parents=True, exist_ok=True)
+    if args.shard_count > 1:
+        if args.shard_index < 0 or args.shard_index >= args.shard_count:
+            raise SystemExit(f"invalid --shard-index {args.shard_index} for --shard-count {args.shard_count}")
+        cases = [c for idx, c in enumerate(cases) if (idx % args.shard_count) == args.shard_index]
 
     compare_evt = bool(
         args.compare_evt or args.suite in ("evt-traps-diplomacy", "boss-progression-xp", "real-mission")
@@ -10336,6 +10480,7 @@ def main() -> int:
                 command_script=cmd_text,
                 sav_path=sav_path,
                 sav_base_tick=sav_base_tick,
+                pe32_ownerbrain_lockstep=args.pe32_ownerbrain_lockstep,
             )
             t2 = v4.run_native_micro_diff(
                 clean_dir=args.clean_dir,
@@ -10351,6 +10496,7 @@ def main() -> int:
                 command_script=cmd_text,
                 sav_path=sav_path,
                 sav_base_tick=sav_base_tick,
+                pe32_ownerbrain_lockstep=args.pe32_ownerbrain_lockstep,
             )
             sd = micro_mod.diff_micro_traces(
                 t1,
@@ -10370,6 +10516,15 @@ def main() -> int:
                 compare_world_deltas=args.compare_world_deltas,
                 compare_brain_prng=args.compare_brain_prng,
                 compare_fow=args.compare_fow,
+                compare_terrain_hash=args.compare_terrain_hash,
+                compare_wizard_state=args.compare_wizard_state,
+                compare_diplomacy_danger=args.compare_diplomacy_danger,
+                compare_magic_mist=args.compare_magic_mist,
+                compare_pop_timers=args.compare_pop_timers,
+                compare_effect_pool=args.compare_effect_pool,
+                compare_door_trap_portal=args.compare_door_trap_portal,
+                compare_order_route=args.compare_order_route,
+                compare_owner_brain=args.compare_owner_brain,
                 compare_inventory=(
                     args.compare_inventory
                     if args.compare_inventory is not None
@@ -10417,6 +10572,16 @@ def main() -> int:
             compare_world_deltas=args.compare_world_deltas,
             compare_brain_prng=args.compare_brain_prng,
             compare_fow=args.compare_fow,
+            compare_terrain_hash=args.compare_terrain_hash,
+            compare_wizard_state=args.compare_wizard_state,
+            compare_diplomacy_danger=args.compare_diplomacy_danger,
+            compare_magic_mist=args.compare_magic_mist,
+            compare_pop_timers=args.compare_pop_timers,
+            compare_effect_pool=args.compare_effect_pool,
+            compare_door_trap_portal=args.compare_door_trap_portal,
+            compare_order_route=args.compare_order_route,
+            compare_owner_brain=args.compare_owner_brain,
+            pe32_ownerbrain_lockstep=args.pe32_ownerbrain_lockstep,
             compare_inventory=eff_compare_inventory,
             compare_evt=compare_evt,
             sav_direction=args.sav_direction,

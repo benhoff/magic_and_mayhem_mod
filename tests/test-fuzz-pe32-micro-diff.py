@@ -752,6 +752,22 @@ def main() -> int:
     )
     assert not rm_snd_bad["passed"] and rm_snd_bad["status"] == "EXTRA_CHANNEL_FAIL"
 
+    # Verify evaluate_real_mission_parity catches v4 sim-channel (magicMist) divergence on bit-locked prefix.
+    w_mm = copy.deepcopy(w_duel)
+    n_mm = copy.deepcopy(n_duel_ok)
+    w_mm["magicMistHashes"] = [{"tick": 2, "activeFlag": True, "cellCount": 4, "activeCols": 4, "geomHash": "0x11111111"}]
+    n_mm["magicMistHashes"] = [{"tick": 2, "activeFlag": True, "cellCount": 4, "activeCols": 4, "geomHash": "0x22222222"}]
+    rm_mm_bad = mod.evaluate_real_mission_parity(
+        w_mm,
+        n_mm,
+        micro_mod=verify_mod,
+        core_diff={"exactMatch": True, "ticksCompared": 3, "winePrngDrawsTotal": 0, "nativePrngDrawsTotal": 0},
+        base_tick=1,
+        end_tick=3,
+        compare_magic_mist=True,
+    )
+    assert not rm_mm_bad["passed"] and rm_mm_bad["status"] == "EXTRA_CHANNEL_FAIL"
+
     print("test-fuzz-pe32-micro-diff: all checks passed")
     return 0
 
