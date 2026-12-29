@@ -1564,7 +1564,11 @@ int runMicroDiff(const fs::path &install,
           wizSlotOut = int(it->second);
         else
           wizSlotOut = int(actorSlot);
-        if (actorSlot < snapC.execution.size() &&
+        // Native reuses execution.rangedDeadline for the Scythian Bow turret scan/draw
+        // timer on non-ranged actors (wizards), whereas Chaos.exe keeps that timer on the
+        // hovering ET 51/52 effect object and leaves Creature[wizard]+0x160 at 0.
+        if (snapC.world.creatures[actorSlot].ai.ranged != 0 &&
+            actorSlot < snapC.execution.size() &&
             snapC.execution[actorSlot].rangedDeadline > snapC.native.tick) {
           rangedCdRem = snapC.execution[actorSlot].rangedDeadline - snapC.native.tick;
         }
@@ -5639,7 +5643,10 @@ int runQuickBattleDump(const fs::path &install,
         unsigned actionCd = 0u;
         unsigned painCd = 0u;
         if (actorActive) {
-          if (actorSlot < ct.execution.size() &&
+          // Native reuses execution.rangedDeadline for the Scythian Bow turret scan/draw
+          // timer on non-ranged actors (wizards), whereas Chaos.exe keeps that timer on the
+          // hovering ET 51/52 effect object and leaves Creature[wizard]+0x160 at 0.
+          if (wa.ai.ranged != 0 && actorSlot < ct.execution.size() &&
               ct.execution[actorSlot].rangedDeadline > ct.native.tick) {
             rangedCdRem = ct.execution[actorSlot].rangedDeadline - ct.native.tick;
           }

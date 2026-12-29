@@ -360,7 +360,7 @@ void Combat::spawnArtifactPickupEffect(ArtifactPickupKind kind, unsigned objectT
     unsigned efSlot = UINT32_MAX;
     for (unsigned j = minSlot; j < ws.effects.size(); ++j) {
       if (!ws.effects[j].active && !isPe32EffectSlotBusy(c, j) &&
-          ws.effects[j].placement.parameters[63] != c.native.tick + 1u) {
+          ws.effects[j].placement.parameters[62] != c.native.tick + 1u) {
         efSlot = j;
         break;
       }
@@ -368,7 +368,7 @@ void Combat::spawnArtifactPickupEffect(ArtifactPickupKind kind, unsigned objectT
     if (efSlot == UINT32_MAX && minSlot > 0u) {
       for (unsigned j = 0u; j < minSlot && j < ws.effects.size(); ++j) {
         if (!ws.effects[j].active && !isPe32EffectSlotBusy(c, j) &&
-            ws.effects[j].placement.parameters[63] != c.native.tick + 1u) {
+            ws.effects[j].placement.parameters[62] != c.native.tick + 1u) {
           efSlot = j;
           break;
         }

@@ -1848,7 +1848,7 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
       increment(s.expirations);
       ce.active = false;
       ce.extended.reset();
-      ce.placement.parameters[63] = c.native.tick + 1u;
+      ce.placement.parameters[62] = c.native.tick + 1u;
     }
   }
 }

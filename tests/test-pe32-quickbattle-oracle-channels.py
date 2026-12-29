@@ -136,11 +136,31 @@ def test_zero_items_and_mutations(qb) -> None:
         "danger": 5,
     }
 
-    # 1. terrainHash static drift on magicItems==0 must fail
+    # 1. terrainHash static drift on magicItems==0 must fail (hash corruption, cell drift, spell mutation),
+    # while a legitimate door-open (small kind-only kindSum delta with invariant cell/flag counts) passes.
     bad = copy.deepcopy(native)
     bad["terrainHashes"][3]["terrainHash"] = "0x11111111"
     r = qb.evaluate_qb_oracle_channels(sc, wine, bad, require_records=True)
     assert any("nativeStaticDrift" in d for d in r["diffs"]), r
+
+    bad_cells = copy.deepcopy(native)
+    bad_cells["terrainHashes"][3]["terrainHash"] = "0x22222222"
+    bad_cells["terrainHashes"][3]["nonEmptyCells"] += 1
+    bad_cells["terrainHashes"][3]["kindSum"] += 24
+    r_cells = qb.evaluate_qb_oracle_channels(sc, wine, bad_cells, require_records=True)
+    assert any("nativeStaticDrift" in d for d in r_cells["diffs"]), r_cells
+
+    bad_mut = copy.deepcopy(native)
+    bad_mut["terrainHashes"][3]["mutatedThisTick"] = 16
+    r_mut = qb.evaluate_qb_oracle_channels(sc, wine, bad_mut, require_records=True)
+    assert any("nativeStaticDrift" in d for d in r_mut["diffs"]), r_mut
+
+    door_open = copy.deepcopy(native)
+    door_open["terrainHashes"][3]["terrainHash"] = "0x5af750eb"
+    door_open["terrainHashes"][3]["kindSum"] += 24
+    door_open["terrainHashes"][3]["mutatedThisTick"] = 1
+    r_door = qb.evaluate_qb_oracle_channels(sc, wine, door_open, require_records=True)
+    assert r_door["diffs"] == [], r_door
 
     # 2. wizardState talisman mismatch must fail
     bad = copy.deepcopy(native)
