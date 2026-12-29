@@ -222,6 +222,7 @@ struct Pe32DualOwnerBrain {
     int commandLastTick = -1;
     std::optional<cs::model::Cell> targetCell;
     std::optional<unsigned> targetActor;
+    std::vector<unsigned> kind6Enemies;
     int savedRisk = 0;
   };
 

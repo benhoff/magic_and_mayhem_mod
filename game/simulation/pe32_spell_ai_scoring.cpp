@@ -284,6 +284,12 @@ Pe32AiSpellEvalResult pe32AiFinalizeSpellEval(
         res.finalScore = 1.0;
         return res;
     }
+    // Exact Chaos.exe 0x0040ec88..0x0040ec9d (AiScoreSpellCast):
+    // if wait > 200, return -1.0f immediately BEFORE calling 0x0040ed48 jitter.
+    if (cast.castRange > 200) {
+        res.finalScore = -1.0;
+        return res;
+    }
     Pe32AiSpellCastInput sc;
     sc.manaFp8 = cast.manaFp8;
     sc.castRange = cast.castRange;

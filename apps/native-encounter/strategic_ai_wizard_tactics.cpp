@@ -1009,6 +1009,10 @@ WizardTacticalContext::scoreCreatureProfile(
 double WizardTacticalContext::applySpellCastCostAndPrior(
     double initialScore, double initialWeight, unsigned spellId,
     unsigned castRange) const {
+  // Exact Chaos.exe 0x0040ec88..0x0040ec9d: wait > 200 returns -1.0f
+  // immediately before applying cost terms or drawing jitter (0x0040ed48).
+  if (castRange > 200u)
+    return -1.0;
   game::Pe32AiSpellCastInput cin;
   cin.initialScore = initialScore;
   cin.initialTotalWeight = initialWeight;

@@ -1,4 +1,5 @@
 #include "campaign_mission_internal.hpp"
+#include "combat_internal.hpp"
 #include "pe32_dual_owner_brain.hpp"
 #include "spell_catalog.hpp"
 #include "../../game/simulation/pe32_terrain_placement_intel.hpp"
@@ -2494,7 +2495,74 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
           arrived = true;
         }
       }
-      if (arrived) {
+      // Exact Chaos.exe 0x00441a8d..0x00441ce8 (Kind 5 Execute):
+      // GiveArtefact COMMAND events bypass the arrival gate on execution,
+      // locate CommandArtefact in the giver's inventory, spawn Effect 39
+      // (objectTeleport) delivering it to DestinationCharacter, remove it
+      // from the giver's inventory, and immediately complete the event.
+      const bool giveArtefact =
+          cand.eventIndex < runner_.script().events.size() &&
+          runner_.script().events[cand.eventIndex].command.giveArtefact.value_or(false);
+      if (arrived || giveArtefact) {
+        if (giveArtefact && cand.eventIndex < runner_.script().events.size()) {
+          const auto &ev = runner_.script().events[cand.eventIndex];
+          const int requestedArt = ev.command.commandArtefact.value_or(-1);
+          const bool destIsChar =
+              ev.command.destinationType &&
+              asciiLower(trim(*ev.command.destinationType)) == "character" &&
+              ev.command.destinationCharacter &&
+              !ev.command.destinationCharacter->empty();
+          if (requestedArt >= 0 && destIsChar) {
+            if (const auto *rec = findActor(*ev.command.destinationCharacter);
+                rec && !rec->exited && rec->slot < mut.world.creatures.size() &&
+                isLiving(mut.world.creatures[rec->slot])) {
+              for (auto &invSlot : a.inventory) {
+                if (invSlot.available &&
+                    int(invSlot.kind) == requestedArt) {
+                  const unsigned artType = invSlot.kind;
+                  const unsigned artMag = invSlot.magnitude;
+                  const unsigned artSpell = 0u;
+                  const unsigned artCharges = std::max(1u, invSlot.count);
+                  invSlot = {};
+                  if (a.inventoryCount > 0u)
+                    --a.inventoryCount;
+                  if (auto *giver = findActorMutable(
+                          ev.command.commandCharacter.value_or(""))) {
+                    auto ait = std::find(giver->artefacts.begin(),
+                                         giver->artefacts.end(), requestedArt);
+                    if (ait != giver->artefacts.end())
+                      giver->artefacts.erase(ait);
+                  }
+                  const int recOwner = mut.world.creatures[rec->slot].ai.owner;
+                  std::vector<ActiveArtifactPickup> pickups;
+                  std::uint64_t nextPickupId = 1u;
+                  (void)combat_detail::loadPickupsFromBackend(mut, pickups, nextPickupId);
+                  ActiveArtifactPickup pk;
+                  pk.id = nextPickupId++;
+                  pk.kind = ArtifactPickupKind::objectTeleport;
+                  pk.phase = ArtifactPickupPhase::risingOnCarrier;
+                  pk.objectType = artType;
+                  pk.magnitude = artMag;
+                  pk.spellGrant = artSpell;
+                  pk.charges = artCharges;
+                  pk.carrierSlot = a.ai.slot;
+                  pk.wizardSlot = rec->slot;
+                  pk.owner = std::clamp(recOwner, 0, 7);
+                  if (pickups.size() >= 64u)
+                    pickups.erase(pickups.begin());
+                  pickups.push_back(pk);
+                  combat_detail::savePickupsToBackend(mut, pickups, nextPickupId);
+                  if (auto aux = combat_detail::getOrCreateAux(&mut)) {
+                    std::lock_guard<std::mutex> lock(combat_detail::auxRegistryMutex());
+                    aux->activePickups = pickups;
+                    aux->nextPickupId = nextPickupId;
+                  }
+                  break;
+                }
+              }
+            }
+          }
+        }
         // Exact Chaos.exe 0x004416b0 + 0x00441ce3 -> 0x00564d60:
         // Kind 5 install zeroes Event.remainingDelay (+0x18) so on arrival
         // CompleteEvent immediately transitions state 1->2 without PostPause.

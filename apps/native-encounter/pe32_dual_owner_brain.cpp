@@ -565,8 +565,9 @@ m::CampaignCandidateServices buildCandidateServices(
       result.regions.assign(path.begin(), std::find(path.begin(), path.end(), -1));
       if (result.regions.empty())
         result.regions.push_back(to);
-      if (retreating)
-        std::reverse(result.regions.begin(), result.regions.end());
+      // Exact Chaos.exe 0x0053a380 -> 0x00432450: regional path vector always
+      // runs from goal ([0]) back to start ([N-1]) regardless of retreating.
+      std::reverse(result.regions.begin(), result.regions.end());
     }
     return result;
   };
@@ -706,10 +707,11 @@ m::CampaignTaskPreparationServices buildPrepServices(
 
 void prepareKind5(Pe32DualOwnerBrain::Kind5ScanState &st,
                   const Pe32DualBrainCommandBridge *bridge, int brainId,
-                  const std::vector<unsigned> &members) {
+                  const std::vector<unsigned> &members,
+                  bool hasParent = false) {
   st = {};
-  if (brainId != 0 || !bridge || !bridge->canInteract || !bridge->nextCandidate ||
-      members.empty())
+  if (brainId != 0 || hasParent || !bridge || !bridge->canInteract ||
+      !bridge->nextCandidate || members.empty())
     return;
   bool anyInteract = false;
   for (unsigned id : members) {
@@ -766,9 +768,11 @@ std::optional<float> nextKind5(Pe32DualOwnerBrain::Kind5ScanState &st,
 void prepareKind6(Pe32DualOwnerBrain::Kind6ScanState &st,
                   const cs::Continuation &c,
                   cs::NativeCreatureGeometry &geometry, int brainId, int tick,
-                  unsigned owner, const std::vector<unsigned> &members) {
+                  unsigned owner, const std::vector<unsigned> &members,
+                  bool hasParent = false) {
   st = {};
-  if (brainId != 0 || members.empty() || ownerWeightForKind(c, 6u, owner) == 0)
+  if (brainId != 0 || hasParent || members.empty() ||
+      ownerWeightForKind(c, 6u, owner) == 0)
     return;
   const int cmd = livingCommanderForOwner(c, owner);
   if (cmd < 0)
@@ -803,8 +807,9 @@ void prepareKind6(Pe32DualOwnerBrain::Kind6ScanState &st,
              return reconstruction::test_movement(pa, pb, pp, category, original, h);
            }});
     };
-    m::buildOwnerMemoryGroups(memGroups, *c.native.ownerKnowledge, owner, tick,
-                              true, c.world.dimensions, c.world.relation, msvc);
+    m::buildOwnerMemoryGroups(memGroups, *c.native.ownerKnowledge, owner,
+                              int(c.native.tick), true, c.world.dimensions,
+                              c.world.relation, msvc);
     if (!memGroups.nodes.empty()) {
       const auto &records = c.native.ownerKnowledge->records[owner];
       for (unsigned rootNode : memGroups.nodes[0].children) {
@@ -908,24 +913,24 @@ std::optional<float> nextKind6(Pe32DualOwnerBrain::Kind6ScanState &st,
     out.danger = st.danger;
     out.startRisk = st.startRisk;
     out.maxRisk = st.maxRisk;
+    // Exact Chaos.exe 0x00432547: fadd ds:0x5c5a78 (600.0f), not 50.0f.
     out.duration = m::campaign_detail::truncate(
-        m::campaign_detail::exponential(random, 100) + st.travel + 50);
+        m::campaign_detail::exponential(random, 100) + st.travel + 600);
 
     const std::array<int, 67> prefix = cs::buildNativeCampaignFeaturePrefix(
         c, profile.native, st.owner, st.members, out.duration, out.enemies);
     std::vector<std::int32_t> feats(prefix.begin(), prefix.end());
     const int count = std::max(1, int(st.members.size()));
-    int goalDangerSum = 0;
-    for (unsigned id : st.members)
-      goalDangerSum += cand.risk(id, out.region);
     const int uncertainty = finishedIdx < st.groupUncertainty.size()
                                 ? st.groupUncertainty[finishedIdx]
                                 : 0;
-    // Exact Chaos.exe Kind 6 feature suffix (72 features = 67 group + 5 suffix,
-    // see owner_kind6_planning.cpp:53-55 / owner_task6_features.hpp:23):
-    // {uncertainty, travel, pathDanger, goalDanger, 0}.
+    // Exact Chaos.exe Kind 6 feature suffix (0x0043264d..0x00432707):
+    // {sqrt(uncertaintySq), travel, pathDanger / count, startRisk / count,
+    //  regionSkyBlocked(goal)}.
+    const int skyBlocked =
+        (cand.destinationBlocked && cand.destinationBlocked(out.region)) ? 1 : 0;
     feats.insert(feats.end(), {uncertainty, out.travel, out.danger / count,
-                               goalDangerSum / count, 0});
+                               out.startRisk / count, skyBlocked});
     const float score =
         scoreTaskWithBrainModel(c, profile, 6u, st.owner, feats, 0.0f);
     st.candidate = std::move(out);
@@ -1412,6 +1417,7 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
         task.commandLastTick = -1;
       } else if (kind == 6u && bank.kind6.winner) {
         task.targetCell = bank.kind6.winner->position;
+        task.kind6Enemies = bank.kind6.winner->enemies;
         if (!bank.kind6.winner->enemies.empty())
           task.targetActor = bank.kind6.winner->enemies.front();
         task.savedRisk = bank.kind6.winner->maxRisk;
@@ -1430,6 +1436,15 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
         task.targetCell = bank.kind12.winner.destination;
       } else if (kind == 13u) {
         task.effectTask = bank.kind13;
+        const m::CampaignTaskId eid = bank.kind13.winner.effect;
+        if (eid >= 0x10000u) {
+          const std::size_t wi = std::size_t(eid - 0x10000u);
+          if (wi < c.native.worldObjects.size())
+            task.targetCell = c.native.worldObjects[wi].position;
+        } else if (c.native.wizards &&
+                   eid < c.native.wizards->strategic.items.size()) {
+          task.targetCell = c.native.wizards->strategic.items[eid].position;
+        }
       } else if (kind == 14u) {
         task.guardTask = bank.kind14;
       } else if (kind == 15u) {
@@ -1456,6 +1471,33 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
       }
     };
 
+    auto enqueueTasklessRoot = [&](unsigned r) {
+      // Exact Chaos.exe 0x00416fe0: enqueue newly taskless living root into
+      // pending.general AND pending.wizard / pending.other (push_front).
+      if (r >= br.storage.sources.graph.size() ||
+          br.storage.sources.graph[r].parent ||
+          br.sourceTasks.find(r) != br.sourceTasks.end())
+        return;
+      const auto mem = m::ownerSourceMembers(br.storage.sources.graph, r, 3);
+      if (mem.empty())
+        return;
+      auto pushFrontUnique = [](auto &q, unsigned id) {
+        if (std::find(q.begin(), q.end(), id) == q.end())
+          q.insert(q.begin(), id);
+      };
+      pushFrontUnique(br.storage.pending.general, r);
+      bool hasWiz = false;
+      for (unsigned id : mem) {
+        const auto &a = c.world.creatures.at(id);
+        if (isWizardSpecies(a.ai.kind) && a.block7c == 0u)
+          hasWiz = true;
+      }
+      if (hasWiz)
+        pushFrontUnique(br.storage.pending.wizard, r);
+      else
+        pushFrontUnique(br.storage.pending.other, r);
+    };
+
     m::OwnerBrainDriverServices services;
     services.cleanup = [&]() {
       std::vector<unsigned> toRetire;
@@ -1475,26 +1517,7 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
       }
       for (unsigned root : toRetire) {
         retireTaskForRoot(root);
-        // Exact Chaos.exe 0x00416fe0: re-enqueue newly taskless living root into
-        // pending.general AND pending.wizard / pending.other (push_front).
-        const auto mem = m::ownerSourceMembers(br.storage.sources.graph, root, 3);
-        if (!mem.empty()) {
-          auto pushFrontUnique = [](auto &q, unsigned id) {
-            if (std::find(q.begin(), q.end(), id) == q.end())
-              q.insert(q.begin(), id);
-          };
-          pushFrontUnique(br.storage.pending.general, root);
-          bool hasWiz = false;
-          for (unsigned id : mem) {
-            const auto &a = c.world.creatures.at(id);
-            if (isWizardSpecies(a.ai.kind) && a.block7c == 0u)
-              hasWiz = true;
-          }
-          if (hasWiz)
-            pushFrontUnique(br.storage.pending.wizard, root);
-          else
-            pushFrontUnique(br.storage.pending.other, root);
-        }
+        enqueueTasklessRoot(root);
       }
       // Prune dead/empty sources when not currently referenced by active decision.
       (void)m::pruneOwnerSources(
@@ -1504,28 +1527,25 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
     };
     services.snapshot = [](bool) {};
     services.sources = [&]() {
-      std::vector<unsigned> roots;
-      for (unsigned nid : br.storage.manager.nodes) {
-        if (!br.storage.sources.graph[nid].parent)
-          roots.push_back(nid);
-      }
-      return roots;
+      // Exact Chaos.exe 0x00415da0..0x00415e95: pendingRoots copies ALL
+      // manager.nodes (including child nodes whose parent != nullptr).
+      return br.storage.manager.nodes;
     };
     services.hasTask = [&](unsigned root) {
       return br.sourceTasks.find(root) != br.sourceTasks.end();
     };
     services.plan = [&](unsigned root, bool specialized, int &budget) {
-      if (root >= br.storage.sources.graph.size() ||
-          br.storage.sources.graph[root].parent)
+      if (root >= br.storage.sources.graph.size())
         return;
+      const bool hasParent = br.storage.sources.graph[root].parent.has_value();
       const auto members = m::ownerSourceMembers(br.storage.sources.graph, root, 3);
       if (members.empty())
         return;
       const unsigned owner = unsigned(c.world.creatures.at(members.front()).ai.owner);
 
-      // Phase 1: pending.general (0x421f70). Brain 1 returns immediately (0x421fd5).
+      // Phase 1: pending.general (0x421f70). Brain 1 and child nodes return immediately.
       if (specialized) {
-        if (b != 0)
+        if (b != 0 || hasParent)
           return;
         // Exact 0x421f70: only Kind 5 (EVT) / Kind 12 (distressed wizard) / Kind 14 (guard).
         const int cmd = livingCommanderForOwner(c, owner);
@@ -1548,7 +1568,8 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
           rprep.outcomes = [&](m::CampaignTaskId) { return ownerOutcomes(c, owner); };
           rprep.members = [members](m::CampaignTaskId) { return members; };
           rprep.danger = [&](m::CampaignTaskId id) {
-            return dangerForActorRegion(c, id, c.world.creatures.at(id).region);
+            // Exact Chaos.exe 0x00439f8c..0x00439f90: push 1 -> RegionDanger(sub=1).
+            return rankRiskForActorRegion(c, id, c.world.creatures.at(id).region);
           };
           m::CampaignRetreatCandidateServices rcand;
           rcand.movement = [&](m::CampaignTaskId id) {
@@ -1641,7 +1662,50 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
           br.decisionInputs.speeds.push_back(
               cs::nativeOwnerPlannerActor(c, profile.native, id).speed);
         }
-        br.decisionInputs.splitFirst = false;
+        // Exact Chaos.exe 0x00423645..0x004238b5 (splitFirst):
+        // true for a root with >=2 members when no same-owner root is larger,
+        // the source has no active incomplete task, sum(RegionDanger(sub=1))<=0,
+        // owner root count < AI_div_g_limit (ds:0x5d865c = 10 from chaos.cfg),
+        // and pending wizard/other < AI_div_q_limit (ds:0x5d8660 = 5 from chaos.cfg).
+        bool canSplitFirst = !hasParent && members.size() >= 2u &&
+                             br.storage.pending.wizard.size() < 5u &&
+                             br.storage.pending.other.size() < 5u;
+        if (canSplitFirst) {
+          if (const auto tit = br.sourceTasks.find(root);
+              tit != br.sourceTasks.end() && !br.tasks.at(tit->second).complete) {
+            canSplitFirst = false;
+          }
+        }
+        if (canSplitFirst) {
+          int netDanger = 0;
+          for (unsigned id : members) {
+            const auto &a = c.world.creatures.at(id);
+            if (a.region >= 0)
+              netDanger += rankRiskForActorRegion(c, id, a.region);
+          }
+          if (netDanger > 0)
+            canSplitFirst = false;
+        }
+        if (canSplitFirst) {
+          unsigned ownerRootCount = 0u;
+          for (unsigned nid : br.storage.manager.nodes) {
+            if (nid >= br.storage.sources.graph.size() ||
+                br.storage.sources.graph[nid].parent)
+              continue;
+            const auto om = m::ownerSourceMembers(br.storage.sources.graph, nid, 3);
+            if (om.empty() ||
+                c.world.creatures.at(om.front()).ai.owner != int(owner))
+              continue;
+            ++ownerRootCount;
+            if (om.size() > members.size()) {
+              canSplitFirst = false;
+              break;
+            }
+          }
+          if (ownerRootCount >= 10u)
+            canSplitFirst = false;
+        }
+        br.decisionInputs.splitFirst = canSplitFirst;
         br.decisionInputs.weighted = false;
         // Exact Chaos.exe 0x004239ff..0x00423a5c (AIRandomness):
         // in Campaign (gameMode == 0), roll once against 0x006a29d8
@@ -1668,10 +1732,10 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
 
       m::OwnerSourceDecisionServices dsvc;
       dsvc.chooseOther = [&](m::RandomState &rng) {
-        // Exact Chaos.exe 0x00423b0c..0x00423b30: wizardless armies
-        // (Army[owner].wizardSlot == -1) exit OwnerSourceDecision after stage 0
-        // without entering stage-1 merge candidate selection (0x00423d84).
-        if (livingCommanderForOwner(c, owner) < 0) {
+        // Exact Chaos.exe 0x00423af2..0x00423b30: child nodes (parent != nullptr)
+        // and wizardless armies (Army[owner].wizardSlot == -1) exit
+        // OwnerSourceDecision after stage 0 without entering stage-1 merge (0x00423d84).
+        if (hasParent || livingCommanderForOwner(c, owner) < 0) {
           br.hasOther = false;
           br.decisionInputs.otherMembers.clear();
           br.decisionInputs.otherTask.reset();
@@ -1735,7 +1799,7 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
         // Exact Chaos.exe 0x0044a0c2 ([source+0x5] != 0): source already has an active task.
         const bool hasActiveTask = br.sourceTasks.find(root) != br.sourceTasks.end();
         const m::CampaignTaskSource src{
-            root, unsigned(b), false, hasActiveTask,
+            root, unsigned(b), hasParent, hasActiveTask,
             evalMembers.size() == 1u
                 ? std::optional<m::CampaignTaskId>(evalMembers.front())
                 : std::nullopt};
@@ -1853,7 +1917,8 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
         rprep.outcomes = [&](m::CampaignTaskId) { return ownerOutcomes(c, owner); };
         rprep.members = [evalMembers](m::CampaignTaskId) { return evalMembers; };
         rprep.danger = [&](m::CampaignTaskId id) {
-          return dangerForActorRegion(c, id, c.world.creatures.at(id).region);
+          // Exact Chaos.exe 0x00439f8c..0x00439f90: push 1 -> RegionDanger(sub=1).
+          return rankRiskForActorRegion(c, id, c.world.creatures.at(id).region);
         };
         m::CampaignRetreatCandidateServices rcand;
         rcand.movement = [&](m::CampaignTaskId id) {
@@ -2212,7 +2277,9 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
 
         m::OwnerTaskSelectionServices selSvc;
         selSvc.count = unsigned(kPe32OwnerTaskOrder.size());
-        selSvc.root = isRoot;
+        // Exact Chaos.exe 0x0042855b..0x00428560: child nodes (parent != nullptr)
+        // skip the initial --budget decrement in 0x004284e0.
+        selSvc.root = isRoot && !hasParent;
         selSvc.prepare = [&](unsigned idx) {
           const unsigned kind = kPe32OwnerTaskOrder[idx];
           auto &bank = br.evaluators;
@@ -2224,13 +2291,15 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
           }
           switch (kind) {
           case 0u:
-            m::prepareOwnerFallback(bank.kind0, false);
+            m::prepareOwnerFallback(bank.kind0, src.hasParent);
             break;
           case 5u:
-            prepareKind5(bank.kind5, commandBridge, b, evalMembers);
+            prepareKind5(bank.kind5, commandBridge, b, evalMembers,
+                         src.hasParent);
             break;
           case 6u:
-            prepareKind6(bank.kind6, c, geometry, b, br.driver.clock, owner, evalMembers);
+            prepareKind6(bank.kind6, c, geometry, b, br.driver.clock, owner,
+                         evalMembers, src.hasParent);
             break;
           case 8u:
             bank.kind8 = {};
@@ -2278,7 +2347,7 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
             bank.kind15 = {};
             bank.kind15Caster =
                 src.actor ? buildKind15Caster(*src.actor) : m::CampaignSummonCaster{};
-            if (b == 1 && !src.summonRestricted && src.actor) {
+            if (b == 1 && !src.hasParent && !src.summonRestricted && src.actor) {
               // Exact Chaos.exe 0x004420d0: also requires a free creature slot.
               bool hasFreeSlot = false;
               for (const auto &member : c.world.creatures) {
@@ -2445,6 +2514,8 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
         return changed;
       };
 
+      // Exact Chaos.exe 0x00423e16 / 0x00423e27: Stage 1/2 never falls through
+      // into Stage 3/4 (Split is only entered via splitFirst at 0x004239e0).
       const bool done = m::advanceOwnerSourceDecision(
           br.decision, br.selection, br.decisionInputs, budget, brainRng, dsvc,
           125u, false);
@@ -2546,9 +2617,58 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
             break;
           }
         }
-        installTaskOnRoot(root, owner, winKind, duration, unbiasedScore,
+        unsigned installRoot = root;
+        std::optional<unsigned> detachedSplitRoot;
+        if (winnerStage == 2 && br.hasOther && br.otherRoot != root &&
+            root < br.storage.sources.graph.size() &&
+            br.otherRoot < br.storage.sources.graph.size() &&
+            !br.storage.sources.graph[root].parent &&
+            !br.storage.sources.graph[br.otherRoot].parent) {
+          retireTaskForRoot(root);
+          retireTaskForRoot(br.otherRoot);
+          const auto change =
+              m::mergeOwnerSources(br.storage, root, br.otherRoot);
+          auto discard = [&](auto &q) {
+            for (unsigned leaf : {root, br.otherRoot}) {
+              if (leaf != change.root)
+                q.erase(std::remove(q.begin(), q.end(), leaf), q.end());
+            }
+          };
+          discard(br.storage.pending.general);
+          discard(br.storage.pending.wizard);
+          discard(br.storage.pending.other);
+          discard(br.storage.pendingRoots);
+          installRoot = change.root;
+        } else if (winnerStage == 4 &&
+                   root < br.storage.sources.graph.size() &&
+                   !br.storage.sources.graph[root].actor &&
+                   !br.storage.sources.graph[root].parent) {
+          const auto retained =
+              m::ownerSourceSplitMembers(br.decisionInputs, 125u);
+          std::vector<unsigned> moved;
+          for (unsigned nid : br.storage.manager.nodes) {
+            const auto act = br.storage.sources.graph[nid].actor;
+            if (act &&
+                std::find(br.decisionInputs.members.begin(),
+                          br.decisionInputs.members.end(),
+                          *act) != br.decisionInputs.members.end() &&
+                std::find(retained.begin(), retained.end(), *act) ==
+                    retained.end()) {
+              moved.push_back(nid);
+            }
+          }
+          if (!moved.empty() && moved.size() < br.decisionInputs.members.size()) {
+            retireTaskForRoot(root);
+            const auto change =
+                m::splitOwnerSource(br.storage, c.world, root, moved);
+            detachedSplitRoot = change.root;
+          }
+        }
+        installTaskOnRoot(installRoot, owner, winKind, duration, unbiasedScore,
                           br.decisionInputs.weighted, winBank,
                           std::move(installedBrain1Spell));
+        if (detachedSplitRoot)
+          enqueueTasklessRoot(*detachedSplitRoot);
       }
       br.hasDecision = false;
       br.hasOther = false;
@@ -2616,6 +2736,55 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
                                               castCallbacks, scriptCastBridge);
         return;
       }
+      // Exact Chaos.exe 0x0050fd50 -> 0x00520790 (GetCurrentOrder): returns
+      // true iff the creature's current effective order is already Move(2) to
+      // `dst` (for beh=2/11 destination, beh=13 displacementDestination, or
+      // beh in {1,7,9,10} destination when within 20 tiles else position).
+      auto alreadyHasMoveOrder = [&](const m::AutonomousCreature &a,
+                                     const m::Cell &dst) -> bool {
+        const unsigned beh = a.ai.pending != 0u ? a.ai.pending : a.ai.behavior;
+        if (beh == 2u || beh == 11u)
+          return a.destination == dst;
+        if (beh == 13u) {
+          const auto &disp = a.ai.slot < c.execution.size()
+                                 ? c.execution[a.ai.slot].displacementDestination
+                                 : a.destination;
+          return disp == dst;
+        }
+        if (beh == 1u || beh == 7u || beh == 9u || beh == 10u) {
+          const int dsq = wrappedDistSq(c.world.dimensions, a.ai.position, a.destination);
+          const m::Cell cur = (dsq <= 400) ? a.destination : a.ai.position;
+          return cur == dst;
+        }
+        return false;
+      };
+      // Exact Chaos.exe 0x0050fef0 (HoldPosition) -> 0x0050fd50: moves to the
+      // next waypoint when in motion, otherwise current cell (no-oping via
+      // 0x00520790 when already moving to that exact cell, e.g. beh=13).
+      auto holdPosition = [&](m::AutonomousCreature &a) {
+        if (a.ai.pending == 8u)
+          return;
+        m::Cell stop = a.ai.position;
+        if (a.ai.motion && a.ai.slot < c.actions.segments.size()) {
+          const auto &route = c.actions.segments[a.ai.slot];
+          if (route.cursor < route.count)
+            stop = route.route[route.cursor].position;
+        }
+        if (!alreadyHasMoveOrder(a, stop)) {
+          if (a.ai.slot < c.execution.size())
+            c.execution[a.ai.slot].commandMode = 0;
+          commands.move(a, stop);
+        }
+      };
+      auto issueMoveOrder = [&](m::AutonomousCreature &a, const m::Cell &dst) {
+        if (a.ai.pending == 8u)
+          return;
+        if (!alreadyHasMoveOrder(a, dst)) {
+          if (a.ai.slot < c.execution.size())
+            c.execution[a.ai.slot].commandMode = 0;
+          commands.move(a, dst);
+        }
+      };
       switch (task.kind) {
       case 0u:
         // Kind 0 Fallback execution costs 0 budget and always continues until expiry.
@@ -2775,7 +2944,7 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
             return {16, 16, 8};
           };
           m::OwnerMemoryGroups memGroups;
-          sumExec.memory = [&](unsigned own, int curTick) -> m::CampaignSummonMemory {
+          sumExec.memory = [&](unsigned own, int) -> m::CampaignSummonMemory {
             memGroups = {};
             if (!c.native.ownerKnowledge)
               return {0u, false};
@@ -2796,8 +2965,8 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
                    }});
             };
             m::buildOwnerMemoryGroups(memGroups, *c.native.ownerKnowledge, own,
-                                      curTick, false, c.world.dimensions,
-                                      c.world.relation, msvc);
+                                      int(c.native.tick), false,
+                                      c.world.dimensions, c.world.relation, msvc);
             const bool has = !memGroups.nodes.empty() &&
                              !memGroups.nodes[0].children.empty();
             return {0u, has};
@@ -2830,35 +2999,344 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
                                              int(tick), sumExec);
         }
         break;
-      case 6u:
+      case 6u: {
+        // Exact Chaos.exe 0x00432900..0x00432f82 (Kind 6 AggressiveAttack Execute):
+        // 1) Charge 8 budget; danger-abort via 0x0052a430 (raw > savedRisk with
+        //    AI_danger_excess_limit == 0) holding all members (0x0043295e..0x004329ca);
+        //    abort if commander wizard is in distress (0x004329ea).
+        // 2) Refresh visible hostile enemies from the target group and update
+        //    the running-average target center (0x00407c10).
+        // 3) Compute cohesionMidSq, wizardStandOffSq, and meleeHoldSq envelopes
+        //    (0x00432a31..0x00432bf0) and complete on arrival with no enemies.
+        // 4) Score visible enemies with exact threat-allocation and wizard/ranged
+        //    multipliers (0x00432cc2..0x00432dc2); hold via 0x0050fef0 when inside
+        //    standoff/cohesion bands, else attack (0x0050af10) or march (0x0050fd50).
         budget -= 8;
+        bool dangerAborted = false;
+        for (unsigned id : members) {
+          const auto &a = c.world.creatures[id];
+          if (a.region >= 0 &&
+              dangerForActorRegion(c, id, a.region) > task.savedRisk) {
+            dangerAborted = true;
+            break;
+          }
+        }
+        if (dangerAborted) {
+          for (unsigned id : members)
+            holdPosition(c.world.creatures[id]);
+          task.complete = true;
+          break;
+        }
         if (const int cmd = livingCommanderForOwner(c, task.owner);
             cmd >= 0 && ownerDistressed(c, unsigned(cmd))) {
           task.complete = true;
           break;
         }
-        if (task.targetActor && *task.targetActor < c.world.creatures.size() &&
-            actorLiving(c.world.creatures[*task.targetActor])) {
-          for (unsigned id : members) {
-            auto &a = c.world.creatures[id];
-            if (wizardBlockedByBrain1(a) || actorOrderLocked(a))
-              continue;
-            if (a.ai.behavior != 3u || a.ai.target != int(*task.targetActor))
-              commands.target(a, int(*task.targetActor));
+        auto hasRangedAttack = [&](const m::AutonomousCreature &a) -> bool {
+          return a.ai.type < profile.native.types.size() &&
+                 profile.native.types[a.ai.type].headerWords[13] > 0;
+        };
+        auto isMeleeUnit = [&](const m::AutonomousCreature &a) -> bool {
+          if (a.ai.type == 18u && a.form != 0u)
+            return true;
+          return !hasRangedAttack(a);
+        };
+        auto threatOf = [&](unsigned slot) -> std::uint32_t {
+          if (slot < c.execution.size() && c.execution[slot].combatValue[5] > 0)
+            return std::uint32_t(c.execution[slot].combatValue[5]);
+          if (slot < c.world.creatures.size())
+            return std::max(1u, c.world.creatures[slot].ai.maximumHealth);
+          return 1u;
+        };
+
+        std::vector<unsigned> visibleEnemies;
+        bool anyHostileAlive = false;
+        m::Cell center = task.targetCell.value_or(m::Cell{});
+        int visCount = 0;
+        const auto dims = c.world.dimensions;
+        auto wrapCoord = [](int v, int n) {
+          if (n <= 0)
+            return v;
+          int r = v % n;
+          return r < 0 ? r + n : r;
+        };
+        for (unsigned eid : task.kind6Enemies) {
+          if (eid >= c.world.creatures.size())
+            continue;
+          const auto &e = c.world.creatures[eid];
+          if (!actorLiving(e))
+            continue;
+          if (e.ai.owner < 0 || e.ai.owner >= 8 || task.owner >= 8u ||
+              c.world.relation[task.owner][unsigned(e.ai.owner)] != 0u)
+            continue;
+          anyHostileAlive = true;
+          if (e.ai.visible[task.owner] > 0u) {
+            visibleEnemies.push_back(eid);
+            ++visCount;
+            if (!task.targetCell && visCount == 1) {
+              center = e.ai.position;
+            } else {
+              center = {
+                  wrapCoord(center.x + (e.ai.position.x - center.x) / visCount, dims.x),
+                  wrapCoord(center.y + (e.ai.position.y - center.y) / visCount, dims.y),
+                  center.z + (e.ai.position.z - center.z) / visCount};
+            }
           }
-        } else if (task.targetCell) {
-          for (unsigned id : members) {
-            auto &a = c.world.creatures[id];
-            if (wizardBlockedByBrain1(a) || actorOrderLocked(a))
-              continue;
-            if (!(a.ai.position == *task.targetCell) &&
-                !(a.ai.behavior == 2u && a.destination == *task.targetCell)) {
-              commands.move(a, *task.targetCell);
+        }
+        if (!anyHostileAlive && !task.targetCell) {
+          task.complete = true;
+          break;
+        }
+        task.targetCell = center;
+
+        int minAllSq = std::numeric_limits<int>::max();
+        int maxNonWizSq = 0;
+        int minMeleeSq = std::numeric_limits<int>::max();
+        int maxMeleeSq = 0;
+        for (unsigned id : members) {
+          const auto &a = c.world.creatures[id];
+          const int dsq = wrappedDistSq(dims, a.ai.position, center);
+          minAllSq = std::min(minAllSq, dsq);
+          const bool isWiz = isWizardSpecies(a.ai.kind);
+          if (!isWiz)
+            maxNonWizSq = std::max(maxNonWizSq, dsq);
+          if (isMeleeUnit(a)) {
+            minMeleeSq = std::min(minMeleeSq, dsq);
+            maxMeleeSq = std::max(maxMeleeSq, dsq);
+          }
+        }
+        const int nPlus1 = int(members.size()) + 1;
+        const int minAll = int(std::sqrt(double(std::max(0, minAllSq))));
+        const int maxNonWiz = int(std::sqrt(double(std::max(0, maxNonWizSq))));
+        const int cohesionMidSq =
+            (maxNonWiz - minAll > nPlus1)
+                ? ((maxNonWiz + minAll) * (maxNonWiz + minAll)) / 4
+                : 0;
+        const int wizardStandOffSq =
+            maxNonWizSq > 0 ? (maxNonWiz + 3) * (maxNonWiz + 3) : 0;
+        int meleeHoldSq = 0;
+        if (minMeleeSq < std::numeric_limits<int>::max()) {
+          const int minMelee = int(std::sqrt(double(std::max(0, minMeleeSq))));
+          const int maxMelee = int(std::sqrt(double(std::max(0, maxMeleeSq))));
+          if (maxMelee - minMelee > nPlus1)
+            meleeHoldSq = ((maxMelee + minMelee) * (maxMelee + minMelee)) / 4;
+        }
+        if (minAllSq <= 9 && visibleEnemies.empty()) {
+          task.complete = true;
+          break;
+        }
+
+        std::array<std::uint32_t, 125> assignedThreat{};
+        for (unsigned id : members) {
+          auto &a = c.world.creatures[id];
+          if (wizardBlockedByBrain1(a) || actorOrderLocked(a))
+            continue;
+          int bestPrio = std::numeric_limits<int>::min();
+          std::optional<unsigned> bestTarget;
+          const bool aBusy =
+              (a.ai.engaged != 0u || a.ai.incoming != 0u || a.ai.readiness != 0u);
+          const bool aRanged = hasRangedAttack(a);
+          for (unsigned eid : visibleEnemies) {
+            const auto &e = c.world.creatures[eid];
+            const std::uint32_t hp = std::max(1u, e.ai.health);
+            const std::uint32_t hpSq = hp * hp;
+            const std::uint32_t eThreat = threatOf(eid);
+            const std::uint32_t ass = eid < assignedThreat.size() ? assignedThreat[eid] : 0u;
+            std::int32_t prio = std::int32_t(((eThreat - ass) * 1000u) / hpSq);
+            if (!a.ai.physical && e.ai.physical)
+              prio /= 2;
+            if (isWizardSpecies(e.ai.kind)) {
+              prio *= 4;
+              if (!aBusy && aRanged)
+                prio *= 2;
+            }
+            if (e.ai.target >= 0 && unsigned(e.ai.target) < c.world.creatures.size()) {
+              const auto &tt = c.world.creatures[unsigned(e.ai.target)];
+              if (actorLiving(tt) && tt.ai.owner == int(task.owner)) {
+                if (isWizardSpecies(tt.ai.kind))
+                  prio *= 4;
+                const bool ttBusy =
+                    (tt.ai.engaged != 0u || tt.ai.incoming != 0u || tt.ai.readiness != 0u);
+                if (ttBusy && hasRangedAttack(tt))
+                  prio *= 2;
+              }
+            }
+            if (prio > bestPrio) {
+              bestPrio = prio;
+              bestTarget = eid;
+            }
+          }
+          const int dsq = wrappedDistSq(dims, a.ai.position, center);
+          const bool isWiz = isWizardSpecies(a.ai.kind);
+          if (bestTarget) {
+            if (isMeleeUnit(a) && dsq < meleeHoldSq) {
+              holdPosition(a);
+            } else if (isWiz && dsq < wizardStandOffSq) {
+              holdPosition(a);
+            } else {
+              if (*bestTarget < assignedThreat.size())
+                assignedThreat[*bestTarget] += threatOf(id);
+              if (a.ai.behavior != 3u || a.ai.target != int(*bestTarget))
+                commands.target(a, int(*bestTarget));
+            }
+          } else {
+            if (dsq < cohesionMidSq) {
+              holdPosition(a);
+            } else if (isWiz && dsq < wizardStandOffSq && dsq > 25) {
+              holdPosition(a);
+            } else {
+              issueMoveOrder(a, center);
             }
           }
         }
         break;
-      case 8u:
+      }
+      case 8u: {
+        budget -= 8;
+        if (task.targetCell) {
+          const auto &popCell = *task.targetCell;
+          // Exact Chaos.exe 0x00435d80..0x00436760 (Kind 8 Execute):
+          // 1) Pick a single occupant preferring creatures within 5 tiles of PoP
+          //    and non-wizards over wizards (0x00435e32).
+          // 2) Compute group formation hold thresholds (0x0043631b..0x00436523):
+          //    wizards closer than (maxNonWizDist + 3) and > 5 tiles from PoP
+          //    hold position (do not move ahead of their escort).
+          unsigned bestOccupant = members.front();
+          bool haveClose = false;
+          int bestScore = -1;
+          int bestTie = std::numeric_limits<int>::max();
+          int minDistSq = std::numeric_limits<int>::max();
+          int maxNonWizDistSq = 0;
+          for (unsigned id : members) {
+            const auto &a = c.world.creatures[id];
+            const int dsq = wrappedDistSq(c.world.dimensions, a.ai.position, popCell);
+            minDistSq = std::min(minDistSq, dsq);
+            const bool isWiz = isWizardSpecies(a.ai.kind);
+            if (!isWiz)
+              maxNonWizDistSq = std::max(maxNonWizDistSq, dsq);
+            if (wizardBlockedByBrain1(a) || actorOrderLocked(a) || a.block7c != 0u)
+              continue;
+            const bool close = dsq <= 25;
+            if (close && !haveClose) {
+              haveClose = true;
+              bestScore = 0;
+              bestTie = std::numeric_limits<int>::max();
+            } else if (!close && haveClose) {
+              continue;
+            }
+            const int sc = isWiz ? 0 : 1;
+            const int tie = isWiz ? 0x7ffffffe : int(a.ai.maximumHealth);
+            if (sc > bestScore || (bestScore == 0 && tie < bestTie)) {
+              bestScore = sc;
+              bestTie = tie;
+              bestOccupant = id;
+            }
+          }
+          const int minDist = int(std::sqrt(double(std::max(0, minDistSq))));
+          const int maxNonWizDist = int(std::sqrt(double(std::max(0, maxNonWizDistSq))));
+          const int nPlus1 = int(members.size()) + 1;
+          int minHoldDistSq = 0;
+          if (minDist > 2 * nPlus1 && (maxNonWizDist - minDist) > nPlus1) {
+            const int avg = minDist + maxNonWizDist;
+            minHoldDistSq = (avg * avg) / 4;
+          }
+          const int wizHoldDistSq =
+              maxNonWizDistSq > 0 ? (maxNonWizDist + 3) * (maxNonWizDist + 3) : 0;
+
+          // Exact Chaos.exe 0x00517a50 (Creature::FindFormationSlot):
+          // scatters non-occupant members around the PoP over the 16-entry
+          // 0x5e53c8 spiral checking legal (0x414940), ground (0x414890),
+          // and line (0x517db0) at z / z-1 / z+1.
+          static constexpr std::array<std::pair<int, int>, 16> kFormSpiral{{
+              {1, -1},  {1, 1},   {-1, 1},  {-1, -1}, // 1..4:  0x5e53c8[1..4]
+              {0, -2},  {2, 0},   {0, 2},   {-2, 0},  // 5..8:  0x5e53c8[5..8] * 2
+              {2, -2},  {2, 2},   {-2, 2},  {-2, -2}, // 9..12: 0x5e53c8[1..4] * 2
+              {0, -4},  {4, 0},   {0, 4},   {-4, 0},  // 13..16:0x5e53c8[5..8] * 4
+          }};
+          int formSlot = 0;
+          bool formReset = true;
+          auto findFormationSlot = [&](const m::AutonomousCreature &a,
+                                       const m::Cell &anchor) -> m::Cell {
+            if (formReset) {
+              formSlot = 0;
+              formReset = false;
+            }
+            const auto d = c.world.dimensions;
+            while (formSlot <= 16) {
+              if (formSlot == 0) {
+                ++formSlot;
+                return anchor;
+              }
+              const auto [dx, dy] = kFormSpiral[std::size_t(formSlot - 1)];
+              ++formSlot;
+              const int cx = ((anchor.x + dx) % d.x + d.x) % d.x;
+              const int cy = ((anchor.y + dy) % d.y + d.y) % d.y;
+              m::Cell cand{cx, cy, anchor.z};
+              if (geometry.legal(a, cand)) {
+                if (geometry.ground(a, cand)) {
+                  if (geometry.line(a, anchor, cand))
+                    return cand;
+                } else if (cand.z > 1) {
+                  --cand.z;
+                  if (geometry.legal(a, cand) && geometry.ground(a, cand) &&
+                      geometry.line(a, anchor, cand))
+                    return cand;
+                }
+              } else if (cand.z + 1 < d.z) {
+                ++cand.z;
+                if (geometry.legal(a, cand) && geometry.ground(a, cand) &&
+                    geometry.line(a, anchor, cand))
+                  return cand;
+              }
+            }
+            return anchor;
+          };
+
+          auto memberHolds = [&](const m::AutonomousCreature &a) -> bool {
+            const int dsq = wrappedDistSq(c.world.dimensions, a.ai.position, popCell);
+            const bool isWiz = isWizardSpecies(a.ai.kind);
+            return (dsq < minHoldDistSq) ||
+                   (isWiz && dsq < wizHoldDistSq && dsq > 25);
+          };
+
+          // Exact Chaos.exe 0x00436550..0x004365ec: move bestOccupant first
+          // with reset=1 so it claims slot 0 (exact popCell) and advances
+          // formSlot to 1 for trailing escorts.
+          if (bestOccupant < c.world.creatures.size()) {
+            auto &occ = c.world.creatures[bestOccupant];
+            if (!wizardBlockedByBrain1(occ) && !actorOrderLocked(occ)) {
+              if (memberHolds(occ)) {
+                holdPosition(occ);
+              } else {
+                const m::Cell dst = findFormationSlot(occ, popCell);
+                if (!(occ.ai.position == dst))
+                  issueMoveOrder(occ, dst);
+              }
+            }
+          }
+          // Exact Chaos.exe 0x004365ec..0x0043675f: remaining members holding
+          // invoke 0x0050fef0; non-holding members beyond 5 tiles of PoP advance
+          // to spread formation slots around PoP.
+          for (unsigned id : members) {
+            if (id == bestOccupant)
+              continue;
+            auto &a = c.world.creatures[id];
+            if (wizardBlockedByBrain1(a) || actorOrderLocked(a))
+              continue;
+            if (memberHolds(a)) {
+              holdPosition(a);
+              continue;
+            }
+            const int dsq = wrappedDistSq(c.world.dimensions, a.ai.position, popCell);
+            if (dsq <= 25)
+              continue;
+            const m::Cell dst = findFormationSlot(a, popCell);
+            if (!(a.ai.position == dst))
+              issueMoveOrder(a, dst);
+          }
+        }
+        break;
+      }
       case 11u:
       case 12u:
         budget -= 8;
@@ -2900,6 +3378,8 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
             active = true;
             pos = c.native.wizards->strategic.items[eid].position;
           }
+          // Exact Chaos.exe 0x004376e8 (Kind 9) & 0x0043c428 (Kind 13):
+          // both check WorldObject::active (+0x04) and complete if inactive.
           if (!active) {
             task.complete = true;
           } else {
@@ -2914,6 +3394,10 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
             }
           }
         }
+        break;
+      case 14u:
+        // Exact Chaos.exe 0x0043d498: Kind 14 ProtectWizard Execute charges 8 budget.
+        budget -= 8;
         break;
       default:
         --budget;
