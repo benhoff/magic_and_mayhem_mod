@@ -83,6 +83,12 @@ REC_WIZARD_STATE = 33
 REC_CAMPAIGN_STATE = 34
 REC_DIPLOMACY = 35
 REC_DANGER_HASH = 36
+REC_MAGIC_MIST_HASH = 37
+REC_POP_TIMERS_HASH = 38
+REC_EFFECT_POOL_HASH = 39
+REC_DOOR_TRAP_PORTAL = 40
+REC_ORDER_ROUTE_HASH = 41
+REC_OWNER_BRAIN_HASH = 42
 
 WORLD_OBJ_EVENT_NAMES = {
     0: "init",
@@ -259,6 +265,12 @@ def decode_oracle_v4_bin(
     campaign_states = []
     diplomacy_states = []
     danger_hashes = []
+    magic_mist_hashes = []
+    pop_timers_hashes = []
+    effect_pool_hashes = []
+    door_trap_portal_states = []
+    order_route_hashes = []
+    owner_brain_hashes = []
     prng_seeds = []
     prng_draws = []
     commands_injected = []
@@ -835,6 +847,88 @@ def decode_oracle_v4_bin(
                 "nonZeroDeductRegions": f & 0xFFFF,
                 "nonZeroBaseRegions": (f >> 16) & 0xFFFF,
             })
+        elif kind == REC_MAGIC_MIST_HASH:
+            magic_mist_hashes.append({
+                "tick": tick,
+                "geomHash": f"0x{a:08x}",
+                "fullHash": f"0x{b:08x}",
+                "activeCols": c_val,
+                "ttlSum": d,
+                "activeFlag": bool(e & 1),
+                "phase": (e >> 1) & 1,
+                "reportedActive": (e >> 16) & 0xFFFF,
+                "cellCount": f,
+            })
+        elif kind == REC_POP_TIMERS_HASH:
+            pop_timers_hashes.append({
+                "tick": tick,
+                "timersHash": f"0x{a:08x}",
+                "holdersHash": f"0x{b:08x}",
+                "nextManaSpriteTick": c_val,
+                "activeManaSprites": d & 0xFFFF,
+                "anchorCount": (d >> 16) & 0xFFFF,
+                "seenCount": e & 0xFFFF,
+                "scanCursor": (e >> 16) & 0xFF,
+                "maxManaSprites": (e >> 24) & 0xFF,
+                "manaSpriteRegenRate": f,
+            })
+        elif kind == REC_EFFECT_POOL_HASH:
+            effect_pool_hashes.append({
+                "tick": tick,
+                "allHash": f"0x{a:08x}",
+                "typeHistHash": f"0x{b:08x}",
+                "coreHash": f"0x{c_val:08x}",
+                "allCount": d & 0xFFFF,
+                "coreCount": (d >> 16) & 0xFFFF,
+                "distinctTypes": e & 0xFFFF,
+                "effectHighWater": (e >> 16) & 0xFFFF,
+                "fireCount": f & 0xFFFF,
+                "projectileCount": (f >> 16) & 0xFFFF,
+            })
+        elif kind == REC_DOOR_TRAP_PORTAL:
+            door_trap_portal_states.append({
+                "tick": tick,
+                "doorsHash": f"0x{a:08x}",
+                "trapsHash": f"0x{b:08x}",
+                "portalsHash": f"0x{c_val:08x}",
+                "unlockedDoorCells": d & 0xFFFF,
+                "lockedDoorCells": (d >> 16) & 0xFFFF,
+                "trapTotal": e & 0xFF,
+                "trapActive": (e >> 8) & 0xFF,
+                "trapCompleted": (e >> 16) & 0xFF,
+                "openPortals": (e >> 24) & 0xFF,
+                "portalActiveFlag": bool(f & 1),
+                "portalAuxCount": (f >> 16) & 0xFFFF,
+            })
+        elif kind == REC_ORDER_ROUTE_HASH:
+            order_route_hashes.append({
+                "tick": tick,
+                "facingHash": f"0x{a:08x}",
+                "routeHash": f"0x{b:08x}",
+                "orderHash": f"0x{c_val:08x}",
+                "livingCount": d & 0xFFFF,
+                "routingCount": (d >> 16) & 0xFFFF,
+                "movingCount": e & 0xFFFF,
+                "orderedCreatures": (e >> 16) & 0xFFFF,
+                "totalOrders": f & 0xFFFF,
+                "followingCount": (f >> 16) & 0xFFFF,
+            })
+        elif kind == REC_OWNER_BRAIN_HASH:
+            owner_brain_hashes.append({
+                "tick": tick,
+                "brainId": a & 0x0F,
+                "lockstepAvailable": bool((a >> 4) & 0x0F),
+                "phase": (a >> 8) & 0xFF,
+                "clock": (a >> 16) & 0xFFFF,
+                "tasksHash": f"0x{b:08x}",
+                "kindHistHash": f"0x{c_val:08x}",
+                "sourceCount": d & 0xFFFF,
+                "activeTaskCount": (d >> 16) & 0xFFFF,
+                "pendingRootsCount": e & 0xFFFF,
+                "execPendingCount": (e >> 16) & 0xFFFF,
+                "specialQueues": [f & 0xFF, (f >> 8) & 0xFF, (f >> 16) & 0xFF],
+                "nextSerialMod256": (f >> 24) & 0xFF,
+            })
 
     # Attach matrices to creatureDefs
     for sp, entry in creature_defs.items():
@@ -901,6 +995,12 @@ def decode_oracle_v4_bin(
         "campaignStates": campaign_states,
         "diplomacyStates": diplomacy_states,
         "dangerHashes": danger_hashes,
+        "magicMistHashes": magic_mist_hashes,
+        "popTimersHashes": pop_timers_hashes,
+        "effectPoolHashes": effect_pool_hashes,
+        "doorTrapPortalStates": door_trap_portal_states,
+        "orderRouteHashes": order_route_hashes,
+        "ownerBrainHashes": owner_brain_hashes,
         "outcome": outcome,
         "victory": victory,
         "defeat": defeat,

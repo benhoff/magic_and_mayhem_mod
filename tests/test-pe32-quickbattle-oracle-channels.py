@@ -215,10 +215,95 @@ def test_with_magic_items(qb) -> None:
     assert any("aiUnlockedSpells" in d for d in r2["diffs"]), r2
 
 
+def add_sim_channels_to_qb_trace(trace: dict, *, wizards: int = 3, ticks: int = 5) -> None:
+    trace["magicMistHashes"] = [
+        {"tick": t, "geomHash": "0x00000000", "fullHash": "0x00000000",
+         "activeCols": 0, "ttlSum": 0, "activeFlag": False, "phase": t & 1,
+         "reportedActive": 0, "cellCount": 6400}
+        for t in range(1, ticks + 1)
+    ]
+    trace["popTimersHashes"] = [
+        {"tick": t, "timersHash": "0x80404384", "holdersHash": "0x20bf4089",
+         "nextManaSpriteTick": 4000, "activeManaSprites": 5, "anchorCount": 5,
+         "seenCount": 0, "scanCursor": t, "maxManaSprites": 5, "manaSpriteRegenRate": 4000}
+        for t in range(1, ticks + 1)
+    ]
+    trace["effectPoolHashes"] = [
+        {"tick": t, "allHash": "0x00000000", "typeHistHash": "0x00000000",
+         "coreHash": "0x00000000", "allCount": 0, "coreCount": 0,
+         "distinctTypes": 0, "effectHighWater": 0, "fireCount": 0, "projectileCount": 0}
+        for t in range(1, ticks + 1)
+    ]
+    trace["doorTrapPortalStates"] = [
+        {"tick": t, "doorsHash": "0x811c9dc5", "trapsHash": "0x00000000",
+         "portalsHash": "0x00000000", "unlockedDoorCells": 0, "lockedDoorCells": 0,
+         "trapTotal": 0, "trapActive": 0, "trapCompleted": 0, "openPortals": 0,
+         "portalActiveFlag": False, "portalAuxCount": 0}
+        for t in range(1, ticks + 1)
+    ]
+    trace["orderRouteHashes"] = [
+        {"tick": t, "facingHash": "0xdead0001", "routeHash": "0x00000000",
+         "orderHash": "0x00000000", "livingCount": wizards, "routingCount": 0,
+         "movingCount": 0, "orderedCreatures": 0, "totalOrders": 0, "followingCount": 0}
+        for t in range(1, ticks + 1)
+    ]
+    trace["ownerBrainHashes"] = [
+        {"tick": t, "brainId": b, "lockstepAvailable": False, "phase": 0, "clock": t,
+         "tasksHash": "0x00000000", "kindHistHash": "0x00000000", "sourceCount": 0,
+         "activeTaskCount": 0, "pendingRootsCount": 0, "execPendingCount": 0,
+         "specialQueues": [0, 0, 0], "nextSerialMod256": 0}
+        for t in range(1, ticks + 1)
+        for b in (0, 1)
+    ]
+
+
+def test_sim_channels_37_to_42_in_qb(qb) -> None:
+    sc, wine, native = make_synthetic_qb_traces(wizards=3, magic_items=0)
+    add_sim_channels_to_qb_trace(wine, wizards=3, ticks=5)
+    add_sim_channels_to_qb_trace(native, wizards=3, ticks=5)
+    res = qb.evaluate_qb_oracle_channels(
+        sc, wine, native, require_records=True, require_sim_channels=True
+    )
+    assert res["checked"] is True and res["simChannelsChecked"] is True and res["diffs"] == [], res
+    for k in ("magicMist", "popTimers", "effectPool", "doorTrapPortal", "orderRoute", "ownerBrain"):
+        assert res["ticksCompared"][k] == 5, (k, res["ticksCompared"])
+
+    # 1-field mutations for each of the 6 new channels in Quick Battle
+    bad = copy.deepcopy(native)
+    bad["magicMistHashes"][2]["activeCols"] = 1
+    assert any("magicMist@t3.activeCols" in d for d in qb.evaluate_qb_oracle_channels(sc, wine, bad, require_sim_channels=True)["diffs"])
+
+    bad = copy.deepcopy(native)
+    bad["popTimersHashes"][0]["nextManaSpriteTick"] = 3999
+    assert any("popTimers@t1.nextManaSpriteTick" in d for d in qb.evaluate_qb_oracle_channels(sc, wine, bad, require_sim_channels=True)["diffs"])
+
+    bad = copy.deepcopy(native)
+    bad["effectPoolHashes"][1]["coreCount"] = 1
+    assert any("effectPool@t2.coreCount" in d for d in qb.evaluate_qb_oracle_channels(sc, wine, bad, require_sim_channels=True)["diffs"])
+
+    bad = copy.deepcopy(native)
+    bad["doorTrapPortalStates"][3]["openPortals"] = 1
+    assert any("doorTrapPortal@t4.openPortals" in d for d in qb.evaluate_qb_oracle_channels(sc, wine, bad, require_sim_channels=True)["diffs"])
+
+    bad = copy.deepcopy(native)
+    bad["orderRouteHashes"][0]["livingCount"] = 2
+    assert any("orderRoute@t1.livingCount" in d for d in qb.evaluate_qb_oracle_channels(sc, wine, bad, require_sim_channels=True)["diffs"])
+
+    bad = copy.deepcopy(native)
+    bad["ownerBrainHashes"] = [r for r in bad["ownerBrainHashes"] if not (r["tick"] == 2 and r["brainId"] == 1)]
+    assert any("ownerBrain@t2.brainIds" in d for d in qb.evaluate_qb_oracle_channels(sc, wine, bad, require_sim_channels=True)["diffs"])
+
+    # require_sim_channels=True must fail closed when Wine trace lacks records 37..42
+    sc_old, wine_old, native_old = make_synthetic_qb_traces(wizards=2, magic_items=0)
+    r_req = qb.evaluate_qb_oracle_channels(sc_old, wine_old, native_old, require_records=True, require_sim_channels=True)
+    assert len(r_req["diffs"]) == 12, r_req
+
+
 def main() -> int:
     qb = load_qb_mod()
     test_zero_items_and_mutations(qb)
     test_with_magic_items(qb)
+    test_sim_channels_37_to_42_in_qb(qb)
     print("test-pe32-quickbattle-oracle-channels: PASS")
     return 0
 

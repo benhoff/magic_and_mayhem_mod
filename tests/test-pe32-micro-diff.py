@@ -103,6 +103,72 @@ def test_prng_and_cmd_binary_decoding():
         48 | (7 << 16),
         5 | (2 << 16),
     )
+    buf += struct.pack(
+        "<8I",
+        v4.REC_MAGIC_MIST_HASH,
+        17,
+        0x29F409B4,
+        0xCA032342,
+        9,
+        5382,
+        1 | (1 << 1) | (9 << 16),
+        6400,
+    )
+    buf += struct.pack(
+        "<8I",
+        v4.REC_POP_TIMERS_HASH,
+        17,
+        0x80404384,
+        0x20BF4089,
+        5000,
+        3 | (6 << 16),
+        4 | (2 << 16) | (5 << 24),
+        4000,
+    )
+    buf += struct.pack(
+        "<8I",
+        v4.REC_EFFECT_POOL_HASH,
+        17,
+        0x11112222,
+        0x33334444,
+        0x55556666,
+        12 | (4 << 16),
+        3 | (127 << 16),
+        2 | (1 << 16),
+    )
+    buf += struct.pack(
+        "<8I",
+        v4.REC_DOOR_TRAP_PORTAL,
+        17,
+        0xAAAA1111,
+        0xBBBB2222,
+        0xCCCC3333,
+        6 | (2 << 16),
+        3 | (1 << 8) | (1 << 16) | (1 << 24),
+        1 | (4 << 16),
+    )
+    buf += struct.pack(
+        "<8I",
+        v4.REC_ORDER_ROUTE_HASH,
+        17,
+        0xDEAD0001,
+        0xDEAD0002,
+        0xDEAD0003,
+        5 | (2 << 16),
+        2 | (3 << 16),
+        4 | (1 << 16),
+    )
+    buf += struct.pack(
+        "<8I",
+        v4.REC_OWNER_BRAIN_HASH,
+        17,
+        1 | (1 << 4) | (4 << 8) | (17 << 16),
+        0xA35BDB45,
+        0x8E9FB8F2,
+        2 | (3 << 16),
+        1 | (2 << 16),
+        1 | (0 << 8) | (1 << 16) | (5 << 24),
+    )
 
     dec = v4.decode_oracle_v4_bin(bytes(buf))
     assert len(dec["prngSeeds"]) == 1
@@ -198,6 +264,88 @@ def test_prng_and_cmd_binary_decoding():
         "nonZeroDangerRegions": 7,
         "nonZeroDeductRegions": 5,
         "nonZeroBaseRegions": 2,
+    }
+    assert len(dec["magicMistHashes"]) == 1
+    assert dec["magicMistHashes"][0] == {
+        "tick": 17,
+        "geomHash": "0x29f409b4",
+        "fullHash": "0xca032342",
+        "activeCols": 9,
+        "ttlSum": 5382,
+        "activeFlag": True,
+        "phase": 1,
+        "reportedActive": 9,
+        "cellCount": 6400,
+    }
+    assert len(dec["popTimersHashes"]) == 1
+    assert dec["popTimersHashes"][0] == {
+        "tick": 17,
+        "timersHash": "0x80404384",
+        "holdersHash": "0x20bf4089",
+        "nextManaSpriteTick": 5000,
+        "activeManaSprites": 3,
+        "anchorCount": 6,
+        "seenCount": 4,
+        "scanCursor": 2,
+        "maxManaSprites": 5,
+        "manaSpriteRegenRate": 4000,
+    }
+    assert len(dec["effectPoolHashes"]) == 1
+    assert dec["effectPoolHashes"][0] == {
+        "tick": 17,
+        "allHash": "0x11112222",
+        "typeHistHash": "0x33334444",
+        "coreHash": "0x55556666",
+        "allCount": 12,
+        "coreCount": 4,
+        "distinctTypes": 3,
+        "effectHighWater": 127,
+        "fireCount": 2,
+        "projectileCount": 1,
+    }
+    assert len(dec["doorTrapPortalStates"]) == 1
+    assert dec["doorTrapPortalStates"][0] == {
+        "tick": 17,
+        "doorsHash": "0xaaaa1111",
+        "trapsHash": "0xbbbb2222",
+        "portalsHash": "0xcccc3333",
+        "unlockedDoorCells": 6,
+        "lockedDoorCells": 2,
+        "trapTotal": 3,
+        "trapActive": 1,
+        "trapCompleted": 1,
+        "openPortals": 1,
+        "portalActiveFlag": True,
+        "portalAuxCount": 4,
+    }
+    assert len(dec["orderRouteHashes"]) == 1
+    assert dec["orderRouteHashes"][0] == {
+        "tick": 17,
+        "facingHash": "0xdead0001",
+        "routeHash": "0xdead0002",
+        "orderHash": "0xdead0003",
+        "livingCount": 5,
+        "routingCount": 2,
+        "movingCount": 2,
+        "orderedCreatures": 3,
+        "totalOrders": 4,
+        "followingCount": 1,
+    }
+    assert len(dec["ownerBrainHashes"]) == 1
+    assert dec["ownerBrainHashes"][0] == {
+        "tick": 17,
+        "brainId": 1,
+        "lockstepAvailable": True,
+        "phase": 4,
+        "clock": 17,
+        "tasksHash": "0xa35bdb45",
+        "kindHistHash": "0x8e9fb8f2",
+        "sourceCount": 2,
+        "activeTaskCount": 3,
+        "pendingRootsCount": 1,
+        "execPendingCount": 2,
+        "specialQueues": [1, 0, 1],
+        "nextSerialMod256": 5,
     }
 
 
@@ -747,6 +895,8 @@ def test_native_micro_determinism_and_commands(micro_mod):
         t1, t2, max_ticks=sc["ticks"], compare_fine=True,
         compare_effect_positions=True, compare_anim_sequences=True, compare_sounds_2d=True,
         compare_terrain_hash=True, compare_wizard_state=True, compare_diplomacy_danger=True,
+        compare_magic_mist=True, compare_pop_timers=True, compare_effect_pool=True,
+        compare_door_trap_portal=True, compare_order_route=True, compare_owner_brain=True,
     )
     assert d["exactMatch"] is True, f"Native micro-diff non-deterministic: {d['firstDivergence']}"
     assert len(t1.get("animSequences") or []) > 0, "expected native animSequences telemetry"
@@ -755,13 +905,116 @@ def test_native_micro_determinism_and_commands(micro_mod):
     assert len(t1.get("campaignStates") or []) == sc["ticks"], "expected per-tick campaignStates"
     assert len(t1.get("diplomacyStates") or []) == sc["ticks"], "expected per-tick diplomacyStates"
     assert len(t1.get("dangerHashes") or []) == sc["ticks"], "expected per-tick dangerHashes"
+    assert len(t1.get("magicMistHashes") or []) == sc["ticks"], "expected per-tick magicMistHashes"
+    assert len(t1.get("popTimersHashes") or []) == sc["ticks"], "expected per-tick popTimersHashes"
+    assert len(t1.get("effectPoolHashes") or []) == sc["ticks"], "expected per-tick effectPoolHashes"
+    assert len(t1.get("doorTrapPortalStates") or []) == sc["ticks"], "expected per-tick doorTrapPortalStates"
+    assert len(t1.get("orderRouteHashes") or []) == sc["ticks"], "expected per-tick orderRouteHashes"
+    assert len(t1.get("ownerBrainHashes") or []) == 2 * sc["ticks"], "expected 2 per-tick ownerBrainHashes"
     assert d["terrainHashTicksCompared"] == sc["ticks"]
     assert d["wizardStateTicksCompared"] == sc["ticks"]
     assert d["diplomacyTicksCompared"] == sc["ticks"]
     assert d["dangerTicksCompared"] == sc["ticks"]
+    assert d["magicMistTicksCompared"] == sc["ticks"]
+    assert d["popTimersTicksCompared"] == sc["ticks"]
+    assert d["effectPoolTicksCompared"] == sc["ticks"]
+    assert d["doorTrapPortalTicksCompared"] == sc["ticks"]
+    assert d["orderRouteTicksCompared"] == sc["ticks"]
+    assert d["ownerBrainTicksCompared"] == sc["ticks"]
     assert d["ticksCompared"] == sc["ticks"]
     assert len(t1["commandsInjected"]) == 3
     assert all(c["accepted"] for c in t1["commandsInjected"])
+
+
+def test_sim_channels_37_to_42_mutations(micro_mod):
+    """Exact match and 1-field mutation controls for simulation channels 37..42."""
+    base = {
+        "simSnapshots": [
+            {
+                "tick": t, "maxPoP": 1,
+                "creatures": [
+                    {"slot": 0, "species": 0, "owner": 0, "hp": 400, "manaFp8": 12800,
+                     "cell": [10, 10, 0], "onPoP": 0, "behavior": 1, "action": 0,
+                     "targetSlot": -1, "statusMask": 0, "magicResist": 25},
+                ],
+            }
+            for t in (1, 2, 3)
+        ],
+        "prngDraws": [],
+        "magicMistHashes": [
+            {"tick": t, "geomHash": "0x29f409b4", "fullHash": "0xca032342",
+             "activeCols": 1, "ttlSum": 600, "activeFlag": True, "phase": t & 1,
+             "reportedActive": 1, "cellCount": 6400}
+            for t in (1, 2, 3)
+        ],
+        "popTimersHashes": [
+            {"tick": t, "timersHash": "0x80404384", "holdersHash": "0x20bf4089",
+             "nextManaSpriteTick": 5000, "activeManaSprites": 0, "anchorCount": 0,
+             "seenCount": 1, "scanCursor": t, "maxManaSprites": 0, "manaSpriteRegenRate": 5000}
+            for t in (1, 2, 3)
+        ],
+        "effectPoolHashes": [
+            {"tick": t, "allHash": "0x11112222", "typeHistHash": "0x33334444",
+             "coreHash": "0x55556666", "allCount": 2, "coreCount": 1,
+             "distinctTypes": 2, "effectHighWater": 10, "fireCount": 0, "projectileCount": 1}
+            for t in (1, 2, 3)
+        ],
+        "doorTrapPortalStates": [
+            {"tick": t, "doorsHash": "0xaaaa1111", "trapsHash": "0xbbbb2222",
+             "portalsHash": "0x00000000", "unlockedDoorCells": 4, "lockedDoorCells": 2,
+             "trapTotal": 1, "trapActive": 0, "trapCompleted": 0, "openPortals": 0,
+             "portalActiveFlag": False, "portalAuxCount": 0}
+            for t in (1, 2, 3)
+        ],
+        "orderRouteHashes": [
+            {"tick": t, "facingHash": "0xdead0001", "routeHash": "0xdead0002",
+             "orderHash": "0xdead0003", "livingCount": 1, "routingCount": 1,
+             "movingCount": 1, "orderedCreatures": 1, "totalOrders": 1, "followingCount": 0}
+            for t in (1, 2, 3)
+        ],
+        "ownerBrainHashes": [
+            {"tick": t, "brainId": b, "lockstepAvailable": True, "phase": 0, "clock": t,
+             "tasksHash": "0x235cfb28", "kindHistHash": "0xc86f3ce4", "sourceCount": 1,
+             "activeTaskCount": 1, "pendingRootsCount": 0, "execPendingCount": 0,
+             "specialQueues": [0, 0, 0], "nextSerialMod256": 1}
+            for t in (1, 2, 3)
+            for b in (0, 1)
+        ],
+    }
+    kw = dict(
+        max_ticks=3, compare_prng=False, compare_fine=False, compare_world_summary=False,
+        compare_magic_mist=True, compare_pop_timers=True, compare_effect_pool=True,
+        compare_door_trap_portal=True, compare_order_route=True, compare_owner_brain=True,
+    )
+    ok = micro_mod.diff_micro_traces(base, copy.deepcopy(base), **kw)
+    assert ok["exactMatch"] is True, ok
+    for ck in ("magicMistTicksCompared", "popTimersTicksCompared", "effectPoolTicksCompared",
+               "doorTrapPortalTicksCompared", "orderRouteTicksCompared", "ownerBrainTicksCompared"):
+        assert ok[ck] == 3, (ck, ok[ck])
+
+    # 1-field mutation in each of the 6 channels must be caught at the exact tick & field
+    for list_key, idx, field, bad_val, res_key, exp_tick in (
+        ("magicMistHashes", 1, "geomHash", "0xbad00002", "firstMagicMistDivergence", 2),
+        ("popTimersHashes", 2, "timersHash", "0xbad00003", "firstPopTimersDivergence", 3),
+        ("effectPoolHashes", 1, "coreHash", "0xbad00004", "firstEffectPoolDivergence", 2),
+        ("doorTrapPortalStates", 2, "doorsHash", "0xbad00005", "firstDoorTrapPortalDivergence", 3),
+        ("orderRouteHashes", 0, "facingHash", "0xbad00006", "firstOrderRouteDivergence", 1),
+        ("ownerBrainHashes", 3, "tasksHash", "0xbad00007", "firstOwnerBrainDivergence", 2),
+    ):
+        mut = copy.deepcopy(base)
+        mut[list_key][idx][field] = bad_val
+        r = micro_mod.diff_micro_traces(base, mut, **kw)
+        assert r["exactMatch"] is False, (list_key, field)
+        assert r[res_key] is not None and r[res_key]["tick"] == exp_tick and r[res_key]["field"] == field, r[res_key]
+
+    # Non-lockstep ownerBrainHashes (lockstepAvailable=False on native): skips detailed task-hash diffs cleanly
+    non_ls = copy.deepcopy(base)
+    for row in non_ls["ownerBrainHashes"]:
+        row["lockstepAvailable"] = False
+        row["tasksHash"] = "0x00000000"
+        row["activeTaskCount"] = 0
+    r_nls = micro_mod.diff_micro_traces(base, non_ls, **kw)
+    assert r_nls["exactMatch"] is True and r_nls["ownerBrainTicksCompared"] == 3, r_nls
 
 
 def test_native_status_poison_corpse_dragon_mechanics(micro_mod):
@@ -1017,6 +1270,7 @@ def main():
     micro_mod = load_mod("verify_micro", "tools/verify-pe32-micro-diff.py")
     test_prng_and_cmd_binary_decoding()
     test_exact_first_tick_first_field_divergence(micro_mod)
+    test_sim_channels_37_to_42_mutations(micro_mod)
     test_truncated_64_creature_snapshot_guard(micro_mod)
     test_native_micro_determinism_and_commands(micro_mod)
     test_native_status_poison_corpse_dragon_mechanics(micro_mod)

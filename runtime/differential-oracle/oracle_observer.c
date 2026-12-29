@@ -119,6 +119,12 @@ enum OracleRecordKind {
   ORACLE_REC_CAMPAIGN_STATE = 34u,
   ORACLE_REC_DIPLOMACY = 35u,
   ORACLE_REC_DANGER_HASH = 36u,
+  ORACLE_REC_MAGIC_MIST_HASH = 37u,
+  ORACLE_REC_POP_TIMERS_HASH = 38u,
+  ORACLE_REC_EFFECT_POOL_HASH = 39u,
+  ORACLE_REC_DOOR_TRAP_PORTAL = 40u,
+  ORACLE_REC_ORDER_ROUTE_HASH = 41u,
+  ORACLE_REC_OWNER_BRAIN_HASH = 42u,
 };
 
 /* Shared simulation status bitmask (matches native tools & Python decoders) */
@@ -213,6 +219,12 @@ static uint32_t g_last_fow_hash_tick = 0xffffffffu;
 static uint32_t g_last_wiz_state_tick = 0xffffffffu;
 static uint32_t g_last_diplomacy_tick = 0xffffffffu;
 static uint32_t g_last_danger_hash_tick = 0xffffffffu;
+static uint32_t g_last_mist_hash_tick = 0xffffffffu;
+static uint32_t g_last_pop_timers_tick = 0xffffffffu;
+static uint32_t g_last_effect_pool_tick = 0xffffffffu;
+static uint32_t g_last_door_trap_portal_tick = 0xffffffffu;
+static uint32_t g_last_order_route_tick = 0xffffffffu;
+static uint32_t g_last_owner_brain_tick = 0xffffffffu;
 static uint32_t g_sim_records_written = 0;
 static uint32_t g_last_evt_scan_tick = 0xffffffffu;
 static uint32_t g_evt_last_state[256];
@@ -3341,6 +3353,551 @@ static void sample_regional_danger_hash(uint32_t tick) {
   write_record(&hrec);
 }
 
+static uint32_t fmix32(uint32_t h) {
+  h ^= h >> 16;
+  h *= 0x85ebca6bu;
+  h ^= h >> 13;
+  h *= 0xc2b2ae35u;
+  h ^= h >> 16;
+  return h;
+}
+
+static int is_core_sim_effect_type(uint32_t etype) {
+  switch (etype) {
+  case 1u:  /* STRAIGHTTHROW */
+  case 2u:  /* FIREBALL */
+  case 3u:  /* MISSILE / MAGIC SPHERE */
+  case 5u:  /* INDIRECTTHROW */
+  case 6u:  /* THROWCAST */
+  case 7u:  /* STRAIGHTCAST */
+  case 11u: /* SPELLEFFECT */
+  case 13u: /* EXPLODE */
+  case 14u: /* FIRE */
+  case 21u: /* LIGHTNING */
+  case 25u: /* GOOEY_START */
+  case 26u: /* GOOEY_NORM */
+  case 27u: /* GOOEY_SHRINK */
+  case 30u: /* AGENT3 / LOF_PARTICLE */
+  case 33u: /* TOTEM */
+  case 35u: /* METEOR_FALL */
+  case 36u: /* METEOR_EXPLODE */
+  case 56u: /* TANGLE_VINE */
+  case 62u: /* PORTAL */
+  case 65u: /* PORTAL_CHAR */
+  case 76u: /* BLOOD_LUST */
+  case 77u: /* CURE */
+    return 1;
+  default:
+    return 0;
+  }
+}
+
+static int is_projectile_effect_type(uint32_t etype) {
+  switch (etype) {
+  case 1u:
+  case 2u:
+  case 3u:
+  case 5u:
+  case 6u:
+  case 7u:
+  case 30u:
+  case 35u:
+  case 36u:
+    return 1;
+  default:
+    return 0;
+  }
+}
+
+static void sample_magic_mist_hash(uint32_t tick) {
+  if (tick == 0u || tick == g_last_mist_hash_tick)
+    return;
+  g_last_mist_hash_tick = tick;
+
+  /* g_magicMist (0x006a49c0): +0x00 cells (stride 6: u16 ttl, s8 zMax, s8 zMin, s8 frame, s8 delay),
+   * +0x04 cellCount (W*H), +0x08 phase (0/1), +0x0c activeFlag, +0x10 reportedActiveCount. */
+  uint32_t cells_ptr = read_u32_safe(0x006a49c0u);
+  uint32_t cell_count = read_u32_safe(0x006a49c4u);
+  uint32_t phase = read_u32_safe(0x006a49c8u) & 1u;
+  uint32_t active_flag = read_u32_safe(0x006a49ccu) != 0u ? 1u : 0u;
+  uint32_t reported_active = read_u32_safe(0x006a49d0u);
+
+  uint32_t geom_hash = 2166136261u;
+  uint32_t full_hash = 2166136261u;
+  uint32_t active_cols = 0u;
+  uint32_t ttl_sum = 0u;
+
+  if (cells_ptr >= 0x00010000u && cells_ptr <= 0x7fff0000u &&
+      cell_count > 0u && cell_count <= 65536u &&
+      cell_count * 6u <= (0x7fff0000u - cells_ptr)) {
+    const volatile uint8_t *p = (const volatile uint8_t *)(uintptr_t)cells_ptr;
+    for (uint32_t idx = 0u; idx < cell_count; ++idx) {
+      uint32_t off = idx * 6u;
+      uint32_t ttl = (uint32_t)p[off] | ((uint32_t)p[off + 1u] << 8);
+      if (ttl == 0u)
+        continue;
+      uint32_t zmax_b = (uint32_t)p[off + 2u];
+      uint32_t zmin_b = (uint32_t)p[off + 3u];
+      uint32_t packed = (idx & 0xffffu) | (zmin_b << 16) | (zmax_b << 24);
+      geom_hash = fnv1a_32_u32(geom_hash, packed);
+      full_hash = fnv1a_32_u32(full_hash, packed);
+      full_hash = fnv1a_32_u32(full_hash, ttl);
+      ++active_cols;
+      ttl_sum += ttl;
+    }
+  } else {
+    cell_count = 0u;
+  }
+
+  if (active_cols == 0u) {
+    geom_hash = 0u;
+    full_hash = 0u;
+  }
+
+  struct OracleRecord rec;
+  rec.kind = ORACLE_REC_MAGIC_MIST_HASH;
+  rec.tick = tick;
+  rec.a = geom_hash;
+  rec.b = full_hash;
+  rec.c = active_cols;
+  rec.d = ttl_sum;
+  rec.e = (active_flag & 1u) | ((phase & 1u) << 1) | (clamp_u16(reported_active) << 16);
+  rec.f = cell_count;
+  write_record(&rec);
+}
+
+static void sample_pop_timers_hash(uint32_t tick) {
+  if (tick == 0u || tick == g_last_pop_timers_tick)
+    return;
+  g_last_pop_timers_tick = tick;
+
+  /* g_map (0x006c5490): +0x1b0 lastSeenHolder[15][8], +0x390 ticksSinceSeen[15][8],
+   * +0x80 manaSpriteAnchorCount, +0x7f8 activeManaSprites.
+   * 0x006e9864 scanCursor, g_world+0xfdea (0x006db962) nextManaSpriteTick,
+   * 0x006a2890 maxManaSprites, 0x00657cdc manaSpriteRegenRate. */
+  uint32_t timers_hash = 2166136261u;
+  uint32_t holders_hash = 2166136261u;
+  uint32_t seen_count = 0u;
+  for (uint32_t p = 0u; p < 15u; ++p) {
+    for (uint32_t o = 0u; o < 8u; ++o) {
+      uint32_t idx = p * 8u + o;
+      uint32_t age = read_u32_safe(0x006c5820u + idx * 4u);
+      uint32_t holder = read_u32_safe(0x006c5640u + idx * 4u);
+      timers_hash = fnv1a_32_u32(timers_hash, age);
+      holders_hash = fnv1a_32_u32(holders_hash, holder);
+      if (age < tick)
+        ++seen_count;
+    }
+  }
+  uint32_t next_ms_tick = read_u32_safe(0x006db962u);
+  uint32_t active_ms = read_u32_safe(0x006c5c88u);
+  uint32_t anchor_cnt = read_u32_safe(0x006c5510u);
+  uint32_t scan_cursor = read_u32_safe(0x006e9864u) & 0xffu;
+  uint32_t max_ms = read_u32_safe(0x006a2890u);
+  uint32_t regen_rate = read_u32_safe(0x00657cdcu);
+
+  struct OracleRecord rec;
+  rec.kind = ORACLE_REC_POP_TIMERS_HASH;
+  rec.tick = tick;
+  rec.a = timers_hash;
+  rec.b = holders_hash;
+  rec.c = next_ms_tick;
+  rec.d = clamp_u16(active_ms) | (clamp_u16(anchor_cnt) << 16);
+  rec.e = clamp_u16(seen_count) | (scan_cursor << 16) | (clamp_u8(max_ms) << 24);
+  rec.f = regen_rate;
+  write_record(&rec);
+}
+
+static void sample_effect_pool_hash(uint32_t tick) {
+  if (tick == 0u || tick == g_last_effect_pool_tick)
+    return;
+  g_last_effect_pool_tick = tick;
+
+  uint32_t ebase = read_u32_safe(0x00689498u);
+  uint32_t ecap = read_u32_safe(0x0068949cu);
+  uint32_t ehi = read_u32_safe(0x006898dcu);
+
+  uint16_t type_counts[89];
+  for (uint32_t i = 0u; i < 89u; ++i)
+    type_counts[i] = 0u;
+
+  uint32_t all_hash = 0u;
+  uint32_t core_hash = 0u;
+  uint32_t all_count = 0u;
+  uint32_t core_count = 0u;
+  uint32_t fire_count = 0u;
+  uint32_t proj_count = 0u;
+
+  if (ebase >= 0x00010000u && ecap > 0u && ecap <= 8192u) {
+    uint32_t limit = (ehi < ecap) ? ehi : ecap;
+    if (limit > 4096u)
+      limit = 4096u;
+    for (uint32_t slot = 0u; slot < limit; ++slot) {
+      uint32_t ep = ebase + slot * 0x22eu;
+      if (read_u32_safe(ep + 0x04u) == 0u)
+        continue;
+      uint32_t etype = read_u32_safe(ep + 0x28u);
+      uint32_t spell_id = read_u32_safe(ep + 0x4cu);
+      uint32_t tx = read_u32_safe(ep + 0x08u) & 0xffu;
+      uint32_t ty = read_u32_safe(ep + 0x0cu) & 0xffu;
+      uint32_t tz = read_u32_safe(ep + 0x10u) & 0xffu;
+
+      uint32_t h = fnv1a_32_u32(2166136261u, (etype & 0xffu) | ((spell_id & 0xffffu) << 16));
+      h = fnv1a_32_u32(h, tx | (ty << 8) | (tz << 16));
+      uint32_t mh = fmix32(h);
+      all_hash += mh;
+      ++all_count;
+      if (etype < 89u && type_counts[etype] < 0xffffu)
+        ++type_counts[etype];
+      if (is_core_sim_effect_type(etype)) {
+        core_hash += mh;
+        ++core_count;
+      }
+      if (etype == 14u)
+        ++fire_count;
+      if (is_projectile_effect_type(etype))
+        ++proj_count;
+    }
+  }
+
+  uint32_t distinct_types = 0u;
+  uint32_t hist_hash = 0u;
+  if (all_count > 0u) {
+    hist_hash = 2166136261u;
+    for (uint32_t i = 0u; i < 89u; ++i) {
+      if (type_counts[i] > 0u)
+        ++distinct_types;
+      hist_hash = fnv1a_32_u32(hist_hash, (uint32_t)type_counts[i]);
+    }
+  }
+
+  struct OracleRecord rec;
+  rec.kind = ORACLE_REC_EFFECT_POOL_HASH;
+  rec.tick = tick;
+  rec.a = all_hash;
+  rec.b = hist_hash;
+  rec.c = core_hash;
+  rec.d = clamp_u16(all_count) | (clamp_u16(core_count) << 16);
+  rec.e = clamp_u16(distinct_types) | (clamp_u16(ehi) << 16);
+  rec.f = clamp_u16(fire_count) | (clamp_u16(proj_count) << 16);
+  write_record(&rec);
+}
+
+static void sample_door_trap_portal(uint32_t tick) {
+  if (tick == 0u || tick == g_last_door_trap_portal_tick)
+    return;
+  g_last_door_trap_portal_tick = tick;
+
+  /* 1. Doors: map cell flags 0x0080 (unlocked closed door) & 0x0100 (locked closed door). */
+  uint32_t mw = read_u32_safe(0x006c5494u);
+  uint32_t mh = read_u32_safe(0x006c5498u);
+  uint32_t ml = read_u32_safe(0x006c549cu);
+  uint32_t cells_base = read_u32_safe(0x006c54dcu);
+  uint32_t doors_hash = 2166136261u;
+  uint32_t unlocked_door_cells = 0u;
+  uint32_t locked_door_cells = 0u;
+  if (cells_base >= 0x00010000u && mw > 0u && mw <= 256u && mh > 0u && mh <= 256u &&
+      ml > 0u && ml <= 32u) {
+    uint32_t total = mw * mh * ml;
+    if (total > 0u && total <= 1048576u) {
+      for (uint32_t idx = 0u; idx < total; ++idx) {
+        uint32_t flags10 = (uint32_t)read_u16_safe(cells_base + idx * 12u + 10u);
+        uint32_t df = flags10 & 0x0180u;
+        if (df == 0u)
+          continue;
+        if ((df & 0x0080u) != 0u)
+          ++unlocked_door_cells;
+        if ((df & 0x0100u) != 0u)
+          ++locked_door_cells;
+        doors_hash = fnv1a_32_u32(doors_hash, (idx & 0xffffffu) | ((df >> 7) << 24));
+      }
+    }
+  }
+  if (unlocked_door_cells == 0u && locked_door_cells == 0u)
+    doors_hash = 0u;
+
+  /* 2. Traps: valid EVT events with eventType == 5 (TRAP). */
+  uint32_t evt_base = read_u32_safe(0x006f3a70u);
+  uint32_t evt_count = read_u32_safe(0x006f3a78u);
+  uint32_t traps_hash = 2166136261u;
+  uint32_t trap_total = 0u;
+  uint32_t trap_active = 0u;
+  uint32_t trap_completed = 0u;
+  if (evt_base >= 0x00010000u && evt_count > 0u && evt_count <= 512u) {
+    for (uint32_t i = 0u; i < evt_count; ++i) {
+      uint32_t ep = evt_base + i * 0x47cu;
+      if (read_u32_safe(ep + 0x000u) == 0u)
+        continue;
+      if ((read_u32_safe(ep + 0x004u) & 0x7fu) != 5u)
+        continue;
+      uint32_t st = read_u32_safe(ep + 0x008u) & 0xffu;
+      uint32_t rem = (st == 2u) ? 0u : read_u32_safe(ep + 0x00cu);
+      ++trap_total;
+      if (st == 2u)
+        ++trap_completed;
+      else if (st == 1u)
+        ++trap_active;
+      traps_hash = fnv1a_32_u32(traps_hash, ((i + 1u) & 0xffffu) | (st << 16));
+      traps_hash = fnv1a_32_u32(traps_hash, rem);
+    }
+  }
+  if (trap_total == 0u)
+    traps_hash = 0u;
+
+  /* 3. Portals: active ground portal effects (ET 62 / ET 65) + aux (ET 63 / ET 78) + 0x006dbc26. */
+  uint32_t portals_hash = 0u;
+  uint32_t open_portals = 0u;
+  uint32_t portal_aux = 0u;
+  uint32_t ebase = read_u32_safe(0x00689498u);
+  uint32_t ecap = read_u32_safe(0x0068949cu);
+  uint32_t ehi = read_u32_safe(0x006898dcu);
+  if (ebase >= 0x00010000u && ecap > 0u && ecap <= 8192u) {
+    uint32_t limit = (ehi < ecap) ? ehi : ecap;
+    if (limit > 4096u)
+      limit = 4096u;
+    for (uint32_t s = 0u; s < limit; ++s) {
+      uint32_t ep = ebase + s * 0x22eu;
+      if (read_u32_safe(ep + 0x04u) == 0u)
+        continue;
+      uint32_t etype = read_u32_safe(ep + 0x28u);
+      if (etype == 62u || etype == 65u) {
+        uint32_t tx = read_u32_safe(ep + 0x08u) & 0xffu;
+        uint32_t ty = read_u32_safe(ep + 0x0cu) & 0xffu;
+        uint32_t tz = read_u32_safe(ep + 0x10u) & 0xffu;
+        portals_hash += fmix32(fnv1a_32_u32(2166136261u, tx | (ty << 8) | (tz << 16) | (etype << 24)));
+        ++open_portals;
+      } else if (etype == 63u || etype == 78u) {
+        ++portal_aux;
+      }
+    }
+  }
+  uint32_t portal_active_flag = (read_u8_safe(0x006dbc26u) != 0u) ? 1u : 0u;
+
+  struct OracleRecord rec;
+  rec.kind = ORACLE_REC_DOOR_TRAP_PORTAL;
+  rec.tick = tick;
+  rec.a = doors_hash;
+  rec.b = traps_hash;
+  rec.c = portals_hash;
+  rec.d = clamp_u16(unlocked_door_cells) | (clamp_u16(locked_door_cells) << 16);
+  rec.e = clamp_u8(trap_total) | (clamp_u8(trap_active) << 8) |
+          (clamp_u8(trap_completed) << 16) | (clamp_u8(open_portals) << 24);
+  rec.f = (portal_active_flag & 1u) | (clamp_u16(portal_aux) << 16);
+  write_record(&rec);
+}
+
+static void sample_order_route_hash(uint32_t tick) {
+  if (tick == 0u || tick == g_last_order_route_tick)
+    return;
+  g_last_order_route_tick = tick;
+
+  uint32_t cbase = read_u32_safe(0x006def58u);
+  uint32_t ccap = read_u32_safe(0x006def5cu);
+  uint32_t chi = read_u32_safe(0x006df180u);
+
+  uint32_t facing_hash = 2166136261u;
+  uint32_t route_hash = 2166136261u;
+  uint32_t order_hash = 2166136261u;
+  uint32_t living_count = 0u;
+  uint32_t routing_count = 0u;
+  uint32_t moving_count = 0u;
+  uint32_t ordered_creatures = 0u;
+  uint32_t total_orders = 0u;
+  uint32_t following_count = 0u;
+
+  if (cbase >= 0x00010000u && ccap > 0u && ccap <= 512u) {
+    uint32_t limit = (chi < ccap) ? chi : ccap;
+    if (limit > 256u)
+      limit = 256u;
+    for (uint32_t slot = 0u; slot < limit; ++slot) {
+      uint32_t cp = cbase + slot * 0xe4bu;
+      if (read_u32_safe(cp + 0x04u) == 0u)
+        continue;
+      if (read_u32_safe(cp + 0x00u) != slot)
+        continue;
+      if ((int32_t)read_u32_safe(cp + 0xe4u) <= 0)
+        continue;
+      ++living_count;
+
+      uint32_t facing = read_u32_safe(cp + 0x608u) & 7u;
+      uint32_t behavior = read_u32_safe(cp + 0x5ecu) & 0xffu;
+      uint32_t substate = read_u32_safe(cp + 0x684u) & 0xffu;
+      uint32_t motion_active = (read_u32_safe(cp + 0x618u) != 0u) ? 1u : 0u;
+      uint32_t route_present = (read_u32_safe(cp + 0xb8bu) != 0u) ? 1u : 0u;
+      uint32_t route_phase = read_u32_safe(cp + 0x688u) & 0xffu;
+      int32_t follow_raw = (int32_t)read_u32_safe(cp + 0x906u);
+      uint32_t follow_packed = (follow_raw >= 0 && follow_raw < 255) ? (uint32_t)follow_raw : 0xffu;
+
+      facing_hash = fnv1a_32_u32(
+          facing_hash,
+          (slot & 0xffffu) | (facing << 16) | (motion_active << 20) |
+              (route_present << 21) | (substate << 24));
+
+      if (route_present != 0u)
+        ++routing_count;
+      if (motion_active != 0u)
+        ++moving_count;
+      if (follow_raw >= 0)
+        ++following_count;
+
+      if (route_present != 0u || behavior == 2u || follow_raw >= 0) {
+        uint32_t rdx = read_u32_safe(cp + 0x96bu) & 0xffu;
+        uint32_t rdy = read_u32_safe(cp + 0x96fu) & 0xffu;
+        uint32_t rdz = read_u32_safe(cp + 0x973u) & 0xffu;
+        route_hash = fnv1a_32_u32(
+            route_hash, (slot & 0xffffu) | (route_phase << 16) | (route_present << 24));
+        route_hash = fnv1a_32_u32(
+            route_hash, rdx | (rdy << 8) | (rdz << 16) | (follow_packed << 24));
+      }
+
+      uint32_t list_ptr = read_u32_safe(cp + 0x8f9u);
+      uint32_t ord_cnt = (list_ptr >= 0x00010000u) ? read_u32_safe(list_ptr + 8u) : 0u;
+      if (ord_cnt > 32u)
+        ord_cnt = 0u;
+      if (ord_cnt > 0u) {
+        uint32_t head = read_u32_safe(list_ptr + 4u);
+        uint32_t cur = read_u32_safe(cp + 0x8fdu);
+        if (cur < 0x00010000u || cur == head)
+          cur = (head >= 0x00010000u) ? read_u32_safe(head) : 0u;
+        uint32_t h_kind = 0u, h_dx = 0u, h_dy = 0u, h_dz = 0u, h_tgt = 0xffu;
+        if (cur >= 0x00010000u && cur != head) {
+          h_kind = read_u32_safe(cur + 8u) & 0xffu;
+          h_dx = read_u32_safe(cur + 12u) & 0xffu;
+          h_dy = read_u32_safe(cur + 16u) & 0xffu;
+          h_dz = read_u32_safe(cur + 20u) & 0xffu;
+          int32_t tr = (int32_t)read_u32_safe(cur + 24u);
+          if (tr >= 0 && tr < 255)
+            h_tgt = (uint32_t)tr;
+        }
+        ++ordered_creatures;
+        total_orders += ord_cnt;
+        order_hash = fnv1a_32_u32(
+            order_hash, (slot & 0xffffu) | (clamp_u8(ord_cnt) << 16) | (h_kind << 24));
+        order_hash = fnv1a_32_u32(
+            order_hash, h_dx | (h_dy << 8) | (h_dz << 16) | (h_tgt << 24));
+      }
+    }
+  }
+
+  if (living_count == 0u)
+    facing_hash = 0u;
+  if (routing_count == 0u && following_count == 0u && route_hash == 2166136261u)
+    route_hash = 0u;
+  if (total_orders == 0u)
+    order_hash = 0u;
+
+  struct OracleRecord rec;
+  rec.kind = ORACLE_REC_ORDER_ROUTE_HASH;
+  rec.tick = tick;
+  rec.a = facing_hash;
+  rec.b = route_hash;
+  rec.c = order_hash;
+  rec.d = clamp_u16(living_count) | (clamp_u16(routing_count) << 16);
+  rec.e = clamp_u16(moving_count) | (clamp_u16(ordered_creatures) << 16);
+  rec.f = clamp_u16(total_orders) | (clamp_u16(following_count) << 16);
+  write_record(&rec);
+}
+
+static void sample_owner_brain_hash(uint32_t tick) {
+  if (tick == 0u || tick == g_last_owner_brain_tick)
+    return;
+  g_last_owner_brain_tick = tick;
+
+  static const uint32_t kBrainBases[2] = {0x00690600u, 0x00644550u};
+  for (uint32_t b = 0u; b < 2u; ++b) {
+    uint32_t base = kBrainBases[b];
+    uint32_t clock = read_u32_safe(base + 0x14u);
+    uint32_t phase = read_u32_safe(base + 0x11dabu) & 0xffu;
+
+    uint32_t src_beg = read_u32_safe(base + 0x1eu);
+    uint32_t src_end = read_u32_safe(base + 0x22u);
+    uint32_t src_cnt = 0u;
+    if (src_beg >= 0x00010000u && src_end >= src_beg && (src_end - src_beg) <= 4096u)
+      src_cnt = (src_end - src_beg) >> 2;
+
+    uint32_t pr_beg = read_u32_safe(base + 0x11db7u);
+    uint32_t pr_end = read_u32_safe(base + 0x11dbbu);
+    uint32_t pending_roots = 0u;
+    if (pr_beg >= 0x00010000u && pr_end >= pr_beg && (pr_end - pr_beg) <= 4096u)
+      pending_roots = (pr_end - pr_beg) >> 2;
+
+    uint32_t q0 = read_u32_safe(base + 0x56u);
+    uint32_t q1 = read_u32_safe(base + 0x86u);
+    uint32_t q2 = read_u32_safe(base + 0xb6u);
+    uint32_t next_serial = read_u32_safe(base + 0xcau);
+
+    uint32_t active_map = base + 0xbau;
+    uint32_t active_tasks = read_u32_safe(active_map + 12u);
+    if (active_tasks > 512u)
+      active_tasks = 0u;
+    uint32_t exec_pending = read_u32_safe(base + 0x11dc3u + 12u);
+    if (exec_pending > 512u)
+      exec_pending = 0u;
+
+    uint8_t kind_hist[64];
+    for (uint32_t k = 0u; k < 64u; ++k)
+      kind_hist[k] = 0u;
+    uint32_t tasks_hash = 0u;
+    uint32_t visited = 0u;
+
+    if (active_tasks > 0u) {
+      uint32_t head = read_u32_safe(active_map + 4u);
+      uint32_t root = (head >= 0x00010000u) ? read_u32_safe(head + 4u) : 0u;
+      /* MSVC6 std::map (_Tree): head+0 is _Lmost, whose _Left (+0) is the _Nil sentinel. */
+      uint32_t lmost = (head >= 0x00010000u) ? read_u32_safe(head + 0u) : 0u;
+      uint32_t nil_node =
+          (lmost >= 0x00010000u && lmost != head) ? read_u32_safe(lmost + 0u) : head;
+      if (root >= 0x00010000u && root != head && root != nil_node) {
+        uint32_t stack[64];
+        uint32_t sp = 0u;
+        stack[sp++] = root;
+        while (sp > 0u && visited < active_tasks && visited < 128u) {
+          uint32_t node = stack[--sp];
+          if (node < 0x00010000u || node == head || node == nil_node)
+            continue;
+          ++visited;
+          uint32_t tptr = read_u32_safe(node + 0x10u);
+          if (tptr >= 0x00010000u) {
+            uint32_t tkind = read_u32_safe(tptr + 0x04u) & 0xffu;
+            uint32_t texpires = read_u32_safe(tptr + 0x10u);
+            uint32_t tresult = read_u8_safe(tptr + 0x14u) ? 1u : 0u;
+            uint32_t towner = read_u32_safe(tptr + 0x27u) & 0xffu;
+            if (tkind < 64u && kind_hist[tkind] < 255u)
+              ++kind_hist[tkind];
+            uint32_t th = fnv1a_32_u32(2166136261u, tkind | (towner << 8) | (tresult << 16));
+            th = fnv1a_32_u32(th, texpires);
+            tasks_hash += fmix32(th);
+          }
+          uint32_t right = read_u32_safe(node + 8u);
+          uint32_t left = read_u32_safe(node + 0u);
+          if (right >= 0x00010000u && right != head && right != nil_node && sp < 64u)
+            stack[sp++] = right;
+          if (left >= 0x00010000u && left != head && left != nil_node && sp < 64u)
+            stack[sp++] = left;
+        }
+      }
+    }
+
+    uint32_t kind_hist_hash = 0u;
+    if (visited > 0u) {
+      kind_hist_hash = 2166136261u;
+      for (uint32_t k = 0u; k < 64u; ++k)
+        kind_hist_hash = fnv1a_32_byte(kind_hist_hash, kind_hist[k]);
+    }
+
+    struct OracleRecord rec;
+    rec.kind = ORACLE_REC_OWNER_BRAIN_HASH;
+    rec.tick = tick;
+    rec.a = (b & 0x0fu) | (1u << 4) | (phase << 8) | (clamp_u16(clock) << 16);
+    rec.b = tasks_hash;
+    rec.c = kind_hist_hash;
+    rec.d = clamp_u16(src_cnt) | (clamp_u16(active_tasks) << 16);
+    rec.e = clamp_u16(pending_roots) | (clamp_u16(exec_pending) << 16);
+    rec.f = clamp_u8(q0) | (clamp_u8(q1) << 8) | (clamp_u8(q2) << 16) | ((next_serial & 0xffu) << 24);
+    write_record(&rec);
+  }
+}
+
 void oracle_on_world_update(uint32_t ecx_this, uint32_t *esp_entry) {
   (void)ecx_this;
   (void)esp_entry;
@@ -3398,6 +3955,15 @@ void oracle_on_world_update(uint32_t ecx_this, uint32_t *esp_entry) {
   sample_diplomacy_matrix(tick);
   /* Sample per-tick regional danger & friendly-deduction threat-map checksums. */
   sample_regional_danger_hash(tick);
+  /* Sample per-tick Magic Mist grid hash, PoP 15x8 timer/mana-sprite state,
+   * full 89-type EffectManager pool hash, doors/traps/portals, creature order/route/facing,
+   * and dual OwnerBrain (0x690600 / 0x644550) internal state hashes. */
+  sample_magic_mist_hash(tick);
+  sample_pop_timers_hash(tick);
+  sample_effect_pool_hash(tick);
+  sample_door_trap_portal(tick);
+  sample_order_route_hash(tick);
+  sample_owner_brain_hash(tick);
   /* Track every EVT event state / remainingActions transition across the mission. */
   sample_evt_transitions(tick);
   /* Track mission victory/defeat, XP awards, player inventory/items, and active portals. */

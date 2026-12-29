@@ -11,6 +11,7 @@
 #include "../../assets/sp1_balance.hpp"
 #include "../../game/persistence/save_library.hpp"
 #include "../../game/simulation/pe32_progression_rules.hpp"
+#include "../../game/simulation/pe32_spell_handlers.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_sources.hpp"
 #include "../../game/simulation/pe32_sound_tables.hpp"
@@ -179,6 +180,714 @@ std::vector<cs::model::Cell> collectPowerPoints(const cs::Continuation &c,
   if (profile.mps && !profile.mps->powerPoints.empty())
     return profile.mps->powerPoints;
   return {};
+}
+
+std::uint32_t oracleFnv1a32Byte(std::uint32_t h, std::uint8_t b) {
+  h ^= static_cast<std::uint32_t>(b);
+  return h * 16777619u;
+}
+
+std::uint32_t oracleFnv1a32U32(std::uint32_t h, std::uint32_t v) {
+  h = oracleFnv1a32Byte(h, static_cast<std::uint8_t>(v & 0xffu));
+  h = oracleFnv1a32Byte(h, static_cast<std::uint8_t>((v >> 8u) & 0xffu));
+  h = oracleFnv1a32Byte(h, static_cast<std::uint8_t>((v >> 16u) & 0xffu));
+  h = oracleFnv1a32Byte(h, static_cast<std::uint8_t>((v >> 24u) & 0xffu));
+  return h;
+}
+
+std::uint32_t oracleFmix32(std::uint32_t h) {
+  h ^= h >> 16u;
+  h *= 0x85ebca6bu;
+  h ^= h >> 13u;
+  h *= 0xc2b2ae35u;
+  h ^= h >> 16u;
+  return h;
+}
+
+bool isCoreSimEffectType(unsigned etype) {
+  switch (etype) {
+  case 1u:
+  case 2u:
+  case 3u:
+  case 5u:
+  case 6u:
+  case 7u:
+  case 11u:
+  case 13u:
+  case 14u:
+  case 21u:
+  case 25u:
+  case 26u:
+  case 27u:
+  case 30u:
+  case 33u:
+  case 35u:
+  case 36u:
+  case 56u:
+  case 62u:
+  case 65u:
+  case 76u:
+  case 77u:
+    return true;
+  default:
+    return false;
+  }
+}
+
+bool isProjectileEffectType(unsigned etype) {
+  switch (etype) {
+  case 1u:
+  case 2u:
+  case 3u:
+  case 5u:
+  case 6u:
+  case 7u:
+  case 30u:
+  case 35u:
+  case 36u:
+    return true;
+  default:
+    return false;
+  }
+}
+
+void appendMagicMistHashJson(std::ostringstream &os,
+                             bool &first,
+                             unsigned tick,
+                             const cs::Continuation &snapC) {
+  const auto dims = snapC.world.dimensions;
+  const std::uint32_t cellCount =
+      (dims.x > 0 && dims.y > 0) ? std::uint32_t(dims.x) * std::uint32_t(dims.y) : 0u;
+  struct MistCol {
+    int zMin = 127;
+    int zMax = -128;
+    std::uint16_t ttl = 0u;
+  };
+  std::map<std::uint32_t, MistCol> cols;
+  if (cellCount > 0u && snapC.native.wizards) {
+    const auto &ws = *snapC.native.wizards;
+    for (std::size_t ei = 0u; ei < ws.effects.size(); ++ei) {
+      const auto &ef = ws.effects[ei];
+      if (!ef.active || ef.spell != 77u || !ef.extended)
+        continue;
+      const std::uint64_t mistKey =
+          (std::uint64_t(ei) << 32u) | std::uint64_t(ef.generation);
+      const auto mit = ws.magicMistColumns.find(mistKey);
+      if (mit == ws.magicMistColumns.end())
+        continue;
+      const std::uint16_t ttl = static_cast<std::uint16_t>(
+          std::clamp<unsigned>(ef.extended->remainingTicks, 1u, 65535u));
+      for (const auto &[colKey, zRange] : mit->second) {
+        const std::uint32_t cx = colKey & 0xffffu;
+        const std::uint32_t cy = (colKey >> 16u) & 0xffffu;
+        if (cx >= std::uint32_t(dims.x) || cy >= std::uint32_t(dims.y))
+          continue;
+        const std::uint32_t idx = cy * std::uint32_t(dims.x) + cx;
+        auto &mc = cols[idx];
+        mc.zMin = std::min(mc.zMin, std::clamp(zRange.first, -128, 127));
+        mc.zMax = std::max(mc.zMax, std::clamp(zRange.second, -128, 127));
+        mc.ttl = std::max(mc.ttl, ttl);
+      }
+    }
+  }
+  std::uint32_t geomHash = cols.empty() ? 0u : 2166136261u;
+  std::uint32_t fullHash = cols.empty() ? 0u : 2166136261u;
+  std::uint32_t ttlSum = 0u;
+  for (const auto &[idx, mc] : cols) {
+    const std::uint8_t zMinB = static_cast<std::uint8_t>(static_cast<std::int8_t>(mc.zMin));
+    const std::uint8_t zMaxB = static_cast<std::uint8_t>(static_cast<std::int8_t>(mc.zMax));
+    const std::uint32_t packed =
+        (idx & 0xffffu) | (std::uint32_t(zMinB) << 16u) | (std::uint32_t(zMaxB) << 24u);
+    geomHash = oracleFnv1a32U32(geomHash, packed);
+    fullHash = oracleFnv1a32U32(fullHash, packed);
+    fullHash = oracleFnv1a32U32(fullHash, std::uint32_t(mc.ttl));
+    ttlSum += mc.ttl;
+  }
+  char ghBuf[16];
+  char fhBuf[16];
+  std::snprintf(ghBuf, sizeof(ghBuf), "0x%08x", geomHash);
+  std::snprintf(fhBuf, sizeof(fhBuf), "0x%08x", fullHash);
+  if (!first) os << ",\n";
+  first = false;
+  os << "    {\"tick\":" << tick
+     << ",\"geomHash\":\"" << ghBuf << "\""
+     << ",\"fullHash\":\"" << fhBuf << "\""
+     << ",\"activeCols\":" << cols.size()
+     << ",\"ttlSum\":" << ttlSum
+     << ",\"activeFlag\":" << (!cols.empty() ? "true" : "false")
+     << ",\"phase\":" << (tick & 1u)
+     << ",\"reportedActive\":" << std::min<std::size_t>(cols.size(), 65535u)
+     << ",\"cellCount\":" << cellCount
+     << "}";
+}
+
+void appendPopTimersHashJson(std::ostringstream &os,
+                             bool &first,
+                             unsigned tick,
+                             const cs::Continuation &snapC,
+                             const enc::Profile &profile,
+                             const std::array<int, 8> &peToNativeOwner,
+                             const std::function<int(int)> &nativeToPeOwner) {
+  std::uint32_t timersHash = 2166136261u;
+  std::uint32_t holdersHash = 2166136261u;
+  unsigned seenCount = 0u;
+  const auto &intel = snapC.native.mapObservationIntel;
+  for (std::size_t p = 0u; p < game::kPe32MaxMapObservationPoints; ++p) {
+    for (std::size_t peO = 0u; peO < game::kPe32ObservationOwners; ++peO) {
+      const int natO = peToNativeOwner[peO];
+      const std::uint32_t rawAge =
+          (natO >= 0 && natO < 8) ? intel.ticksSinceSeen[p][std::size_t(natO)]
+                                  : game::kPe32ObservationPointUnseenAge;
+      const std::uint32_t age =
+          (rawAge >= game::kPe32ObservationPointUnseenAge) ? std::uint32_t(tick) : rawAge;
+      const std::int32_t rawHolder =
+          (natO >= 0 && natO < 8) ? intel.lastSeenHolderOwner[p][std::size_t(natO)] : -1;
+      const std::int32_t peHolder = (rawHolder >= 0) ? nativeToPeOwner(rawHolder) : -1;
+      timersHash = oracleFnv1a32U32(timersHash, age);
+      holdersHash = oracleFnv1a32U32(holdersHash, static_cast<std::uint32_t>(peHolder));
+      if (age < std::uint32_t(tick))
+        ++seenCount;
+    }
+  }
+  const unsigned regenRate = profile.manaSpriteRegenRate;
+  std::uint32_t nextMsTick = 0u;
+  if (regenRate > 0u && snapC.native.wizards) {
+    if (profile.maxManaSprites > 0u && !snapC.native.manaSpriteRespawnCells.empty()) {
+      const unsigned k = snapC.native.wizards->manaSpriteRegenTicks;
+      nextMsTick = (k <= regenRate) ? (tick + (regenRate - k)) : tick;
+    } else {
+      const std::uint32_t period = std::uint32_t(regenRate) + 1u;
+      const std::uint32_t cycles = (tick > 0u) ? ((std::uint32_t(tick) - 1u) / period) : 0u;
+      nextMsTick = cycles * period + std::uint32_t(regenRate);
+    }
+  }
+  const unsigned activeMs = snapC.native.activeManaSpriteCount;
+  const unsigned anchorCnt = static_cast<unsigned>(snapC.native.manaSpriteRespawnCells.size());
+  const unsigned scanCursor = static_cast<unsigned>(intel.scanCursor) & 0xffu;
+  const unsigned maxMs = std::min(profile.maxManaSprites, 255u);
+  char thBuf[16];
+  char hhBuf[16];
+  std::snprintf(thBuf, sizeof(thBuf), "0x%08x", timersHash);
+  std::snprintf(hhBuf, sizeof(hhBuf), "0x%08x", holdersHash);
+  if (!first) os << ",\n";
+  first = false;
+  os << "    {\"tick\":" << tick
+     << ",\"timersHash\":\"" << thBuf << "\""
+     << ",\"holdersHash\":\"" << hhBuf << "\""
+     << ",\"nextManaSpriteTick\":" << nextMsTick
+     << ",\"activeManaSprites\":" << activeMs
+     << ",\"anchorCount\":" << anchorCnt
+     << ",\"seenCount\":" << seenCount
+     << ",\"scanCursor\":" << scanCursor
+     << ",\"maxManaSprites\":" << maxMs
+     << ",\"manaSpriteRegenRate\":" << regenRate
+     << "}";
+}
+
+void appendEffectPoolHashJson(std::ostringstream &os,
+                              bool &first,
+                              unsigned tick,
+                              const cs::Continuation &snapC,
+                              const std::vector<enc::MissionPortal> *portals) {
+  std::array<std::uint16_t, 89> typeCounts{};
+  std::uint32_t allHash = 0u;
+  std::uint32_t coreHash = 0u;
+  unsigned allCount = 0u;
+  unsigned coreCount = 0u;
+  unsigned fireCount = 0u;
+  unsigned projCount = 0u;
+
+  auto recordEffect = [&](unsigned etype, unsigned spellId, int tx, int ty, int tz) {
+    const std::uint32_t h0 = oracleFnv1a32U32(
+        2166136261u, (etype & 0xffu) | ((spellId & 0xffffu) << 16u));
+    const std::uint32_t h1 = oracleFnv1a32U32(
+        h0, (std::uint32_t(tx) & 0xffu) | ((std::uint32_t(ty) & 0xffu) << 8u) |
+                ((std::uint32_t(tz) & 0xffu) << 16u));
+    const std::uint32_t mh = oracleFmix32(h1);
+    allHash += mh;
+    ++allCount;
+    if (etype < 89u && typeCounts[etype] < 0xffffu)
+      ++typeCounts[etype];
+    if (isCoreSimEffectType(etype)) {
+      coreHash += mh;
+      ++coreCount;
+    }
+    if (etype == 14u)
+      ++fireCount;
+    if (isProjectileEffectType(etype))
+      ++projCount;
+  };
+
+  if (snapC.native.wizards) {
+    for (const auto &fx : snapC.native.wizards->effects) {
+      if (!fx.active)
+        continue;
+      if (fx.extended && fx.spell == 58u &&
+          fx.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+          fx.extended->hopsRemaining == 64u) {
+        const auto &ex = *fx.extended;
+        for (std::size_t k = 0u; k < ex.trailCells.size(); ++k) {
+          const unsigned packedMeta =
+              (k < fx.placement.parameters.size())
+                  ? fx.placement.parameters[k]
+                  : ((k - fx.placement.parameters.size() < ex.fireTileMeta.size())
+                         ? ex.fireTileMeta[k - fx.placement.parameters.size()]
+                         : 0u);
+          const unsigned birthTick =
+              (k < ex.fireTileBirthTicks.size())
+                  ? ex.fireTileBirthTicks[k]
+                  : (((packedMeta & 0x7ffu) == 0x7ffu) ? UINT32_MAX : (packedMeta & 0x7ffu));
+          if (birthTick == UINT32_MAX)
+            continue;
+          const auto &fc = ex.trailCells[k];
+          recordEffect(14u, 58u, fc.x, fc.y, fc.z);
+        }
+        continue;
+      }
+      int ex = int(fx.placement.position[0]);
+      int ey = int(fx.placement.position[1]);
+      int ez = int(fx.placement.position[2]);
+      if (fx.extended && ex == 0 && ey == 0 && ez == 0) {
+        ex = fx.extended->aim.x;
+        ey = fx.extended->aim.y;
+        ez = fx.extended->aim.z;
+      }
+      unsigned etype = fx.placement.type;
+      if (etype == 0u) {
+        if (!fx.extended && fx.spell == 41u && fx.cure.type != 0u) {
+          etype = fx.cure.type;
+          if (ex == 0 && ey == 0 && ez == 0) {
+            ex = fx.cure.position.x >> 5;
+            ey = fx.cure.position.y >> 5;
+            ez = fx.cure.position.z >> 4;
+          }
+        } else if (!fx.extended && fx.spell == 42u && fx.cure.type != 0u) {
+          etype = (fx.cure.type == 11u) ? 11u : 76u;
+          if (ex == 0 && ey == 0 && ez == 0) {
+            ex = fx.cure.position.x >> 5;
+            ey = fx.cure.position.y >> 5;
+            ez = fx.cure.position.z >> 4;
+          }
+        } else if (fx.extended) {
+          const auto &ext = *fx.extended;
+          if (ext.kind == cs::NativeExtendedEffectKind::persistentZone) {
+            if (fx.spell == 33u)
+              etype = (ext.hopsRemaining == 27u) ? 27u : ((ext.appliedCount == 0u) ? 25u : 26u);
+            else if (fx.spell == 58u)
+              etype = 14u;
+            else if (fx.spell == 65u)
+              etype = 33u;
+            else if (fx.spell == 35u)
+              etype = 56u;
+          } else if (ext.kind == cs::NativeExtendedEffectKind::totem) {
+            etype = (ext.appliedCount == 0u && ext.pulseCounter > 0u) ? 32u : 33u;
+          } else if (ext.kind == cs::NativeExtendedEffectKind::lightning && fx.spell == 34u) {
+            etype = ext.resolved ? 36u : 35u;
+          } else if (ext.kind == cs::NativeExtendedEffectKind::lightning) {
+            etype = 21u;
+          }
+        }
+      }
+      if (etype == 33u && fx.extended) {
+        const auto pillarSpec = game::pe32TotemPillarSpec(fx.spell);
+        if (pillarSpec.valid && pillarSpec.pillarHeight > 1)
+          ez = fx.extended->aim.z + (pillarSpec.pillarHeight - 1);
+      }
+      if (etype > 0u)
+        recordEffect(etype, fx.spell, ex, ey, ez);
+    }
+  }
+  for (const auto &pr : snapC.native.projectiles) {
+    if (!pr.active)
+      continue;
+    if (pr.spell == 98u && pr.placement.parameters[62] > 0u)
+      continue;
+    const unsigned etype = (pr.placement.type != 0u) ? pr.placement.type : 5u;
+    recordEffect(etype, pr.spell, int(pr.placement.position[0]),
+                 int(pr.placement.position[1]), int(pr.placement.position[2]));
+  }
+  if (portals) {
+    for (const auto &p : *portals) {
+      if (!p.open)
+        continue;
+      recordEffect(p.effectType, 0xffffu, p.arenaPosition.x, p.arenaPosition.y, p.arenaPosition.z);
+    }
+  }
+
+  unsigned distinctTypes = 0u;
+  std::uint32_t histHash = 0u;
+  if (allCount > 0u) {
+    histHash = 2166136261u;
+    for (unsigned i = 0u; i < 89u; ++i) {
+      if (typeCounts[i] > 0u)
+        ++distinctTypes;
+      histHash = oracleFnv1a32U32(histHash, std::uint32_t(typeCounts[i]));
+    }
+  }
+  char ahBuf[16], hhBuf[16], chBuf[16];
+  std::snprintf(ahBuf, sizeof(ahBuf), "0x%08x", allHash);
+  std::snprintf(hhBuf, sizeof(hhBuf), "0x%08x", histHash);
+  std::snprintf(chBuf, sizeof(chBuf), "0x%08x", coreHash);
+  if (!first) os << ",\n";
+  first = false;
+  os << "    {\"tick\":" << tick
+     << ",\"allHash\":\"" << ahBuf << "\""
+     << ",\"typeHistHash\":\"" << hhBuf << "\""
+     << ",\"coreHash\":\"" << chBuf << "\""
+     << ",\"allCount\":" << allCount
+     << ",\"coreCount\":" << coreCount
+     << ",\"distinctTypes\":" << distinctTypes
+     << ",\"effectHighWater\":" << allCount
+     << ",\"fireCount\":" << fireCount
+     << ",\"projectileCount\":" << projCount
+     << "}";
+}
+
+void appendDoorTrapPortalJson(std::ostringstream &os,
+                              bool &first,
+                              unsigned tick,
+                              const cs::Continuation &snapC,
+                              const enc::CampaignMissionSession *mission) {
+  const auto dims = snapC.world.dimensions;
+  const std::size_t expectedCells =
+      (dims.x > 0 && dims.y > 0 && dims.z > 0)
+          ? std::size_t(dims.x) * std::size_t(dims.y) * std::size_t(dims.z)
+          : 0u;
+  std::uint32_t doorsHash = 2166136261u;
+  unsigned unlockedDoorCells = 0u;
+  unsigned lockedDoorCells = 0u;
+  if (expectedCells > 0u && snapC.native.cells.size() == expectedCells) {
+    for (std::size_t idx = 0u; idx < expectedCells; ++idx) {
+      const std::uint32_t df = static_cast<std::uint32_t>(snapC.native.cells[idx].flags) & 0x0180u;
+      if (df == 0u)
+        continue;
+      if ((df & 0x0080u) != 0u)
+        ++unlockedDoorCells;
+      if ((df & 0x0100u) != 0u)
+        ++lockedDoorCells;
+      doorsHash = oracleFnv1a32U32(
+          doorsHash, (std::uint32_t(idx) & 0xffffffu) | ((df >> 7u) << 24u));
+    }
+  }
+  if (unlockedDoorCells == 0u && lockedDoorCells == 0u)
+    doorsHash = 0u;
+
+  std::uint32_t trapsHash = 2166136261u;
+  unsigned trapTotal = 0u;
+  unsigned trapActive = 0u;
+  unsigned trapCompleted = 0u;
+  std::uint32_t portalsHash = 0u;
+  unsigned openPortals = 0u;
+  bool portalActiveFlag = false;
+  if (mission) {
+    const auto &scriptEvts = mission->runner().script().events;
+    const auto rSnap = mission->runner().snapshot();
+    std::set<std::uint32_t> seenIds;
+    for (std::size_t i = 0u; i < scriptEvts.size() && i < rSnap.slots.size(); ++i) {
+      const auto &ev = scriptEvts[i];
+      if (!seenIds.insert(ev.id).second)
+        continue;
+      if (!ev.valid || ev.type != assets::ScenarioEventType::trap)
+        continue;
+      const auto &sl = rSnap.slots[i];
+      unsigned st = 0u;
+      if (sl.completed)
+        st = 2u;
+      else if (sl.activeCommand || sl.activeDialogue || sl.dialogueDismissRemaining > 0 ||
+               sl.prePauseRemaining >= 0 || sl.postPauseRemaining > 0)
+        st = 1u;
+      const std::int32_t limit = ev.numberOfActions.value_or(1);
+      std::uint32_t rem = 0u;
+      if (st != 2u) {
+        rem = (limit <= 0)
+                  ? 0xffffffffu
+                  : static_cast<std::uint32_t>(
+                        std::max<std::int32_t>(0, limit - int(sl.actionsExecuted)));
+      }
+      ++trapTotal;
+      if (st == 2u)
+        ++trapCompleted;
+      else if (st == 1u)
+        ++trapActive;
+      trapsHash = oracleFnv1a32U32(trapsHash, (ev.id & 0xffffu) | (st << 16u));
+      trapsHash = oracleFnv1a32U32(trapsHash, rem);
+    }
+    for (const auto &p : mission->portals()) {
+      if (!p.open)
+        continue;
+      const std::uint32_t key =
+          (std::uint32_t(p.arenaPosition.x) & 0xffu) |
+          ((std::uint32_t(p.arenaPosition.y) & 0xffu) << 8u) |
+          ((std::uint32_t(p.arenaPosition.z) & 0xffu) << 16u) |
+          ((p.effectType & 0xffu) << 24u);
+      portalsHash += oracleFmix32(oracleFnv1a32U32(2166136261u, key));
+      ++openPortals;
+      if (p.entryStarted)
+        portalActiveFlag = true;
+    }
+  }
+  if (trapTotal == 0u)
+    trapsHash = 0u;
+
+  char dhBuf[16], thBuf[16], phBuf[16];
+  std::snprintf(dhBuf, sizeof(dhBuf), "0x%08x", doorsHash);
+  std::snprintf(thBuf, sizeof(thBuf), "0x%08x", trapsHash);
+  std::snprintf(phBuf, sizeof(phBuf), "0x%08x", portalsHash);
+  if (!first) os << ",\n";
+  first = false;
+  os << "    {\"tick\":" << tick
+     << ",\"doorsHash\":\"" << dhBuf << "\""
+     << ",\"trapsHash\":\"" << thBuf << "\""
+     << ",\"portalsHash\":\"" << phBuf << "\""
+     << ",\"unlockedDoorCells\":" << unlockedDoorCells
+     << ",\"lockedDoorCells\":" << lockedDoorCells
+     << ",\"trapTotal\":" << trapTotal
+     << ",\"trapActive\":" << trapActive
+     << ",\"trapCompleted\":" << trapCompleted
+     << ",\"openPortals\":" << openPortals
+     << ",\"portalActiveFlag\":" << (portalActiveFlag ? "true" : "false")
+     << ",\"portalAuxCount\":0"
+     << "}";
+}
+
+void appendOrderRouteHashJson(std::ostringstream &os,
+                              bool &first,
+                              unsigned tick,
+                              const cs::Continuation &snapC,
+                              const std::map<unsigned, unsigned> *liveNativeToPe32) {
+  auto mapSlot = [&](unsigned nativeSlot) -> unsigned {
+    if (liveNativeToPe32) {
+      if (auto it = liveNativeToPe32->find(nativeSlot); it != liveNativeToPe32->end())
+        return it->second;
+    }
+    return nativeSlot;
+  };
+  std::vector<std::pair<unsigned, unsigned>> livingSorted; // (pe32Slot, nativeSlot)
+  for (unsigned s = 0u; s < snapC.world.creatures.size(); ++s) {
+    const auto &a = snapC.world.creatures[s];
+    if (a.ai.active && a.ai.health > 0u)
+      livingSorted.emplace_back(mapSlot(s), s);
+  }
+  std::sort(livingSorted.begin(), livingSorted.end());
+
+  std::uint32_t facingHash = 2166136261u;
+  std::uint32_t routeHash = 2166136261u;
+  std::uint32_t orderHash = 2166136261u;
+  unsigned livingCount = 0u;
+  unsigned routingCount = 0u;
+  unsigned movingCount = 0u;
+  unsigned orderedCreatures = 0u;
+  unsigned totalOrders = 0u;
+  unsigned followingCount = 0u;
+
+  for (const auto &[peSlot, natSlot] : livingSorted) {
+    const auto &a = snapC.world.creatures[natSlot];
+    ++livingCount;
+    const std::uint32_t facing =
+        (natSlot < snapC.actions.motion.size()) ? (snapC.actions.motion[natSlot].direction & 7u) : 0u;
+    const std::uint32_t motionActive = a.ai.motion ? 1u : 0u;
+    const std::uint32_t routePresent = (a.ai.marker != 0u) ? 1u : 0u;
+    const std::uint32_t substate = a.substate & 0xffu;
+    const std::uint32_t routePhase = a.routePhase & 0xffu;
+    const std::int32_t followRaw =
+        (natSlot < snapC.execution.size()) ? snapC.execution[natSlot].follow : -1;
+    std::uint32_t followPacked = 0xffu;
+    if (followRaw >= 0) {
+      const unsigned fPe = mapSlot(unsigned(followRaw));
+      if (fPe < 255u)
+        followPacked = fPe;
+    }
+
+    facingHash = oracleFnv1a32U32(
+        facingHash, (peSlot & 0xffffu) | (facing << 16u) | (motionActive << 20u) |
+                        (routePresent << 21u) | (substate << 24u));
+    if (routePresent != 0u)
+      ++routingCount;
+    if (motionActive != 0u)
+      ++movingCount;
+    if (followRaw >= 0)
+      ++followingCount;
+
+    if (routePresent != 0u || a.ai.behavior == 2u || followRaw >= 0) {
+      const std::uint32_t rdx = static_cast<std::uint32_t>(a.destination.x) & 0xffu;
+      const std::uint32_t rdy = static_cast<std::uint32_t>(a.destination.y) & 0xffu;
+      const std::uint32_t rdz = static_cast<std::uint32_t>(a.destination.z) & 0xffu;
+      routeHash = oracleFnv1a32U32(
+          routeHash, (peSlot & 0xffffu) | (routePhase << 16u) | (routePresent << 24u));
+      routeHash = oracleFnv1a32U32(
+          routeHash, rdx | (rdy << 8u) | (rdz << 16u) | (followPacked << 24u));
+    }
+
+    if (natSlot < snapC.execution.size() && !snapC.execution[natSlot].orders.empty()) {
+      const auto &ex = snapC.execution[natSlot];
+      const unsigned ordCnt = static_cast<unsigned>(std::min<std::size_t>(ex.orders.size(), 32u));
+      const auto *headOrd = &ex.orders.front();
+      if (ex.orderCursor) {
+        for (const auto &ord : ex.orders) {
+          if (ord.serial == *ex.orderCursor) {
+            headOrd = &ord;
+            break;
+          }
+        }
+      }
+      const std::uint32_t hKind = headOrd->kind & 0xffu;
+      const std::uint32_t hDx = static_cast<std::uint32_t>(headOrd->destination.x) & 0xffu;
+      const std::uint32_t hDy = static_cast<std::uint32_t>(headOrd->destination.y) & 0xffu;
+      const std::uint32_t hDz = static_cast<std::uint32_t>(headOrd->destination.z) & 0xffu;
+      std::uint32_t hTgt = 0xffu;
+      if (headOrd->target >= 0) {
+        const unsigned tPe = mapSlot(unsigned(headOrd->target));
+        if (tPe < 255u)
+          hTgt = tPe;
+      }
+      ++orderedCreatures;
+      totalOrders += ordCnt;
+      orderHash = oracleFnv1a32U32(
+          orderHash, (peSlot & 0xffffu) | ((ordCnt & 0xffu) << 16u) | (hKind << 24u));
+      orderHash = oracleFnv1a32U32(
+          orderHash, hDx | (hDy << 8u) | (hDz << 16u) | (hTgt << 24u));
+    }
+  }
+
+  if (livingCount == 0u)
+    facingHash = 0u;
+  if (routingCount == 0u && followingCount == 0u && routeHash == 2166136261u)
+    routeHash = 0u;
+  if (totalOrders == 0u)
+    orderHash = 0u;
+
+  char fhBuf[16], rhBuf[16], ohBuf[16];
+  std::snprintf(fhBuf, sizeof(fhBuf), "0x%08x", facingHash);
+  std::snprintf(rhBuf, sizeof(rhBuf), "0x%08x", routeHash);
+  std::snprintf(ohBuf, sizeof(ohBuf), "0x%08x", orderHash);
+  if (!first) os << ",\n";
+  first = false;
+  os << "    {\"tick\":" << tick
+     << ",\"facingHash\":\"" << fhBuf << "\""
+     << ",\"routeHash\":\"" << rhBuf << "\""
+     << ",\"orderHash\":\"" << ohBuf << "\""
+     << ",\"livingCount\":" << livingCount
+     << ",\"routingCount\":" << routingCount
+     << ",\"movingCount\":" << movingCount
+     << ",\"orderedCreatures\":" << orderedCreatures
+     << ",\"totalOrders\":" << totalOrders
+     << ",\"followingCount\":" << followingCount
+     << "}";
+}
+
+void appendOwnerBrainHashJson(std::ostringstream &os,
+                              bool &first,
+                              unsigned tick,
+                              const cs::Continuation &snapC,
+                              const enc::Profile &profile,
+                              const std::function<int(int)> &nativeToPeOwner) {
+  auto emitBrain = [&](unsigned brainId,
+                       bool lockstepAvail,
+                       unsigned phase,
+                       unsigned clock,
+                       std::uint32_t tasksHash,
+                       std::uint32_t kindHistHash,
+                       unsigned sourceCount,
+                       unsigned activeTaskCount,
+                       unsigned pendingRootsCount,
+                       unsigned execPendingCount,
+                       unsigned q0,
+                       unsigned q1,
+                       unsigned q2,
+                       unsigned nextSerialMod256) {
+    char thBuf[16], khBuf[16];
+    std::snprintf(thBuf, sizeof(thBuf), "0x%08x", tasksHash);
+    std::snprintf(khBuf, sizeof(khBuf), "0x%08x", kindHistHash);
+    if (!first) os << ",\n";
+    first = false;
+    os << "    {\"tick\":" << tick
+       << ",\"brainId\":" << brainId
+       << ",\"lockstepAvailable\":" << (lockstepAvail ? "true" : "false")
+       << ",\"phase\":" << (phase & 0xffu)
+       << ",\"clock\":" << (clock & 0xffffu)
+       << ",\"tasksHash\":\"" << thBuf << "\""
+       << ",\"kindHistHash\":\"" << khBuf << "\""
+       << ",\"sourceCount\":" << sourceCount
+       << ",\"activeTaskCount\":" << activeTaskCount
+       << ",\"pendingRootsCount\":" << pendingRootsCount
+       << ",\"execPendingCount\":" << execPendingCount
+       << ",\"specialQueues\":[" << (q0 & 0xffu) << "," << (q1 & 0xffu) << "," << (q2 & 0xffu) << "]"
+       << ",\"nextSerialMod256\":" << (nextSerialMod256 & 0xffu)
+       << "}";
+  };
+
+  if (profile.pe32DualOwnerBrain) {
+    for (unsigned b = 0u; b < 2u; ++b) {
+      const auto &br = profile.pe32DualOwnerBrain->brains[b];
+      std::array<std::uint8_t, 64> kindHist{};
+      std::uint32_t tasksHash = 0u;
+      for (const auto &[serial, task] : br.tasks) {
+        (void)serial;
+        const std::uint32_t tkind = task.kind & 0xffu;
+        const int peOwn = nativeToPeOwner(int(task.owner));
+        const std::uint32_t towner = (peOwn >= 0 && peOwn < 255) ? std::uint32_t(peOwn) : 0xffu;
+        const std::uint32_t tresult = task.complete ? 1u : 0u;
+        const std::uint32_t texpires = static_cast<std::uint32_t>(task.expires);
+        if (tkind < 64u && kindHist[tkind] < 255u)
+          ++kindHist[tkind];
+        std::uint32_t th = oracleFnv1a32U32(2166136261u, tkind | (towner << 8u) | (tresult << 16u));
+        th = oracleFnv1a32U32(th, texpires);
+        tasksHash += oracleFmix32(th);
+      }
+      std::uint32_t kindHistHash = 0u;
+      if (!br.tasks.empty()) {
+        kindHistHash = 2166136261u;
+        for (std::uint8_t c : kindHist)
+          kindHistHash = oracleFnv1a32Byte(kindHistHash, c);
+      }
+      emitBrain(
+          b, true, br.driver.phase,
+          static_cast<unsigned>(std::max(0, br.driver.clock)),
+          tasksHash, kindHistHash,
+          static_cast<unsigned>(br.storage.manager.nodes.size()),
+          static_cast<unsigned>(br.tasks.size()),
+          static_cast<unsigned>(br.storage.pendingRoots.size()),
+          static_cast<unsigned>(br.driver.execution.size()),
+          static_cast<unsigned>(br.storage.pending.general.size()),
+          static_cast<unsigned>(br.storage.pending.wizard.size()),
+          static_cast<unsigned>(br.storage.pending.other.size()),
+          br.nextSerial & 0xffu);
+    }
+    return;
+  }
+
+  unsigned b0Src = 0u, b0Tasks = 0u, b0Pend = 0u, b0Exec = 0u, b0Clock = 0u, b0Phase = 0u;
+  unsigned b0Q0 = 0u, b0Q1 = 0u, b0Q2 = 0u, b0Serial = 1u;
+  if (snapC.native.ownerSources) {
+    const auto &osrc = *snapC.native.ownerSources;
+    b0Src = static_cast<unsigned>(osrc.storage.manager.nodes.size());
+    b0Pend = static_cast<unsigned>(osrc.storage.pendingRoots.size());
+    b0Q0 = static_cast<unsigned>(osrc.storage.pending.general.size());
+    b0Q1 = static_cast<unsigned>(osrc.storage.pending.wizard.size());
+    b0Q2 = static_cast<unsigned>(osrc.storage.pending.other.size());
+    b0Serial = osrc.nextSerial & 0xffu;
+    if (osrc.driver) {
+      b0Clock = static_cast<unsigned>(std::max(0, osrc.driver->clock));
+      b0Phase = osrc.driver->phase;
+      b0Exec = static_cast<unsigned>(osrc.driver->execution.size());
+    }
+    for (const auto &sp : osrc.planners) {
+      if (sp.planner && sp.planner->active)
+        ++b0Tasks;
+    }
+  }
+  emitBrain(0u, false, b0Phase, b0Clock, 0u, 0u, b0Src, b0Tasks, b0Pend, b0Exec,
+            b0Q0, b0Q1, b0Q2, b0Serial);
+  unsigned b1Src = 0u, b1Tasks = 0u, b1Serial = 1u;
+  if (snapC.native.wizards) {
+    b1Src = static_cast<unsigned>(snapC.native.wizards->controllers.size());
+    b1Serial = snapC.native.wizards->nextSerial & 0xffu;
+    for (const auto &ctrl : snapC.native.wizards->controllers) {
+      if (ctrl.active)
+        ++b1Tasks;
+    }
+  }
+  emitBrain(1u, false, 0u, tick, 0u, 0u, b1Src, b1Tasks, 0u, 0u, 0u, 0u, 0u, b1Serial);
 }
 
 void writeIntArray28(std::ostream &os, const std::array<int, 28> &arr) {
@@ -1004,6 +1713,12 @@ int runMicroDiff(const fs::path &install,
   std::ostringstream campaignStatesJson;
   std::ostringstream diplomacyStatesJson;
   std::ostringstream dangerHashesJson;
+  std::ostringstream magicMistHashesJson;
+  std::ostringstream popTimersHashesJson;
+  std::ostringstream effectPoolHashesJson;
+  std::ostringstream doorTrapPortalJson;
+  std::ostringstream orderRouteHashesJson;
+  std::ostringstream ownerBrainHashesJson;
   std::ostringstream audioCuesJson;
   std::ostringstream terrainDeltasJson;
   std::ostringstream worldObjectDeltasJson;
@@ -1023,6 +1738,12 @@ int runMicroDiff(const fs::path &install,
   bool firstCampaignState = true;
   bool firstDiplomacyState = true;
   bool firstDangerHash = true;
+  bool firstMagicMistHash = true;
+  bool firstPopTimersHash = true;
+  bool firstEffectPoolHash = true;
+  bool firstDoorTrapPortal = true;
+  bool firstOrderRouteHash = true;
+  bool firstOwnerBrainHash = true;
   bool firstAudioCue = true;
   bool firstTerrainDelta = true;
   bool firstWorldObjDelta = true;
@@ -1857,6 +2578,21 @@ int runMicroDiff(const fs::path &install,
                      << ",\"nonZeroDeductRegions\":" << nzDeductRegs
                      << ",\"nonZeroBaseRegions\":" << nzBaseRegs
                      << "}";
+
+    auto natToPe = [&](int natOwn) -> int {
+      return mission.pe32OwnerForNativeOwner(natOwn);
+    };
+    appendMagicMistHashJson(magicMistHashesJson, firstMagicMistHash, snapC.native.tick, snapC);
+    appendPopTimersHashJson(popTimersHashesJson, firstPopTimersHash, snapC.native.tick, snapC,
+                            mission.profile(), peToNativeOwner, natToPe);
+    appendEffectPoolHashJson(effectPoolHashesJson, firstEffectPoolHash, snapC.native.tick, snapC,
+                             &mission.portals());
+    appendDoorTrapPortalJson(doorTrapPortalJson, firstDoorTrapPortal, snapC.native.tick, snapC,
+                             &mission);
+    appendOrderRouteHashJson(orderRouteHashesJson, firstOrderRouteHash, snapC.native.tick, snapC,
+                             &liveNativeToPe32);
+    appendOwnerBrainHashJson(ownerBrainHashesJson, firstOwnerBrainHash, snapC.native.tick, snapC,
+                             mission.profile(), natToPe);
   };
 
   if (savImportReport) {
@@ -3354,6 +4090,12 @@ int runMicroDiff(const fs::path &install,
   *os << "  \"campaignStates\": [\n" << campaignStatesJson.str() << "\n  ],\n";
   *os << "  \"diplomacyStates\": [\n" << diplomacyStatesJson.str() << "\n  ],\n";
   *os << "  \"dangerHashes\": [\n" << dangerHashesJson.str() << "\n  ],\n";
+  *os << "  \"magicMistHashes\": [\n" << magicMistHashesJson.str() << "\n  ],\n";
+  *os << "  \"popTimersHashes\": [\n" << popTimersHashesJson.str() << "\n  ],\n";
+  *os << "  \"effectPoolHashes\": [\n" << effectPoolHashesJson.str() << "\n  ],\n";
+  *os << "  \"doorTrapPortalStates\": [\n" << doorTrapPortalJson.str() << "\n  ],\n";
+  *os << "  \"orderRouteHashes\": [\n" << orderRouteHashesJson.str() << "\n  ],\n";
+  *os << "  \"ownerBrainHashes\": [\n" << ownerBrainHashesJson.str() << "\n  ],\n";
   *os << "  \"audioCues\": [\n" << audioCuesJson.str() << "\n  ],\n";
   *os << "  \"terrainDeltas\": [\n" << terrainDeltasJson.str() << "\n  ],\n";
   *os << "  \"worldObjectDeltas\": [\n" << worldObjectDeltasJson.str() << "\n  ],\n";
@@ -5555,6 +6297,18 @@ int runQuickBattleDump(const fs::path &install,
   bool firstQbDiplomacyState = true;
   std::ostringstream qbDangerHashesJson;
   bool firstQbDangerHash = true;
+  std::ostringstream qbMagicMistHashesJson;
+  bool firstQbMagicMistHash = true;
+  std::ostringstream qbPopTimersHashesJson;
+  bool firstQbPopTimersHash = true;
+  std::ostringstream qbEffectPoolHashesJson;
+  bool firstQbEffectPoolHash = true;
+  std::ostringstream qbDoorTrapPortalJson;
+  bool firstQbDoorTrapPortal = true;
+  std::ostringstream qbOrderRouteHashesJson;
+  bool firstQbOrderRouteHash = true;
+  std::ostringstream qbOwnerBrainHashesJson;
+  bool firstQbOwnerBrainHash = true;
 
   auto qbFnv1a32Byte = [](std::uint32_t h, std::uint8_t b) -> std::uint32_t {
     return (h ^ static_cast<std::uint32_t>(b)) * 16777619u;
@@ -5852,6 +6606,17 @@ int runQuickBattleDump(const fs::path &install,
                        << ",\"nonZeroDeductRegions\":" << nzDeductRegs
                        << ",\"nonZeroBaseRegions\":" << nzBaseRegs
                        << "}";
+
+    std::array<int, 8> qbIdentityOwners{0, 1, 2, 3, 4, 5, 6, 7};
+    auto qbIdOwner = [](int o) -> int { return o; };
+    appendMagicMistHashJson(qbMagicMistHashesJson, firstQbMagicMistHash, tick, ct);
+    appendPopTimersHashJson(qbPopTimersHashesJson, firstQbPopTimersHash, tick, ct, profile,
+                            qbIdentityOwners, qbIdOwner);
+    appendEffectPoolHashJson(qbEffectPoolHashesJson, firstQbEffectPoolHash, tick, ct, nullptr);
+    appendDoorTrapPortalJson(qbDoorTrapPortalJson, firstQbDoorTrapPortal, tick, ct, nullptr);
+    appendOrderRouteHashJson(qbOrderRouteHashesJson, firstQbOrderRouteHash, tick, ct, nullptr);
+    appendOwnerBrainHashJson(qbOwnerBrainHashesJson, firstQbOwnerBrainHash, tick, ct, profile,
+                             qbIdOwner);
   };
 
   auto recordQbPlayerStates = [&](unsigned tick, const cs::Continuation &ct) {
@@ -6070,7 +6835,13 @@ int runQuickBattleDump(const fs::path &install,
   *os << "  \"wizardStates\": [\n" << qbWizardStatesJson.str() << "\n  ],\n";
   *os << "  \"campaignStates\": [\n" << qbCampaignStatesJson.str() << "\n  ],\n";
   *os << "  \"diplomacyStates\": [\n" << qbDiplomacyStatesJson.str() << "\n  ],\n";
-  *os << "  \"dangerHashes\": [\n" << qbDangerHashesJson.str() << "\n  ]\n}\n";
+  *os << "  \"dangerHashes\": [\n" << qbDangerHashesJson.str() << "\n  ],\n";
+  *os << "  \"magicMistHashes\": [\n" << qbMagicMistHashesJson.str() << "\n  ],\n";
+  *os << "  \"popTimersHashes\": [\n" << qbPopTimersHashesJson.str() << "\n  ],\n";
+  *os << "  \"effectPoolHashes\": [\n" << qbEffectPoolHashesJson.str() << "\n  ],\n";
+  *os << "  \"doorTrapPortalStates\": [\n" << qbDoorTrapPortalJson.str() << "\n  ],\n";
+  *os << "  \"orderRouteHashes\": [\n" << qbOrderRouteHashesJson.str() << "\n  ],\n";
+  *os << "  \"ownerBrainHashes\": [\n" << qbOwnerBrainHashesJson.str() << "\n  ]\n}\n";
   return 0;
 }
 

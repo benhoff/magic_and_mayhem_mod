@@ -83,8 +83,14 @@ def _check_oracle_channel_coverage(
     compare_terrain_hash: bool,
     compare_wizard_state: bool,
     compare_diplomacy_danger: bool,
+    compare_magic_mist: bool = False,
+    compare_pop_timers: bool = False,
+    compare_effect_pool: bool = False,
+    compare_door_trap_portal: bool = False,
+    compare_order_route: bool = False,
+    compare_owner_brain: bool = False,
 ) -> dict[str, Any]:
-    """Validate 5 new MnmOracle.dll channels and refuse silent passes on empty traces."""
+    """Validate MnmOracle.dll channels and refuse silent passes on empty traces."""
     first_th = diff.get("firstTerrainHashDivergence")
     th_ticks = int(diff.get("terrainHashTicksCompared", 0))
     if compare_terrain_hash and first_th is None and th_ticks == 0:
@@ -138,7 +144,76 @@ def _check_oracle_channel_coverage(
                 "native": len(native_trace.get("dangerHashes") or []),
             }
 
-    first_div = _earliest_divergence(first_th, first_ws, first_dip, first_dng)
+    first_mm = diff.get("firstMagicMistDivergence")
+    mm_ticks = int(diff.get("magicMistTicksCompared", 0))
+    if compare_magic_mist and first_mm is None and mm_ticks == 0:
+        first_mm = {
+            "tick": first_tick,
+            "category": "magic_mist",
+            "field": "missingRecords",
+            "wine": len(wine_trace.get("magicMistHashes") or []),
+            "native": len(native_trace.get("magicMistHashes") or []),
+        }
+
+    first_pt = diff.get("firstPopTimersDivergence")
+    pt_ticks = int(diff.get("popTimersTicksCompared", 0))
+    if compare_pop_timers and first_pt is None and pt_ticks == 0:
+        first_pt = {
+            "tick": first_tick,
+            "category": "pop_timers",
+            "field": "missingRecords",
+            "wine": len(wine_trace.get("popTimersHashes") or []),
+            "native": len(native_trace.get("popTimersHashes") or []),
+        }
+
+    first_ep = diff.get("firstEffectPoolDivergence")
+    ep_ticks = int(diff.get("effectPoolTicksCompared", 0))
+    if compare_effect_pool and first_ep is None and ep_ticks == 0:
+        first_ep = {
+            "tick": first_tick,
+            "category": "effect_pool",
+            "field": "missingRecords",
+            "wine": len(wine_trace.get("effectPoolHashes") or []),
+            "native": len(native_trace.get("effectPoolHashes") or []),
+        }
+
+    first_dtp = diff.get("firstDoorTrapPortalDivergence")
+    dtp_ticks = int(diff.get("doorTrapPortalTicksCompared", 0))
+    if compare_door_trap_portal and first_dtp is None and dtp_ticks == 0:
+        first_dtp = {
+            "tick": first_tick,
+            "category": "door_trap_portal",
+            "field": "missingRecords",
+            "wine": len(wine_trace.get("doorTrapPortalStates") or []),
+            "native": len(native_trace.get("doorTrapPortalStates") or []),
+        }
+
+    first_or = diff.get("firstOrderRouteDivergence")
+    or_ticks = int(diff.get("orderRouteTicksCompared", 0))
+    if compare_order_route and first_or is None and or_ticks == 0:
+        first_or = {
+            "tick": first_tick,
+            "category": "order_route",
+            "field": "missingRecords",
+            "wine": len(wine_trace.get("orderRouteHashes") or []),
+            "native": len(native_trace.get("orderRouteHashes") or []),
+        }
+
+    first_ob = diff.get("firstOwnerBrainDivergence")
+    ob_ticks = int(diff.get("ownerBrainTicksCompared", 0))
+    if compare_owner_brain and first_ob is None and ob_ticks == 0:
+        first_ob = {
+            "tick": first_tick,
+            "category": "owner_brain",
+            "field": "missingRecords",
+            "wine": len(wine_trace.get("ownerBrainHashes") or []),
+            "native": len(native_trace.get("ownerBrainHashes") or []),
+        }
+
+    first_div = _earliest_divergence(
+        first_th, first_ws, first_dip, first_dng,
+        first_mm, first_pt, first_ep, first_dtp, first_or, first_ob,
+    )
     return {
         "passed": first_div is None,
         "firstDivergence": first_div,
@@ -150,6 +225,18 @@ def _check_oracle_channel_coverage(
         "diplomacyTicksCompared": dip_ticks,
         "firstDangerDivergence": first_dng,
         "dangerTicksCompared": dng_ticks,
+        "firstMagicMistDivergence": first_mm,
+        "magicMistTicksCompared": mm_ticks,
+        "firstPopTimersDivergence": first_pt,
+        "popTimersTicksCompared": pt_ticks,
+        "firstEffectPoolDivergence": first_ep,
+        "effectPoolTicksCompared": ep_ticks,
+        "firstDoorTrapPortalDivergence": first_dtp,
+        "doorTrapPortalTicksCompared": dtp_ticks,
+        "firstOrderRouteDivergence": first_or,
+        "orderRouteTicksCompared": or_ticks,
+        "firstOwnerBrainDivergence": first_ob,
+        "ownerBrainTicksCompared": ob_ticks,
     }
 
 
@@ -164,37 +251,55 @@ def _evaluate_locked_oracle_channels(
     compare_terrain_hash: bool,
     compare_wizard_state: bool,
     compare_diplomacy_danger: bool,
+    compare_magic_mist: bool = False,
+    compare_pop_timers: bool = False,
+    compare_effect_pool: bool = False,
+    compare_door_trap_portal: bool = False,
+    compare_order_route: bool = False,
+    compare_owner_brain: bool = False,
 ) -> dict[str, Any]:
-    """Compare terrainHash/wizardState/diplomacyDanger on the locked prefix [t_start+1..locked_end]."""
-    if not (compare_terrain_hash or compare_wizard_state or compare_diplomacy_danger):
-        return {
-            "passed": True,
-            "checkedTicks": 0,
-            "firstDivergence": None,
-            "firstTerrainHashDivergence": None,
-            "terrainHashTicksCompared": 0,
-            "firstWizardStateDivergence": None,
-            "wizardStateTicksCompared": 0,
-            "firstDiplomacyDivergence": None,
-            "diplomacyTicksCompared": 0,
-            "firstDangerDivergence": None,
-            "dangerTicksCompared": 0,
-        }
+    """Compare optional MnmOracle.dll v4 channels on the locked prefix [t_start+1..locked_end]."""
+    any_enabled = (
+        compare_terrain_hash
+        or compare_wizard_state
+        or compare_diplomacy_danger
+        or compare_magic_mist
+        or compare_pop_timers
+        or compare_effect_pool
+        or compare_door_trap_portal
+        or compare_order_route
+        or compare_owner_brain
+    )
+    empty_res = {
+        "passed": True,
+        "checkedTicks": 0,
+        "firstDivergence": None,
+        "firstTerrainHashDivergence": None,
+        "terrainHashTicksCompared": 0,
+        "firstWizardStateDivergence": None,
+        "wizardStateTicksCompared": 0,
+        "firstDiplomacyDivergence": None,
+        "diplomacyTicksCompared": 0,
+        "firstDangerDivergence": None,
+        "dangerTicksCompared": 0,
+        "firstMagicMistDivergence": None,
+        "magicMistTicksCompared": 0,
+        "firstPopTimersDivergence": None,
+        "popTimersTicksCompared": 0,
+        "firstEffectPoolDivergence": None,
+        "effectPoolTicksCompared": 0,
+        "firstDoorTrapPortalDivergence": None,
+        "doorTrapPortalTicksCompared": 0,
+        "firstOrderRouteDivergence": None,
+        "orderRouteTicksCompared": 0,
+        "firstOwnerBrainDivergence": None,
+        "ownerBrainTicksCompared": 0,
+    }
+    if not any_enabled:
+        return empty_res
     locked_end = (int(first_div_t) - 1) if first_div_t is not None else int(t_end)
     if locked_end < int(t_start) + 1:
-        return {
-            "passed": True,
-            "checkedTicks": 0,
-            "firstDivergence": None,
-            "firstTerrainHashDivergence": None,
-            "terrainHashTicksCompared": 0,
-            "firstWizardStateDivergence": None,
-            "wizardStateTicksCompared": 0,
-            "firstDiplomacyDivergence": None,
-            "diplomacyTicksCompared": 0,
-            "firstDangerDivergence": None,
-            "dangerTicksCompared": 0,
-        }
+        return empty_res
     od = micro_diff.diff_micro_traces(
         wine_trace,
         native_trace,
@@ -219,6 +324,12 @@ def _evaluate_locked_oracle_channels(
         compare_terrain_hash=compare_terrain_hash,
         compare_wizard_state=compare_wizard_state,
         compare_diplomacy_danger=compare_diplomacy_danger,
+        compare_magic_mist=compare_magic_mist,
+        compare_pop_timers=compare_pop_timers,
+        compare_effect_pool=compare_effect_pool,
+        compare_door_trap_portal=compare_door_trap_portal,
+        compare_order_route=compare_order_route,
+        compare_owner_brain=compare_owner_brain,
     )
     cov = _check_oracle_channel_coverage(
         wine_trace,
@@ -228,6 +339,12 @@ def _evaluate_locked_oracle_channels(
         compare_terrain_hash=compare_terrain_hash,
         compare_wizard_state=compare_wizard_state,
         compare_diplomacy_danger=compare_diplomacy_danger,
+        compare_magic_mist=compare_magic_mist,
+        compare_pop_timers=compare_pop_timers,
+        compare_effect_pool=compare_effect_pool,
+        compare_door_trap_portal=compare_door_trap_portal,
+        compare_order_route=compare_order_route,
+        compare_owner_brain=compare_owner_brain,
     )
     cov["checkedTicks"] = locked_end - int(t_start)
     return cov
@@ -287,6 +404,7 @@ def evaluate_offline_case_traces(
             compare_anim_sequences=bool(ch.get("animSequences", True)),
             compare_sounds_2d=bool(ch.get("sounds2d", True)),
         )
+        sim_ch = bool(ch.get("simChannels", False))
         oracle_res = _evaluate_locked_oracle_channels(
             wine_trace,
             native_trace,
@@ -297,6 +415,12 @@ def evaluate_offline_case_traces(
             compare_terrain_hash=bool(ch.get("terrainHash", False)),
             compare_wizard_state=bool(ch.get("wizardState", False)),
             compare_diplomacy_danger=bool(ch.get("diplomacyDanger", False)),
+            compare_magic_mist=bool(ch.get("magicMist", sim_ch)),
+            compare_pop_timers=bool(ch.get("popTimers", sim_ch)),
+            compare_effect_pool=bool(ch.get("effectPool", sim_ch)),
+            compare_door_trap_portal=bool(ch.get("doorTrapPortal", sim_ch)),
+            compare_order_route=bool(ch.get("orderRoute", sim_ch)),
+            compare_owner_brain=bool(ch.get("ownerBrain", sim_ch)),
         )
         brain_res = sim_sweep.evaluate_brain_prng(
             wine_trace,
@@ -368,12 +492,31 @@ def evaluate_offline_case_traces(
             "diplomacyTicksCompared": oracle_res["diplomacyTicksCompared"],
             "firstDangerDivergence": oracle_res["firstDangerDivergence"],
             "dangerTicksCompared": oracle_res["dangerTicksCompared"],
+            "firstMagicMistDivergence": oracle_res["firstMagicMistDivergence"],
+            "magicMistTicksCompared": oracle_res["magicMistTicksCompared"],
+            "firstPopTimersDivergence": oracle_res["firstPopTimersDivergence"],
+            "popTimersTicksCompared": oracle_res["popTimersTicksCompared"],
+            "firstEffectPoolDivergence": oracle_res["firstEffectPoolDivergence"],
+            "effectPoolTicksCompared": oracle_res["effectPoolTicksCompared"],
+            "firstDoorTrapPortalDivergence": oracle_res["firstDoorTrapPortalDivergence"],
+            "doorTrapPortalTicksCompared": oracle_res["doorTrapPortalTicksCompared"],
+            "firstOrderRouteDivergence": oracle_res["firstOrderRouteDivergence"],
+            "orderRouteTicksCompared": oracle_res["orderRouteTicksCompared"],
+            "firstOwnerBrainDivergence": oracle_res["firstOwnerBrainDivergence"],
+            "ownerBrainTicksCompared": oracle_res["ownerBrainTicksCompared"],
         }
 
     # Standard micro-diff / motif exact-match case (full channel lock).
     cmp_th = bool(ch.get("terrainHash", False))
     cmp_ws = bool(ch.get("wizardState", False))
     cmp_dd = bool(ch.get("diplomacyDanger", False))
+    sim_ch = bool(ch.get("simChannels", False))
+    cmp_mm = bool(ch.get("magicMist", sim_ch))
+    cmp_pt = bool(ch.get("popTimers", sim_ch))
+    cmp_ep = bool(ch.get("effectPool", sim_ch))
+    cmp_dtp = bool(ch.get("doorTrapPortal", sim_ch))
+    cmp_or = bool(ch.get("orderRoute", sim_ch))
+    cmp_ob = bool(ch.get("ownerBrain", sim_ch))
     diff = micro_diff.diff_micro_traces(
         wine_trace,
         native_trace,
@@ -396,6 +539,12 @@ def evaluate_offline_case_traces(
         compare_terrain_hash=cmp_th,
         compare_wizard_state=cmp_ws,
         compare_diplomacy_danger=cmp_dd,
+        compare_magic_mist=cmp_mm,
+        compare_pop_timers=cmp_pt,
+        compare_effect_pool=cmp_ep,
+        compare_door_trap_portal=cmp_dtp,
+        compare_order_route=cmp_or,
+        compare_owner_brain=cmp_ob,
     )
     oracle_cov = _check_oracle_channel_coverage(
         wine_trace,
@@ -405,6 +554,12 @@ def evaluate_offline_case_traces(
         compare_terrain_hash=cmp_th,
         compare_wizard_state=cmp_ws,
         compare_diplomacy_danger=cmp_dd,
+        compare_magic_mist=cmp_mm,
+        compare_pop_timers=cmp_pt,
+        compare_effect_pool=cmp_ep,
+        compare_door_trap_portal=cmp_dtp,
+        compare_order_route=cmp_or,
+        compare_owner_brain=cmp_ob,
     )
     ticks_compared = int(diff.get("ticksCompared", 0))
     exact = (
@@ -448,6 +603,18 @@ def evaluate_offline_case_traces(
         "diplomacyTicksCompared": oracle_cov["diplomacyTicksCompared"],
         "firstDangerDivergence": oracle_cov["firstDangerDivergence"],
         "dangerTicksCompared": oracle_cov["dangerTicksCompared"],
+        "firstMagicMistDivergence": oracle_cov["firstMagicMistDivergence"],
+        "magicMistTicksCompared": oracle_cov["magicMistTicksCompared"],
+        "firstPopTimersDivergence": oracle_cov["firstPopTimersDivergence"],
+        "popTimersTicksCompared": oracle_cov["popTimersTicksCompared"],
+        "firstEffectPoolDivergence": oracle_cov["firstEffectPoolDivergence"],
+        "effectPoolTicksCompared": oracle_cov["effectPoolTicksCompared"],
+        "firstDoorTrapPortalDivergence": oracle_cov["firstDoorTrapPortalDivergence"],
+        "doorTrapPortalTicksCompared": oracle_cov["doorTrapPortalTicksCompared"],
+        "firstOrderRouteDivergence": oracle_cov["firstOrderRouteDivergence"],
+        "orderRouteTicksCompared": oracle_cov["orderRouteTicksCompared"],
+        "firstOwnerBrainDivergence": oracle_cov["firstOwnerBrainDivergence"],
+        "ownerBrainTicksCompared": oracle_cov["ownerBrainTicksCompared"],
     }
 
 

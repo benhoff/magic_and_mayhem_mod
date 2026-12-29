@@ -2657,6 +2657,12 @@ def diff_micro_traces(
     compare_terrain_hash: bool = False,
     compare_wizard_state: bool = False,
     compare_diplomacy_danger: bool = False,
+    compare_magic_mist: bool = False,
+    compare_pop_timers: bool = False,
+    compare_effect_pool: bool = False,
+    compare_door_trap_portal: bool = False,
+    compare_order_route: bool = False,
+    compare_owner_brain: bool = False,
 ) -> dict:
     """Exact tick-by-tick diff pinpointing the first tick, first actor/stream, and first field divergence."""
     w_snaps = {int(s["tick"]): s for s in (wine_trace.get("simSnapshots") or [])}
@@ -3090,11 +3096,23 @@ def diff_micro_traces(
     first_wizard_state_div = None
     first_diplomacy_div = None
     first_danger_div = None
+    first_magic_mist_div = None
+    first_pop_timers_div = None
+    first_effect_pool_div = None
+    first_door_trap_portal_div = None
+    first_order_route_div = None
+    first_owner_brain_div = None
     fow_ticks_compared = 0
     terrain_hash_ticks_compared = 0
     wizard_state_ticks_compared = 0
     diplomacy_ticks_compared = 0
     danger_ticks_compared = 0
+    magic_mist_ticks_compared = 0
+    pop_timers_ticks_compared = 0
+    effect_pool_ticks_compared = 0
+    door_trap_portal_ticks_compared = 0
+    order_route_ticks_compared = 0
+    owner_brain_ticks_compared = 0
     w_fow_by_tick: dict[int, dict] = {}
     n_fow_by_tick: dict[int, dict] = {}
     w_terrain_hash_by_tick: dict[int, dict] = {}
@@ -3107,6 +3125,18 @@ def diff_micro_traces(
     n_diplomacy_by_tick: dict[int, dict] = {}
     w_danger_by_tick: dict[int, dict] = {}
     n_danger_by_tick: dict[int, dict] = {}
+    w_mist_by_tick: dict[int, dict] = {}
+    n_mist_by_tick: dict[int, dict] = {}
+    w_pop_timers_by_tick: dict[int, dict] = {}
+    n_pop_timers_by_tick: dict[int, dict] = {}
+    w_effect_pool_by_tick: dict[int, dict] = {}
+    n_effect_pool_by_tick: dict[int, dict] = {}
+    w_dtp_by_tick: dict[int, dict] = {}
+    n_dtp_by_tick: dict[int, dict] = {}
+    w_order_route_by_tick: dict[int, dict] = {}
+    n_order_route_by_tick: dict[int, dict] = {}
+    w_owner_brain_by_tick: dict[int, dict[int, dict]] = {}
+    n_owner_brain_by_tick: dict[int, dict[int, dict]] = {}
     if compare_terrain_hash:
         for ev in wine_trace.get("terrainHashes") or []:
             w_terrain_hash_by_tick[int(ev.get("tick", 0))] = ev
@@ -3130,6 +3160,36 @@ def diff_micro_traces(
             w_danger_by_tick[int(ev.get("tick", 0))] = ev
         for ev in native_trace.get("dangerHashes") or []:
             n_danger_by_tick[int(ev.get("tick", 0))] = ev
+    if compare_magic_mist:
+        for ev in wine_trace.get("magicMistHashes") or []:
+            w_mist_by_tick[int(ev.get("tick", 0))] = ev
+        for ev in native_trace.get("magicMistHashes") or []:
+            n_mist_by_tick[int(ev.get("tick", 0))] = ev
+    if compare_pop_timers:
+        for ev in wine_trace.get("popTimersHashes") or []:
+            w_pop_timers_by_tick[int(ev.get("tick", 0))] = ev
+        for ev in native_trace.get("popTimersHashes") or []:
+            n_pop_timers_by_tick[int(ev.get("tick", 0))] = ev
+    if compare_effect_pool:
+        for ev in wine_trace.get("effectPoolHashes") or []:
+            w_effect_pool_by_tick[int(ev.get("tick", 0))] = ev
+        for ev in native_trace.get("effectPoolHashes") or []:
+            n_effect_pool_by_tick[int(ev.get("tick", 0))] = ev
+    if compare_door_trap_portal:
+        for ev in wine_trace.get("doorTrapPortalStates") or []:
+            w_dtp_by_tick[int(ev.get("tick", 0))] = ev
+        for ev in native_trace.get("doorTrapPortalStates") or []:
+            n_dtp_by_tick[int(ev.get("tick", 0))] = ev
+    if compare_order_route:
+        for ev in wine_trace.get("orderRouteHashes") or []:
+            w_order_route_by_tick[int(ev.get("tick", 0))] = ev
+        for ev in native_trace.get("orderRouteHashes") or []:
+            n_order_route_by_tick[int(ev.get("tick", 0))] = ev
+    if compare_owner_brain:
+        for ev in wine_trace.get("ownerBrainHashes") or []:
+            w_owner_brain_by_tick.setdefault(int(ev.get("tick", 0)), {})[int(ev.get("brainId", 0))] = ev
+        for ev in native_trace.get("ownerBrainHashes") or []:
+            n_owner_brain_by_tick.setdefault(int(ev.get("tick", 0)), {})[int(ev.get("brainId", 0))] = ev
     # Exact Chaos.exe effects.cfg FXA entries with LightSourceDiameter > 0:
     #   3 (Fireball/Magic Sphere, d=4), 13 (Explode, d=6), 21 (Lightning, d=10),
     #   22 (Wizard Die, d=10), 24 (Fire ignition spawner, d=5, 12t), 36 (Meteor impact, d=4).
@@ -3927,6 +3987,221 @@ def diff_micro_traces(
                             first_danger_div = div
                         break
 
+        # 12. Optional per-tick Magic Mist grid checksum comparison (REC_MAGIC_MIST_HASH)
+        if compare_magic_mist and tick >= eff_delta_min:
+            if tick in w_mist_by_tick and tick in n_mist_by_tick:
+                magic_mist_ticks_compared += 1
+                wm = w_mist_by_tick[tick]
+                nm = n_mist_by_tick[tick]
+                for mfield in ("cellCount", "activeFlag", "activeCols", "geomHash"):
+                    wv = wm.get(mfield)
+                    nv = nm.get(mfield)
+                    if isinstance(wv, str):
+                        wv = wv.lower()
+                    if isinstance(nv, str):
+                        nv = nv.lower()
+                    if wv != nv:
+                        div = {
+                            "tick": tick,
+                            "category": "magic_mist",
+                            "field": mfield,
+                            "wine": wv,
+                            "native": nv,
+                        }
+                        all_divergences.append(div)
+                        if first_magic_mist_div is None:
+                            first_magic_mist_div = div
+                        break
+
+        # 13. Optional per-tick PoP 15x8 timer matrix & Mana Sprite spawner comparison (REC_POP_TIMERS_HASH)
+        if compare_pop_timers and tick >= eff_delta_min:
+            if tick in w_pop_timers_by_tick and tick in n_pop_timers_by_tick:
+                pop_timers_ticks_compared += 1
+                wp = w_pop_timers_by_tick[tick]
+                np_ = n_pop_timers_by_tick[tick]
+                for pfield in (
+                    "timersHash",
+                    "holdersHash",
+                    "seenCount",
+                    "scanCursor",
+                    "activeManaSprites",
+                    "anchorCount",
+                    "maxManaSprites",
+                    "manaSpriteRegenRate",
+                    "nextManaSpriteTick",
+                ):
+                    wv = wp.get(pfield)
+                    nv = np_.get(pfield)
+                    if isinstance(wv, str):
+                        wv = wv.lower()
+                    if isinstance(nv, str):
+                        nv = nv.lower()
+                    if wv != nv:
+                        div = {
+                            "tick": tick,
+                            "category": "pop_timers",
+                            "field": pfield,
+                            "wine": wv,
+                            "native": nv,
+                        }
+                        all_divergences.append(div)
+                        if first_pop_timers_div is None:
+                            first_pop_timers_div = div
+                        break
+
+        # 14. Optional per-tick EffectManager pool checksum comparison (REC_EFFECT_POOL_HASH)
+        if compare_effect_pool and tick >= eff_delta_min:
+            if tick in w_effect_pool_by_tick and tick in n_effect_pool_by_tick:
+                effect_pool_ticks_compared += 1
+                we = w_effect_pool_by_tick[tick]
+                ne = n_effect_pool_by_tick[tick]
+                for efield in ("coreCount", "coreHash", "fireCount", "projectileCount"):
+                    wv = we.get(efield)
+                    nv = ne.get(efield)
+                    if isinstance(wv, str):
+                        wv = wv.lower()
+                    if isinstance(nv, str):
+                        nv = nv.lower()
+                    if wv != nv:
+                        div = {
+                            "tick": tick,
+                            "category": "effect_pool",
+                            "field": efield,
+                            "wine": wv,
+                            "native": nv,
+                        }
+                        all_divergences.append(div)
+                        if first_effect_pool_div is None:
+                            first_effect_pool_div = div
+                        break
+
+        # 15. Optional per-tick Doors / Traps / Portals state comparison (REC_DOOR_TRAP_PORTAL)
+        if compare_door_trap_portal and tick >= eff_delta_min:
+            if tick in w_dtp_by_tick and tick in n_dtp_by_tick:
+                door_trap_portal_ticks_compared += 1
+                wdt = w_dtp_by_tick[tick]
+                ndt = n_dtp_by_tick[tick]
+                for df in (
+                    "unlockedDoorCells",
+                    "lockedDoorCells",
+                    "doorsHash",
+                    "trapTotal",
+                    "trapActive",
+                    "trapCompleted",
+                    "trapsHash",
+                    "openPortals",
+                    "portalsHash",
+                ):
+                    wv = wdt.get(df)
+                    nv = ndt.get(df)
+                    if isinstance(wv, str):
+                        wv = wv.lower()
+                    if isinstance(nv, str):
+                        nv = nv.lower()
+                    if wv != nv:
+                        div = {
+                            "tick": tick,
+                            "category": "door_trap_portal",
+                            "field": df,
+                            "wine": wv,
+                            "native": nv,
+                        }
+                        all_divergences.append(div)
+                        if first_door_trap_portal_div is None:
+                            first_door_trap_portal_div = div
+                        break
+
+        # 16. Optional per-tick Creature order-queue / facing / route checksum comparison (REC_ORDER_ROUTE_HASH)
+        if compare_order_route and tick >= eff_delta_min:
+            if tick in w_order_route_by_tick and tick in n_order_route_by_tick:
+                order_route_ticks_compared += 1
+                wor = w_order_route_by_tick[tick]
+                nor = n_order_route_by_tick[tick]
+                for ofield in (
+                    "livingCount",
+                    "routingCount",
+                    "movingCount",
+                    "orderedCreatures",
+                    "totalOrders",
+                    "followingCount",
+                    "facingHash",
+                    "routeHash",
+                    "orderHash",
+                ):
+                    wv = wor.get(ofield)
+                    nv = nor.get(ofield)
+                    if isinstance(wv, str):
+                        wv = wv.lower()
+                    if isinstance(nv, str):
+                        nv = nv.lower()
+                    if wv != nv:
+                        div = {
+                            "tick": tick,
+                            "category": "order_route",
+                            "field": ofield,
+                            "wine": wv,
+                            "native": nv,
+                        }
+                        all_divergences.append(div)
+                        if first_order_route_div is None:
+                            first_order_route_div = div
+                        break
+
+        # 17. Optional per-tick Dual OwnerBrain (0x690600 / 0x644550) checksum comparison (REC_OWNER_BRAIN_HASH)
+        if compare_owner_brain and tick >= eff_delta_min:
+            wb_map = w_owner_brain_by_tick.get(tick)
+            nb_map = n_owner_brain_by_tick.get(tick)
+            if wb_map is not None and nb_map is not None:
+                owner_brain_ticks_compared += 1
+                for bid in (0, 1):
+                    wb = wb_map.get(bid)
+                    nb = nb_map.get(bid)
+                    if wb is None or nb is None:
+                        div = {
+                            "tick": tick,
+                            "category": "owner_brain",
+                            "brainId": bid,
+                            "field": "presence",
+                            "wine": wb is not None,
+                            "native": nb is not None,
+                        }
+                        all_divergences.append(div)
+                        if first_owner_brain_div is None:
+                            first_owner_brain_div = div
+                        continue
+                    if not (bool(wb.get("lockstepAvailable")) and bool(nb.get("lockstepAvailable"))):
+                        continue
+                    for bfield in (
+                        "clock",
+                        "phase",
+                        "sourceCount",
+                        "activeTaskCount",
+                        "pendingRootsCount",
+                        "execPendingCount",
+                        "specialQueues",
+                        "kindHistHash",
+                        "tasksHash",
+                    ):
+                        wv = wb.get(bfield)
+                        nv = nb.get(bfield)
+                        if isinstance(wv, str):
+                            wv = wv.lower()
+                        if isinstance(nv, str):
+                            nv = nv.lower()
+                        if wv != nv:
+                            div = {
+                                "tick": tick,
+                                "category": "owner_brain",
+                                "brainId": bid,
+                                "field": bfield,
+                                "wine": wv,
+                                "native": nv,
+                            }
+                            all_divergences.append(div)
+                            if first_owner_brain_div is None:
+                                first_owner_brain_div = div
+                            break
+
     # 7b. Mission-level EVT outcomes (victory/defeat/victoryTick/defeatTick/totalExperience)
     if compare_evt and common_ticks:
         end_tick = common_ticks[-1]
@@ -3988,6 +4263,12 @@ def diff_micro_traces(
         first_wizard_state_div,
         first_diplomacy_div,
         first_danger_div,
+        first_magic_mist_div,
+        first_pop_timers_div,
+        first_effect_pool_div,
+        first_door_trap_portal_div,
+        first_order_route_div,
+        first_owner_brain_div,
     ):
         if cand is not None and (first_div is None or cand["tick"] < first_div["tick"]):
             first_div = cand
@@ -4027,6 +4308,18 @@ def diff_micro_traces(
         "diplomacyTicksCompared": diplomacy_ticks_compared,
         "firstDangerDivergence": first_danger_div,
         "dangerTicksCompared": danger_ticks_compared,
+        "firstMagicMistDivergence": first_magic_mist_div,
+        "magicMistTicksCompared": magic_mist_ticks_compared,
+        "firstPopTimersDivergence": first_pop_timers_div,
+        "popTimersTicksCompared": pop_timers_ticks_compared,
+        "firstEffectPoolDivergence": first_effect_pool_div,
+        "effectPoolTicksCompared": effect_pool_ticks_compared,
+        "firstDoorTrapPortalDivergence": first_door_trap_portal_div,
+        "doorTrapPortalTicksCompared": door_trap_portal_ticks_compared,
+        "firstOrderRouteDivergence": first_order_route_div,
+        "orderRouteTicksCompared": order_route_ticks_compared,
+        "firstOwnerBrainDivergence": first_owner_brain_div,
+        "ownerBrainTicksCompared": owner_brain_ticks_compared,
         "totalDivergences": len(all_divergences),
         "sampleDivergences": all_divergences[:64],
     }
@@ -4511,6 +4804,13 @@ def run_micro_suite(
     compare_terrain_hash: bool = False,
     compare_wizard_state: bool = False,
     compare_diplomacy_danger: bool = False,
+    compare_magic_mist: bool = False,
+    compare_pop_timers: bool = False,
+    compare_effect_pool: bool = False,
+    compare_door_trap_portal: bool = False,
+    compare_order_route: bool = False,
+    compare_owner_brain: bool = False,
+    pe32_ownerbrain_lockstep: bool = False,
 ) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     w_dir = wine_dir or (out_dir / "wine-micro")
@@ -4557,6 +4857,7 @@ def run_micro_suite(
             script_override=sc.get("customScript"),
             player_wzd=sc.get("playerWzd"),
             command_script=n_cmds,
+            pe32_ownerbrain_lockstep=pe32_ownerbrain_lockstep,
         )
         (out_dir / f"{name}_native.json").write_text(json.dumps(n_trace, indent=2) + "\n")
 
@@ -4582,6 +4883,12 @@ def run_micro_suite(
             compare_terrain_hash=compare_terrain_hash,
             compare_wizard_state=compare_wizard_state,
             compare_diplomacy_danger=compare_diplomacy_danger,
+            compare_magic_mist=compare_magic_mist,
+            compare_pop_timers=compare_pop_timers,
+            compare_effect_pool=compare_effect_pool,
+            compare_door_trap_portal=compare_door_trap_portal,
+            compare_order_route=compare_order_route,
+            compare_owner_brain=compare_owner_brain,
         )
         diff["scenario"] = name
         if sc.get("mode") == "ai_parity" and sc.get("checks"):
@@ -4768,6 +5075,54 @@ def main() -> int:
                 default=False,
                 help="Also compare per-tick 8x8 diplomacy matrix & regional danger checksums (REC_DIPLOMACY, REC_DANGER_HASH)",
             )
+            sp.add_argument(
+                "--compare-magic-mist",
+                action="store_true",
+                default=False,
+                help="Also compare per-tick Magic Mist grid checksums (REC_MAGIC_MIST_HASH)",
+            )
+            sp.add_argument(
+                "--compare-pop-timers",
+                action="store_true",
+                default=False,
+                help="Also compare per-tick 15x8 PoP observation timers & Mana Sprite spawner state (REC_POP_TIMERS_HASH)",
+            )
+            sp.add_argument(
+                "--compare-effect-pool",
+                action="store_true",
+                default=False,
+                help="Also compare per-tick EffectManager pool checksums (REC_EFFECT_POOL_HASH)",
+            )
+            sp.add_argument(
+                "--compare-door-trap-portal",
+                action="store_true",
+                default=False,
+                help="Also compare per-tick door/trap/portal state checksums (REC_DOOR_TRAP_PORTAL)",
+            )
+            sp.add_argument(
+                "--compare-order-route",
+                action="store_true",
+                default=False,
+                help="Also compare per-tick creature facing/route/order-queue checksums (REC_ORDER_ROUTE_HASH)",
+            )
+            sp.add_argument(
+                "--compare-owner-brain",
+                action="store_true",
+                default=False,
+                help="Also compare per-tick dual OwnerBrain checksums (REC_OWNER_BRAIN_HASH)",
+            )
+            sp.add_argument(
+                "--compare-sim-channels",
+                action="store_true",
+                default=False,
+                help="Enable all 6 v4 simulation oracle channels (records 37..42)",
+            )
+            sp.add_argument(
+                "--pe32-ownerbrain-lockstep",
+                action="store_true",
+                default=False,
+                help="Enable native Pe32DualOwnerBrain lockstep for OwnerBrain parity runs",
+            )
         if name == "diff":
             sp.add_argument("--wine-dir", type=Path, required=True)
 
@@ -4849,6 +5204,31 @@ def main() -> int:
         compare_terrain_hash=getattr(args, "compare_terrain_hash", False),
         compare_wizard_state=getattr(args, "compare_wizard_state", False),
         compare_diplomacy_danger=getattr(args, "compare_diplomacy_danger", False),
+        compare_magic_mist=(
+            getattr(args, "compare_magic_mist", False)
+            or getattr(args, "compare_sim_channels", False)
+        ),
+        compare_pop_timers=(
+            getattr(args, "compare_pop_timers", False)
+            or getattr(args, "compare_sim_channels", False)
+        ),
+        compare_effect_pool=(
+            getattr(args, "compare_effect_pool", False)
+            or getattr(args, "compare_sim_channels", False)
+        ),
+        compare_door_trap_portal=(
+            getattr(args, "compare_door_trap_portal", False)
+            or getattr(args, "compare_sim_channels", False)
+        ),
+        compare_order_route=(
+            getattr(args, "compare_order_route", False)
+            or getattr(args, "compare_sim_channels", False)
+        ),
+        compare_owner_brain=(
+            getattr(args, "compare_owner_brain", False)
+            or getattr(args, "compare_sim_channels", False)
+        ),
+        pe32_ownerbrain_lockstep=getattr(args, "pe32_ownerbrain_lockstep", False),
     )
     if any(r["ticksCompared"] == 0 for r in report["scenarios"]):
         return 1

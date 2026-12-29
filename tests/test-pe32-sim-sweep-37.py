@@ -412,6 +412,102 @@ def test_evaluate_locked_extra_channels(sweep_mod, micro_mod) -> None:
     )
     assert r_miss_compat["passed"] is True
 
+    # 7d. Locked-prefix 6 new simulation channels (37..42: magicMist, popTimers, effectPool, doorTrapPortal, orderRoute, ownerBrain).
+    sc_w = copy.deepcopy(base_w)
+    sc_w["magicMistHashes"] = [
+        {"tick": t, "geomHash": "0x29f409b4", "fullHash": "0xca032342", "activeCols": 1,
+         "ttlSum": 600, "activeFlag": True, "phase": t & 1, "reportedActive": 1, "cellCount": 6400}
+        for t in range(t_start, t_end + 1)
+    ]
+    sc_w["popTimersHashes"] = [
+        {"tick": t, "timersHash": "0x80404384", "holdersHash": "0x20bf4089", "nextManaSpriteTick": 5000,
+         "activeManaSprites": 0, "anchorCount": 0, "seenCount": 1, "scanCursor": 1, "maxManaSprites": 0,
+         "manaSpriteRegenRate": 5000}
+        for t in range(t_start, t_end + 1)
+    ]
+    sc_w["effectPoolHashes"] = [
+        {"tick": t, "allHash": "0x11112222", "typeHistHash": "0x33334444", "coreHash": "0x55556666",
+         "allCount": 1, "coreCount": 1, "distinctTypes": 1, "effectHighWater": 10, "fireCount": 0,
+         "projectileCount": 1}
+        for t in range(t_start, t_end + 1)
+    ]
+    sc_w["doorTrapPortalStates"] = [
+        {"tick": t, "doorsHash": "0xaaaa1111", "trapsHash": "0xbbbb2222", "portalsHash": "0x00000000",
+         "unlockedDoorCells": 4, "lockedDoorCells": 2, "trapTotal": 1, "trapActive": 0,
+         "trapCompleted": 0, "openPortals": 0, "portalActiveFlag": False, "portalAuxCount": 0}
+        for t in range(t_start, t_end + 1)
+    ]
+    sc_w["orderRouteHashes"] = [
+        {"tick": t, "facingHash": "0xdead0001", "routeHash": "0xdead0002", "orderHash": "0xdead0003",
+         "livingCount": 2, "routingCount": 1, "movingCount": 1, "orderedCreatures": 1, "totalOrders": 1,
+         "followingCount": 0}
+        for t in range(t_start, t_end + 1)
+    ]
+    sc_w["ownerBrainHashes"] = [
+        {"tick": t, "brainId": b, "lockstepAvailable": True, "phase": 0, "clock": t,
+         "tasksHash": "0x235cfb28", "kindHistHash": "0xc86f3ce4", "sourceCount": 1,
+         "activeTaskCount": 1, "pendingRootsCount": 0, "execPendingCount": 0,
+         "specialQueues": [0, 0, 0], "nextSerialMod256": 1}
+        for t in range(t_start, t_end + 1)
+        for b in (0, 1)
+    ]
+    sc_n = copy.deepcopy(sc_w)
+    # Boundary mutations at t_start=25 and t==first_div_t=28 must be ignored!
+    sc_n["magicMistHashes"][0]["geomHash"] = "0xbad00025"
+    sc_n["magicMistHashes"][3]["geomHash"] = "0xbad00028"
+    sc_n["popTimersHashes"][3]["timersHash"] = "0xbad00028"
+    sc_n["effectPoolHashes"][3]["coreHash"] = "0xbad00028"
+    sc_n["doorTrapPortalStates"][3]["doorsHash"] = "0xbad00028"
+    sc_n["orderRouteHashes"][3]["facingHash"] = "0xbad00028"
+    sc_n["ownerBrainHashes"][6]["tasksHash"] = "0xbad00028"
+
+    sim_kw = dict(
+        compare_magic_mist=True, compare_pop_timers=True, compare_effect_pool=True,
+        compare_door_trap_portal=True, compare_order_route=True, compare_owner_brain=True,
+        require_oracle_records=True,
+    )
+    res_sc_ok = sweep_mod.evaluate_locked_extra_channels(
+        sc_w, sc_n, micro_diff=micro_mod, t_start=t_start, t_end=t_end, first_div_t=28, **sim_kw
+    )
+    assert res_sc_ok["passed"] is True, f"expected pass on locked prefix [26..27], got {res_sc_ok}"
+    for ck in ("magicMistTicksCompared", "popTimersTicksCompared", "effectPoolTicksCompared",
+               "doorTrapPortalTicksCompared", "orderRouteTicksCompared", "ownerBrainTicksCompared"):
+        assert res_sc_ok[ck] == 2, (ck, res_sc_ok[ck])
+
+    # 1-field mutations inside [26..27] must each fail and report per-channel divergence!
+    for key, idx, fld, val, res_key, exp_tick in (
+        ("magicMistHashes", 1, "geomHash", "0xdead0026", "firstMagicMistDivergence", 26),
+        ("popTimersHashes", 2, "timersHash", "0xdead0027", "firstPopTimersDivergence", 27),
+        ("effectPoolHashes", 1, "coreHash", "0xdead0026", "firstEffectPoolDivergence", 26),
+        ("doorTrapPortalStates", 2, "doorsHash", "0xdead0027", "firstDoorTrapPortalDivergence", 27),
+        ("orderRouteHashes", 1, "facingHash", "0xdead0026", "firstOrderRouteDivergence", 26),
+        ("ownerBrainHashes", 5, "tasksHash", "0xdead0027", "firstOwnerBrainDivergence", 27),
+    ):
+        bad_sc = copy.deepcopy(sc_n)
+        bad_sc[key][idx][fld] = val
+        r_bad = sweep_mod.evaluate_locked_extra_channels(
+            sc_w, bad_sc, micro_diff=micro_mod, t_start=t_start, t_end=t_end, first_div_t=28, **sim_kw
+        )
+        assert r_bad["passed"] is False, f"{key}.{fld} mutation should fail"
+        assert r_bad[res_key] is not None and r_bad[res_key]["tick"] == exp_tick, r_bad
+        assert r_bad["firstDivergence"] == r_bad[res_key]
+
+    # Missing sim records: fail closed when require_oracle_records=True, pass when False
+    r_sc_miss = sweep_mod.evaluate_locked_extra_channels(
+        empty_oc, sc_n, micro_diff=micro_mod, t_start=t_start, t_end=t_end, first_div_t=28, **sim_kw
+    )
+    assert r_sc_miss["passed"] is False
+    for rk in ("firstMagicMistDivergence", "firstPopTimersDivergence", "firstEffectPoolDivergence",
+               "firstDoorTrapPortalDivergence", "firstOrderRouteDivergence", "firstOwnerBrainDivergence"):
+        assert r_sc_miss[rk]["field"] == "missingRecords", (rk, r_sc_miss[rk])
+    r_sc_compat = sweep_mod.evaluate_locked_extra_channels(
+        empty_oc, sc_n, micro_diff=micro_mod, t_start=t_start, t_end=t_end, first_div_t=28,
+        compare_magic_mist=True, compare_pop_timers=True, compare_effect_pool=True,
+        compare_door_trap_portal=True, compare_order_route=True, compare_owner_brain=True,
+        require_oracle_records=False,
+    )
+    assert r_sc_compat["passed"] is True
+
     # 8. OwnerBrain AI PRNG (0x006a29d8 <-> native stream="brain") diagnostic evaluation.
     br_w = copy.deepcopy(base_w)
     br_n = copy.deepcopy(base_n)
@@ -457,6 +553,12 @@ def test_cli_signature_and_leaderboard(sweep_mod) -> None:
         ("compare_terrain_hash", False),
         ("compare_wizard_state", False),
         ("compare_diplomacy_danger", False),
+        ("compare_magic_mist", False),
+        ("compare_pop_timers", False),
+        ("compare_effect_pool", False),
+        ("compare_door_trap_portal", False),
+        ("compare_order_route", False),
+        ("compare_owner_brain", False),
         ("require_oracle_records", False),
         ("fail_on_extra_channels", True),
         ("compare_brain_prng", True),
@@ -482,6 +584,13 @@ def test_cli_signature_and_leaderboard(sweep_mod) -> None:
         "--compare-wizard-state",
         "--compare-diplomacy-danger",
         "--compare-oracle-channels",
+        "--compare-magic-mist",
+        "--compare-pop-timers",
+        "--compare-effect-pool",
+        "--compare-door-trap-portal",
+        "--compare-order-route",
+        "--compare-owner-brain",
+        "--compare-sim-channels",
         "--require-oracle-records",
         "--no-fail-on-extra-channels",
         "--no-compare-brain-prng",
@@ -506,6 +615,12 @@ def test_cli_signature_and_leaderboard(sweep_mod) -> None:
             "wizardStateFailSegments": 0,
             "diplomacyFailSegments": 1,
             "dangerFailSegments": 0,
+            "magicMistFailSegments": 1,
+            "popTimersFailSegments": 0,
+            "effectPoolFailSegments": 1,
+            "doorTrapPortalFailSegments": 0,
+            "orderRouteFailSegments": 0,
+            "ownerBrainFailSegments": 1,
             "brainPrngDivergentSegments": 1,
             "failSegments": 1,
             "totalSegmentTicks": 1000,
@@ -560,11 +675,15 @@ def test_cli_signature_and_leaderboard(sweep_mod) -> None:
         assert summary["wizardStateFailSegments"] == 0
         assert summary["diplomacyFailSegments"] == 1
         assert summary["dangerFailSegments"] == 0
+        assert summary["magicMistFailSegments"] == 1
+        assert summary["effectPoolFailSegments"] == 1
+        assert summary["ownerBrainFailSegments"] == 1
         assert summary["brainPrngDivergentSegments"] == 1
         assert summary["topBrainPrngCallers"] == [{"callerVa": "0x0042888a", "segments": 1}]
         lb_md = (out_dir / "leaderboard.md").read_text(encoding="utf-8")
         assert "extra-channel fails: 1" in lb_md
         assert "oracle-5ch fails: th=1/ws=0/dip=1/dng=0" in lb_md
+        assert "sim-6ch fails: mm=1/pop=0/ep=1/dtp=0/ord=0/ob=1" in lb_md
         assert "brain-PRNG divs: 1" in lb_md
 
 

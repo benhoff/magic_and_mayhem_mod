@@ -1312,7 +1312,8 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     // admitted MSVC-order prefix.
     e.placement.parameters[kPe32BlastLeaseAvailParam] =
         admitted < UINT32_MAX ? (admitted + 1u) : 0u;
-    if (desc.kind == Pe32SpellHandlerKind::disenchant) {
+    if (desc.kind == Pe32SpellHandlerKind::disenchant ||
+        desc.kind == Pe32SpellHandlerKind::magicMist) {
       unsigned freeSlotsBefore = 0u;
       for (unsigned j = 0u; j < slotIdx && j < s.effects.size(); ++j) {
         if (!s.effects[j].active && !isPe32EffectSlotBusy(c, j))

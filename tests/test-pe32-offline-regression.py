@@ -277,6 +277,81 @@ def test_synthetic_regression_controls(reg_mod, micro_mod, triple_mod, sweep_mod
     )
     assert r_mth["passed"] is False and r_mth["firstTerrainHashDivergence"]["field"] == "missingRecords"
 
+    # 1b. Motif mode with all 6 new simulation channels (37..42) enabled via simChannels=True.
+    sim_ch_data = {
+        "magicMistHashes": [
+            {"tick": t, "geomHash": "0x29f409b4", "fullHash": "0xca032342", "activeCols": 1,
+             "ttlSum": 600, "activeFlag": True, "phase": t & 1, "reportedActive": 1, "cellCount": 6400}
+            for t in range(1, 6)
+        ],
+        "popTimersHashes": [
+            {"tick": t, "timersHash": "0x80404384", "holdersHash": "0x20bf4089", "nextManaSpriteTick": 5000,
+             "activeManaSprites": 0, "anchorCount": 0, "seenCount": 1, "scanCursor": t, "maxManaSprites": 0,
+             "manaSpriteRegenRate": 5000}
+            for t in range(1, 6)
+        ],
+        "effectPoolHashes": [
+            {"tick": t, "allHash": "0x11112222", "typeHistHash": "0x33334444", "coreHash": "0x55556666",
+             "allCount": 1, "coreCount": 1, "distinctTypes": 1, "effectHighWater": 10, "fireCount": 0,
+             "projectileCount": 1}
+            for t in range(1, 6)
+        ],
+        "doorTrapPortalStates": [
+            {"tick": t, "doorsHash": "0xaaaa1111", "trapsHash": "0xbbbb2222", "portalsHash": "0x00000000",
+             "unlockedDoorCells": 4, "lockedDoorCells": 0, "trapTotal": 1, "trapActive": 0,
+             "trapCompleted": 0, "openPortals": 0, "portalActiveFlag": False, "portalAuxCount": 0}
+            for t in range(1, 6)
+        ],
+        "orderRouteHashes": [
+            {"tick": t, "facingHash": "0xdead0001", "routeHash": "0xdead0002", "orderHash": "0xdead0003",
+             "livingCount": 1, "routingCount": 1, "movingCount": 1, "orderedCreatures": 1, "totalOrders": 1,
+             "followingCount": 0}
+            for t in range(1, 6)
+        ],
+        "ownerBrainHashes": [
+            {"tick": t, "brainId": b, "lockstepAvailable": True, "phase": 0, "clock": t,
+             "tasksHash": "0x235cfb28", "kindHistHash": "0xc86f3ce4", "sourceCount": 1,
+             "activeTaskCount": 1, "pendingRootsCount": 0, "execPendingCount": 0,
+             "specialQueues": [0, 0, 0], "nextSerialMod256": 1}
+            for t in range(1, 6)
+            for b in (0, 1)
+        ],
+    }
+    wine_m6 = copy.deepcopy(wine_m)
+    wine_m6.update(copy.deepcopy(sim_ch_data))
+    native_m6 = copy.deepcopy(wine_m6)
+    case_m6 = copy.deepcopy(case_m)
+    case_m6["channels"]["simChannels"] = True
+    r_m6_ok = reg_mod.evaluate_offline_case_traces(
+        case_m6, wine_m6, native_m6, micro_diff=micro_mod, triple_check=triple_mod, sim_sweep=sweep_mod
+    )
+    assert r_m6_ok["passed"] is True, r_m6_ok
+    for ck in ("magicMistTicksCompared", "popTimersTicksCompared", "effectPoolTicksCompared",
+               "doorTrapPortalTicksCompared", "orderRouteTicksCompared", "ownerBrainTicksCompared"):
+        assert r_m6_ok[ck] == 5, (ck, r_m6_ok[ck])
+
+    # 1-field mutation & missingRecords fail-closed for each of the 6 new channels
+    for list_key, idx, field, bad_val, res_key, exp_tick in (
+        ("magicMistHashes", 1, "geomHash", "0xbad10001", "firstMagicMistDivergence", 2),
+        ("popTimersHashes", 2, "timersHash", "0xbad10002", "firstPopTimersDivergence", 3),
+        ("effectPoolHashes", 3, "coreHash", "0xbad10003", "firstEffectPoolDivergence", 4),
+        ("doorTrapPortalStates", 2, "trapsHash", "0xbad10004", "firstDoorTrapPortalDivergence", 3),
+        ("orderRouteHashes", 4, "orderHash", "0xbad10005", "firstOrderRouteDivergence", 5),
+        ("ownerBrainHashes", 5, "kindHistHash", "0xbad10006", "firstOwnerBrainDivergence", 3),
+    ):
+        bad_m6 = copy.deepcopy(native_m6)
+        bad_m6[list_key][idx][field] = bad_val
+        r_bm6 = reg_mod.evaluate_offline_case_traces(
+            case_m6, wine_m6, bad_m6, micro_diff=micro_mod, triple_check=triple_mod, sim_sweep=sweep_mod
+        )
+        assert r_bm6["passed"] is False and r_bm6[res_key]["tick"] == exp_tick, (list_key, r_bm6)
+        miss_m6 = copy.deepcopy(wine_m6)
+        miss_m6[list_key] = []
+        r_mm6 = reg_mod.evaluate_offline_case_traces(
+            case_m6, miss_m6, native_m6, micro_diff=micro_mod, triple_check=triple_mod, sim_sweep=sweep_mod
+        )
+        assert r_mm6["passed"] is False and r_mm6[res_key]["field"] == "missingRecords", (list_key, r_mm6)
+
     # 2. sav_segment mode: checks locked-prefix extra channels + brain PRNG telemetry.
     seg_snaps = [
         {
@@ -422,6 +497,68 @@ def test_synthetic_regression_controls(reg_mod, micro_mod, triple_mod, sweep_mod
         case_s, wine_s, bad_s, micro_diff=micro_mod, triple_check=triple_mod, sim_sweep=sweep_mod
     )
     assert rs_bad["passed"] is False and rs_bad["status"] == "SIM_FAIL"
+
+    # 2b. sav_segment mode with simChannels=True (37..42): locked-prefix pass, mutation -> SIM_FAIL, missing -> SIM_FAIL.
+    wine_s6 = copy.deepcopy(wine_s)
+    wine_s6["magicMistHashes"] = [
+        {"tick": t, "geomHash": "0x00000000", "fullHash": "0x00000000", "activeCols": 0,
+         "ttlSum": 0, "activeFlag": False, "phase": t & 1, "reportedActive": 0, "cellCount": 4096}
+        for t in range(25, 31)
+    ]
+    wine_s6["popTimersHashes"] = [
+        {"tick": t, "timersHash": "0x80404384", "holdersHash": "0x20bf4089", "nextManaSpriteTick": 5000,
+         "activeManaSprites": 0, "anchorCount": 0, "seenCount": 0, "scanCursor": 0, "maxManaSprites": 0,
+         "manaSpriteRegenRate": 5000}
+        for t in range(25, 31)
+    ]
+    wine_s6["effectPoolHashes"] = [
+        {"tick": t, "allHash": "0x00000000", "typeHistHash": "0x00000000", "coreHash": "0x00000000",
+         "allCount": 0, "coreCount": 0, "distinctTypes": 0, "effectHighWater": 0, "fireCount": 0,
+         "projectileCount": 0}
+        for t in range(25, 31)
+    ]
+    wine_s6["doorTrapPortalStates"] = [
+        {"tick": t, "doorsHash": "0x811c9dc5", "trapsHash": "0x811c9dc5", "portalsHash": "0x00000000",
+         "unlockedDoorCells": 0, "lockedDoorCells": 0, "trapTotal": 0, "trapActive": 0,
+         "trapCompleted": 0, "openPortals": 0, "portalActiveFlag": False, "portalAuxCount": 0}
+        for t in range(25, 31)
+    ]
+    wine_s6["orderRouteHashes"] = [
+        {"tick": t, "facingHash": "0xdead0001", "routeHash": "0x00000000", "orderHash": "0x00000000",
+         "livingCount": 1, "routingCount": 0, "movingCount": 0, "orderedCreatures": 0, "totalOrders": 0,
+         "followingCount": 0}
+        for t in range(25, 31)
+    ]
+    wine_s6["ownerBrainHashes"] = [
+        {"tick": t, "brainId": b, "lockstepAvailable": True, "phase": 0, "clock": t,
+         "tasksHash": "0x00000000", "kindHistHash": "0x00000000", "sourceCount": 0,
+         "activeTaskCount": 0, "pendingRootsCount": 0, "execPendingCount": 0,
+         "specialQueues": [0, 0, 0], "nextSerialMod256": 0}
+        for t in range(25, 31)
+        for b in (0, 1)
+    ]
+    native_s6 = copy.deepcopy(wine_s6)
+    native_s6["prngDraws"] = []
+    case_s6 = copy.deepcopy(case_s)
+    case_s6["channels"]["simChannels"] = True
+    rs6_ok = reg_mod.evaluate_offline_case_traces(
+        case_s6, wine_s6, native_s6, micro_diff=micro_mod, triple_check=triple_mod, sim_sweep=sweep_mod
+    )
+    assert rs6_ok["passed"] is True and rs6_ok["status"] == "EXACT", rs6_ok
+    assert rs6_ok["orderRouteTicksCompared"] == 5 and rs6_ok["ownerBrainTicksCompared"] == 5
+    bad_s6 = copy.deepcopy(native_s6)
+    bad_s6["orderRouteHashes"][3]["facingHash"] = "0x99999999"
+    rs6_bad = reg_mod.evaluate_offline_case_traces(
+        case_s6, wine_s6, bad_s6, micro_diff=micro_mod, triple_check=triple_mod, sim_sweep=sweep_mod
+    )
+    assert rs6_bad["passed"] is False and rs6_bad["status"] == "SIM_FAIL"
+    assert rs6_bad["firstOrderRouteDivergence"]["tick"] == 28
+    miss_s6 = copy.deepcopy(wine_s6)
+    miss_s6["popTimersHashes"] = []
+    rs6_miss = reg_mod.evaluate_offline_case_traces(
+        case_s6, miss_s6, native_s6, micro_diff=micro_mod, triple_check=triple_mod, sim_sweep=sweep_mod
+    )
+    assert rs6_miss["passed"] is False and rs6_miss["firstPopTimersDivergence"]["field"] == "missingRecords"
 
 
 def test_land_branch_cli_flags() -> None:

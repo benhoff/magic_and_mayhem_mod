@@ -1111,7 +1111,7 @@ void pulseMagicMistZone(ZoneTickContext &ctx) {
   // dealing creature HP damage.
   if (ctx.s.economy.originalRules) {
     const int targetRing = int(ctx.ex.appliedCount);
-    if (targetRing <= 9) {
+    if (targetRing <= 10) {
       const int initPwr = ctx.ex.damage > 0 ? ctx.ex.damage : ctx.desc.defaultDamage;
       // Exact Chaos.exe 0x0048d728: push $0x5 (falloffPerTile = 5, NOT SpellStrength).
       constexpr int kMagicMistFalloff = 5;
@@ -1144,10 +1144,16 @@ void pulseMagicMistZone(ZoneTickContext &ctx) {
       unsigned maxRad = std::max(1u, ctx.ex.radius);
       // Exact Chaos.exe 0x004a03c7..0x004a049c: Magic Mist ET 44/45 children are
       // allocated in MSVC6 qsort blast order up to the admitted 1875-slot pool prefix.
+      // Any ET 44 allocated into a recycled slot below the parent ET 6 orb misses the
+      // spawn-tick EffectManager::Update pass and arrives 1 tick later (slotDelay = 1).
       const unsigned leaseParam =
           ctx.effectSlot < ctx.s.effects.size()
               ? ctx.s.effects[ctx.effectSlot]
                     .placement.parameters[spell_detail::kPe32BlastLeaseAvailParam]
+              : 0u;
+      const unsigned freeSlotsBefore =
+          ctx.effectSlot < ctx.s.effects.size()
+              ? ctx.s.effects[ctx.effectSlot].placement.parameters[54]
               : 0u;
       const unsigned admittedCap = (leaseParam > 0u) ? (leaseParam - 1u) : UINT32_MAX;
       unsigned seenPositive = 0u;
@@ -1157,6 +1163,7 @@ void pulseMagicMistZone(ZoneTickContext &ctx) {
         if (seenPositive >= admittedCap)
           break;
         ++seenPositive;
+        const int slotDelay = (seenPositive <= freeSlotsBefore) ? 1 : 0;
         const int wz = ctx.ex.aim.z + off.z;
         if (wz < 0 || wz >= dims.z)
           continue;
@@ -1168,7 +1175,7 @@ void pulseMagicMistZone(ZoneTickContext &ctx) {
         const int dist = game::pe32CreatureDistance3D(
             {0, 0, 0}, {std::abs(off.x), std::abs(off.y), std::abs(off.z) / 2},
             dims.x, dims.y);
-        if ((dist / 2) != targetRing)
+        if ((dist / 2) + slotDelay != targetRing)
           continue;
         const int wx = wrapToroidal
                            ? ((ctx.ex.aim.x + off.x) % dims.x + dims.x) % dims.x

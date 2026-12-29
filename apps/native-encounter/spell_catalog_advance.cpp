@@ -561,9 +561,10 @@ void tickAreaProjectileEffect(cs::Continuation &c, const Profile &profile,
     }
     if (pe32FireballTrail && (hitActor || hitTerrain)) {
       // Exact Chaos.exe 0x0048b191 -> ET 13 (0x0d) explosion smoke lingers in
-      // the Fireball's EffectManager slot for 7 ticks (t..t+6, freeing on t+7).
+      // the Fireball's EffectManager slot for 7 ticks (t..t+6, freeing on t+7),
+      // preserving the projectile's original spellId (e.g. 71 for Fireball).
       auto &eSmoke = s.effects[slotIdx];
-      eSmoke.spell = 50u;
+      eSmoke.spell = projSpell;
       eSmoke.placement.type = 13u;
       if (eSmoke.extended) {
         eSmoke.extended->kind = cs::NativeExtendedEffectKind::terrainEdit;

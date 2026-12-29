@@ -378,13 +378,20 @@ def evaluate_locked_extra_channels(
     compare_terrain_hash: bool = False,
     compare_wizard_state: bool = False,
     compare_diplomacy_danger: bool = False,
+    compare_magic_mist: bool = False,
+    compare_pop_timers: bool = False,
+    compare_effect_pool: bool = False,
+    compare_door_trap_portal: bool = False,
+    compare_order_route: bool = False,
+    compare_owner_brain: bool = False,
     require_oracle_records: bool = False,
 ) -> dict[str, Any]:
     """Compare locked-prefix extra channels on [t_start+1..locked_end].
 
     Covers effectPositions, animSequences, sounds2d, FOW hashes, and optional
     MnmOracle.dll v4 channels (terrainHash, wizardState/campaignState,
-    diplomacy, danger). Bounding to locked_end = (first_div_t - 1) avoids
+    diplomacy, danger, magicMist, popTimers, effectPool, doorTrapPortal,
+    orderRoute, ownerBrain). Bounding to locked_end = (first_div_t - 1) avoids
     false positives from rival-AI drift at or after first_div_t while catching
     any parity bug occurring while the core simulation is bit-locked.
     """
@@ -396,6 +403,12 @@ def evaluate_locked_extra_channels(
         or compare_terrain_hash
         or compare_wizard_state
         or compare_diplomacy_danger
+        or compare_magic_mist
+        or compare_pop_timers
+        or compare_effect_pool
+        or compare_door_trap_portal
+        or compare_order_route
+        or compare_owner_brain
     )
     locked_end = (first_div_t - 1) if first_div_t is not None else t_end
     if not any_enabled or locked_end < (t_start + 1):
@@ -415,6 +428,18 @@ def evaluate_locked_extra_channels(
             "diplomacyTicksCompared": 0,
             "firstDangerDivergence": None,
             "dangerTicksCompared": 0,
+            "firstMagicMistDivergence": None,
+            "magicMistTicksCompared": 0,
+            "firstPopTimersDivergence": None,
+            "popTimersTicksCompared": 0,
+            "firstEffectPoolDivergence": None,
+            "effectPoolTicksCompared": 0,
+            "firstDoorTrapPortalDivergence": None,
+            "doorTrapPortalTicksCompared": 0,
+            "firstOrderRouteDivergence": None,
+            "orderRouteTicksCompared": 0,
+            "firstOwnerBrainDivergence": None,
+            "ownerBrainTicksCompared": 0,
         }
     ex_diff = micro_diff.diff_micro_traces(
         wine_seg,
@@ -440,6 +465,12 @@ def evaluate_locked_extra_channels(
         compare_terrain_hash=compare_terrain_hash,
         compare_wizard_state=compare_wizard_state,
         compare_diplomacy_danger=compare_diplomacy_danger,
+        compare_magic_mist=compare_magic_mist,
+        compare_pop_timers=compare_pop_timers,
+        compare_effect_pool=compare_effect_pool,
+        compare_door_trap_portal=compare_door_trap_portal,
+        compare_order_route=compare_order_route,
+        compare_owner_brain=compare_owner_brain,
     )
     first_ep = ex_diff.get("firstEffectPosDivergence")
     first_an = ex_diff.get("firstAnimDivergence")
@@ -453,6 +484,18 @@ def evaluate_locked_extra_channels(
     dp_ticks = int(ex_diff.get("diplomacyTicksCompared", 0))
     first_dg = ex_diff.get("firstDangerDivergence")
     dg_ticks = int(ex_diff.get("dangerTicksCompared", 0))
+    first_mm = ex_diff.get("firstMagicMistDivergence")
+    mm_ticks = int(ex_diff.get("magicMistTicksCompared", 0))
+    first_pt = ex_diff.get("firstPopTimersDivergence")
+    pt_ticks = int(ex_diff.get("popTimersTicksCompared", 0))
+    first_epool = ex_diff.get("firstEffectPoolDivergence")
+    epool_ticks = int(ex_diff.get("effectPoolTicksCompared", 0))
+    first_dtp = ex_diff.get("firstDoorTrapPortalDivergence")
+    dtp_ticks = int(ex_diff.get("doorTrapPortalTicksCompared", 0))
+    first_or = ex_diff.get("firstOrderRouteDivergence")
+    or_ticks = int(ex_diff.get("orderRouteTicksCompared", 0))
+    first_ob = ex_diff.get("firstOwnerBrainDivergence")
+    ob_ticks = int(ex_diff.get("ownerBrainTicksCompared", 0))
     if require_oracle_records:
         if compare_terrain_hash and first_th is None and th_ticks == 0:
             first_th = {
@@ -496,6 +539,54 @@ def evaluate_locked_extra_channels(
                     "wine": len(wine_seg.get("dangerHashes") or []),
                     "native": len(native_seg.get("dangerHashes") or []),
                 }
+        if compare_magic_mist and first_mm is None and mm_ticks == 0:
+            first_mm = {
+                "tick": t_start + 1,
+                "category": "magic_mist",
+                "field": "missingRecords",
+                "wine": len(wine_seg.get("magicMistHashes") or []),
+                "native": len(native_seg.get("magicMistHashes") or []),
+            }
+        if compare_pop_timers and first_pt is None and pt_ticks == 0:
+            first_pt = {
+                "tick": t_start + 1,
+                "category": "pop_timers",
+                "field": "missingRecords",
+                "wine": len(wine_seg.get("popTimersHashes") or []),
+                "native": len(native_seg.get("popTimersHashes") or []),
+            }
+        if compare_effect_pool and first_epool is None and epool_ticks == 0:
+            first_epool = {
+                "tick": t_start + 1,
+                "category": "effect_pool",
+                "field": "missingRecords",
+                "wine": len(wine_seg.get("effectPoolHashes") or []),
+                "native": len(native_seg.get("effectPoolHashes") or []),
+            }
+        if compare_door_trap_portal and first_dtp is None and dtp_ticks == 0:
+            first_dtp = {
+                "tick": t_start + 1,
+                "category": "door_trap_portal",
+                "field": "missingRecords",
+                "wine": len(wine_seg.get("doorTrapPortalStates") or []),
+                "native": len(native_seg.get("doorTrapPortalStates") or []),
+            }
+        if compare_order_route and first_or is None and or_ticks == 0:
+            first_or = {
+                "tick": t_start + 1,
+                "category": "order_route",
+                "field": "missingRecords",
+                "wine": len(wine_seg.get("orderRouteHashes") or []),
+                "native": len(native_seg.get("orderRouteHashes") or []),
+            }
+        if compare_owner_brain and first_ob is None and ob_ticks == 0:
+            first_ob = {
+                "tick": t_start + 1,
+                "category": "owner_brain",
+                "field": "missingRecords",
+                "wine": len(wine_seg.get("ownerBrainHashes") or []),
+                "native": len(native_seg.get("ownerBrainHashes") or []),
+            }
     # When d2 already classified first_div_t as rival-AI-wizard AI_DRIFT_ONLY,
     # Chaos.exe can emit a 1-tick-earlier anim on tick (first_div_t - 1) for a
     # rival-AI-wizard creature right before its behavior/position diverges at
@@ -579,7 +670,10 @@ def evaluate_locked_extra_channels(
             ):
                 first_an = None
     first_ex = None
-    for cand in (first_ep, first_an, first_s2, first_fw, first_th, first_ws, first_dp, first_dg):
+    for cand in (
+        first_ep, first_an, first_s2, first_fw, first_th, first_ws, first_dp, first_dg,
+        first_mm, first_pt, first_epool, first_dtp, first_or, first_ob,
+    ):
         if cand is not None and (first_ex is None or int(cand["tick"]) < int(first_ex["tick"])):
             first_ex = cand
     return {
@@ -598,6 +692,18 @@ def evaluate_locked_extra_channels(
         "diplomacyTicksCompared": dp_ticks,
         "firstDangerDivergence": first_dg,
         "dangerTicksCompared": dg_ticks,
+        "firstMagicMistDivergence": first_mm,
+        "magicMistTicksCompared": mm_ticks,
+        "firstPopTimersDivergence": first_pt,
+        "popTimersTicksCompared": pt_ticks,
+        "firstEffectPoolDivergence": first_epool,
+        "effectPoolTicksCompared": epool_ticks,
+        "firstDoorTrapPortalDivergence": first_dtp,
+        "doorTrapPortalTicksCompared": dtp_ticks,
+        "firstOrderRouteDivergence": first_or,
+        "orderRouteTicksCompared": or_ticks,
+        "firstOwnerBrainDivergence": first_ob,
+        "ownerBrainTicksCompared": ob_ticks,
     }
 
 
@@ -625,6 +731,12 @@ def process_one_region(
     compare_terrain_hash: bool = False,
     compare_wizard_state: bool = False,
     compare_diplomacy_danger: bool = False,
+    compare_magic_mist: bool = False,
+    compare_pop_timers: bool = False,
+    compare_effect_pool: bool = False,
+    compare_door_trap_portal: bool = False,
+    compare_order_route: bool = False,
+    compare_owner_brain: bool = False,
     require_oracle_records: bool = False,
     fail_on_extra_channels: bool = True,
     compare_brain_prng: bool = True,
@@ -916,6 +1028,12 @@ def process_one_region(
                 compare_terrain_hash=compare_terrain_hash,
                 compare_wizard_state=compare_wizard_state,
                 compare_diplomacy_danger=compare_diplomacy_danger,
+                compare_magic_mist=compare_magic_mist,
+                compare_pop_timers=compare_pop_timers,
+                compare_effect_pool=compare_effect_pool,
+                compare_door_trap_portal=compare_door_trap_portal,
+                compare_order_route=compare_order_route,
+                compare_owner_brain=compare_owner_brain,
                 require_oracle_records=require_oracle_records,
             )
             brain_res = (
@@ -991,6 +1109,18 @@ def process_one_region(
                 "diplomacyTicksCompared": extra_res["diplomacyTicksCompared"],
                 "firstDangerDivergence": extra_res["firstDangerDivergence"],
                 "dangerTicksCompared": extra_res["dangerTicksCompared"],
+                "firstMagicMistDivergence": extra_res["firstMagicMistDivergence"],
+                "magicMistTicksCompared": extra_res["magicMistTicksCompared"],
+                "firstPopTimersDivergence": extra_res["firstPopTimersDivergence"],
+                "popTimersTicksCompared": extra_res["popTimersTicksCompared"],
+                "firstEffectPoolDivergence": extra_res["firstEffectPoolDivergence"],
+                "effectPoolTicksCompared": extra_res["effectPoolTicksCompared"],
+                "firstDoorTrapPortalDivergence": extra_res["firstDoorTrapPortalDivergence"],
+                "doorTrapPortalTicksCompared": extra_res["doorTrapPortalTicksCompared"],
+                "firstOrderRouteDivergence": extra_res["firstOrderRouteDivergence"],
+                "orderRouteTicksCompared": extra_res["orderRouteTicksCompared"],
+                "firstOwnerBrainDivergence": extra_res["firstOwnerBrainDivergence"],
+                "ownerBrainTicksCompared": extra_res["ownerBrainTicksCompared"],
                 "wineBrainPrngDraws": brain_res["wineBrainPrngDraws"],
                 "nativeBrainPrngDraws": brain_res["nativeBrainPrngDraws"],
                 "firstBrainPrngDivergence": brain_res["firstBrainPrngDivergence"],
@@ -1042,6 +1172,12 @@ def process_one_region(
     n_ws_fail = sum(1 for s in segments_out if s.get("firstWizardStateDivergence") is not None)
     n_dp_fail = sum(1 for s in segments_out if s.get("firstDiplomacyDivergence") is not None)
     n_dg_fail = sum(1 for s in segments_out if s.get("firstDangerDivergence") is not None)
+    n_mm_fail = sum(1 for s in segments_out if s.get("firstMagicMistDivergence") is not None)
+    n_pt_fail = sum(1 for s in segments_out if s.get("firstPopTimersDivergence") is not None)
+    n_epool_fail = sum(1 for s in segments_out if s.get("firstEffectPoolDivergence") is not None)
+    n_dtp_fail = sum(1 for s in segments_out if s.get("firstDoorTrapPortalDivergence") is not None)
+    n_or_fail = sum(1 for s in segments_out if s.get("firstOrderRouteDivergence") is not None)
+    n_ob_fail = sum(1 for s in segments_out if s.get("firstOwnerBrainDivergence") is not None)
     n_brain_div = sum(1 for s in segments_out if s.get("firstBrainPrngDivergence") is not None)
     fail_segs = n_sav_fail + n_sim_fail + n_cmd_fail
     total_seg_ticks = sum(int(s["ticks"]) for s in segments_out)
@@ -1080,6 +1216,12 @@ def process_one_region(
         "wizardStateFailSegments": n_ws_fail,
         "diplomacyFailSegments": n_dp_fail,
         "dangerFailSegments": n_dg_fail,
+        "magicMistFailSegments": n_mm_fail,
+        "popTimersFailSegments": n_pt_fail,
+        "effectPoolFailSegments": n_epool_fail,
+        "doorTrapPortalFailSegments": n_dtp_fail,
+        "orderRouteFailSegments": n_or_fail,
+        "ownerBrainFailSegments": n_ob_fail,
         "brainPrngDivergentSegments": n_brain_div,
         "failSegments": fail_segs,
         "totalSegmentTicks": total_seg_ticks,
@@ -1118,6 +1260,12 @@ def write_leaderboard(
     ws_fail_segs = sum(int(r.get("wizardStateFailSegments", 0)) for r in ordered)
     dp_fail_segs = sum(int(r.get("diplomacyFailSegments", 0)) for r in ordered)
     dg_fail_segs = sum(int(r.get("dangerFailSegments", 0)) for r in ordered)
+    mm_fail_segs = sum(int(r.get("magicMistFailSegments", 0)) for r in ordered)
+    pt_fail_segs = sum(int(r.get("popTimersFailSegments", 0)) for r in ordered)
+    epool_fail_segs = sum(int(r.get("effectPoolFailSegments", 0)) for r in ordered)
+    dtp_fail_segs = sum(int(r.get("doorTrapPortalFailSegments", 0)) for r in ordered)
+    or_fail_segs = sum(int(r.get("orderRouteFailSegments", 0)) for r in ordered)
+    ob_fail_segs = sum(int(r.get("ownerBrainFailSegments", 0)) for r in ordered)
     brain_div_segs = sum(int(r.get("brainPrngDivergentSegments", 0)) for r in ordered)
     brain_caller_counts: dict[str, int] = {}
     for r in ordered:
@@ -1154,6 +1302,12 @@ def write_leaderboard(
         "wizardStateFailSegments": ws_fail_segs,
         "diplomacyFailSegments": dp_fail_segs,
         "dangerFailSegments": dg_fail_segs,
+        "magicMistFailSegments": mm_fail_segs,
+        "popTimersFailSegments": pt_fail_segs,
+        "effectPoolFailSegments": epool_fail_segs,
+        "doorTrapPortalFailSegments": dtp_fail_segs,
+        "orderRouteFailSegments": or_fail_segs,
+        "ownerBrainFailSegments": ob_fail_segs,
         "brainPrngDivergentSegments": brain_div_segs,
         "topBrainPrngCallers": [{"callerVa": cva, "segments": cnt} for cva, cnt in top_brain_callers],
         "totalSegmentTicks": total_ticks,
@@ -1169,6 +1323,11 @@ def write_leaderboard(
     if th_fail_segs or ws_fail_segs or dp_fail_segs or dg_fail_segs:
         oracle_fail_note = (
             f", oracle-5ch fails: th={th_fail_segs}/ws={ws_fail_segs}/dip={dp_fail_segs}/dng={dg_fail_segs}"
+        )
+    if mm_fail_segs or pt_fail_segs or epool_fail_segs or dtp_fail_segs or or_fail_segs or ob_fail_segs:
+        oracle_fail_note += (
+            f", sim-6ch fails: mm={mm_fail_segs}/pop={pt_fail_segs}/ep={epool_fail_segs}"
+            f"/dtp={dtp_fail_segs}/ord={or_fail_segs}/ob={ob_fail_segs}"
         )
     md = [
         "# 37-Region End-to-End Segmented Tick-by-Tick Simulation Parity Leaderboard",
@@ -1249,7 +1408,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--compare-terrain-hash", action="store_true", default=False, help="Enable locked-prefix 3D terrain grid hash checks (REC_TERRAIN_HASH)")
     ap.add_argument("--compare-wizard-state", action="store_true", default=False, help="Enable locked-prefix wizard spellbook/cooldown/talisman & campaign carry-over checks (REC_WIZARD_STATE, REC_CAMPAIGN_STATE)")
     ap.add_argument("--compare-diplomacy-danger", action="store_true", default=False, help="Enable locked-prefix 8x8 diplomacy matrix & regional danger hash checks (REC_DIPLOMACY, REC_DANGER_HASH)")
-    ap.add_argument("--compare-oracle-channels", action="store_true", default=False, help="Enable all 3 new MnmOracle.dll channel groups (terrainHash + wizardState + diplomacyDanger)")
+    ap.add_argument("--compare-oracle-channels", action="store_true", default=False, help="Enable all 3 core MnmOracle.dll channel groups (terrainHash + wizardState + diplomacyDanger)")
+    ap.add_argument("--compare-magic-mist", action="store_true", default=False, help="Enable locked-prefix Magic Mist column hash checks (REC_MAGIC_MIST_HASH)")
+    ap.add_argument("--compare-pop-timers", action="store_true", default=False, help="Enable locked-prefix PoP 15x8 intel & Mana Sprite spawner checks (REC_POP_TIMERS_HASH)")
+    ap.add_argument("--compare-effect-pool", action="store_true", default=False, help="Enable locked-prefix effect pool multiset hash checks (REC_EFFECT_POOL_HASH)")
+    ap.add_argument("--compare-door-trap-portal", action="store_true", default=False, help="Enable locked-prefix door/trap/portal state checks (REC_DOOR_TRAP_PORTAL)")
+    ap.add_argument("--compare-order-route", action="store_true", default=False, help="Enable locked-prefix creature facing/route/order-queue hash checks (REC_ORDER_ROUTE_HASH)")
+    ap.add_argument("--compare-owner-brain", action="store_true", default=False, help="Enable locked-prefix Brain 0/1 OwnerBrain summary hash checks (REC_OWNER_BRAIN_HASH)")
+    ap.add_argument("--compare-sim-channels", action="store_true", default=False, help="Enable all 6 new simulation channels (magicMist + popTimers + effectPool + doorTrapPortal + orderRoute + ownerBrain)")
     ap.add_argument("--require-oracle-records", action="store_true", default=False, help="Fail closed with missingRecords if an enabled oracle channel has 0 compared ticks on a non-empty locked prefix")
     ap.add_argument("--no-fail-on-extra-channels", dest="fail_on_extra_channels", action="store_false", default=True, help="Report locked-prefix extra-channel divergences without failing segments")
     ap.add_argument("--no-compare-brain-prng", dest="compare_brain_prng", action="store_false", default=True, help="Disable OwnerBrain AI PRNG (0x006a29d8) diagnostic diffing")
@@ -1374,6 +1540,12 @@ def main(argv: list[str] | None = None) -> int:
                     compare_terrain_hash=(args.compare_terrain_hash or args.compare_oracle_channels),
                     compare_wizard_state=(args.compare_wizard_state or args.compare_oracle_channels),
                     compare_diplomacy_danger=(args.compare_diplomacy_danger or args.compare_oracle_channels),
+                    compare_magic_mist=(args.compare_magic_mist or args.compare_sim_channels),
+                    compare_pop_timers=(args.compare_pop_timers or args.compare_sim_channels),
+                    compare_effect_pool=(args.compare_effect_pool or args.compare_sim_channels),
+                    compare_door_trap_portal=(args.compare_door_trap_portal or args.compare_sim_channels),
+                    compare_order_route=(args.compare_order_route or args.compare_sim_channels),
+                    compare_owner_brain=(args.compare_owner_brain or args.compare_sim_channels),
                     require_oracle_records=args.require_oracle_records,
                     fail_on_extra_channels=args.fail_on_extra_channels,
                     compare_brain_prng=args.compare_brain_prng,

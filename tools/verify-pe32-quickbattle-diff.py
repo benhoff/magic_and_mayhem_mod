@@ -1129,8 +1129,9 @@ def evaluate_qb_oracle_channels(
     native_out: dict[str, Any],
     *,
     require_records: bool = False,
+    require_sim_channels: bool = False,
 ) -> dict[str, Any]:
-    """Compare the 5 MnmOracle.dll channels (terrain, wizard, campaign, diplomacy, danger) in Quick Battle.
+    """Compare MnmOracle.dll channels (core 5 + optional sim 6) in Quick Battle.
 
     Quick Battle map section stitching and magic-item sampling use independent PRNG
     streams in Wine vs Native, so exact bit-for-bit invariants are enforced on:
@@ -1142,6 +1143,13 @@ def evaluate_qb_oracle_channels(
       - diplomacyStates: 100% bit-exact 8x8 matrix (friendlyMask, canViewMask,
         allianceLockedHash, activeOwnersMask, friendlyDmgHash24) across all common ticks
       - dangerHashes: positive regionCount, non-zero hashes, and tick-1 zero totals parity
+      - sim 6 channels (37..42, checked when present in Wine trace or require_sim_channels=True):
+        magicMistHashes (cellCount & empty-mist lock when magicItems == 0),
+        popTimersHashes (maxManaSprites, manaSpriteRegenRate, tick-1 nextManaSpriteTick),
+        effectPoolHashes (zero core/fire/projectile effects when magicItems == 0),
+        doorTrapPortalStates (zero traps & zero exit portals across all common ticks),
+        orderRouteHashes (tick-1 livingCount == wizardCount & valid hashes),
+        ownerBrainHashes (Brain 0 & Brain 1 present per tick with valid non-negative state).
     """
     diffs: list[str] = []
     w_th = wine_trace.get("terrainHashes") or []
@@ -1155,9 +1163,24 @@ def evaluate_qb_oracle_channels(
     w_dg = wine_trace.get("dangerHashes") or []
     n_dg = native_out.get("dangerHashes") or []
 
+    w_mm = wine_trace.get("magicMistHashes") or []
+    n_mm = native_out.get("magicMistHashes") or []
+    w_pt = wine_trace.get("popTimersHashes") or []
+    n_pt = native_out.get("popTimersHashes") or []
+    w_ep = wine_trace.get("effectPoolHashes") or []
+    n_ep = native_out.get("effectPoolHashes") or []
+    w_dtp = wine_trace.get("doorTrapPortalStates") or []
+    n_dtp = native_out.get("doorTrapPortalStates") or []
+    w_or = wine_trace.get("orderRouteHashes") or []
+    n_or = native_out.get("orderRouteHashes") or []
+    w_ob = wine_trace.get("ownerBrainHashes") or []
+    n_ob = native_out.get("ownerBrainHashes") or []
+
     has_wine_channels = bool(w_th or w_ws or w_cs or w_dp or w_dg)
-    if not has_wine_channels and not require_records:
-        return {"checked": False, "diffs": [], "ticksCompared": {}}
+    has_wine_sim_channels = bool(w_mm or w_pt or w_ep or w_dtp or w_or or w_ob)
+    check_sim = bool(has_wine_sim_channels or require_sim_channels)
+    if not has_wine_channels and not require_records and not check_sim:
+        return {"checked": False, "simChannelsChecked": False, "diffs": [], "ticksCompared": {}}
 
     for label, wa, na in (
         ("terrainHashes", w_th, n_th),
@@ -1323,16 +1346,181 @@ def evaluate_qb_oracle_channels(
             if wv != nv:
                 diffs.append(f"oracle.danger@t{t1}.{fld}: wine={wv} native={nv}")
 
+    # 6..11. New simulation channels (37..42)
+    mm_common: list[int] = []
+    pt_common: list[int] = []
+    ep_common: list[int] = []
+    dtp_common: list[int] = []
+    or_common: list[int] = []
+    ob_common: list[int] = []
+    if check_sim:
+        for label, wa, na in (
+            ("magicMistHashes", w_mm, n_mm),
+            ("popTimersHashes", w_pt, n_pt),
+            ("effectPoolHashes", w_ep, n_ep),
+            ("doorTrapPortalStates", w_dtp, n_dtp),
+            ("orderRouteHashes", w_or, n_or),
+            ("ownerBrainHashes", w_ob, n_ob),
+        ):
+            if not wa:
+                diffs.append(f"oracle.{label}: missing in wine trace")
+            if not na:
+                diffs.append(f"oracle.{label}: missing in native output")
+
+        # 6. magicMistHashes
+        w_mm_by_t = {int(r["tick"]): r for r in w_mm if "tick" in r}
+        n_mm_by_t = {int(r["tick"]): r for r in n_mm if "tick" in r}
+        mm_common = sorted(set(w_mm_by_t) & set(n_mm_by_t))
+        for t in mm_common:
+            wm = w_mm_by_t[t]
+            nm = n_mm_by_t[t]
+            if int(wm.get("cellCount", 0)) != int(nm.get("cellCount", 0)) or int(wm.get("cellCount", 0)) <= 0:
+                diffs.append(
+                    f"oracle.magicMist@t{t}.cellCount: wine={wm.get('cellCount')} native={nm.get('cellCount')}"
+                )
+                break
+            if expected_items == 0:
+                for fld, exp in (("activeCols", 0), ("activeFlag", False), ("geomHash", "0x00000000")):
+                    wv = str(wm.get(fld)).lower() if isinstance(wm.get(fld), str) else wm.get(fld)
+                    nv = str(nm.get(fld)).lower() if isinstance(nm.get(fld), str) else nm.get(fld)
+                    if wv != exp or nv != exp:
+                        diffs.append(
+                            f"oracle.magicMist@t{t}.{fld}: expected={exp} wine={wv} native={nv}"
+                        )
+                        break
+                if diffs and diffs[-1].startswith("oracle.magicMist@"):
+                    break
+
+        # 7. popTimersHashes
+        w_pt_by_t = {int(r["tick"]): r for r in w_pt if "tick" in r}
+        n_pt_by_t = {int(r["tick"]): r for r in n_pt if "tick" in r}
+        pt_common = sorted(set(w_pt_by_t) & set(n_pt_by_t))
+        for t in pt_common:
+            wp = w_pt_by_t[t]
+            np = n_pt_by_t[t]
+            for fld in ("maxManaSprites", "manaSpriteRegenRate"):
+                if int(wp.get(fld, -1)) != int(np.get(fld, -1)):
+                    diffs.append(
+                        f"oracle.popTimers@t{t}.{fld}: wine={wp.get(fld)} native={np.get(fld)}"
+                    )
+                    break
+            if diffs and diffs[-1].startswith("oracle.popTimers@"):
+                break
+        if pt_common:
+            t1 = pt_common[0]
+            w_nms = int(w_pt_by_t[t1].get("nextManaSpriteTick", -1))
+            n_nms = int(n_pt_by_t[t1].get("nextManaSpriteTick", -1))
+            tol = 1 if sc.get("manaSpriteRegenRate") is not None else 0
+            if abs(w_nms - n_nms) > tol:
+                diffs.append(
+                    f"oracle.popTimers@t{t1}.nextManaSpriteTick: "
+                    f"wine={w_nms} native={n_nms}"
+                )
+
+        # 8. effectPoolHashes
+        w_ep_by_t = {int(r["tick"]): r for r in w_ep if "tick" in r}
+        n_ep_by_t = {int(r["tick"]): r for r in n_ep if "tick" in r}
+        ep_common = sorted(set(w_ep_by_t) & set(n_ep_by_t))
+        if expected_items == 0:
+            for t in ep_common:
+                we = w_ep_by_t[t]
+                ne = n_ep_by_t[t]
+                for fld, exp in (
+                    ("coreCount", 0),
+                    ("fireCount", 0),
+                    ("projectileCount", 0),
+                    ("coreHash", "0x00000000"),
+                ):
+                    wv = str(we.get(fld)).lower() if isinstance(we.get(fld), str) else we.get(fld)
+                    nv = str(ne.get(fld)).lower() if isinstance(ne.get(fld), str) else ne.get(fld)
+                    if wv != exp or nv != exp:
+                        diffs.append(
+                            f"oracle.effectPool@t{t}.{fld}: expected={exp} wine={wv} native={nv}"
+                        )
+                        break
+                if diffs and diffs[-1].startswith("oracle.effectPool@"):
+                    break
+
+        # 9. doorTrapPortalStates
+        w_dtp_by_t = {int(r["tick"]): r for r in w_dtp if "tick" in r}
+        n_dtp_by_t = {int(r["tick"]): r for r in n_dtp if "tick" in r}
+        dtp_common = sorted(set(w_dtp_by_t) & set(n_dtp_by_t))
+        for t in dtp_common:
+            wd = w_dtp_by_t[t]
+            nd = n_dtp_by_t[t]
+            for fld, exp in (
+                ("trapTotal", 0),
+                ("trapActive", 0),
+                ("trapCompleted", 0),
+                ("openPortals", 0),
+                ("portalActiveFlag", False),
+                ("trapsHash", "0x00000000"),
+                ("portalsHash", "0x00000000"),
+            ):
+                wv = str(wd.get(fld)).lower() if isinstance(wd.get(fld), str) else wd.get(fld)
+                nv = str(nd.get(fld)).lower() if isinstance(nd.get(fld), str) else nd.get(fld)
+                if wv != exp or nv != exp:
+                    diffs.append(
+                        f"oracle.doorTrapPortal@t{t}.{fld}: expected={exp} wine={wv} native={nv}"
+                    )
+                    break
+            if diffs and diffs[-1].startswith("oracle.doorTrapPortal@"):
+                break
+
+        # 10. orderRouteHashes
+        w_or_by_t = {int(r["tick"]): r for r in w_or if "tick" in r}
+        n_or_by_t = {int(r["tick"]): r for r in n_or if "tick" in r}
+        or_common = sorted(set(w_or_by_t) & set(n_or_by_t))
+        if or_common:
+            t1 = or_common[0]
+            wo = w_or_by_t[t1]
+            no = n_or_by_t[t1]
+            if int(wo.get("livingCount", -1)) != int(no.get("livingCount", -1)) or int(wo.get("livingCount", 0)) != wiz_cnt:
+                diffs.append(
+                    f"oracle.orderRoute@t{t1}.livingCount: expected={wiz_cnt} wine={wo.get('livingCount')} native={no.get('livingCount')}"
+                )
+
+        # 11. ownerBrainHashes
+        w_ob_by_t: dict[int, dict[int, dict[str, Any]]] = {}
+        for r in w_ob:
+            if "tick" in r and "brainId" in r:
+                w_ob_by_t.setdefault(int(r["tick"]), {})[int(r["brainId"])] = r
+        n_ob_by_t: dict[int, dict[int, dict[str, Any]]] = {}
+        for r in n_ob:
+            if "tick" in r and "brainId" in r:
+                n_ob_by_t.setdefault(int(r["tick"]), {})[int(r["brainId"])] = r
+        ob_common = sorted(set(w_ob_by_t) & set(n_ob_by_t))
+        for t in ob_common:
+            wb_ids = sorted(w_ob_by_t[t].keys())
+            nb_ids = sorted(n_ob_by_t[t].keys())
+            if wb_ids != [0, 1] or nb_ids != [0, 1]:
+                diffs.append(
+                    f"oracle.ownerBrain@t{t}.brainIds: wine={wb_ids} native={nb_ids}"
+                )
+                break
+
+    ticks_compared: dict[str, int] = {
+        "terrainHash": len(th_common),
+        "wizardStateOwnersT1": len(set(w_ws_t1) & set(n_ws_t1)),
+        "campaignState": len(cs_common),
+        "diplomacy": len(dp_common),
+        "danger": len(dg_common),
+    }
+    if check_sim:
+        ticks_compared.update({
+            "magicMist": len(mm_common),
+            "popTimers": len(pt_common),
+            "effectPool": len(ep_common),
+            "doorTrapPortal": len(dtp_common),
+            "orderRoute": len(or_common),
+            "ownerBrain": len(ob_common),
+        })
+
     return {
         "checked": True,
+        "simChannelsChecked": check_sim,
         "diffs": diffs,
-        "ticksCompared": {
-            "terrainHash": len(th_common),
-            "wizardStateOwnersT1": len(set(w_ws_t1) & set(n_ws_t1)),
-            "campaignState": len(cs_common),
-            "diplomacy": len(dp_common),
-            "danger": len(dg_common),
-        },
+        "ticksCompared": ticks_compared,
     }
 
 
@@ -1343,6 +1531,7 @@ def diff_scenario(
     native_out: dict[str, Any],
     *,
     require_oracle_channels: bool = False,
+    require_sim_channels: bool = False,
 ) -> dict[str, Any]:
     ws = summarize_wine_qb(wine_trace)
     nhdr = native_out["header"]
@@ -1663,7 +1852,11 @@ def diff_scenario(
                     diffs.append(f"scripted.nativeSkipSpriteOnDeath: activeManaSpriteCount delta={n_ms_delta} (expected 0)")
 
     oracle_channels = evaluate_qb_oracle_channels(
-        sc, wine_trace, native_out, require_records=require_oracle_channels
+        sc,
+        wine_trace,
+        native_out,
+        require_records=require_oracle_channels,
+        require_sim_channels=require_sim_channels,
     )
     diffs.extend(oracle_channels["diffs"])
 
@@ -1704,7 +1897,12 @@ def main() -> int:
     ap.add_argument(
         "--require-oracle-channels",
         action="store_true",
-        help="Fail if Wine/Native Quick Battle traces lack any of the 5 MnmOracle.dll channels",
+        help="Fail if Wine/Native Quick Battle traces lack any of the 5 core MnmOracle.dll channels",
+    )
+    ap.add_argument(
+        "--require-sim-channels",
+        action="store_true",
+        help="Fail if Wine/Native Quick Battle traces lack any of the 6 simulation MnmOracle.dll channels (37..42)",
     )
     args = ap.parse_args()
 
@@ -1787,6 +1985,7 @@ def main() -> int:
             wine_trace,
             native_out,
             require_oracle_channels=args.require_oracle_channels,
+            require_sim_channels=args.require_sim_channels,
         )
         results.append(res)
         if res["status"] == "EXACT_MATCH":

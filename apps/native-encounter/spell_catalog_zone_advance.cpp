@@ -1304,7 +1304,7 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
     if (ex.pulseCounter > 0u) {
       --ex.pulseCounter;
     } else {
-      if (ex.appliedCount <= 9u) {
+      if (ex.appliedCount <= 10u) {
         if (const auto pulseFn = persistentZonePulseTable()[kindIdx(desc.kind)])
           pulseFn(zctx);
       }
