@@ -593,15 +593,13 @@ void computeBallisticOriginAndAim(const cs::Continuation &c,
         wrapCoord(src.finePosition.y + aimXY + off.y, spanFy),
         std::clamp(src.finePosition.z + aimZ + off.z, 0, maxFz)};
   }
-  // Exact Chaos.exe 0x0057b9eb..0x0057ba26: when targeting a living creature,
+  // Exact Chaos.exe 0x0057b9dd..0x0057ba2c: when targeting a living creature (hp != 0),
   // aim at (fine.x + width*16, fine.y + width*16, fine.z + height*8); otherwise
-  // aim at ground tile center (aim.z*16 + 8).
+  // (ground tiles and corpses, including Raise Dead spell 52) aim at ground tile
+  // center (aim.x*32 + 16, aim.y*32 + 16, aim.z*16 + 8).
   bAim = {endFine[0], endFine[1], std::clamp(ex.aim.z * 16 + 8, 0, maxFz)};
   if (ex.target < c.world.creatures.size() &&
-      (living(c.world.creatures.at(ex.target)) ||
-       (e.spell == 52u && c.world.creatures.at(ex.target).ai.active &&
-        (c.world.creatures.at(ex.target).ai.corpseA != 0u ||
-         c.world.creatures.at(ex.target).ai.corpseB != 0u)))) {
+      living(c.world.creatures.at(ex.target))) {
     const auto &tgt = c.world.creatures.at(ex.target);
     const int aimXY = tgt.aimXY > 0 ? tgt.aimXY : int(tgt.width) * 16;
     const int aimZ = tgt.aimZ > 0 ? tgt.aimZ : int(tgt.height) * 8;

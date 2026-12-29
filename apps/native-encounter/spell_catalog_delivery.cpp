@@ -266,41 +266,34 @@ bool spawnHolyWaterBlastWave(cs::Continuation &c, const Profile &profile,
   }
   const bool wrap = profile.navigationSeal.empty();
   const int baseTick = int(c.native.tick);
-  for (int dz = -9; dz <= 9; ++dz) {
-    const int wz = center.z + dz;
+  for (const auto &off : game::pe32BlastOrderMsvcOffsets()) {
+    const int p = wave.atOffset(off.x, off.y, off.z);
+    if (p <= 0)
+      continue;
+    const int wz = center.z + off.z;
     if (wz < 0 || wz >= dims.z)
       continue;
-    for (int dy = -9; dy <= 9; ++dy) {
-      int wy = center.y + dy;
-      if (wrap) {
-        wy = wrapCoord(wy, dims.y);
-      } else if (wy < 0 || wy >= dims.y) {
-        continue;
-      }
-      for (int dx = -9; dx <= 9; ++dx) {
-        int wx = center.x + dx;
-        if (wrap) {
-          wx = wrapCoord(wx, dims.x);
-        } else if (wx < 0 || wx >= dims.x) {
-          continue;
-        }
-        const int p = wave.power[game::Pe32BlastWaveGrid::index(dx + 9, dy + 9, dz + 9)];
-        if (p <= 0)
-          continue;
-        // Exact 0x004a0411..0x004a0458: approxDist3D(|dx|, |dy|, |dz|/2) / 2 + 1
-        // plus 17-tick ET 0x2d animation before 0x0048d198 executes.
-        const int adx = std::abs(dx);
-        const int ady = std::abs(dy);
-        const int adz = std::abs(dz) >> 1;
-        const int dist = int(std::hypot(std::hypot(double(adx), double(ady)), double(adz)));
-        // Phase-1 c.native.tick is (execTick - 1), so ET 44 spawns at execTick = baseTick + 1,
-        // plus (dist >> 1) + 1 BlastWave propagation + 17-tick ET 0x2d animation (matching
-        // spell_catalog_delivery_tick.cpp:1110 where baseTick == execTick).
-        const unsigned fireTick = unsigned(baseTick + 1 + (dist >> 1) + 1 + 17);
-        if (s.holyWaterNodes.size() < 16384u)
-          s.holyWaterNodes.push_back({fireTick, m::Cell{wx, wy, wz}, p, casterSlot});
-      }
-    }
+    const int wy = wrap ? wrapCoord(center.y + off.y, dims.y) : (center.y + off.y);
+    if (wy < 0 || wy >= dims.y)
+      continue;
+    const int wx = wrap ? wrapCoord(center.x + off.x, dims.x) : (center.x + off.x);
+    if (wx < 0 || wx >= dims.x)
+      continue;
+    // Exact Chaos.exe 0x004a0449 -> 0x004eac10: 2*hi + mid + lo on (|dx|, |dy|, |dz|>>1).
+    // Phase-1 c.native.tick is (execTick - 1), so ET 44 spawns at execTick = baseTick + 1,
+    // ET 45 spawns (dist >> 1) + 1 ticks later, and ANI_51 fires event 2
+    // (0x0048d39b MR roll + 0x00515f30 Bury + SFX 731) 13 ticks later (matching
+    // spell_catalog_delivery_tick.cpp:1354..1367).
+    int a0 = std::abs(off.x);
+    int a1 = std::abs(off.y);
+    int a2 = std::abs(off.z) >> 1;
+    if (a0 < a1) std::swap(a0, a1);
+    if (a1 < a2) std::swap(a1, a2);
+    if (a0 < a1) std::swap(a0, a1);
+    const int dist = 2 * a0 + a1 + a2;
+    const unsigned fireTick = unsigned(baseTick + 1 + (dist >> 1) + 1 + 13);
+    if (s.holyWaterNodes.size() < 16384u)
+      s.holyWaterNodes.push_back({fireTick, m::Cell{wx, wy, wz}, p, casterSlot});
   }
   return true;
 }
