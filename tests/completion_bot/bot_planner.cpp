@@ -227,8 +227,48 @@ std::optional<PlannedSubgoal> selectNextActionableSubgoal(
 
     int dist = cellOpt ? dist3D(wizPos, *cellOpt, dims) : 20;
     if (cellOpt) {
+      struct ReachCacheKey {
+        std::size_t realmLen = 0u;
+        char realm0 = 0;
+        int regionId = -1;
+        std::size_t completedEv = 0u;
+        std::size_t doorsOpened = 0u;
+        cs::model::Cell from{-1, -1, -1};
+        cs::model::Cell to{-1, -1, -1};
+        bool operator==(const ReachCacheKey &o) const {
+          return realmLen == o.realmLen && realm0 == o.realm0 && regionId == o.regionId &&
+                 completedEv == o.completedEv && doorsOpened == o.doorsOpened &&
+                 from == o.from && to == o.to;
+        }
+      };
+      struct ReachCacheSlot {
+        bool valid = false;
+        ReachCacheKey key;
+        bool reached = false;
+      };
+      thread_local std::vector<ReachCacheSlot> reachCache(1024u);
+      const ReachCacheKey key{ctx.spec.realm.size(),
+                              ctx.spec.realm.empty() ? '\0' : ctx.spec.realm[0],
+                              ctx.spec.regionId,
+                              session.runner().completedEventCount(),
+                              state.doorsOpened,
+                              wizPos,
+                              *cellOpt};
+      std::size_t h = std::size_t(key.regionId * 131 + key.realm0);
+      h ^= key.completedEv * 2654435761ull;
+      h ^= key.doorsOpened * 2246822519ull;
+      h ^= std::size_t((key.from.z << 20) | (key.from.y << 10) | key.from.x) * 3266489917ull;
+      h ^= std::size_t((key.to.z << 20) | (key.to.y << 10) | key.to.x) * 668265263ull;
+      auto &slot = reachCache[h & 1023u];
       bool reached = false;
-      (void)findWalkablePath(session, 0u, wizPos, *cellOpt, 12000, &reached, true);
+      if (slot.valid && slot.key == key) {
+        reached = slot.reached;
+      } else {
+        (void)findWalkablePath(session, 0u, wizPos, *cellOpt, 12000, &reached, true);
+        slot.valid = true;
+        slot.key = key;
+        slot.reached = reached;
+      }
       cand.reachableOnFoot = reached;
       if (!reached) {
         // Check if any ready TerrainUnlock trap can open the sealed path first

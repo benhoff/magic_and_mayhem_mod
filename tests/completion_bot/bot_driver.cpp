@@ -797,9 +797,13 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
       game::CreatureIntent intent{playerHandle(), game::CreatureOrderKind::cast,
                                   cell.value_or(game::Point{}), target};
       intent.spell = spell;
-      const auto contBefore = c;
-      session.command(intent);
-      tape.recordIntent(currentStepTick + 1u, contBefore, intent);
+      if (tape.enabled()) {
+        const auto contBefore = c;
+        session.command(intent);
+        tape.recordIntent(currentStepTick + 1u, contBefore, intent);
+      } else {
+        session.command(intent);
+      }
       ++state_.castsIssued;
       return true;
     } catch (const std::exception &ex) {
@@ -818,9 +822,13 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
       game::Handle h{slot, slot < c.generations.size() ? c.generations[slot] : 1u};
       game::CreatureIntent intent{h, game::CreatureOrderKind::move,
                                   game::Point{dest.x, dest.y, dest.z}, std::nullopt};
-      const auto contBefore = c;
-      session.command(intent);
-      tape.recordIntent(currentStepTick + 1u, contBefore, intent);
+      if (tape.enabled()) {
+        const auto contBefore = c;
+        session.command(intent);
+        tape.recordIntent(currentStepTick + 1u, contBefore, intent);
+      } else {
+        session.command(intent);
+      }
       if (slot == 0u)
         ++state_.movesIssued;
       return true;
@@ -837,6 +845,15 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
       return false;
     if (!isLiving(c.world.creatures[slot]) || !isLiving(c.world.creatures[targetSlot]))
       return false;
+    {
+      const auto &ac = c.world.creatures[slot];
+      // orderTarget() is a mathematical no-op when already in behavior 3 on the same target
+      // (with follow already -1 and type != 27); skip the expensive LiveSession::command backup/validate!
+      if (ac.ai.type != 27u && ac.ai.behavior == 3 && ac.ai.target == int(targetSlot) &&
+          slot < c.execution.size() && c.execution[slot].follow == -1) {
+        return true;
+      }
+    }
     if (fromSav) {
       const auto &ac = c.world.creatures[slot];
       const auto &tc = c.world.creatures[targetSlot];
@@ -857,9 +874,13 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
       game::Handle h{slot, slot < c.generations.size() ? c.generations[slot] : 1u};
       game::Handle th{targetSlot, targetSlot < c.generations.size() ? c.generations[targetSlot] : 1u};
       game::CreatureIntent intent{h, game::CreatureOrderKind::attack, {}, th};
-      const auto contBefore = c;
-      session.command(intent);
-      tape.recordIntent(currentStepTick + 1u, contBefore, intent);
+      if (tape.enabled()) {
+        const auto contBefore = c;
+        session.command(intent);
+        tape.recordIntent(currentStepTick + 1u, contBefore, intent);
+      } else {
+        session.command(intent);
+      }
       return true;
     } catch (const std::exception &) {
       return false;
@@ -1268,15 +1289,23 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
         if (!item.available || item.count == 0u)
           continue;
         if (item.kind == 19u && cm + 15u <= mm) {
-          const auto contBefore = session.continuation();
-          if (session.activateInventoryArtifact(0u, idx))
-            tape.recordUseItem(currentStepTick + 1u, contBefore, 0u, idx);
+          if (tape.enabled()) {
+            const auto contBefore = session.continuation();
+            if (session.activateInventoryArtifact(0u, idx))
+              tape.recordUseItem(currentStepTick + 1u, contBefore, 0u, idx);
+          } else {
+            (void)session.activateInventoryArtifact(0u, idx);
+          }
           break;
         }
         if (item.kind <= 6u && wizCopy.ai.health * 10u < wizCopy.ai.maximumHealth * 7u) {
-          const auto contBefore = session.continuation();
-          if (session.activateInventoryArtifact(0u, idx))
-            tape.recordUseItem(currentStepTick + 1u, contBefore, 0u, idx);
+          if (tape.enabled()) {
+            const auto contBefore = session.continuation();
+            if (session.activateInventoryArtifact(0u, idx))
+              tape.recordUseItem(currentStepTick + 1u, contBefore, 0u, idx);
+          } else {
+            (void)session.activateInventoryArtifact(0u, idx);
+          }
           break;
         }
       }
@@ -2659,9 +2688,13 @@ bool BotRunner::stepOneTick(std::uint32_t maxTicks) {
               session, state_, policy_, wizPos, curManaFn(), maxManaFn(),
               static_cast<unsigned>(playerSummons.size()), ctrlLim, curHostiles, combatSummons,
               state_.squadBurstActive)) {
-        const auto contBefore = session.continuation();
-        if (session.activateInventoryArtifact(0u, artChoice->inventoryIndex)) {
-          tape.recordUseItem(currentStepTick + 1u, contBefore, 0u, artChoice->inventoryIndex);
+        if (tape.enabled()) {
+          const auto contBefore = session.continuation();
+          if (session.activateInventoryArtifact(0u, artChoice->inventoryIndex)) {
+            tape.recordUseItem(currentStepTick + 1u, contBefore, 0u, artChoice->inventoryIndex);
+            state_.lastTacticalArtifactTick = tick;
+          }
+        } else if (session.activateInventoryArtifact(0u, artChoice->inventoryIndex)) {
           state_.lastTacticalArtifactTick = tick;
         }
       }

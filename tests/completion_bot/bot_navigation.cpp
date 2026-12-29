@@ -174,19 +174,32 @@ std::vector<cs::model::Cell> findWalkablePath(const enc::CampaignMissionSession 
     return geom.legal(actor, nCell) && geom.ground(actor, nCell);
   };
 
-  std::vector<int> parent(std::size_t(total), -2);
-  std::queue<int> q;
+  thread_local std::vector<int> parent;
+  thread_local std::vector<std::uint32_t> stamp;
+  thread_local std::uint32_t curStamp = 0u;
+  thread_local std::vector<int> q;
+  if (parent.size() < std::size_t(total)) {
+    parent.resize(std::size_t(total));
+    stamp.assign(std::size_t(total), 0u);
+    curStamp = 0u;
+  }
+  if (++curStamp == 0u) {
+    std::fill(stamp.begin(), stamp.end(), 0u);
+    curStamp = 1u;
+  }
+  q.clear();
   const int startIdx = idxOf(start.x, start.y, start.z);
+  stamp[std::size_t(startIdx)] = curStamp;
   parent[std::size_t(startIdx)] = -1;
-  q.push(startIdx);
+  q.push_back(startIdx);
+  std::size_t qHead = 0u;
   int bestIdx = startIdx;
   int bestH = distGoal(start.x, start.y, start.z);
   bool reached = (bestH <= 1);
 
   int visited = 0;
-  while (!q.empty() && visited < maxVisited && !reached) {
-    const int cur = q.front();
-    q.pop();
+  while (qHead < q.size() && visited < maxVisited && !reached) {
+    const int cur = q[qHead++];
     ++visited;
     const int cz = cur / xy;
     const int rem = cur % xy;
@@ -205,11 +218,12 @@ std::vector<cs::model::Cell> findWalkablePath(const enc::CampaignMissionSession 
           if (!allowWater && nz <= waterLevel)
             continue;
           const int nIdx = idxOf(nx, ny, nz);
-          if (parent[std::size_t(nIdx)] != -2)
+          if (stamp[std::size_t(nIdx)] == curStamp)
             continue;
           const cs::model::Cell nCell{nx, ny, nz};
           if (!passableGround(nCell))
             continue;
+          stamp[std::size_t(nIdx)] = curStamp;
           parent[std::size_t(nIdx)] = cur;
           const int nh = distGoal(nx, ny, nz);
           if (nh < bestH) {
@@ -220,7 +234,7 @@ std::vector<cs::model::Cell> findWalkablePath(const enc::CampaignMissionSession 
               break;
             }
           }
-          q.push(nIdx);
+          q.push_back(nIdx);
           break;
         }
         if (reached)
@@ -347,17 +361,30 @@ std::optional<cs::model::Cell> findOpenSkyTakeoffCell(const enc::CampaignMission
   const int total = xy * dims.z;
   auto idxOf = [&](int x, int y, int z) -> int { return (z * dims.y + y) * dims.x + x; };
 
-  std::vector<int> dist(std::size_t(total), -1);
-  std::queue<int> q;
+  thread_local std::vector<int> dist;
+  thread_local std::vector<std::uint32_t> stamp;
+  thread_local std::uint32_t curStamp = 0u;
+  thread_local std::vector<int> q;
+  if (dist.size() < std::size_t(total)) {
+    dist.resize(std::size_t(total));
+    stamp.assign(std::size_t(total), 0u);
+    curStamp = 0u;
+  }
+  if (++curStamp == 0u) {
+    std::fill(stamp.begin(), stamp.end(), 0u);
+    curStamp = 1u;
+  }
+  q.clear();
   const int sIdx = idxOf(start.x, start.y, start.z);
   if (sIdx < 0 || sIdx >= total)
     return std::nullopt;
+  stamp[std::size_t(sIdx)] = curStamp;
   dist[std::size_t(sIdx)] = 0;
-  q.push(sIdx);
+  q.push_back(sIdx);
+  std::size_t qHead = 0u;
 
-  while (!q.empty()) {
-    const int cur = q.front();
-    q.pop();
+  while (qHead < q.size()) {
+    const int cur = q[qHead++];
     const int cd = dist[std::size_t(cur)];
     if (cd >= effectiveRadius)
       continue;
@@ -379,7 +406,7 @@ std::optional<cs::model::Cell> findOpenSkyTakeoffCell(const enc::CampaignMission
           if (!allowWater && nz <= waterLevel)
             continue;
           const int nIdx = idxOf(nx, ny, nz);
-          if (dist[std::size_t(nIdx)] != -1)
+          if (stamp[std::size_t(nIdx)] == curStamp)
             continue;
           const cs::model::Cell nCell{nx, ny, nz};
           const reconstruction::Coordinates nq{nx, ny, nz};
@@ -388,10 +415,11 @@ std::optional<cs::model::Cell> findOpenSkyTakeoffCell(const enc::CampaignMission
               moveHelpers.record(nq, moveParams) == 0u ||
               !geom.terrainMove(actor, curCell, nCell, cat))
             continue;
+          stamp[std::size_t(nIdx)] = curStamp;
           dist[std::size_t(nIdx)] = cd + 1;
           if (hasOpenSky3x3(nCell))
             return nCell;
-          q.push(nIdx);
+          q.push_back(nIdx);
           break;
         }
       }
