@@ -1933,6 +1933,32 @@ int main(int argc, char **argv) {
       if (pe >= 0 && pe < 8 && peToNat[static_cast<std::size_t>(pe)] < 0)
         peToNat[static_cast<std::size_t>(pe)] = nat;
     }
+    // Export live Map+0x1b0 (PoP lastSeenHolderOwner[15][8]) and Map+0x390
+    // (ticksSinceSeen[15][8]) matching Chaos.exe Map::Save (0x00501b55..0x00501b79).
+    sw.hasMapObservationIntel = true;
+    for (std::size_t p = 0u; p < 15u; ++p) {
+      for (std::size_t peO = 0u; peO < 8u; ++peO) {
+        const int natO = peToNat[peO];
+        if (natO >= 0 && natO < 8) {
+          const int natHolder =
+              c.native.mapObservationIntel.lastSeenHolderOwner[p][static_cast<std::size_t>(natO)];
+          const std::uint32_t rawAge =
+              c.native.mapObservationIntel.ticksSinceSeen[p][static_cast<std::size_t>(natO)];
+          int peHolder = -1;
+          if (natHolder >= 0 && natHolder < 8) {
+            const int mapped = mission.pe32OwnerForNativeOwner(natHolder);
+            if (mapped >= 0 && mapped < 8)
+              peHolder = mapped;
+          }
+          sw.mapPopHolders1b0[p][peO] = peHolder;
+          sw.mapPopTimers390[p][peO] =
+              (rawAge >= game::kPe32ObservationPointUnseenAge) ? sw.worldTick : rawAge;
+        } else {
+          sw.mapPopHolders1b0[p][peO] = -1;
+          sw.mapPopTimers390[p][peO] = sw.worldTick;
+        }
+      }
+    }
     for (const auto &[armyLow, peIdx] : loaded.missionConfig.pe32ArmyIndices) {
       if (peIdx >= 0 && peIdx < 8 && peName[static_cast<std::size_t>(peIdx)].empty())
         peName[static_cast<std::size_t>(peIdx)] = armyLow;

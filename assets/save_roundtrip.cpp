@@ -663,10 +663,19 @@ PersistenceResult<Bytes> synthesizeSavedWorld(const SavedWorldSynthesisInput& in
                 appendZeros(out, 20u);
             }
         }
-        for (std::size_t i = 0u; i < 120u; ++i)
-            appendU32(out, 0xffffffffu);
-        for (std::size_t i = 0u; i < 120u; ++i)
-            appendU32(out, input.worldTick);
+        if (input.hasMapObservationIntel) {
+            for (std::size_t p = 0u; p < 15u; ++p)
+                for (std::size_t o = 0u; o < 8u; ++o)
+                    appendI32(out, input.mapPopHolders1b0[p][o]);
+            for (std::size_t p = 0u; p < 15u; ++p)
+                for (std::size_t o = 0u; o < 8u; ++o)
+                    appendU32(out, input.mapPopTimers390[p][o]);
+        } else {
+            for (std::size_t i = 0u; i < 120u; ++i)
+                appendU32(out, 0xffffffffu);
+            for (std::size_t i = 0u; i < 120u; ++i)
+                appendU32(out, input.worldTick);
+        }
         appendZeros(out, (28u + 123u) * 4u);
 
         // map-byte-state (persistent 3D FOW shroud grid).

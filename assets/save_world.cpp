@@ -85,7 +85,21 @@ public:
                     }
                 }
             });
+            const auto mapArraysOff=c.p;
             fixed("map-arrays",(75+120+120+28+123)*4);
+            // Exact Chaos.exe Map::Load (0x00501fa0..0x00501fd8):
+            // 75 DWORDs PoP records, then 120 int32s Map+0x1b0 (holders[15][8]),
+            // then 120 uint32s Map+0x390 (ticksSinceSeen[15][8]).
+            result.hasMapObservationIntel=true;
+            for(std::size_t p=0u;p<15u;++p) {
+                for(std::size_t o=0u;o<8u;++o) {
+                    const std::size_t idx=p*8u+o;
+                    result.mapPopHolders1b0[p][o]=
+                        persistence_detail::signedWord(c.b,mapArraysOff+(75u+idx)*4u);
+                    result.mapPopTimers390[p][o]=
+                        persistence_detail::word(c.b,mapArraysOff+(75u+120u+idx)*4u);
+                }
+            }
             block("map-byte-state",[&]{
                 const auto n=count();
                 const auto off=c.p;

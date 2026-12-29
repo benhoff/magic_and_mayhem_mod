@@ -2013,7 +2013,10 @@ AI_PARITY_SCENARIOS: dict[str, dict] = {
                     "name": "Odysseus",
                     "startMana": 100,
                     "startHp": 600,
-                    "expectManaDropDeltas": [16, 6],
+                    # SPELL_15 (-6) and SPELL_16 (-11) match summonSpecies [15, 16]
+                    # across default AI (casts 15/16/21/82/71 after 0x0040edb0
+                    # Brain-1 bias bypass), --pe32-ownerbrain-lockstep, and Wine.
+                    "expectManaDropDeltas": [11, 6],
                     "expectSummonSpecies": [15, 16],
                     "minCastSpanTicks": 50,
                 },

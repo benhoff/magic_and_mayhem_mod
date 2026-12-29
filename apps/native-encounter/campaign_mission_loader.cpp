@@ -5107,6 +5107,36 @@ CampaignMissionSession::applyOriginalSavedWorld(
     }
     if (savedWorld.hasManaSpriteState)
       c.native.activeManaSpriteCount = savedWorld.activeManaSpriteCount;
+    // Exact Chaos.exe Map::Load (0x00501fa0..0x00501fd8): restore Map+0x1b0
+    // (lastSeenHolderOwner[15][8]) and Map+0x390 (ticksSinceSeen[15][8]) into
+    // mapObservationIntel (scanCursor resets to 0 on load).
+    if (savedWorld.hasMapObservationIntel) {
+      c.native.mapObservationIntel.reset();
+      for (std::size_t p = 0u; p < game::kPe32MaxMapObservationPoints; ++p) {
+        for (int peO = 0; peO < 8; ++peO) {
+          const auto oIt = pe32OwnerToNative.find(peO);
+          if (oIt == pe32OwnerToNative.end() || oIt->second < 0 || oIt->second >= 8)
+            continue;
+          const std::size_t natO = static_cast<std::size_t>(oIt->second);
+          const std::int32_t rawHolder =
+              savedWorld.mapPopHolders1b0[p][static_cast<std::size_t>(peO)];
+          const std::uint32_t rawAge =
+              savedWorld.mapPopTimers390[p][static_cast<std::size_t>(peO)];
+          int natHolder = -1;
+          if (rawHolder >= 0) {
+            if (const auto hIt = pe32OwnerToNative.find(rawHolder);
+                hIt != pe32OwnerToNative.end() && hIt->second >= 0 && hIt->second < 8) {
+              natHolder = hIt->second;
+            }
+          }
+          c.native.mapObservationIntel.lastSeenHolderOwner[p][natO] = natHolder;
+          c.native.mapObservationIntel.ticksSinceSeen[p][natO] =
+              (rawHolder < 0 && rawAge >= savedWorld.counter)
+                  ? game::kPe32ObservationPointUnseenAge
+                  : rawAge;
+        }
+      }
+    }
     if (c.native.wizards && savedWorld.hasManaSpriteConfig) {
       const unsigned effectiveRate =
           profile_.manaSpriteRegenRate > 0u

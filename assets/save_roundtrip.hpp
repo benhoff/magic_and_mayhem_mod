@@ -142,6 +142,9 @@ struct SavedWorldSynthesisInput {
     std::vector<std::array<std::int32_t, 5>> placesOfPower;
     std::vector<std::array<std::int32_t, 3>> manaSpriteRespawnCells;
     std::uint32_t activeManaSpriteCount = 0u;
+    bool hasMapObservationIntel = false;
+    std::array<std::array<std::int32_t, 8>, 15> mapPopHolders1b0{};
+    std::array<std::array<std::uint32_t, 8>, 15> mapPopTimers390{};
     // Persistent 3D FOW shroud grid (size == mapWidth * mapHeight * ((mapDepth+1)/2)).
     // If empty, initialized to all -127 (unexplored).
     std::vector<std::int8_t> mapShroudGrid;

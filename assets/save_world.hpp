@@ -430,6 +430,9 @@ struct SavedWorld {
     bool hasManaSpriteConfig=false;
     std::uint32_t savedMaxManaSprites=0u; // 0x006a2890 MaxManaSprites
     std::uint32_t savedManaSpriteRegenRate=0u; // 0x00657cdc ManaSpriteRegenRate
+    bool hasMapObservationIntel=false;
+    std::array<std::array<std::int32_t,8>,15> mapPopHolders1b0{}; // Map+0x1b0 [15][8] observed PoP holder owner (-1 if none)
+    std::array<std::array<std::uint32_t,8>,15> mapPopTimers390{}; // Map+0x390 [15][8] ticks since PoP last observed
     std::vector<std::int8_t> mapShroudGrid; // Map+0x7dc persistent 3D explored FOW shroud (size ((depth+1)/2)*w*h)
     std::vector<SavedWorldEventArea> mapEventAreas; // Map+0x66b2 (0x0049f3f0, map-list-72, 72 B each)
     std::vector<SavedWorldNavigationRegion> navigationRegions; // RegionManager::Save (0x006eaf08, 660 B each)

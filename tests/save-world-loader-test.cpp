@@ -1078,6 +1078,13 @@ int main(int argc, char** argv) try {
         sw.mapCells[0].links = 0x8005u;
         sw.mapCells[0].flags = 0x0001u;
         sw.placesOfPower.push_back({1, 2, 1, 0, 120});
+        sw.hasMapObservationIntel = true;
+        for (auto& row : sw.mapPopHolders1b0) row.fill(-1);
+        for (auto& row : sw.mapPopTimers390) row.fill(sw.worldTick);
+        sw.mapPopHolders1b0[0][0] = 1;
+        sw.mapPopTimers390[0][0] = 14u;
+        sw.mapPopHolders1b0[0][1] = 0;
+        sw.mapPopTimers390[0][1] = 3u;
         sw.mapShroudGrid.assign(4u * 4u * 2u, std::int8_t(-127));
         sw.mapShroudGrid[0] = 0;
         sw.mapShroudGrid[5] = -64;
@@ -1178,6 +1185,10 @@ int main(int argc, char** argv) try {
               dw.mapCells[0].creatureId == 0u && dw.mapCells[0].flags == 0x0001u);
         check(dw.mapShroudGrid.size() == 32u && dw.mapShroudGrid[0] == 0 &&
               dw.mapShroudGrid[5] == -64 && dw.mapShroudGrid[1] == -127);
+        check(dw.hasMapObservationIntel &&
+              dw.mapPopHolders1b0[0][0] == 1 && dw.mapPopTimers390[0][0] == 14u &&
+              dw.mapPopHolders1b0[0][1] == 0 && dw.mapPopTimers390[0][1] == 3u &&
+              dw.mapPopHolders1b0[1][0] == -1 && dw.mapPopTimers390[1][0] == 80u);
         check(dw.mapEventAreas.size() == 1u && dw.mapEventAreas[0].name == "TF Box");
         check(dw.stateSlots.size() == 2u && !dw.stateSlots[0].isHuman &&
               dw.stateSlots[0].slot == 0u && dw.stateSlots[0].wizardIndex == 1 &&

@@ -1447,9 +1447,9 @@ void Pe32DualOwnerBrain::syncAdmissions(cs::Continuation &c) {
           const auto &peer = c.world.creatures[peerSlot];
           if (!peer.ai.active || peer.ai.health == 0u || peer.ai.owner != int(own))
             continue;
-          const int dx = wrappedDelta(peer.ai.position.x, newCr.ai.position.x, dims.x) << 5;
-          const int dy = wrappedDelta(peer.ai.position.y, newCr.ai.position.y, dims.y) << 5;
-          const int dz = (peer.ai.position.z - newCr.ai.position.z) << 4;
+          const int dx = wrappedDelta(peer.ai.position.x, newCr.ai.position.x, dims.x) * 32;
+          const int dy = wrappedDelta(peer.ai.position.y, newCr.ai.position.y, dims.y) * 32;
+          const int dz = (peer.ai.position.z - newCr.ai.position.z) * 16;
           const int dist = int(std::uint32_t(dx * dx + dy * dy + dz * dz) >> 10);
           if (dist < bestDist) {
             bestDist = dist;

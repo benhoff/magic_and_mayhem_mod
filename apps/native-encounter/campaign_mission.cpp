@@ -2235,15 +2235,15 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
   Pe32DualBrainScriptCastBridge scriptCastBridge;
   std::vector<game::ScenarioAction> brainCommandActions;
   std::optional<game::ScenarioWorldView> preBrainWorld;
+  auto actorNameForSlot = [&](unsigned slot) -> std::string {
+    for (const auto &b : actors_) {
+      if (!b.exited && b.slot == slot)
+        return b.name;
+    }
+    return {};
+  };
   if (profile_.pe32DualOwnerBrain) {
     preBrainWorld = buildWorldView();
-    auto actorNameForSlot = [&](unsigned slot) -> std::string {
-      for (const auto &b : actors_) {
-        if (!b.exited && b.slot == slot)
-          return b.name;
-      }
-      return {};
-    };
     cmdBridge.canInteract = [&](unsigned actorSlot) -> bool {
       const std::string name = actorNameForSlot(actorSlot);
       if (name.empty())
