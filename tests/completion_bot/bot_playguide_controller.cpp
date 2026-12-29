@@ -74,20 +74,21 @@ BossHoardBurstPlan assessBossHoardBurst(const enc::CampaignMissionSession &sessi
   const std::size_t mapPopCount =
       session.profile().mps ? session.profile().mps->powerPoints.size() : 0u;
   const bool isGreek5PoP = (maxMana <= 600u && mapPopCount == 5u && boss.ai.maximumHealth <= 750u);
+  const bool isMed8PoP = (maxMana > 600u && mapPopCount == 8u);
   const unsigned hoardCap =
       policy.strictBossHoardFloor
           ? ((maxMana <= 600u && mapPopCount <= 2u)
                  ? 225u
                  : (isGreek5PoP
                         ? (boss.ai.health <= 450u ? 195u : 265u)
-                        : ((maxMana > 600u && mapPopCount == 8u) ? 400u : 340u)))
+                        : (isMed8PoP ? 440u : 340u)))
           : 360u;
   const unsigned hoardFloor =
       policy.strictBossHoardFloor
           ? std::min<unsigned>(
                 maxMana *
                     (isGreek5PoP ? (boss.ai.health <= 450u ? 36u : 49u)
-                                 : ((maxMana > 600u && mapPopCount == 8u) ? 58u : 50u)) /
+                                 : (isMed8PoP ? 63u : 50u)) /
                     100u,
                 hoardCap)
           : std::min<unsigned>(maxMana * 70u / 100u, hoardCap);
@@ -110,11 +111,12 @@ BossHoardBurstPlan assessBossHoardBurst(const enc::CampaignMissionSession &sessi
 
   // On strictBossHoardFloor, never carry a stale burst window from t=1 into a late boss fight
   // at low mana (e.g. Medieval R14 marching on Mordred at 281 mp); cancel if far away & low mana,
-  // but do NOT abort mid-march with >= 160 mp on 1500+ HP Overlords (Medieval R16 ChaosOverlord!).
+  // but do NOT abort mid-march with >= 160 mp on 1500+ HP Overlords (Medieval R16 ChaosOverlord!)
+  // or Medieval R10 (isMed8PoP) when marching from safe corner PoP (17,77,8) to Malduc.
   if (policy.strictBossHoardFloor && state.squadBurstActive && bossDist > 14 &&
       (boss.ai.maximumHealth >= 1500u
            ? (curMana < std::min<unsigned>(160u, plan.burstManaFloor / 2u))
-           : (curMana + 100u < plan.burstManaFloor)) &&
+           : (isMed8PoP ? (curMana < 150u) : (curMana + 100u < plan.burstManaFloor))) &&
       !bossLowHp) {
     state.squadBurstActive = false;
   }
@@ -133,9 +135,10 @@ BossHoardBurstPlan assessBossHoardBurst(const enc::CampaignMissionSession &sessi
                            (curMana >= burstStopMana || bossLowHp))) {
     if (policy.strictBossHoardFloor &&
         ((bossDist > 14 &&
-          (boss.ai.maximumHealth < 2200u ? (curMana + 100u >= plan.burstManaFloor)
-                                         : (curMana >= plan.burstManaFloor / 2u))) ||
-         (boss.ai.maximumHealth >= 2200u && bossDist <= 14 && curMana >= 85u)) &&
+          (boss.ai.maximumHealth >= 2200u
+               ? (curMana >= plan.burstManaFloor / 2u)
+               : (isMed8PoP ? (curMana >= 150u) : (curMana + 100u >= plan.burstManaFloor)))) ||
+         ((boss.ai.maximumHealth >= 2200u || isMed8PoP) && bossDist <= 14 && curMana >= 85u)) &&
         state.tick + 120u > state.squadBurstUntilTick) {
       state.squadBurstUntilTick = state.tick + 260u;
     }
@@ -158,7 +161,7 @@ BossHoardBurstPlan assessBossHoardBurst(const enc::CampaignMissionSession &sessi
     state.squadBurstActive = true;
     state.squadBurstUntilTick =
         state.tick +
-        ((policy.strictBossHoardFloor && isGreek5PoP)
+        ((policy.strictBossHoardFloor && (isGreek5PoP || isMed8PoP))
              ? 700u
              : ((policy.strictBossHoardFloor && boss.ai.maximumHealth >= 2200u && bossDist > 14)
                     ? 600u
@@ -291,7 +294,9 @@ std::optional<ControlSpellAction> evaluatePlayguideControlCast(
   const bool holdTangleForHoard =
       (state.bossHoardActive || (rechargingMana && curMana < 140u));
   if (!skipKnossosOpeningTangle && isSpellLearnedOnWizard(c, 35u) &&
-      (state.lastTangleTick == 0u || tick >= state.lastTangleTick + 160u) &&
+      (state.lastTangleTick == 0u ||
+       tick >= state.lastTangleTick +
+                   ((policy.strictBossHoardFloor && ctrlPopCount == 8u) ? 80u : 160u)) &&
       curMana >= spellManaCost(c, 35u) + std::max(25u, survivalReserve)) {
     unsigned bestTarget = UINT32_MAX;
     int bestDist = INT32_MAX;
@@ -313,7 +318,8 @@ std::optional<ControlSpellAction> evaluatePlayguideControlCast(
         }
         return false;
       }();
-      if (policy.strictBossHoardFloor && (maxMana <= 600u || lawOverlordAlive) && cr.ai.type != 0u)
+      if (policy.strictBossHoardFloor && (maxMana <= 600u || ctrlPopCount == 8u || lawOverlordAlive) &&
+          cr.ai.type != 0u)
         continue;
       const bool highValue = (cr.ai.type == 0u || cr.ai.maximumHealth >= 140u);
       if (!highValue)
@@ -382,6 +388,7 @@ std::optional<ControlSpellAction> evaluatePlayguideControlCast(
   const bool totemCooldownOk =
       (state.lastTotemTick == 0u || tick >= state.lastTotemTick + 500u);
   if (totemCooldownOk && !rechargingMana && !state.bossHoardActive &&
+      !(policy.strictBossHoardFloor && ctrlPopCount == 8u) &&
       curMana * 100u >= maxMana * 65u) {
     unsigned nearHostileCount = 0u;
     bool toughHostileNearWiz = false;
