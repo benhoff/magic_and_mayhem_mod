@@ -2418,7 +2418,7 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
         delay -= elapsed;
         if (delay <= 0) {
           delay = 0;
-          (void)runner_.completeActiveCommand(cand.eventId);
+          (void)runner_.completeActiveCommand(cand.eventId, /*applyPostWait=*/false);
           return false;
         }
         return true;
@@ -2492,11 +2492,11 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
         }
       }
       if (arrived) {
-        // Exact Chaos.exe 0x00441ce3 -> 0x00564d60 (owner_campaign_interaction.cpp:310):
-        // completeActiveCommand transitions state 1->0 and arms PostPause;
-        // set task.delay = postPause + 1 and keep task alive while event is not finished.
+        // Exact Chaos.exe 0x004416b0 + 0x00441ce3 -> 0x00564d60:
+        // Kind 5 install zeroes Event.remainingDelay (+0x18) so on arrival
+        // CompleteEvent immediately transitions state 1->2 without PostPause.
         delay = cand.postPause + 1;
-        (void)runner_.completeActiveCommand(cand.eventId);
+        (void)runner_.completeActiveCommand(cand.eventId, /*applyPostWait=*/false);
         return !runner_.isCompleted(cand.eventId);
       }
       // Exact owner_campaign_interaction.cpp:120..129 (continueMoving):

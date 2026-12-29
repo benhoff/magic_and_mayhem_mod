@@ -1,9 +1,12 @@
 #include "pe32_dual_owner_brain.hpp"
+#include "../command-session/native_owner_group_planner_internal.hpp"
 #include "encounter_profile.hpp"
+#include "encounter_projectiles.hpp"
 #include "strategic_ai_internal.hpp"
 #include "../../reconstruction/creature-ai/owner_campaign_numeric.hpp"
 #include "../../reconstruction/creature-ai/owner_campaign_summon_score.hpp"
 #include "../../reconstruction/creature-ai/owner_group_features.hpp"
+#include "../../reconstruction/creature-ai/owner_memory_groups.hpp"
 #include "../../reconstruction/creature-ai/owner_task_inputs.hpp"
 #include "../../reconstruction/creature-ai/owner_task_lifecycle.hpp"
 #include "../../reconstruction/creature-ai/ownership_helpers.hpp"
@@ -35,7 +38,40 @@ int wrappedDistSq(m::Extent d, m::Cell a, m::Cell b) {
     dx = std::min(dx, d.x - dx);
   if (d.y > 0)
     dy = std::min(dy, d.y - dy);
-  return dx * dx + dy * dy + dz * dz;
+  // Exact Chaos.exe 0x0040a6b0: ((dx<<5)^2 + (dy<<5)^2 + (dz<<4)^2) >> 10.
+  return dx * dx + dy * dy + ((dz * dz) >> 2);
+}
+
+// Exact Chaos.exe 0x00415550 (NavigationRegion::IsSkyBlocked):
+// returns false if region.parameter != 0; otherwise returns !LineOfSight from
+// (x, y, dims.z - 1) down to (x, y, z) (true when under a solid roof/cave).
+bool regionSkyBlocked(const cs::Continuation &c, const Profile &profile,
+                      int region) {
+  if (region < 0 || std::size_t(region) >= c.native.regions.size())
+    return true;
+  const auto &reg = c.native.regions[std::size_t(region)];
+  if (reg.parameter != 0u)
+    return false;
+  const auto dims = c.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+    return false;
+  const int wx = ((reg.position.x % dims.x) + dims.x) % dims.x;
+  const int wy = ((reg.position.y % dims.y) + dims.y) % dims.y;
+  for (int z = reg.position.z + 1; z < dims.z; ++z) {
+    const std::size_t idx =
+        (std::size_t(z) * std::size_t(dims.y) + std::size_t(wy)) *
+            std::size_t(dims.x) +
+        std::size_t(wx);
+    if (idx >= c.native.cells.size())
+      continue;
+    const std::uint16_t kind = c.native.cells[idx].kind;
+    if (kind != 0u && kind < profile.native.terrain.size()) {
+      const auto &tr = profile.native.terrain[kind];
+      if (tr.classification_94 == 0x10 || (tr.flags_b0 & 1u) != 0u)
+        return true;
+    }
+  }
+  return false;
 }
 
 bool actorLiving(const m::AutonomousCreature &a) {
@@ -137,10 +173,30 @@ int ownerWeightForKind(const cs::Continuation &c, unsigned kind, unsigned owner)
   return 100;
 }
 
-// Compute exact Chaos.exe 0x0050e8f0 task deadline = tick + (intelligence-based ticks).
-// In Chaos.exe 0x43xxxx, deadline is bounded generously so tasks do not time out within a sweep.
-int taskDeadlineForKind(int tick, unsigned) {
-  return tick + 10000;
+// Exact Chaos.exe 0x0040eff0 (OwnerTask::ComputeDeadline):
+// switch on taskKind (6..14) using source member count, default tick + 30.
+int taskDeadlineForKind(int tick, unsigned kind, int memberCount) {
+  switch (kind) {
+  case 6u:
+  case 7u:
+    return tick + memberCount * 2 + 20;
+  case 8u:
+    return tick + memberCount * 2 + 40;
+  case 9u:
+    return tick + 15;
+  case 10u:
+    return tick + 10;
+  case 11u:
+    return tick + memberCount * 2 + 5;
+  case 12u:
+    return tick + memberCount * 2 + 15;
+  case 13u:
+    return tick + 5;
+  case 14u:
+    return tick + memberCount * 2 + 10;
+  default:
+    return tick + 30;
+  }
 }
 
 int dangerForActorRegion(const cs::Continuation &c, unsigned slot, int region) {
@@ -369,10 +425,9 @@ m::CampaignCandidateServices buildCandidateServices(
       const auto &obj = c.native.worldObjects[wi];
       if (!obj.active)
         continue;
-      if (obj.owner == 2 &&
-          obj.category == cs::NativeWorldObjectKind::manaArtifact &&
-          obj.objectType == 19u && obj.maximumHealth == 7u)
-        continue;
+      // Exact Chaos.exe 0x00437144 (Kind 9 nearestEffect): iterates all active
+      // WorldObjects via 0x544d60 and checks only objectType == 19 (including
+      // dissipating Mana Sprites during their 7-tick collect animation).
       const bool isFood = obj.category == cs::NativeWorldObjectKind::food;
       const bool isManaSprite =
           obj.category == cs::NativeWorldObjectKind::manaArtifact &&
@@ -521,8 +576,8 @@ m::CampaignCandidateServices buildCandidateServices(
     return dangerForActorRegion(c, id, region);
   };
   s.influence = [](m::CampaignTaskId, int) { return 0.0f; };
-  s.destinationBlocked = [&c](int region) {
-    return region < 0 || unsigned(region) >= c.native.regions.size();
+  s.destinationBlocked = [&c, &profile](int region) {
+    return regionSkyBlocked(c, profile, region);
   };
   s.features = [&c, &profile, evalMembers](
                    m::CampaignTaskId, m::CampaignTaskId, int duration,
@@ -531,8 +586,42 @@ m::CampaignCandidateServices buildCandidateServices(
         (!evalMembers.empty() && c.world.creatures.at(evalMembers.front()).ai.owner >= 0)
             ? unsigned(c.world.creatures.at(evalMembers.front()).ai.owner)
             : 0u;
+    // Exact Chaos.exe 0x0040fc40 (buildAttackerContextForSource):
+    // collect all living creatures currently attacking any member of evalMembers
+    // via active order kind == 3 (Attack) targeting member, OR behavior in {9, 10, 11}
+    // with targetCreatureId (+0x64c = ai.target - 1) matching member.
+    std::vector<unsigned> attackers;
+    for (const auto &e : c.world.creatures) {
+      if (!actorLiving(e))
+        continue;
+      const auto &ex = c.execution.at(e.ai.slot);
+      const m::CreatureOrder *curOrder = nullptr;
+      if (ex.orderCursor) {
+        for (const auto &ord : ex.orders) {
+          if (ord.serial == *ex.orderCursor) {
+            curOrder = &ord;
+            break;
+          }
+        }
+      }
+      if (!curOrder && !ex.orders.empty())
+        curOrder = &ex.orders.front();
+      const bool orderAttack = curOrder && curOrder->kind == 3u;
+      const bool behAttack =
+          (e.ai.behavior == 9u || e.ai.behavior == 10u || e.ai.behavior == 11u);
+      if (!orderAttack && !behAttack)
+        continue;
+      for (unsigned mSlot : evalMembers) {
+        const bool matchOrder = orderAttack && curOrder->target == int(mSlot);
+        const bool matchTarget = (e.ai.target == int(mSlot));
+        if (matchOrder || matchTarget) {
+          attackers.push_back(e.ai.slot);
+          break;
+        }
+      }
+    }
     return cs::buildNativeCampaignFeaturePrefix(c, profile.native, owner,
-                                                evalMembers, duration);
+                                                evalMembers, duration, attackers);
   };
   s.score = [&c, &profile](unsigned kind, unsigned owner,
                            const std::vector<std::int32_t> &features,
@@ -606,8 +695,9 @@ m::CampaignTaskPreparationServices buildPrepServices(
   };
   p.beginActors = [](m::CampaignTaskId) { return 0u; };
   p.prefixContext = [](m::CampaignTaskId) { return 0u; };
-  p.deadline = [](int tick, unsigned kind, m::CampaignTaskId) {
-    return taskDeadlineForKind(tick, kind);
+  p.deadline = [memberCount = int(evalMembers.size())](int tick, unsigned kind,
+                                                       m::CampaignTaskId) {
+    return taskDeadlineForKind(tick, kind, memberCount);
   };
   return p;
 }
@@ -672,7 +762,8 @@ std::optional<float> nextKind5(Pe32DualOwnerBrain::Kind5ScanState &st,
 
 // Kind 6 (Aggressive Attack) stateful prepare & nextCandidate.
 void prepareKind6(Pe32DualOwnerBrain::Kind6ScanState &st,
-                  const cs::Continuation &c, int brainId, int tick,
+                  const cs::Continuation &c,
+                  cs::NativeCreatureGeometry &geometry, int brainId, int tick,
                   unsigned owner, const std::vector<unsigned> &members) {
   st = {};
   if (brainId != 0 || members.empty() || ownerWeightForKind(c, 6u, owner) == 0)
@@ -691,49 +782,62 @@ void prepareKind6(Pe32DualOwnerBrain::Kind6ScanState &st,
   if (hasWiz && ownerDistressed(c, unsigned(cmd)))
     return;
 
-  // Collect visible hostile actors and cluster into groups (Chaos.exe 0x00431be0).
-  std::vector<unsigned> enemies;
-  for (const auto &e : c.world.creatures) {
-    if (!actorLiving(e) || e.ai.owner < 0 || e.ai.owner >= 8)
-      continue;
-    if (c.world.relation[owner][unsigned(e.ai.owner)] != 0)
-      continue;
-    if (e.ai.visible[owner] <= 0)
-      continue;
-    if (e.region < 0)
-      continue;
-    enemies.push_back(e.ai.slot);
-  }
-  if (enemies.empty())
-    return;
-
-  // Cluster visible hostiles within squared distance <= 100 (radius 10).
-  std::vector<bool> used(enemies.size(), false);
-  for (std::size_t i = 0; i < enemies.size(); ++i) {
-    if (used[i])
-      continue;
-    used[i] = true;
-    std::vector<unsigned> grp{enemies[i]};
-    const auto p0 = c.world.creatures[enemies[i]].ai.position;
-    for (std::size_t j = i + 1; j < enemies.size(); ++j) {
-      if (used[j])
-        continue;
-      if (wrappedDistSq(c.world.dimensions, p0,
-                        c.world.creatures[enemies[j]].ai.position) <= 100) {
-        used[j] = true;
-        grp.push_back(enemies[j]);
+  // Exact Chaos.exe 0x00431c7a -> 0x00413330 (buildOwnerMemoryGroups with stale=true).
+  if (c.native.ownerKnowledge && owner < 8u) {
+    m::OwnerMemoryGroups memGroups;
+    m::OwnerMemoryGroupServices msvc;
+    msvc.skipUnmergeablePairs = true;
+    const reconstruction::CreatureMovementParameters shape{4, 1, 1, 3, 0, 0, 0};
+    msvc.regional = [&](int rA, int rB, int &middle) -> bool {
+      return m::regionalDangerCenter(c.native.regions, rA, rB, shape,
+                                     c.world.dimensions, middle);
+    };
+    msvc.line = [&](m::Cell aCell, m::Cell bCell) -> bool {
+      auto h = geometry.movement();
+      return reconstruction::test_creature_line(
+          {aCell.x, aCell.y, aCell.z}, {bCell.x, bCell.y, bCell.z}, shape,
+          {h.dimensions,
+           [h](auto pa, auto pb, const auto &pp, int &category, int original) {
+             return reconstruction::test_movement(pa, pb, pp, category, original, h);
+           }});
+    };
+    m::buildOwnerMemoryGroups(memGroups, *c.native.ownerKnowledge, owner, tick,
+                              true, c.world.dimensions, c.world.relation, msvc);
+    if (!memGroups.nodes.empty()) {
+      const auto &records = c.native.ownerKnowledge->records[owner];
+      for (unsigned rootNode : memGroups.nodes[0].children) {
+        if (rootNode >= memGroups.nodes.size())
+          continue;
+        const auto &gn = memGroups.nodes[rootNode];
+        if (gn.region < 0 || std::size_t(gn.region) >= c.native.regions.size())
+          continue;
+        std::vector<unsigned> grp;
+        for (int key : m::ownerGroupKeys(memGroups, rootNode)) {
+          auto it = std::find_if(records.begin(), records.end(),
+                                 [key](const auto &row) {
+                                   return row.memory.key == key;
+                                 });
+          if (it != records.end() && it->memory.actor.slot >= 0 &&
+              std::size_t(it->memory.actor.slot) < c.world.creatures.size()) {
+            grp.push_back(unsigned(it->memory.actor.slot));
+          }
+        }
+        if (grp.empty())
+          continue;
+        st.enemyGroups.push_back(std::move(grp));
+        st.groupRegions.push_back(gn.region);
+        st.groupCenters.push_back(gn.position);
+        st.groupUncertainty.push_back(
+            int(std::sqrt(static_cast<long double>(gn.uncertaintySquared))));
       }
     }
-    const auto &first = c.world.creatures[grp.front()];
-    st.enemyGroups.push_back(std::move(grp));
-    st.groupRegions.push_back(first.region);
-    st.groupCenters.push_back(first.ai.position);
   }
   st.eligible = !st.enemyGroups.empty();
   st.fresh = true;
+  st.hasWizard = hasWiz;
   st.owner = owner;
   st.members = members;
-  st.deadline = taskDeadlineForKind(tick, 6u);
+  st.deadline = taskDeadlineForKind(tick, 6u, int(members.size()));
 }
 
 std::optional<float> nextKind6(Pe32DualOwnerBrain::Kind6ScanState &st,
@@ -760,10 +864,10 @@ std::optional<float> nextKind6(Pe32DualOwnerBrain::Kind6ScanState &st,
       if (a.region < 0)
         return std::nullopt;
       if (!st.probe.started)
-        st.probe.remaining = 150;
+        st.probe.remaining = 20; // Exact Chaos.exe 0x004324c9: Kind 6 cap = 20 (0x14).
       const int grant = std::min(budget, st.probe.remaining);
       const int expansions = int(grant / kProbeScale);
-      const auto path = cand.search(actorId, a.region, goal, false, expansions,
+      const auto path = cand.search(actorId, a.region, goal, st.hasWizard, expansions,
                                     !st.probe.started, st.probe.search);
       const int refund = path.unspent > 0
                              ? int(std::max(1.0, path.unspent * kProbeScale))
@@ -805,18 +909,21 @@ std::optional<float> nextKind6(Pe32DualOwnerBrain::Kind6ScanState &st,
     out.duration = m::campaign_detail::truncate(
         m::campaign_detail::exponential(random, 100) + st.travel + 50);
 
-    std::vector<m::OwnerPlannerActor> friendly;
-    for (unsigned id : st.members)
-      friendly.push_back(cs::nativeOwnerPlannerActor(c, profile.native, id));
-    std::vector<m::OwnerPlannerActor> hostile;
-    for (unsigned id : out.enemies)
-      hostile.push_back(cs::nativeOwnerPlannerActor(c, profile.native, id));
-    const auto prefix =
-        m::hostileTaskGroupFeatures(friendly, hostile, c.world.dimensions);
+    const std::array<int, 67> prefix = cs::buildNativeCampaignFeaturePrefix(
+        c, profile.native, st.owner, st.members, out.duration, out.enemies);
     std::vector<std::int32_t> feats(prefix.begin(), prefix.end());
     const int count = std::max(1, int(st.members.size()));
-    feats.insert(feats.end(), {out.travel, out.danger / count,
-                               out.startRisk / count, 0});
+    int goalDangerSum = 0;
+    for (unsigned id : st.members)
+      goalDangerSum += cand.risk(id, out.region);
+    const int uncertainty = finishedIdx < st.groupUncertainty.size()
+                                ? st.groupUncertainty[finishedIdx]
+                                : 0;
+    // Exact Chaos.exe Kind 6 feature suffix (72 features = 67 group + 5 suffix,
+    // see owner_kind6_planning.cpp:53-55 / owner_task6_features.hpp:23):
+    // {uncertainty, travel, pathDanger, goalDanger, 0}.
+    feats.insert(feats.end(), {uncertainty, out.travel, out.danger / count,
+                               goalDangerSum / count, 0});
     const float score =
         scoreTaskWithBrainModel(c, profile, 6u, st.owner, feats, 0.0f);
     st.candidate = std::move(out);
@@ -943,6 +1050,25 @@ void Pe32DualOwnerBrain::resetFromContinuation(const cs::Continuation &c,
       }
     }
   }
+  seenAliveGen.assign(creatureCount, 0u);
+  seenOwner.assign(creatureCount, -1);
+  seenFlag8e5.assign(creatureCount, 0u);
+  for (unsigned slot = 0; slot < creatureCount; ++slot) {
+    const auto &a = c.world.creatures[slot];
+    if (actorLiving(a)) {
+      seenAliveGen[slot] =
+          (slot < c.generations.size() && c.generations[slot] != 0u)
+              ? c.generations[slot]
+              : 1u;
+      seenOwner[slot] = static_cast<std::int8_t>(a.ai.owner);
+      const bool f8e5 =
+          (slot < c.execution.size() && c.execution[slot].strategyGuard != 0u) ||
+          (c.native.ownerSources &&
+           slot < c.native.ownerSources->storage.sources.actorFlag8e5.size() &&
+           c.native.ownerSources->storage.sources.actorFlag8e5[slot] != 0u);
+      seenFlag8e5[slot] = f8e5 ? 1u : 0u;
+    }
+  }
   initialized = true;
 }
 
@@ -961,6 +1087,11 @@ void Pe32DualOwnerBrain::syncAdmissions(cs::Continuation &c) {
     return;
   const unsigned tick = c.native.tick;
   const unsigned creatureCount = unsigned(c.world.creatures.size());
+  if (seenAliveGen.size() < creatureCount) {
+    seenAliveGen.resize(creatureCount, 0u);
+    seenOwner.resize(creatureCount, -1);
+    seenFlag8e5.resize(creatureCount, 0u);
+  }
   for (int b = 0; b < 2; ++b) {
     auto &br = brains[unsigned(b)];
     if (br.storage.sources.roots.size() < creatureCount)
@@ -977,10 +1108,25 @@ void Pe32DualOwnerBrain::syncAdmissions(cs::Continuation &c) {
 
     std::vector<unsigned> newSlots;
     for (unsigned slot = 0; slot < creatureCount; ++slot) {
-      if (!br.storage.sources.roots[slot][unsigned(b)].has_value() &&
-          creatureAdmittedToBrain(c, b, slot)) {
-        newSlots.push_back(slot);
-      }
+      if (br.storage.sources.roots[slot][unsigned(b)].has_value() ||
+          !creatureAdmittedToBrain(c, b, slot))
+        continue;
+      const auto &a = c.world.creatures[slot];
+      const std::uint32_t curGen =
+          (slot < c.generations.size() && c.generations[slot] != 0u)
+              ? c.generations[slot]
+              : 1u;
+      const bool f8e5 =
+          (slot < c.execution.size() && c.execution[slot].strategyGuard != 0u) ||
+          (c.native.ownerSources &&
+           slot < c.native.ownerSources->storage.sources.actorFlag8e5.size() &&
+           c.native.ownerSources->storage.sources.actorFlag8e5[slot] != 0u);
+      const bool alreadySeen = (seenAliveGen[slot] == curGen) &&
+                               (seenOwner[slot] == static_cast<std::int8_t>(a.ai.owner)) &&
+                               (!f8e5 || seenFlag8e5[slot] != 0u);
+      if (alreadySeen)
+        continue;
+      newSlots.push_back(slot);
     }
     if (newSlots.empty())
       continue;
@@ -1132,6 +1278,26 @@ void Pe32DualOwnerBrain::syncAdmissions(cs::Continuation &c) {
       }
     }
   }
+  for (unsigned slot = 0; slot < creatureCount; ++slot) {
+    const auto &a = c.world.creatures[slot];
+    if (actorLiving(a)) {
+      seenAliveGen[slot] =
+          (slot < c.generations.size() && c.generations[slot] != 0u)
+              ? c.generations[slot]
+              : 1u;
+      seenOwner[slot] = static_cast<std::int8_t>(a.ai.owner);
+      const bool f8e5 =
+          (slot < c.execution.size() && c.execution[slot].strategyGuard != 0u) ||
+          (c.native.ownerSources &&
+           slot < c.native.ownerSources->storage.sources.actorFlag8e5.size() &&
+           c.native.ownerSources->storage.sources.actorFlag8e5[slot] != 0u);
+      seenFlag8e5[slot] = f8e5 ? 1u : 0u;
+    } else {
+      seenAliveGen[slot] = 0u;
+      seenOwner[slot] = -1;
+      seenFlag8e5[slot] = 0u;
+    }
+  }
 }
 
 void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
@@ -1249,6 +1415,16 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
       } else if (kind == 15u) {
         task.summonTask = bank.kind15;
         task.summonExec = {};
+      } else if (kind == 39u || kind == 51u || kind == 52u || kind == 53u) {
+        const auto &sp =
+            kind == 39u ? bank.kind39
+            : kind == 51u ? bank.kind51
+            : kind == 52u ? bank.kind52
+                          : bank.kind53;
+        if (sp.winnerTarget) {
+          task.brain1Spell = InstalledTask::Brain1SpellTask{
+              kind, sp.spellId, sp.caster, *sp.winnerTarget, sp.wait, false};
+        }
       }
       br.tasks[serial] = std::move(task);
       br.sourceTasks[root] = serial;
@@ -1467,10 +1643,20 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
         br.hasOther = false;
         br.otherRoot = 0u;
         br.evaluators = {};
+        br.bestEvaluators = {};
       }
 
       m::OwnerSourceDecisionServices dsvc;
       dsvc.chooseOther = [&](m::RandomState &rng) {
+        // Exact Chaos.exe 0x00423b0c..0x00423b30: wizardless armies
+        // (Army[owner].wizardSlot == -1) exit OwnerSourceDecision after stage 0
+        // without entering stage-1 merge candidate selection (0x00423d84).
+        if (livingCommanderForOwner(c, owner) < 0) {
+          br.hasOther = false;
+          br.decisionInputs.otherMembers.clear();
+          br.decisionInputs.otherTask.reset();
+          return;
+        }
         std::vector<m::OwnerMergeCandidate> choices;
         auto pts = [&](const std::vector<unsigned> &ms) {
           std::vector<m::Cell> out;
@@ -1576,11 +1762,60 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
           }
           return best;
         };
-        cellCand.cellLost = [](unsigned, m::CampaignTaskId) { return false; };
-        cellCand.needsSpell = [](unsigned, int) { return false; };
-        cellCand.restrictedSpells = [](int) { return false; };
-        cellCand.spellWait = [](m::CampaignTaskId, unsigned) {
-          return std::optional<int>{};
+        // Exact Chaos.exe 0x00414eb0 (cellLost): true if any living creature of
+        // a DIFFERENT allied owner is stationed on a PoP within distance <= 3
+        // of PoP[idx].
+        cellCand.cellLost = [&](unsigned own, m::CampaignTaskId idx) {
+          if (!c.native.wizards ||
+              idx >= c.native.wizards->strategic.powerPoints.size())
+            return false;
+          const auto popCell = cellPrep.cellPosition(idx);
+          for (const auto &cr : c.world.creatures) {
+            if (!actorLiving(cr) || cr.ai.owner < 0 || cr.ai.owner >= 8 ||
+                unsigned(cr.ai.owner) == own)
+              continue;
+            if (own < 8u &&
+                c.world.relation[own][unsigned(cr.ai.owner)] == 0u)
+              continue;
+            if (!isActorOnPowerPoint(c, cr.ai.position))
+              continue;
+            if (wrappedDistSq(c.world.dimensions, cr.ai.position, popCell) <= 9)
+              return true;
+          }
+          return false;
+        };
+        // Exact Chaos.exe 0x00434851 (needsSpell): NavigationRegion.danger[owner][4] > 0.
+        cellCand.needsSpell = [&](unsigned own, int region) {
+          if (own >= 8u || region < 0 ||
+              std::size_t(region) >= c.native.regions.size())
+            return false;
+          return c.native.regions[std::size_t(region)].danger[own][4] > 0u;
+        };
+        // Exact Chaos.exe 0x0043489e -> 0x00415550: sky-blocked regions restrict
+        // PoP-clearing spells to Fireball (62) instead of {34, 72, 88, 62}.
+        cellCand.restrictedSpells = [&](int region) {
+          return regionSkyBlocked(c, profile, region);
+        };
+        cellCand.spellWait = [&](m::CampaignTaskId actorId, unsigned spell)
+            -> std::optional<int> {
+          if (!castCallbacks || !castCallbacks->wait ||
+              actorId >= c.world.creatures.size())
+            return std::nullopt;
+          const auto &a = c.world.creatures[actorId];
+          if (!isWizardSpecies(a.ai.kind) || a.block7c != 0u)
+            return std::nullopt;
+          if (!c.native.wizards)
+            return std::nullopt;
+          bool learned = false;
+          for (const auto &ctrl : c.native.wizards->controllers) {
+            if (ctrl.actor == actorId) {
+              learned = spell < ctrl.learned.size() && ctrl.learned[spell];
+              break;
+            }
+          }
+          if (!learned)
+            return std::nullopt;
+          return castCallbacks->wait(actorId, spell, 1u);
         };
         cellCand.observations = [](m::CampaignTaskId) {
           return std::vector<m::CampaignTaskId>{};
@@ -1798,8 +2033,9 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
               ctx.friendlyMetrics, ctx.enemyMetrics, ctx.undeadMask,
               ctx.aiSlots, ctx.strengthMods);
         };
-        sumPrep.deadline = [](int t, unsigned kind, m::CampaignTaskId) {
-          return taskDeadlineForKind(t, kind);
+        sumPrep.deadline = [memberCount = int(evalMembers.size())](
+                               int t, unsigned kind, m::CampaignTaskId) {
+          return taskDeadlineForKind(t, kind, memberCount);
         };
 
         m::CampaignSummonCandidateServices sumCand;
@@ -1954,6 +2190,198 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
         };
         manaSvc.producerRate = c.native.wizards->economy.manaRecovery;
 
+        // Brain 1 targeted ally-buff & self-haste helpers (Kinds 39, 51, 52, 53).
+        auto prepareBrain1AllySpell = [&](Pe32DualOwnerBrain::Brain1SpellScanState &st,
+                                          unsigned kindId, unsigned spellId) {
+          st = {};
+          if (b != 1 || src.hasParent || src.summonRestricted || !src.actor ||
+              !castCallbacks || !castCallbacks->wait || !c.native.wizards)
+            return;
+          const unsigned casterId = *src.actor;
+          const auto &caster = c.world.creatures.at(casterId);
+          if (!actorLiving(caster) || !isWizardSpecies(caster.ai.kind) ||
+              caster.block7c != 0u)
+            return;
+          const auto *ctrl = findWizardController(casterId);
+          if (!ctrl || spellId >= ctrl->learned.size() || !ctrl->learned[spellId])
+            return;
+          if (kindId == 53u) {
+            if (c.maintenance.at(casterId).status778 != 0u)
+              return;
+            if (!strategic_detail::isPe32MoveOrderBehavior(caster.ai.behavior) ||
+                caster.destination == caster.ai.position)
+              return;
+          }
+          const int w = castCallbacks->wait(casterId, spellId, 1u);
+          if (w < 0 || w == std::numeric_limits<int>::max())
+            return;
+          st.kind = kindId;
+          st.spellId = spellId;
+          st.caster = casterId;
+          st.wait = w;
+          st.deadline = taskDeadlineForKind(int(tick), kindId, 1);
+          if (kindId == 53u) {
+            st.targets.push_back(casterId);
+          } else {
+            const int co = caster.ai.owner;
+            for (const auto &cr : c.world.creatures) {
+              if (!actorLiving(cr) || cr.ai.owner < 0 || cr.ai.owner >= 8)
+                continue;
+              const bool okOwner =
+                  (cr.ai.owner == co) ||
+                  (ctrl->canCastOnAllies && co >= 0 && co < 8 &&
+                   c.world.relation[unsigned(co)][unsigned(cr.ai.owner)] != 0u);
+              if (okOwner)
+                st.targets.push_back(cr.ai.slot);
+            }
+          }
+          st.eligible = !st.targets.empty();
+        };
+
+        auto nextBrain1AllySpell = [&](Pe32DualOwnerBrain::Brain1SpellScanState &st)
+            -> std::optional<float> {
+          if (!st.eligible || int(tick) > st.deadline || !castCallbacks)
+            return std::nullopt;
+          const auto *ctrl = findWizardController(st.caster);
+          if (!ctrl)
+            return std::nullopt;
+          const auto &sWiz = *c.native.wizards;
+          const auto dims = c.world.dimensions;
+          const bool wrapToroidal = profile.navigationSeal.empty();
+          const unsigned obsRange = strategic_detail::pe32ObservedAttackRange(sWiz);
+          while (st.cursor < st.targets.size()) {
+            const unsigned tid = st.targets[st.cursor++];
+            const auto &a = c.world.creatures.at(tid);
+            if (!actorLiving(a) || a.block7c != 0u)
+              continue;
+            const auto &am = c.maintenance.at(tid);
+            const auto &ae = c.execution.at(tid);
+            if (st.kind == 39u && ae.mitigation90 != 0u)
+              continue;
+            if (st.kind == 51u &&
+                (am.status78c != 0u || a.ai.behavior != 2u || a.specialVision != 0u))
+              continue;
+            if (st.kind == 52u &&
+                (!isCombatCreature(a.ai.type) || am.timer94 != 0u))
+              continue;
+            if (st.kind == 53u) {
+              if (am.status778 != 0u ||
+                  !strategic_detail::isPe32MoveOrderBehavior(a.ai.behavior) ||
+                  a.destination == a.ai.position)
+                continue;
+            } else {
+              if (checkPe32CastAdmissible(c, profile, st.caster, st.spellId, tid,
+                                          a.ai.position, std::nullopt) != 0)
+                continue;
+            }
+            strategic_detail::WizardTacticalContext ctx(
+                c, profile, *ctrl, castCallbacks->wait, castCallbacks->clearShot,
+                &brainRng, 0);
+            const auto areaAllies = ctx.collectPe32ObsGroup(
+                ctx.allies, a.ai.position, obsRange,
+                game::pe32AiObsFilterForStrictOwnedIn3DRange());
+            const auto areaEnemies = ctx.collectPe32ObsGroup(
+                ctx.enemies, a.ai.position, obsRange,
+                game::pe32AiObsFilterForHostilesIn3DRange());
+            if (st.kind == 53u) {
+              const std::int32_t travel = strategic_detail::pe32WrappedTravelMetric(
+                  a.ai.position, a.destination, dims, wrapToroidal);
+              const std::int32_t excess = travel - std::int32_t(obsRange);
+              if (excess <= 0)
+                continue;
+              // Active Brain-0 task kind on caster (1 or 12 adds urgency bonus).
+              unsigned activeKind = 0u;
+              const auto &b0 = brains[0];
+              if (st.caster < b0.storage.sources.roots.size() &&
+                  b0.storage.sources.roots[st.caster][0].has_value()) {
+                unsigned r0 = *b0.storage.sources.roots[st.caster][0];
+                while (r0 < b0.storage.sources.graph.size() &&
+                       b0.storage.sources.graph[r0].parent)
+                  r0 = *b0.storage.sources.graph[r0].parent;
+                if (const auto tit = b0.sourceTasks.find(r0);
+                    tit != b0.sourceTasks.end()) {
+                  if (const auto kit = b0.tasks.find(tit->second);
+                      kit != b0.tasks.end())
+                    activeKind = kit->second.kind;
+                }
+              }
+              const std::int32_t bonuses =
+                  std::int32_t(activeKind == 1u || activeKind == 12u) +
+                  std::int32_t(a.ai.incoming != 0u || a.ai.engaged != 0u);
+              game::Pe32AiHasteInput hi;
+              hi.isSelfMoveHaste = true;
+              hi.travelDistance = excess;
+              hi.bonusCount = bonuses;
+              hi.targetGroup = areaAllies.empty()
+                                   ? std::vector<game::Pe32AiCreatureMetrics>{ctx.metricsOf(tid)}
+                                   : areaAllies;
+              hi.enemyGroup = areaEnemies;
+              hi.ctx = ctx.groupCtx;
+              hi.cast = ctx.makeCastCommon(82u, 0u, 0);
+              const auto ev = game::pe32AiScoreHaste(hi, ctx.aiSlots);
+              if (ev.admissible) {
+                st.candidateTarget = tid;
+                return float(ev.finalScore);
+              }
+              continue;
+            }
+            if (st.kind == 39u && areaEnemies.empty())
+              continue;
+            game::Pe32AiAllyBuffInput bi;
+            bi.target = ctx.metricsOf(tid);
+            bi.targetIsCaster = (tid == st.caster);
+            bi.regionalDanger = ctx.dangerForActor(a);
+            bi.threats = ctx.threatsForAlly(tid, 6u);
+            bi.areaAllies = areaAllies;
+            bi.areaEnemies = areaEnemies;
+            const double ironDur =
+                (sWiz.spells.size() > 74u && sWiz.spells[74].duration > 0)
+                    ? double(sWiz.spells[74].duration)
+                    : 0.0;
+            const double hasteDur =
+                (sWiz.spells.size() > 82u && sWiz.spells[82].duration > 0)
+                    ? double(sWiz.spells[82].duration)
+                    : 0.0;
+            bi.defenseRemainingRatio =
+                ae.mitigation90 > 0u
+                    ? (ironDur > 0.0 ? std::clamp(double(ae.mitigation90) / ironDur, 0.0, 1.0) : 0.5)
+                    : 0.0;
+            bi.secondaryRemainingRatio =
+                am.status778 > 0u
+                    ? (hasteDur > 0.0 ? std::clamp(double(am.status778) / hasteDur, 0.0, 1.0) : 0.5)
+                    : 0.0;
+            if (st.kind == 52u) {
+              unsigned activeKind = 0u;
+              const auto &b0 = brains[0];
+              if (st.caster < b0.storage.sources.roots.size() &&
+                  b0.storage.sources.roots[st.caster][0].has_value()) {
+                unsigned r0 = *b0.storage.sources.roots[st.caster][0];
+                while (r0 < b0.storage.sources.graph.size() &&
+                       b0.storage.sources.graph[r0].parent)
+                  r0 = *b0.storage.sources.graph[r0].parent;
+                if (const auto tit = b0.sourceTasks.find(r0);
+                    tit != b0.sourceTasks.end()) {
+                  if (const auto kit = b0.tasks.find(tit->second);
+                      kit != b0.tasks.end())
+                    activeKind = kit->second.kind;
+                }
+              }
+              bi.attackTaskActive = (activeKind == 6u);
+            }
+            bi.ctx = ctx.groupCtx;
+            bi.cast = ctx.makeCastCommon(st.spellId, 0u, 0);
+            const auto ev =
+                st.kind == 39u   ? game::pe32AiScoreIronSkin(bi, ctx.aiSlots)
+                : st.kind == 51u ? game::pe32AiScoreInvisibility(bi, ctx.aiSlots)
+                                 : game::pe32AiScoreBloodLust(bi, ctx.aiSlots);
+            if (ev.admissible) {
+              st.candidateTarget = tid;
+              return float(ev.finalScore);
+            }
+          }
+          return std::nullopt;
+        };
+
         m::OwnerTaskSelectionServices selSvc;
         selSvc.count = unsigned(kPe32OwnerTaskOrder.size());
         selSvc.root = isRoot;
@@ -1968,7 +2396,7 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
             prepareKind5(bank.kind5, commandBridge, b, evalMembers);
             break;
           case 6u:
-            prepareKind6(bank.kind6, c, b, int(tick), owner, evalMembers);
+            prepareKind6(bank.kind6, c, geometry, b, int(tick), owner, evalMembers);
             break;
           case 8u:
             bank.kind8 = {};
@@ -2029,6 +2457,18 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
                 m::prepareCampaignSummonTask(bank.kind15, src, int(tick), sumPrep);
             }
             break;
+          case 39u:
+            prepareBrain1AllySpell(bank.kind39, 39u, 74u);
+            break;
+          case 51u:
+            prepareBrain1AllySpell(bank.kind51, 51u, 85u);
+            break;
+          case 52u:
+            prepareBrain1AllySpell(bank.kind52, 52u, 42u);
+            break;
+          case 53u:
+            prepareBrain1AllySpell(bank.kind53, 53u, 82u);
+            break;
           case 59u:
             bank.kind59 = {};
             m::prepareCampaignManaReserve(bank.kind59, src, manaPrep);
@@ -2051,7 +2491,8 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
             res = nextKind5(bank.kind5, commandBridge, c, int(tick), bLeft, cand);
             break;
           case 6u:
-            res = nextKind6(bank.kind6, c, profile, int(tick), bLeft, brainRng, cand);
+            res = nextKind6(bank.kind6, c, profile, int(tick), bLeft, brainRng,
+                            cand);
             break;
           case 8u:
             res = m::nextCampaignCellCandidate(bank.kind8, bank.kind8Scan, int(tick),
@@ -2084,6 +2525,18 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
           case 15u:
             res = m::nextCampaignSummonCandidate(bank.kind15, int(tick), bLeft,
                                                  sumCand);
+            break;
+          case 39u:
+            res = nextBrain1AllySpell(bank.kind39);
+            break;
+          case 51u:
+            res = nextBrain1AllySpell(bank.kind51);
+            break;
+          case 52u:
+            res = nextBrain1AllySpell(bank.kind52);
+            break;
+          case 53u:
+            res = nextBrain1AllySpell(bank.kind53);
             break;
           case 59u: {
             m::CampaignWizardBudget wb{0, 0, bLeft};
@@ -2137,9 +2590,22 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
           case 15u:
             m::saveCampaignSummonWinner(bank.kind15);
             break;
+          case 39u:
+            bank.kind39.winnerTarget = bank.kind39.candidateTarget;
+            break;
+          case 51u:
+            bank.kind51.winnerTarget = bank.kind51.candidateTarget;
+            break;
+          case 52u:
+            bank.kind52.winnerTarget = bank.kind52.candidateTarget;
+            break;
+          case 53u:
+            bank.kind53.winnerTarget = bank.kind53.candidateTarget;
+            break;
           default:
             break;
           }
+          br.bestEvaluators = bank;
         };
         selSvc.finish = []() {};
 
@@ -2187,7 +2653,8 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
           m::replaceOwnerSourceTask(unbiasedScore,
                                     prevTask ? &*prevTask : nullptr, int(tick),
                                     policy)) {
-        const unsigned winKind = br.evaluators.winningKind;
+        auto &winBank = br.bestEvaluators;
+        const unsigned winKind = winBank.winningKind;
         int duration = m::ownerFallbackDuration();
         const m::CampaignFeatureRegistration noReg = [](unsigned, const auto &) {
           return 0u;
@@ -2197,46 +2664,70 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
           duration = m::ownerFallbackDuration();
           break;
         case 5u:
-          if (br.evaluators.kind5.winner && commandBridge &&
+          if (winBank.kind5.winner && commandBridge &&
               commandBridge->installCommand) {
             duration = commandBridge->installCommand(
-                *br.evaluators.kind5.winner, int(tick), c, commands);
+                *winBank.kind5.winner, int(tick), c, commands);
           } else {
-            duration = br.evaluators.kind5.winner
-                           ? std::max(1, br.evaluators.kind5.winner->duration)
+            duration = winBank.kind5.winner
+                           ? std::max(1, winBank.kind5.winner->duration)
                            : 75;
           }
           break;
         case 6u:
-          duration = br.evaluators.kind6.winner
-                         ? std::max(1, br.evaluators.kind6.winner->duration)
+          duration = winBank.kind6.winner
+                         ? std::max(1, winBank.kind6.winner->duration)
                          : 50;
           break;
         case 8u:
-          duration = m::installCampaignCellLifetime(br.evaluators.kind8, noReg);
+          duration = m::installCampaignCellLifetime(winBank.kind8, noReg);
           break;
         case 9u:
-          duration = m::installCampaignItemLifetime(br.evaluators.kind9, noReg);
+          duration = m::installCampaignItemLifetime(winBank.kind9, noReg);
           break;
         case 11u:
-          duration = m::installCampaignKind11Lifetime(br.evaluators.kind11, noReg);
+          duration = m::installCampaignKind11Lifetime(winBank.kind11, noReg);
           break;
         case 12u:
-          duration = m::installCampaignRetreatLifetime(br.evaluators.kind12, noReg);
+          duration = m::installCampaignRetreatLifetime(winBank.kind12, noReg);
           break;
         case 13u:
-          duration = m::installCampaignEffectLifetime(br.evaluators.kind13, noReg);
+          duration = m::installCampaignEffectLifetime(winBank.kind13, noReg);
           break;
         case 14u:
-          duration = m::installCampaignGuardLifetime(br.evaluators.kind14, noReg);
+          duration = m::installCampaignGuardLifetime(winBank.kind14, noReg);
           break;
         case 15u: {
           const auto beforeInst = brainRng;
           duration = m::installCampaignSummonLifetime(
-              br.evaluators.kind15, brainRng,
+              winBank.kind15, brainRng,
               [](m::CampaignTaskId) { return std::array<std::uint32_t, 5>{}; });
           captureDraws(*this, tick, b, root, 15u, "0x40b3fb_k15_inst",
                        beforeInst, brainRng, budget);
+          break;
+        }
+        case 39u:
+        case 51u:
+        case 52u:
+        case 53u: {
+          const auto &sp =
+              winKind == 39u ? winBank.kind39
+              : winKind == 51u ? winBank.kind51
+              : winKind == 52u ? winBank.kind52
+                               : winBank.kind53;
+          const int base = (winKind == 39u) ? 8 : 5;
+          int delay = 2;
+          if (sp.winnerTarget && *sp.winnerTarget < c.world.creatures.size()) {
+            const auto &ta = c.world.creatures[*sp.winnerTarget];
+            // Exact Chaos.exe 0x0045d7ba..0x0045d7fd:
+            // ((CreatureDef+0x19c [aimZ] - finePosition.z + dims.z * 16) / 12)
+            // + (IndirectSpellParticlePeriod [ds:0x5e147c = 20] / 2).
+            const int aimZ = ta.aimZ > 0 ? ta.aimZ : int(ta.height) * 8;
+            delay = int((std::uint32_t(aimZ) - std::uint32_t(ta.finePosition.z) +
+                         std::uint32_t(c.world.dimensions.z) * 16u) / 12u) +
+                    10;
+          }
+          duration = std::max(1, sp.wait + base + delay);
           break;
         }
         case 59u:
@@ -2246,7 +2737,7 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
           break;
         }
         installTaskOnRoot(root, owner, winKind, duration, unbiasedScore,
-                          br.decisionInputs.weighted, br.evaluators);
+                          br.decisionInputs.weighted, winBank);
       }
       br.hasDecision = false;
       br.hasOther = false;
@@ -2297,6 +2788,18 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
         const auto &bt = kit->second;
         return !bt.complete && int(tick) < bt.expires && bt.kind != 59u;
       };
+      // Exact Chaos.exe 0x00432c5f..0x00432c91 / 0x00437749..0x0043777b /
+      // 0x00438ae8..0x00438b16: all Brain-0 movement/attack executors skip
+      // creatures with dirty932 (+0x932) != 0, and non-wizards with
+      // 0x51e470 (engaged | incoming | readiness) != 0.
+      auto actorOrderLocked = [&](const cs::model::AutonomousCreature &a) -> bool {
+        if (a.ai.dirty932 != 0u)
+          return true;
+        if (!isWizardSpecies(a.ai.kind) &&
+            (a.ai.engaged != 0u || a.ai.incoming != 0u || a.ai.readiness != 0u))
+          return true;
+        return false;
+      };
       switch (task.kind) {
       case 0u:
         // Kind 0 Fallback execution costs 0 budget and always continues until expiry.
@@ -2317,6 +2820,57 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
       case 59u:
         // Kind 59 ManaReserve execution costs 0 budget and continues for 40 ticks.
         break;
+      case 39u:
+      case 51u:
+      case 52u:
+      case 53u:
+        if (task.brain1Spell && castCallbacks && castCallbacks->castSpell) {
+          auto &st = *task.brain1Spell;
+          if (st.caster >= c.world.creatures.size() ||
+              st.target >= c.world.creatures.size() ||
+              !actorLiving(c.world.creatures[st.caster]) ||
+              !actorLiving(c.world.creatures[st.target])) {
+            task.complete = true;
+            break;
+          }
+          const auto &casterA = c.world.creatures[st.caster];
+          const auto &targetA = c.world.creatures[st.target];
+          const auto &tm = c.maintenance.at(st.target);
+          const auto &te = c.execution.at(st.target);
+          const bool alreadyApplied =
+              (st.kind == 39u && te.mitigation90 != 0u) ||
+              (st.kind == 51u && targetA.specialVision != 0u) ||
+              (st.kind == 52u && tm.timer94 != 0u) ||
+              (st.kind == 53u && tm.status778 != 0u);
+          if (alreadyApplied) {
+            task.complete = true;
+            break;
+          }
+          if (!st.issued && castCallbacks->wait &&
+              castCallbacks->wait(st.caster, st.spellId, 1u) == 0) {
+            const unsigned manaNow =
+                (c.native.wizards &&
+                 st.caster < c.native.wizards->admission.resource.size())
+                    ? (c.native.wizards->admission.resource[st.caster] >> 8u)
+                    : 0u;
+            if (castCallbacks->spellCost &&
+                manaNow < castCallbacks->spellCost(st.spellId)) {
+              if (castCallbacks->useMana)
+                castCallbacks->useMana(st.caster);
+            } else {
+              const bool moveOk =
+                  st.kind != 53u ||
+                  (strategic_detail::isPe32MoveOrderBehavior(casterA.ai.behavior) &&
+                   !(casterA.destination == casterA.ai.position));
+              if (moveOk) {
+                castCallbacks->castSpell(st.caster, st.spellId, st.target,
+                                         targetA.ai.position, std::nullopt);
+                st.issued = true;
+              }
+            }
+          }
+        }
+        break;
       case 15u:
         if (task.summonTask && castCallbacks && castCallbacks->castSpell) {
           m::CampaignSummonExecutionServices sumExec;
@@ -2331,7 +2885,17 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
             sa.health = a.ai.health;
             if (c.native.wizards && id < c.native.wizards->admission.resource.size())
               sa.manaFixed = c.native.wizards->admission.resource[id];
-            sa.castAtCaster = true;
+            std::uint8_t visMask = 0u;
+            for (unsigned o = 0u; o < 8u; ++o) {
+              if (a.ai.visible[o] > 0)
+                visMask |= static_cast<std::uint8_t>(1u << o);
+            }
+            sa.visibleTo = visMask;
+            // Exact Chaos.exe 0x0044275e (Creature+0x668): cast at caster only when
+            // incoming melee attackers > 0.
+            sa.castAtCaster = (a.ai.incoming != 0u);
+            if (a.ai.recent > 0u && (a.ai.recent - 1u) < c.world.creatures.size())
+              sa.recentAttacker = a.ai.recent - 1u;
             sa.active = actorLiving(a);
             return sa;
           };
@@ -2346,11 +2910,156 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
           sumExec.useManaItem = [&](m::CampaignTaskId actorId) {
             castCallbacks->useMana(actorId);
           };
+          sumExec.hostile = [&](m::CampaignTaskId targetId,
+                                m::CampaignTaskId casterId) {
+            const int to = c.world.creatures.at(targetId).ai.owner;
+            const int co = c.world.creatures.at(casterId).ai.owner;
+            return to >= 0 && co >= 0 && to < 8 && co < 8 &&
+                   c.world.relation[unsigned(co)][unsigned(to)] == 0u;
+          };
+          // Exact Chaos.exe 0x00442a2a / 0x00442c6f: CreatureDef[spell]+0x34 (FireRange > 0).
+          sumExec.midpoint = [&](unsigned spell) {
+            return spell < profile.native.types.size() &&
+                   profile.native.types[spell].headerWords[13] > 0;
+          };
+          sumExec.ownerEnabled = [&](unsigned own) {
+            return own < 8u && livingCommanderForOwner(c, own) >= 0;
+          };
+          sumExec.commander = [&](unsigned own) -> std::optional<m::CampaignTaskId> {
+            const int wiz = livingCommanderForOwner(c, own);
+            return wiz >= 0 ? std::optional<m::CampaignTaskId>(unsigned(wiz))
+                            : std::nullopt;
+          };
+          // Exact Chaos.exe 0x00417350: step (x, y) 1 cell toward caster, then
+          // probe z-1..z+1 for an unblocked, unoccupied air cell.
+          sumExec.adjust = [&](m::CampaignTaskId casterId, m::Cell &tile) -> bool {
+            const auto dims = c.world.dimensions;
+            if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+              return false;
+            const auto &casterPos = c.world.creatures.at(casterId).ai.position;
+            int dx = casterPos.x - tile.x;
+            int dy = casterPos.y - tile.y;
+            if (std::abs(dx) > dims.x / 2)
+              dx = -dx;
+            if (std::abs(dy) > dims.y / 2)
+              dy = -dy;
+            if (dx > 0)
+              tile.x = (tile.x + 1) % dims.x;
+            else if (dx < 0)
+              tile.x = (tile.x + dims.x - 1) % dims.x;
+            if (dy > 0)
+              tile.y = (tile.y + 1) % dims.y;
+            else if (dy < 0)
+              tile.y = (tile.y + dims.y - 1) % dims.y;
+            tile.z -= 1;
+            for (int attempt = 0; attempt < 3; ++attempt) {
+              if (tile.z > 0 && tile.z < dims.z) {
+                const std::size_t idx =
+                    (std::size_t(tile.z) * std::size_t(dims.y) +
+                     std::size_t(tile.y)) *
+                        std::size_t(dims.x) +
+                    std::size_t(tile.x);
+                if (idx < c.native.cells.size()) {
+                  const auto &cell = c.native.cells[idx];
+                  if ((cell.flags & 0x4000u) == 0u) {
+                    const bool notSolid =
+                        cell.kind >= profile.native.terrain.size() ||
+                        profile.native.terrain[cell.kind].classification_94 != 0x10;
+                    if (notSolid && cell.occupant == 0xffffu && cell.kind == 0u)
+                      return true;
+                  }
+                }
+                if (tile.z >= dims.z - 1)
+                  return false;
+              }
+              tile.z += 1;
+            }
+            return false;
+          };
+          sumExec.castAllowed = [&](m::CampaignTaskId casterId, unsigned spell,
+                                    m::Cell, m::Cell targetTile) {
+            return checkPe32CastAdmissible(c, profile, casterId, spell,
+                                           std::nullopt, targetTile,
+                                           std::nullopt) == 0;
+          };
+          // Exact Chaos.exe 0x00442de9..0x00442e29: BlockDef[kind] +0xb8/+0xbc/+0xc0.
+          sumExec.terrainCenter = [&](m::Cell tile) -> m::Cell {
+            const auto dims = c.world.dimensions;
+            std::uint16_t kind = 0u;
+            if (dims.x > 0 && dims.y > 0 && dims.z > 0 &&
+                tile.z >= 0 && tile.z < dims.z) {
+              const int wx = ((tile.x % dims.x) + dims.x) % dims.x;
+              const int wy = ((tile.y % dims.y) + dims.y) % dims.y;
+              const std::size_t idx =
+                  (std::size_t(tile.z) * std::size_t(dims.y) + std::size_t(wy)) *
+                      std::size_t(dims.x) +
+                  std::size_t(wx);
+              if (idx < c.native.cells.size())
+                kind = c.native.cells[idx].kind;
+            }
+            if (kind < profile.native.terrain.size()) {
+              const auto &b1 = profile.native.terrain[kind].unknown_b1;
+              auto rdI32 = [&](std::size_t off) -> int {
+                std::int32_t v = 0;
+                std::memcpy(&v, b1.data() + off, 4u);
+                return int(v);
+              };
+              return {rdI32(0xb8u - 0xb1u), rdI32(0xbcu - 0xb1u),
+                      rdI32(0xc0u - 0xb1u)};
+            }
+            return {16, 16, 8};
+          };
+          m::OwnerMemoryGroups memGroups;
+          sumExec.memory = [&](unsigned own, int curTick) -> m::CampaignSummonMemory {
+            memGroups = {};
+            if (!c.native.ownerKnowledge)
+              return {0u, false};
+            m::OwnerMemoryGroupServices msvc;
+            msvc.skipUnmergeablePairs = true;
+            const reconstruction::CreatureMovementParameters shape{4, 1, 1, 3, 0, 0, 0};
+            msvc.regional = [&](int rA, int rB, int &middle) -> bool {
+              return m::regionalDangerCenter(c.native.regions, rA, rB, shape,
+                                             c.world.dimensions, middle);
+            };
+            msvc.line = [&](m::Cell aCell, m::Cell bCell) -> bool {
+              auto h = geometry.movement();
+              return reconstruction::test_creature_line(
+                  {aCell.x, aCell.y, aCell.z}, {bCell.x, bCell.y, bCell.z}, shape,
+                  {h.dimensions,
+                   [h](auto pa, auto pb, const auto &pp, int &category, int original) {
+                     return reconstruction::test_movement(pa, pb, pp, category, original, h);
+                   }});
+            };
+            m::buildOwnerMemoryGroups(memGroups, *c.native.ownerKnowledge, own,
+                                      curTick, false, c.world.dimensions,
+                                      c.world.relation, msvc);
+            const bool has = !memGroups.nodes.empty() &&
+                             !memGroups.nodes[0].children.empty();
+            return {0u, has};
+          };
+          sumExec.nextMemory = [&](m::CampaignTaskId,
+                                   std::size_t &cursor) -> std::optional<m::Cell> {
+            if (memGroups.nodes.empty() ||
+                cursor >= memGroups.nodes[0].children.size())
+              return std::nullopt;
+            const unsigned child = memGroups.nodes[0].children[cursor++];
+            if (child >= memGroups.nodes.size())
+              return std::nullopt;
+            return memGroups.nodes[child].position;
+          };
+          sumExec.releaseMemory = [&](m::CampaignTaskId) { memGroups = {}; };
           sumExec.submit = [&](const m::CampaignSummonCast &cast) {
-            const auto &casterRef = c.world.creatures.at(cast.caster);
+            const auto dims = c.world.dimensions;
+            const int ax = dims.x > 0
+                               ? ((cast.finePosition.x / 32) % dims.x + dims.x) % dims.x
+                               : (cast.finePosition.x / 32);
+            const int ay = dims.y > 0
+                               ? ((cast.finePosition.y / 32) % dims.y + dims.y) % dims.y
+                               : (cast.finePosition.y / 32);
+            const int az = std::clamp(cast.finePosition.z / 16, 0,
+                                      std::max(0, dims.z - 1));
             castCallbacks->castSpell(cast.caster, cast.spell, cast.caster,
-                                     casterRef.ai.position,
-                                     casterRef.finePosition);
+                                     m::Cell{ax, ay, az}, cast.finePosition);
           };
           (void)m::executeCampaignSummonTask(*task.summonTask, task.summonExec,
                                              int(tick), sumExec);
@@ -2358,11 +3067,16 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
         break;
       case 6u:
         budget -= 8;
+        if (const int cmd = livingCommanderForOwner(c, task.owner);
+            cmd >= 0 && ownerDistressed(c, unsigned(cmd))) {
+          task.complete = true;
+          break;
+        }
         if (task.targetActor && *task.targetActor < c.world.creatures.size() &&
             actorLiving(c.world.creatures[*task.targetActor])) {
           for (unsigned id : members) {
             auto &a = c.world.creatures[id];
-            if (wizardBlockedByBrain1(a))
+            if (wizardBlockedByBrain1(a) || actorOrderLocked(a))
               continue;
             if (a.ai.behavior != 3u || a.ai.target != int(*task.targetActor))
               commands.target(a, int(*task.targetActor));
@@ -2370,7 +3084,7 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
         } else if (task.targetCell) {
           for (unsigned id : members) {
             auto &a = c.world.creatures[id];
-            if (wizardBlockedByBrain1(a))
+            if (wizardBlockedByBrain1(a) || actorOrderLocked(a))
               continue;
             if (!(a.ai.position == *task.targetCell) &&
                 !(a.ai.behavior == 2u && a.destination == *task.targetCell)) {
@@ -2386,7 +3100,8 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
         if (task.targetCell) {
           for (unsigned id : members) {
             auto &a = c.world.creatures[id];
-            if (task.kind != 12u && wizardBlockedByBrain1(a))
+            if ((task.kind != 12u && wizardBlockedByBrain1(a)) ||
+                actorOrderLocked(a))
               continue;
             if (!(a.ai.position == *task.targetCell) &&
                 !(a.ai.behavior == 2u && a.destination == *task.targetCell)) {
@@ -2398,6 +3113,11 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
       case 9u:
       case 13u:
         budget -= 8;
+        if (const int cmd = livingCommanderForOwner(c, task.owner);
+            cmd >= 0 && ownerDistressed(c, unsigned(cmd))) {
+          task.complete = true;
+          break;
+        }
         if (task.effectTask) {
           const m::CampaignTaskId eid = task.effectTask->winner.effect;
           bool active = false;
@@ -2420,7 +3140,7 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
           } else {
             for (unsigned id : members) {
               auto &a = c.world.creatures[id];
-              if (wizardBlockedByBrain1(a))
+              if (wizardBlockedByBrain1(a) || actorOrderLocked(a))
                 continue;
               if (!(a.ai.position == pos) &&
                   !(a.ai.behavior == 2u && a.destination == pos)) {

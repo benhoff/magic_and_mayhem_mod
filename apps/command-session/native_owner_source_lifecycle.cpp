@@ -82,9 +82,13 @@ void refreshMixedSourceStorage(Continuation &c) {
     if (s.actorAttachOnAdmit.size() < c.world.creatures.size())
       s.actorAttachOnAdmit.resize(c.world.creatures.size(), 0u);
     s.actorAttachOnAdmit[slot] = 0u;
+    const std::uint32_t curGen = c.generations[slot] ? c.generations[slot] : 1u;
+    const bool alreadySeenLiving =
+        slot < s.actorSeenAliveGen.size() &&
+        s.actorSeenAliveGen[slot] == curGen;
     if (s.expandedPool && c.native.wizards &&
         c.native.wizards->economy.originalRules && c.native.tick > 0u &&
-        savedController >= 0) {
+        savedController >= 0 && !alreadySeenLiving) {
       unsigned ownedRoots = 0u;
       for (unsigned id : storage.manager.nodes) {
         if (sources.graph.at(id).parent)
@@ -120,6 +124,13 @@ void refreshMixedSourceStorage(Continuation &c) {
             : 3;
   }
   synchronizeOwnerSources(c);
+  if (s.actorSeenAliveGen.size() < c.world.creatures.size())
+    s.actorSeenAliveGen.resize(c.world.creatures.size(), 0u);
+  for (const auto &a : c.world.creatures) {
+    const auto slot = a.ai.slot;
+    s.actorSeenAliveGen[slot] =
+        living(a.ai) ? (c.generations[slot] ? c.generations[slot] : 1u) : 0u;
+  }
   if (s.search)
     s.search->scratch.random = sources.random;
 }

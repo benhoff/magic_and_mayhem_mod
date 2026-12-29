@@ -635,12 +635,16 @@ void registerDeployedSummonOwnership(cs::Continuation &c,
     if (c.native.wizards && slot < c.native.wizards->usedSummonSlots.size())
       c.native.wizards->usedSummonSlots[slot] = 1u;
     syncMixedSummonSource(c, slot);
+    if (c.native.ownerSources && c.native.tick > 0u)
+      cs::updateNativeWorldPlannerSources(c);
   } else if (slot >= firstCreatureSlot) {
     if (c.native.worldSummonGenerations && slot < c.native.worldSummonGenerations->size())
       (*c.native.worldSummonGenerations)[slot] = 0u;
     if (c.native.wizards && slot < c.native.wizards->usedSummonSlots.size())
       c.native.wizards->usedSummonSlots[slot] = 0u;
     syncMixedSummonSource(c, slot);
+    if (c.native.ownerSources && c.native.tick > 0u)
+      cs::updateNativeWorldPlannerSources(c);
   } else if (c.native.ownerSources) {
     cs::updateNativeWorldPlannerSources(c);
   }

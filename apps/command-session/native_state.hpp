@@ -166,6 +166,10 @@ struct NativeOwnerSources {
   // Runtime-only: per-creature 0x004166ec coin-flip result recorded on spawn
   // (1 = attach to nearest same-owner Brain 0 root, 0 = standalone root).
   std::vector<std::uint8_t> actorAttachOnAdmit;
+  // Runtime-only: per-creature generation last seen living in refreshMixedSourceStorage,
+  // so pre-existing wizardless creatures admitted when a wizard later deploys do not
+  // retroactively re-roll Creature::Spawn's 0x004166ec coin flip.
+  std::vector<std::uint32_t> actorSeenAliveGen;
 };
 struct NativeCreatureProjectile {
   bool active = false;

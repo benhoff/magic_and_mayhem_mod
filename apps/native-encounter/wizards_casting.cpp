@@ -494,9 +494,10 @@ bool WizardFrame::checkImmediateCastPath(
 void WizardFrame::deliverImmediateCastSecondary(
     unsigned actor, unsigned spell, unsigned target, m::Cell aim, bool isSummon,
     bool isSpecialSummon, unsigned slot, unsigned type,
-    const cast::CastEffectDescriptor &effect) {
+    const cast::CastEffectDescriptor &effect,
+    std::optional<m::Cell> aimFineOverride) {
   if (isSummon) {
-    if (!launchSummonThrow(actor, spell, aim)) {
+    if (!launchSummonThrow(actor, spell, aim, aimFineOverride)) {
       mana(actor, costs[spell] * 256u);
       return;
     }
@@ -758,7 +759,8 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
   };
   lower.secondary = [&](unsigned slot, unsigned type, const auto &effect) {
     deliverImmediateCastSecondary(actor, spell, target, aim, isSummon,
-                                  isSpecialSummon, slot, type, effect);
+                                  isSpecialSummon, slot, type, effect,
+                                  aimFineOverride);
   };
   lower.adjust = [&](unsigned slot, const auto &, auto &dest) {
     // Exact Chaos.exe 0x0048ea10 (SPELL_55 Teleport): store the raw clicked destination

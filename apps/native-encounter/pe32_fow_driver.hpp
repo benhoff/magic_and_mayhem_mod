@@ -279,8 +279,10 @@ public:
             // 0x0051ec40) does NOT call 0x004f2dd0; it enters UpdateFow naturally on its
             // next round-robin sub-tick.
             if (cr.ai.type == 27u) {
-              skipProbeThisTick[s] = true;
-              hermesImmediateReveals.push_back(cr.ai.position);
+              if (isPostFowDeployed(s)) {
+                skipProbeThisTick[s] = true;
+                hermesImmediateReveals.push_back(cr.ai.position);
+              }
             } else if (!prevAnyAlive_[s]) {
               if (isPostFowDeployed(s)) {
                 // Exact Chaos.exe Phase 24 EventManager::Update deployment:
@@ -289,7 +291,10 @@ public:
                 // probes and its force-refresh executes on tick t+1.
                 skipProbeThisTick[s] = true;
                 deferForceRefreshAfterTick = true;
-              } else {
+              } else if (cr.ai.owner == opts.localOwner) {
+                // Exact Chaos.exe 0x0048f902..0x0048f916: summon spawn only calls
+                // 0x004f2dd0 (g_fowForceImmediate = 1) when creature->owner == localOwner,
+                // NOT for allied owners sharing FOW vision.
                 grid.requestForceRefresh();
                 out.triggeredForceRefresh = true;
               }

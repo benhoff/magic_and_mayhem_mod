@@ -78,7 +78,8 @@ class WizardFrame {
                                                   double t);
   std::optional<m::Cell> resolveSummonDestination(unsigned actor, unsigned spell,
                                                   m::Cell aim);
-  bool launchSummonThrow(unsigned actor, unsigned spell, m::Cell aim);
+  bool launchSummonThrow(unsigned actor, unsigned spell, m::Cell aim,
+                         std::optional<m::Cell> aimFineOverride = std::nullopt);
   bool advanceSummonThrowAtSlot(unsigned slotIdx);
   void advanceSummonThrows();
 
@@ -100,7 +101,8 @@ class WizardFrame {
   void deliverImmediateCastSecondary(unsigned actor, unsigned spell, unsigned target,
                                      m::Cell aim, bool isSummon, bool isSpecialSummon,
                                      unsigned slot, unsigned type,
-                                     const cast::CastEffectDescriptor &effect);
+                                     const cast::CastEffectDescriptor &effect,
+                                     std::optional<m::Cell> aimFineOverride = std::nullopt);
   void relocateWizardForTeleport(unsigned actor, unsigned spell,
                                  m::AutonomousCreature &a, m::Cell dest);
   void applyImmediateCastAreaEffect(unsigned actor, unsigned spell,

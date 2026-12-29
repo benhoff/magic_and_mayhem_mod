@@ -116,7 +116,7 @@ public:
 
     // Exact Chaos.exe 0x00441ce3 / 0x00564c77 -> 0x00564d60: completes a deferred
     // active COMMAND event (state == 1) when its Kind-5 Brain task arrives or terminates.
-    bool completeActiveCommand(std::uint32_t eventId);
+    bool completeActiveCommand(std::uint32_t eventId, bool applyPostWait = true);
     // Exact Chaos.exe 0x00564bbf..0x00564c77 (EventManager::Update): clears any
     // active COMMAND event (state == 1, prePause == 0, postPause == 0) whose Brain
     // TaskKind 5 is absent (e.g. immediately after .sav load) by resetting state -> 0

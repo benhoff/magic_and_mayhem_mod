@@ -597,6 +597,25 @@ void restoreSavedCreatureStatuses(cs::Continuation &c, unsigned chosenSlot,
       exec.mitigation90 = restoreSignedBuff(sc.mitigation90);
       exec.dirtyValue = 1;
     }
+    if (sc.rawS737) {
+      // Exact Chaos.exe Creature::Save (0x005269dc..0x00526bd9):
+      //   s737[5..28]  = +0x90a..+0x91e (combatValue[0..5])
+      //   s737[41..44] = +0x92e         (dirtyValue)
+      const auto &raw = *sc.rawS737;
+      auto rdI32 = [&](std::size_t off) -> std::int32_t {
+        const std::uint32_t u =
+            static_cast<std::uint32_t>(raw[off]) |
+            (static_cast<std::uint32_t>(raw[off + 1u]) << 8u) |
+            (static_cast<std::uint32_t>(raw[off + 2u]) << 16u) |
+            (static_cast<std::uint32_t>(raw[off + 3u]) << 24u);
+        std::int32_t s = 0;
+        std::memcpy(&s, &u, sizeof(s));
+        return s;
+      };
+      for (std::size_t k = 0u; k < 6u; ++k)
+        exec.combatValue[k] = rdI32(5u + k * 4u);
+      exec.dirtyValue = static_cast<std::uint32_t>(rdI32(41u));
+    }
     exec.absorptionTimer =
         sc.suspension9c > 0 ? static_cast<std::uint32_t>(sc.suspension9c) : 0u;
     exec.mode10c = sc.mode10c;
@@ -1692,18 +1711,21 @@ void restoreSavedActiveEffects(
         savedBlastSparkles.push_back(sp);
       }
       if (spellId == 38u && wiz.holyWaterNodes.size() < 4096u) {
+        // Exact Chaos.exe 0x0048d461 -> ET 44 -> ET 45 (ANI_51 event 2 at frame 13)
+        // -> 0x0048d39b MR roll + Bury + SFX 731 (matches spell_catalog_delivery_tick.cpp:1355
+        // and Disenchant spellId == 43u below).
         bool stillPending = true;
         unsigned fireTick = savTick + 1u;
         if (et == 45u) {
           const unsigned f = se.anim.frameIndex;
-          if (f >= 17u)
+          if (f >= 13u)
             stillPending = false;
           else
-            fireTick = savTick + (17u - f);
+            fireTick = savTick + (13u - f);
         } else {
           const unsigned rem =
               se.remainingTicks >= 0 ? static_cast<unsigned>(se.remainingTicks) : 0u;
-          fireTick = savTick + rem + 1u + 17u;
+          fireTick = savTick + rem + 1u + 13u;
         }
         if (stillPending) {
           unsigned srcSlot = UINT32_MAX;
@@ -3492,6 +3514,30 @@ void CampaignMissionSession::restoreSavedWizards(
         if (ctrl.actor == chosenSlot) {
           maxMana = ctrl.maximumMana;
           ctrl.canCastOnAllies = (sc.canCastOnAllies95a != 0u);
+          if (sc.rawS737) {
+            // Exact Chaos.exe Creature::Save (0x00526c18..0x00526d78):
+            // s737[49..84] = Creature+0x936..+0x956 (9 AI personality weights read by 0x0040edb0).
+            const auto &raw = *sc.rawS737;
+            auto rdI32 = [&](std::size_t off) -> int {
+              const std::uint32_t u =
+                  static_cast<std::uint32_t>(raw[off]) |
+                  (static_cast<std::uint32_t>(raw[off + 1u]) << 8u) |
+                  (static_cast<std::uint32_t>(raw[off + 2u]) << 16u) |
+                  (static_cast<std::uint32_t>(raw[off + 3u]) << 24u);
+              std::int32_t s = 0;
+              std::memcpy(&s, &u, sizeof(s));
+              return int(s);
+            };
+            ctrl.spellbook.aggressiveAttack = rdI32(49u);
+            ctrl.spellbook.cautiousAttack = rdI32(53u);
+            ctrl.spellbook.occupyPowerPoint = rdI32(57u);
+            ctrl.spellbook.collectMana = rdI32(61u);
+            ctrl.spellbook.evadeDetection = rdI32(65u);
+            ctrl.spellbook.scout = rdI32(69u);
+            ctrl.spellbook.retreat = rdI32(73u);
+            ctrl.spellbook.collectFood = rdI32(77u);
+            ctrl.spellbook.protectWizard = rdI32(81u);
+          }
           break;
         }
       }
@@ -4649,6 +4695,21 @@ CampaignMissionSession::applyOriginalSavedWorld(
         nr.position = {sr.x, sr.y, sr.z};
         nr.parameter = sr.parameter;
         nr.traffic = sr.traffic;
+        for (auto &row : nr.danger)
+          row.fill(0u);
+        for (auto &row : nr.deductedDanger)
+          row.fill(0u);
+        for (int peOwner = 0; peOwner < 8; ++peOwner) {
+          std::string dummyArmy;
+          const int natOwner = resolveNativeOwner(peOwner, dummyArmy);
+          if (natOwner >= 0 && natOwner < 8) {
+            nr.danger[static_cast<std::size_t>(natOwner)] =
+                sr.danger[static_cast<std::size_t>(peOwner)];
+            nr.deductedDanger[static_cast<std::size_t>(natOwner)] =
+                sr.deductedDanger[static_cast<std::size_t>(peOwner)];
+          }
+        }
+        nr.dangerBase = sr.dangerBase;
         for (std::size_t ci = 0u; ci < 18u; ++ci) {
           const auto &sc = sr.connections[ci];
           if (sc.cost > 0 && sc.destination >= 0 &&

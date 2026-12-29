@@ -364,6 +364,9 @@ struct SavedWorldNavigationRegion {
     std::array<SavedWorldNavigationConnection,18> connections{}; // +0x010 (18 * 28 B = 504 B)
     std::uint32_t parameter=0;              // +0x20c
     std::uint32_t traffic=0;                // +0x210
+    std::array<std::array<std::uint8_t,7>,8> danger{};         // +0x214..+0x24b
+    std::array<std::array<std::uint8_t,7>,8> deductedDanger{}; // +0x24c..+0x283
+    std::uint8_t dangerBase=0;              // +0x284
 };
 // Semantic PE32 named map event area extracted from Map::Save (0x00501dd5 -> 0x0049f3f0, map-list-72, 72 B each):
 //   +0x00..+0x17: world-space endpoints (x1, y1, z1, x2, y2, z2), preserving toroidal wrap (x1 > x2 / y1 > y2)

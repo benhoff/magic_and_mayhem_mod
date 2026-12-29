@@ -370,6 +370,13 @@ void Reader::parse() {
                     }
                     reg.parameter=persistence_detail::word(c.b,roff+0x20cu);
                     reg.traffic=persistence_detail::word(c.b,roff+0x210u);
+                    for(std::size_t o=0u;o<8u;++o) {
+                        for(std::size_t k=0u;k<7u;++k) {
+                            reg.danger[o][k]=c.b[roff+0x214u+o*7u+k];
+                            reg.deductedDanger[o][k]=c.b[roff+0x24cu+o*7u+k];
+                        }
+                    }
+                    reg.dangerBase=c.b[roff+0x284u];
                 }
                 // Exact Chaos.exe RegionManager::Save (0x00542d28..0x00542f54) 0x6878 tail:
                 // +0x0000: working (28 B), +0x001c: queue[1345] (1345*12 B), +0x3f28: shapes (36*292 B),

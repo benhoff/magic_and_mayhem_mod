@@ -1029,6 +1029,8 @@ void CampaignMissionSession::spawnHermesForDialogue(const game::ScenarioDialogue
 
   if (chosenSlot == UINT32_MAX)
     return;
+  if (!recordingPreFowIllumination_ && activeStepTick_ > 0u)
+    lastStepPostFowDeployedSlots_.push_back(chosenSlot);
   upsertHermesActorBinding(chosenSlot, chosenGen, placedCell);
 }
 

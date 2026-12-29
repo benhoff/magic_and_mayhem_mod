@@ -283,7 +283,7 @@ bool ScenarioRunner::hasFlag(std::int32_t flagId) const {
     return flagTable_[static_cast<std::size_t>(flagId)] != 0u;
 }
 
-bool ScenarioRunner::completeActiveCommand(std::uint32_t eventId) {
+bool ScenarioRunner::completeActiveCommand(std::uint32_t eventId, bool applyPostWait) {
     bool completedAny = false;
     for (std::size_t i = 0; i < script_.events.size(); ++i) {
         if (script_.events[i].id != eventId)
@@ -292,7 +292,7 @@ bool ScenarioRunner::completeActiveCommand(std::uint32_t eventId) {
         if (!slot.activeCommand || slot.completed)
             continue;
         slot.activeCommand = false;
-        applyPe32CompleteEvent(script_.events[i], slot, true);
+        applyPe32CompleteEvent(script_.events[i], slot, applyPostWait);
         recomputeTutorialWatch();
         completedAny = true;
     }

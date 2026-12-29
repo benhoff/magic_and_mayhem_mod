@@ -163,6 +163,15 @@ struct Pe32DualOwnerBrain {
     std::optional<cs::model::CampaignGuardTask> guardTask;
     std::optional<cs::model::CampaignSummonTask> summonTask;
     cs::model::CampaignSummonExecutionState summonExec;
+    struct Brain1SpellTask {
+      unsigned kind = 0u;
+      unsigned spellId = 0u;
+      unsigned caster = 0u;
+      unsigned target = 0u;
+      int wait = 0;
+      bool issued = false;
+    };
+    std::optional<Brain1SpellTask> brain1Spell;
     std::optional<Pe32DualBrainCommandCandidate> commandCand;
     int commandDelay = 0;
     int commandLastTick = -1;
@@ -185,12 +194,14 @@ struct Pe32DualOwnerBrain {
   struct Kind6ScanState {
     bool eligible = false;
     bool fresh = true;
+    bool hasWizard = false;
     int deadline = 0;
     unsigned owner = 0u;
     std::vector<unsigned> members;
     std::vector<std::vector<unsigned>> enemyGroups;
     std::vector<int> groupRegions;
     std::vector<cs::model::Cell> groupCenters;
+    std::vector<int> groupUncertainty;
     std::size_t groupIndex = 0u;
     std::size_t memberIndex = 0u;
     cs::model::CampaignCandidateProbe probe;
@@ -214,6 +225,19 @@ struct Pe32DualOwnerBrain {
     std::optional<Pe32DualBrainCommandCandidate> winner;
   };
 
+  struct Brain1SpellScanState {
+    bool eligible = false;
+    unsigned kind = 0u;
+    unsigned spellId = 0u;
+    unsigned caster = 0u;
+    int wait = 0;
+    int deadline = 0;
+    std::vector<unsigned> targets;
+    std::size_t cursor = 0u;
+    std::optional<unsigned> candidateTarget;
+    std::optional<unsigned> winnerTarget;
+  };
+
   struct EvaluatorBank {
     cs::model::OwnerFallbackCandidate kind0;
     Kind5ScanState kind5;
@@ -231,6 +255,10 @@ struct Pe32DualOwnerBrain {
     cs::model::CampaignDefenceScan kind14Scan;
     cs::model::CampaignSummonTask kind15;
     cs::model::CampaignSummonCaster kind15Caster;
+    Brain1SpellScanState kind39;
+    Brain1SpellScanState kind51;
+    Brain1SpellScanState kind52;
+    Brain1SpellScanState kind53;
     cs::model::CampaignManaReserveEvaluator kind59;
     // Winning task kind recorded on save() inside OwnerTaskSelection.
     unsigned winningKind = 0u;
@@ -256,6 +284,7 @@ struct Pe32DualOwnerBrain {
     bool hasOther = false;
     unsigned otherRoot = 0u;
     EvaluatorBank evaluators;
+    EvaluatorBank bestEvaluators;
 
     // General queue (0x421f70) paused state (Brain 0 only).
     bool generalRestart = true;
@@ -270,6 +299,13 @@ struct Pe32DualOwnerBrain {
   };
 
   std::array<BrainInstance, 2> brains{};
+  // Exact Chaos.exe 0x005064c5: track already-living creatures from Reset so
+  // syncAdmissions only registers newly spawned creatures, owner conversions,
+  // or creatures that newly gain strategyGuard (+0x8e5) — never retroactively
+  // admitting pre-existing wizardless creatures when a wizard spawns later.
+  std::vector<std::uint32_t> seenAliveGen;
+  std::vector<std::int8_t> seenOwner;
+  std::vector<std::uint8_t> seenFlag8e5;
   bool initialized = false;
   bool traceEnabled = false;
   bool continuousSavSegment = false;

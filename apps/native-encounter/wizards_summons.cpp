@@ -767,7 +767,8 @@ std::optional<m::Cell> WizardFrame::resolveSummonDestination(unsigned actor, uns
   return summonPoint(actor, *firstFree, preferred, spellRange);
 }
 
-bool WizardFrame::launchSummonThrow(unsigned actor, unsigned spell, m::Cell aim) {
+bool WizardFrame::launchSummonThrow(unsigned actor, unsigned spell, m::Cell aim,
+                                    std::optional<m::Cell> aimFineOverride) {
   const auto &casterRef = c.world.creatures.at(actor);
   const bool hasExplicitAim = aim.x != casterRef.ai.position.x ||
                               aim.y != casterRef.ai.position.y ||
@@ -870,15 +871,20 @@ bool WizardFrame::launchSummonThrow(unsigned actor, unsigned spell, m::Cell aim)
                            caster.ai.owner < 8 &&
                            !c.world.human.at(unsigned(caster.ai.owner));
     const game::Pe32IntVec3 bAim =
-        aiSelfAim
+        aimFineOverride
             ? game::Pe32IntVec3{
-                  wrap(caster.finePosition.x, spanFx),
-                  wrap(caster.finePosition.y, spanFy),
-                  std::clamp(caster.finePosition.z, 0, maxFz)}
-            : game::Pe32IntVec3{
-                  wrap(dest->x * 32 + 16, spanFx),
-                  wrap(dest->y * 32 + 16, spanFy),
-                  std::clamp(dest->z * 16 + 8, 0, maxFz)};
+                  wrap(aimFineOverride->x, spanFx),
+                  wrap(aimFineOverride->y, spanFy),
+                  std::clamp(aimFineOverride->z, 0, maxFz)}
+            : (aiSelfAim
+                   ? game::Pe32IntVec3{
+                         wrap(caster.finePosition.x, spanFx),
+                         wrap(caster.finePosition.y, spanFy),
+                         std::clamp(caster.finePosition.z, 0, maxFz)}
+                   : game::Pe32IntVec3{
+                         wrap(dest->x * 32 + 16, spanFx),
+                         wrap(dest->y * 32 + 16, spanFy),
+                         std::clamp(dest->z * 16 + 8, 0, maxFz)});
     const int speed = std::clamp(
         (spell < s.spells.size() && s.spells[spell].speed > 0) ? s.spells[spell].speed : 16,
         8, 48);
