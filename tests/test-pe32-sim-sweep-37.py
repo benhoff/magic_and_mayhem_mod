@@ -1090,11 +1090,101 @@ def test_classify_seg_gt0_unserialized_and_rival_ai_rules(sweep_mod, micro_mod) 
     assert triple_mod.classify_sim_prng_diff(w_idle_wiz, diff_idle_wiz, 10025, 500, continuous_sav_reanchor=True)["status"] == "AI_DRIFT_ONLY"
 
 
+def test_continuous_segment_defs_tape_and_leaderboard(sweep_mod) -> None:
+    with tempfile.TemporaryDirectory(prefix="sim-sweep-cont-test-") as tmp:
+        tp = Path(tmp)
+        saves_dir = tp / "saves"
+        saves_dir.mkdir()
+        sav0 = saves_dir / "ms_0.sav"
+        sav10 = saves_dir / "ms_10.sav"
+        sav11 = saves_dir / "ms_11.sav"
+        for p in (sav0, sav10, sav11):
+            p.write_bytes(b"SAV")
+
+        save_events = [
+            {"tick": 525, "slot": 10, "inflight": 0, "normAnim": 1, "reseedVal": 11204, "accepted": True},
+            {"tick": 700, "slot": 99, "inflight": 0, "normAnim": 1, "reseedVal": 12000, "accepted": False},
+            {"tick": 1025, "slot": 11, "inflight": 1, "normAnim": 0, "reseedVal": 11301, "accepted": True},
+        ]
+
+        # Segmented mode splits into 3 segments.
+        segs = sweep_mod.build_segment_defs(sav0, saves_dir, 25, 1500, save_events, continuous=False)
+        assert len(segs) == 3, f"expected 3 segmented slices, got {len(segs)}"
+        assert [(s["segment"], s["tickStart"], s["tickEnd"], s["reseedVal"]) for s in segs] == [
+            (0, 25, 525, None),
+            (1, 525, 1025, 11204),
+            (2, 1025, 1500, 11301),
+        ]
+
+        # Continuous mode produces 1 unbroken segment [25..1500] and mirrors accepted save reseeds/anim_norm at st+1.
+        cont = sweep_mod.build_segment_defs(sav0, saves_dir, 25, 1500, save_events, continuous=True)
+        assert len(cont) == 1, f"expected 1 continuous segment, got {len(cont)}"
+        assert cont[0]["segment"] == 0
+        assert cont[0]["savPath"] == sav0
+        assert cont[0]["tickStart"] == 25 and cont[0]["tickEnd"] == 1500
+        assert cont[0]["extraReseeds"] == [(526, 11204), (1026, 11301)]
+        assert cont[0]["animNormTicks"] == [526]
+
+        # Continuous tape preserves 0-based bot command indices and appends anim_norm + mirrored reseeds.
+        raw_tape = "reseed 25 18\nmove 37 0 20 20 2\n"
+        tape = sweep_mod.build_segment_native_tape(
+            raw_tape,
+            {},
+            25,
+            None,
+            extra_reseeds=cont[0]["extraReseeds"],
+            anim_norm_ticks=cont[0]["animNormTicks"],
+        )
+        lines = [ln.strip() for ln in tape.splitlines() if ln.strip()]
+        assert lines[:2] == ["reseed 25 18", "move 37 0 20 20 2"], f"bot command indices shifted: {lines}"
+        assert "anim_norm 526" in lines
+        assert "reseed 526 11204" in lines
+        assert "reseed 1026 11301" in lines
+        assert "anim_norm 1026" not in lines
+
+        # CLI signature and leaderboard mode reporting.
+        sig = inspect.signature(sweep_mod.process_one_region)
+        assert "continuous" in sig.parameters
+        out_root = tp / "lb"
+        out_root.mkdir()
+        sweep_mod.write_leaderboard(
+            out_root,
+            {
+                "Celtic_R9": {
+                    "region": "Celtic_R9",
+                    "status": "PASS",
+                    "continuous": True,
+                    "wineMaxTick": 1856,
+                    "wineOutcome": "victory",
+                    "segmentCount": 1,
+                    "exactSegments": 1,
+                    "aiDriftSegments": 0,
+                    "savLoadFailSegments": 0,
+                    "simFailSegments": 0,
+                    "cmdFailSegments": 0,
+                    "totalLockedTicks": 1852,
+                    "totalSegmentTicks": 1852,
+                    "wineWallSeconds": 10.0,
+                    "nativeWallSeconds": 2.0,
+                    "outputDiskMb": 0.4,
+                    "segments": [],
+                }
+            },
+            0.0,
+            continuous=True,
+        )
+        lb_md = (out_root / "leaderboard.md").read_text(encoding="utf-8")
+        lb_json = json.loads((out_root / "summary.json").read_text(encoding="utf-8"))
+        assert "Continuous Tick-by-Tick" in lb_md
+        assert lb_json["continuous"] is True
+
+
 def main() -> int:
     sweep_mod = load_mod("verify_sim_sweep_37", "tools/verify-pe32-sim-sweep-37.py")
     micro_mod = load_mod("verify_micro_diff", "tools/verify-pe32-micro-diff.py")
     test_evaluate_locked_extra_channels(sweep_mod, micro_mod)
     test_cli_signature_and_leaderboard(sweep_mod)
+    test_continuous_segment_defs_tape_and_leaderboard(sweep_mod)
     test_grade_segment_command_acceptance(sweep_mod)
     test_classify_species0_rival_wizard_drift()
     test_classify_symmetric_route_budget_contention()

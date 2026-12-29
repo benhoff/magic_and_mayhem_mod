@@ -332,6 +332,7 @@ public:
                          bool guard);
   bool stopPlayerGroup(const std::vector<game::Handle> &group);
   void reseedSimulationRandom(std::uint32_t seed);
+  void normalizeAnimationsForPe32Save();
   void setSimulationTick(unsigned tick);
   // Exact Chaos.exe 0x0056c060 ScriptManager::OnInterfaceCommand(cmd, arg1, arg2):
   // auto-dismisses matching active tutorial DIALOGUE and transiently dispatches

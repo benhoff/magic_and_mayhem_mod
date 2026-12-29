@@ -700,6 +700,108 @@ void CampaignMissionSession::reseedSimulationRandom(std::uint32_t seed) {
   });
 }
 
+void CampaignMissionSession::normalizeAnimationsForPe32Save() {
+  const auto &nativeProfile = profile_.native;
+  session_.mutate([&nativeProfile](cs::Continuation &c) {
+    auto normalizeChannel = [&](cs::NativeAnimationChannel &ch) -> bool {
+      if (!ch.bound || !ch.state.forward.active ||
+          ch.asset >= nativeProfile.animation.size())
+        return false;
+      const auto &ani = nativeProfile.animation[ch.asset];
+      const unsigned seq = ch.sequence;
+      if (seq + 1u >= ani.starts.size())
+        return false;
+      const unsigned first = ani.starts[seq];
+      const unsigned last = ani.starts[seq + 1u];
+      if (first >= last || last > ani.records.size() ||
+          ani.records[last - 1u].opcode != 6u)
+        return false;
+      std::vector<assets::AnimationRecord> recs(
+          ani.records.begin() + first, ani.records.begin() + last);
+      const std::size_t frameIndex = ch.state.forward.pc;
+      const bool rev = ch.state.reverse;
+      mnm::reconstruction::NoCdAnimationController player(recs);
+      player.start(false);
+      auto st = player.state();
+      st.forward.breakFlag = 0u;
+      if (frameIndex < recs.size()) {
+        st.forward.active = true;
+        st.forward.elapsed = 0u;
+        st.forward.delay = 0u;
+        st.forward.repeats = 0u;
+        std::optional<std::size_t> disp;
+        if (recs[0].opcode == 0u && recs[0].argument >= 0)
+          disp = 0u;
+        for (std::size_t k = 0u; k < frameIndex; ++k) {
+          if (recs[k].opcode == 0u && recs[k].argument >= 0) {
+            disp = k;
+          } else if (recs[k].opcode == 1u) {
+            st.forward.delay = static_cast<std::uint32_t>(
+                std::max(0, recs[k].argument));
+          } else if (recs[k].opcode == 2u) {
+            st.forward.repeats = static_cast<std::uint32_t>(
+                std::max(0, recs[k].argument));
+          }
+        }
+        if (!disp) {
+          for (std::size_t k = frameIndex; k < recs.size(); ++k) {
+            if (recs[k].opcode == 0u && recs[k].argument >= 0) {
+              disp = k;
+              break;
+            }
+          }
+        }
+        st.forward.pc = frameIndex;
+        st.forward.displayedRecord = disp;
+      }
+      if (rev) {
+        const auto savedPc = st.forward.pc;
+        const auto savedDisp = st.forward.displayedRecord;
+        mnm::reconstruction::NoCdAnimationController scanner(recs);
+        auto scanSt = st;
+        scanSt.reverse = false;
+        scanSt.reverseCursor = 0u;
+        scanSt.reverseLength = 0u;
+        scanner.restore(scanSt);
+        unsigned steps = 0u;
+        for (unsigned budget = 0u; budget < 65536u; ++budget) {
+          const auto preSt = scanner.state().forward;
+          const auto &rec = recs.at(preSt.pc);
+          const auto ev = scanner.tick();
+          ++steps;
+          if (!scanner.state().forward.active || ev == 2 ||
+              (rec.opcode == 4u && rec.argument < 0)) {
+            break;
+          }
+        }
+        st = scanner.state();
+        st.forward.pc = savedPc;
+        st.forward.displayedRecord = savedDisp;
+        st.forward.active = true;
+        st.reverse = true;
+        st.reverseLength = steps;
+        st.reverseCursor = steps > 0u ? (steps - 1u) : 0u;
+      }
+      ch.state = st;
+      return true;
+    };
+    const std::size_t limit = std::min(c.world.creatures.size(), c.native.animation.size());
+    for (std::size_t slot = 0u; slot < limit; ++slot) {
+      if (!c.world.creatures[slot].ai.active)
+        continue;
+      auto &anim = c.native.animation[slot];
+      if (normalizeChannel(anim.body) && slot < c.actions.callbacks.size()) {
+        c.actions.callbacks[slot].sequence = anim.body.sequence;
+        c.actions.callbacks[slot].animationBreak =
+            (anim.body.state.forward.breakFlag != 0u);
+      }
+      normalizeChannel(anim.overlay);
+      for (auto &aux : anim.auxiliary)
+        normalizeChannel(aux);
+    }
+  });
+}
+
 void CampaignMissionSession::setSimulationTick(unsigned tick) {
   session_.mutate([tick](cs::Continuation &c) {
     c.native.tick = tick;

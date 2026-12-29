@@ -2801,7 +2801,8 @@ int runMicroDiff(const fs::path &install,
           (cmd.kind == "give_item" && deferGiveItemPostStep))
         continue;
       const unsigned effectiveTick =
-          (cmd.kind == "reseed" || cmd.kind == "iface" || cmd.kind == "give_item")
+          (cmd.kind == "reseed" || cmd.kind == "anim_norm" ||
+           cmd.kind == "iface" || cmd.kind == "give_item")
               ? cmd.tick
               : (cmd.tick + commandDelayTicks);
       if (effectiveTick != t)
@@ -2852,6 +2853,9 @@ int runMicroDiff(const fs::path &install,
       try {
         if (cmd.kind == "reseed" && cmd.args.size() >= 1) {
           mission.reseedSimulationRandom(std::uint32_t(cmd.args[0]));
+          accepted = true;
+        } else if (cmd.kind == "anim_norm") {
+          mission.normalizeAnimationsForPe32Save();
           accepted = true;
         } else if (cmd.kind == "iface" && cmd.args.size() >= 3) {
           const char *cname = ifaceCmdName(cmd.args[0]);

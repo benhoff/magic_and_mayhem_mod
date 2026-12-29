@@ -166,8 +166,10 @@ def build_segment_native_tape(
     world_tick_counts: dict[int, int],
     seg_start: int,
     reseed_val: int | None,
+    extra_reseeds: list[tuple[int, int]] | None = None,
+    anim_norm_ticks: list[int] | None = None,
 ) -> str:
-    """Keep exact 0-based bot command indices, apply SpeechBox -1 alignment, and append boundary reseed."""
+    """Keep exact 0-based bot command indices, apply SpeechBox -1 alignment, and append reseeds/anim_norm."""
     out_lines: list[str] = []
     for raw_line in tape_raw_text.splitlines():
         s = raw_line.strip()
@@ -175,7 +177,7 @@ def build_segment_native_tape(
             out_lines.append(raw_line)
             continue
         parts = s.split()
-        if len(parts) >= 2 and parts[0] not in ("reseed", "iface", "iface_evt", "give_item", "save"):
+        if len(parts) >= 2 and parts[0] not in ("reseed", "anim_norm", "iface", "iface_evt", "give_item", "save"):
             try:
                 ct = int(parts[1])
                 if ct > seg_start and world_tick_counts.get(ct, 0) >= 2:
@@ -188,7 +190,100 @@ def build_segment_native_tape(
 
     if reseed_val is not None and reseed_val > 0:
         out_lines.append(f"reseed {seg_start} {reseed_val}")
+    if anim_norm_ticks:
+        for at in anim_norm_ticks:
+            if int(at) > seg_start:
+                out_lines.append(f"anim_norm {int(at)}")
+    if extra_reseeds:
+        for rt, rv in extra_reseeds:
+            if int(rt) > seg_start and int(rv) > 0:
+                out_lines.append(f"reseed {int(rt)} {int(rv)}")
     return "\n".join(out_lines) + "\n"
+
+
+def build_segment_defs(
+    sav0_path: Path,
+    saves_dir: Path,
+    base_tick: int,
+    cap_end_tick: int,
+    save_events: list[dict[str, Any]],
+    *,
+    continuous: bool = False,
+) -> list[dict[str, Any]]:
+    """Build ordered segment definitions from initial anchor + accepted periodic saves.
+
+    In continuous mode, Native runs in a single unbroken segment from `ms_0.sav`
+    (`base_tick`) through `cap_end_tick` without reloading intermediate `.sav`
+    files (preserving in-memory OwnerBrain state, matching Wine's continuous run).
+    When replaying against a cached Wine trace that had periodic saves
+    (`save <t> <slot> <wait> <norm> <reseed>`), each accepted save at tick `st`
+    applied `Anim::Load seek` (if `normAnim != 0`) and PRNG reseed (if `reseedVal > 0`)
+    right before tick `st + 1` simulated, so both are mirrored at `st + 1`.
+    """
+    if continuous:
+        extra_by_tick: dict[int, int] = {}
+        anim_norm_set: set[int] = set()
+        for ev in sorted(save_events, key=lambda e: int(e["tick"])):
+            if not ev.get("accepted"):
+                continue
+            st = int(ev["tick"])
+            if not (base_tick < st < cap_end_tick):
+                continue
+            rv = int(ev.get("reseedVal", 0))
+            if rv > 0:
+                extra_by_tick[st + 1] = rv
+            if int(ev.get("normAnim", 0)) != 0:
+                anim_norm_set.add(st + 1)
+        return [{
+            "segment": 0,
+            "slot": 0,
+            "savPath": sav0_path,
+            "tickStart": base_tick,
+            "tickEnd": cap_end_tick,
+            "reseedVal": None,
+            "extraReseeds": sorted(extra_by_tick.items()),
+            "animNormTicks": sorted(anim_norm_set),
+            "inflight": 0,
+            "continuous": True,
+        }]
+
+    seg_defs: list[dict[str, Any]] = [{
+        "segment": 0,
+        "slot": 0,
+        "savPath": sav0_path,
+        "tickStart": base_tick,
+        "reseedVal": None,
+        "extraReseeds": [],
+        "animNormTicks": [],
+        "inflight": 0,
+        "continuous": False,
+    }]
+    for ev in sorted(save_events, key=lambda e: int(e["tick"])):
+        if not ev.get("accepted"):
+            continue
+        st = int(ev["tick"])
+        slot = int(ev["slot"])
+        sav_file = saves_dir / f"ms_{slot}.sav"
+        if not sav_file.is_file():
+            continue
+        if st <= seg_defs[-1]["tickStart"] or st >= cap_end_tick:
+            continue
+        seg_defs.append({
+            "segment": len(seg_defs),
+            "slot": slot,
+            "savPath": sav_file,
+            "tickStart": st,
+            "reseedVal": int(ev["reseedVal"]) if int(ev.get("reseedVal", 0)) > 0 else None,
+            "extraReseeds": [],
+            "animNormTicks": [],
+            "inflight": int(ev.get("inflight", 0)),
+            "continuous": False,
+        })
+
+    for i, sd in enumerate(seg_defs):
+        next_start = seg_defs[i + 1]["tickStart"] if (i + 1) < len(seg_defs) else cap_end_tick
+        sd["tickEnd"] = min(cap_end_tick, next_start)
+    return seg_defs
 
 
 def grade_segment_command_acceptance(
@@ -199,7 +294,7 @@ def grade_segment_command_acceptance(
     world_tick_counts: dict[int, int],
 ) -> dict[str, Any]:
     """Compare D1 command accepted bit for all script commands issued in [seg_start, cutoff_tick]."""
-    skip_kinds = {"reseed", "save", "capture", "cam", "iface_evt"}
+    skip_kinds = {"reseed", "anim_norm", "save", "capture", "cam", "iface_evt"}
     w_cmds = [
         c for c in (wine_trace.get("commandsInjected") or [])
         if c.get("kind") not in skip_kinds
@@ -742,6 +837,7 @@ def process_one_region(
     compare_brain_prng: bool = True,
     fail_on_brain_prng: bool = False,
     pe32_ownerbrain_lockstep: bool = False,
+    continuous: bool = False,
 ) -> dict[str, Any]:
     t0 = time.monotonic()
     rk = region_key(realm, region_id)
@@ -752,6 +848,7 @@ def process_one_region(
 
     sav0_path, manifest = resolve_sav_anchor(realm, region_id)
     difficulty = int(manifest.get("difficulty", 0 if (realm == "Celtic" and region_id == 9) else 1))
+    eff_reanchor_every = 0 if continuous else reanchor_every
 
     tape_raw_path = reg_dir / "tape_raw.txt"
     meta_path = reg_dir / "wine_run_meta.json"
@@ -762,6 +859,8 @@ def process_one_region(
         bot_victory = bool(meta["botVictory"])
         bot_ticks = int(meta["botTicks"])
         run_ticks = int(meta["runTicks"])
+        if max_ticks_opt > 0:
+            run_ticks = min(run_ticks, max_ticks_opt)
         tape_raw_text = tape_raw_path.read_text(encoding="ascii")
         wine_wall_s = float(meta.get("wineWallSeconds", 0.0))
         wine_exit_reason = str(meta.get("wineExitReason", "cached"))
@@ -796,7 +895,7 @@ def process_one_region(
         tape_raw_text = tape_raw_path.read_text(encoding="ascii")
 
         tape_wine_text, save_specs = inject_periodic_saves_with_reseed(
-            tape_raw_text, base_tick, run_ticks, reanchor_every, seed, quiet_wait=quiet_wait
+            tape_raw_text, base_tick, run_ticks, eff_reanchor_every, seed, quiet_wait=quiet_wait
         )
         (reg_dir / "tape_wine.txt").write_text(tape_wine_text, encoding="ascii")
 
@@ -869,7 +968,7 @@ def process_one_region(
                     "botVictory": bot_victory,
                     "botTicks": bot_ticks,
                     "runTicks": run_ticks,
-                    "reanchorEvery": reanchor_every,
+                    "reanchorEvery": eff_reanchor_every,
                     "wineWallSeconds": wine_wall_s,
                     "wineExitReason": wine_exit_reason,
                     "wineOutcome": wine_outcome,
@@ -894,38 +993,14 @@ def process_one_region(
         wine_max_tick = int(scan["maxTick"])
         cap_end_tick = min(wine_max_tick, base_tick + run_ticks)
 
-        # Build ordered segment definitions from initial anchor + accepted periodic saves
-        seg_defs: list[dict[str, Any]] = [{
-            "segment": 0,
-            "slot": 0,
-            "savPath": sav0_path,
-            "tickStart": base_tick,
-            "reseedVal": None,
-            "inflight": 0,
-        }]
-        for ev in sorted(scan["saveEvents"], key=lambda e: int(e["tick"])):
-            if not ev.get("accepted"):
-                continue
-            st = int(ev["tick"])
-            slot = int(ev["slot"])
-            sav_file = saves_dir / f"ms_{slot}.sav"
-            if not sav_file.is_file():
-                continue
-            if st <= seg_defs[-1]["tickStart"] or st >= cap_end_tick:
-                continue
-            seg_defs.append({
-                "segment": len(seg_defs),
-                "slot": slot,
-                "savPath": sav_file,
-                "tickStart": st,
-                "reseedVal": int(ev["reseedVal"]) if int(ev.get("reseedVal", 0)) > 0 else None,
-                "inflight": int(ev.get("inflight", 0)),
-            })
-
-        # Assign tickEnd for each segment
-        for i, sd in enumerate(seg_defs):
-            next_start = seg_defs[i + 1]["tickStart"] if (i + 1) < len(seg_defs) else cap_end_tick
-            sd["tickEnd"] = min(cap_end_tick, next_start)
+        seg_defs = build_segment_defs(
+            sav0_path,
+            saves_dir,
+            base_tick,
+            cap_end_tick,
+            scan["saveEvents"],
+            continuous=continuous,
+        )
 
         active_segs = [
             sd for sd in seg_defs
@@ -949,7 +1024,12 @@ def process_one_region(
                 mission_milestone_history=mission_milestone_history,
             )
             seg_native_tape = build_segment_native_tape(
-                tape_raw_text, wt_counts, t_start, sd["reseedVal"]
+                tape_raw_text,
+                wt_counts,
+                t_start,
+                sd["reseedVal"],
+                extra_reseeds=sd.get("extraReseeds"),
+                anim_norm_ticks=sd.get("animNormTicks"),
             )
             wine_fow_at_start = (
                 next(
@@ -1194,6 +1274,7 @@ def process_one_region(
         "regionId": region_id,
         "difficulty": difficulty,
         "baseTick": base_tick,
+        "continuous": continuous,
         "botVictory": bot_victory,
         "botTicks": bot_ticks,
         "runTicks": run_ticks,
@@ -1240,6 +1321,8 @@ def write_leaderboard(
     out_root: Path,
     results: dict[str, dict[str, Any]],
     started_wall: float,
+    *,
+    continuous: bool | None = None,
 ) -> None:
     ordered: list[dict[str, Any]] = []
     for realm, rid in ALL_37_REGIONS:
@@ -1286,8 +1369,17 @@ def write_leaderboard(
     total_disk_mb = round(sum(float(r.get("outputDiskMb", 0.0)) for r in ordered), 2)
     elapsed_s = round(time.monotonic() - started_wall, 1)
 
+    is_continuous = (
+        bool(continuous)
+        if continuous is not None
+        else (
+            bool(ordered)
+            and all(bool(r.get("continuous", False)) for r in ordered if "error" not in r)
+        )
+    )
     agg = {
         "updatedAt": datetime.now().isoformat(timespec="seconds"),
+        "continuous": is_continuous,
         "completedRegions": len(ordered),
         "passRegions": len(ok_regions),
         "failRegions": len(fail_regions),
@@ -1329,8 +1421,9 @@ def write_leaderboard(
             f", sim-6ch fails: mm={mm_fail_segs}/pop={pt_fail_segs}/ep={epool_fail_segs}"
             f"/dtp={dtp_fail_segs}/ord={or_fail_segs}/ob={ob_fail_segs}"
         )
+    mode_title = "Continuous" if is_continuous else "Segmented"
     md = [
-        "# 37-Region End-to-End Segmented Tick-by-Tick Simulation Parity Leaderboard",
+        f"# 37-Region End-to-End {mode_title} Tick-by-Tick Simulation Parity Leaderboard",
         "",
         f"- **Updated:** {agg['updatedAt']} (elapsed {elapsed_s}s / {elapsed_s/3600.0:.2f}h)",
         f"- **Regions:** {agg['passRegions']} PASS, {agg['failRegions']} FAIL ({agg['completedRegions']} finished)",
@@ -1421,6 +1514,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-compare-brain-prng", dest="compare_brain_prng", action="store_false", default=True, help="Disable OwnerBrain AI PRNG (0x006a29d8) diagnostic diffing")
     ap.add_argument("--fail-on-brain-prng", action="store_true", default=False, help="Treat OwnerBrain AI PRNG (0x006a29d8) divergences as SIM_FAIL")
     ap.add_argument("--pe32-ownerbrain-lockstep", action="store_true", default=False, help="Enable exact PE32 dual-OwnerBrain tick-for-tick lockstep mode")
+    ap.add_argument(
+        "--continuous",
+        action="store_true",
+        default=False,
+        help="Run Native continuously from ms_0.sav to end of mission without periodic .sav reloads (mirrors cached Wine reseeds under --skip-wine; sets reanchorEvery=0 for live Wine)",
+    )
     ap.add_argument("--bot-bin", type=Path, default=None)
     ap.add_argument("--dump-bin", type=Path, default=None)
     args = ap.parse_args(argv)
@@ -1480,10 +1579,14 @@ def main(argv: list[str] | None = None) -> int:
             continue
         todo.append((realm, rid))
 
-    workers = max(1, min(4 if args.skip_wine else 2, int(args.workers)))
+    max_workers = (8 if args.continuous else 4) if args.skip_wine else 2
+    workers = max(1, min(max_workers, int(args.workers)))
+    eff_reanchor_banner = 0 if args.continuous else args.reanchor_every
+    mode_banner = "Continuous" if args.continuous else "Segmented"
     print(
-        f"=== 37-Region Segmented Tick-by-Tick Simulation Parity Sweep ===\n"
-        f"Selected: {len(selected)} ({len(todo)} to run), reanchorEvery={args.reanchor_every}, "
+        f"=== 37-Region {mode_banner} Tick-by-Tick Simulation Parity Sweep ===\n"
+        f"Selected: {len(selected)} ({len(todo)} to run), continuous={args.continuous}, "
+        f"reanchorEvery={eff_reanchor_banner}, "
         f"skipWine={args.skip_wine}, prunePassing={args.prune_passing}, workers={workers}, "
         f"freeDisk={free_disk_gib(out_root):.2f} GiB (floor={args.min_free_gb:.1f} GiB)\n"
         f"Bot: {bot_bin}\nDump: {dump_bin}\nOutput: {out_root}",
@@ -1498,7 +1601,7 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
                 flush=True,
             )
-            write_leaderboard(out_root, results, started_wall)
+            write_leaderboard(out_root, results, started_wall, continuous=args.continuous)
             return 2
 
     # Run in batches of `workers` so we check free disk space cleanly between batches
@@ -1510,7 +1613,7 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
                 flush=True,
             )
-            write_leaderboard(out_root, results, started_wall)
+            write_leaderboard(out_root, results, started_wall, continuous=args.continuous)
             return 2
 
         batch = todo[b_idx : b_idx + workers]
@@ -1551,6 +1654,7 @@ def main(argv: list[str] | None = None) -> int:
                     compare_brain_prng=args.compare_brain_prng,
                     fail_on_brain_prng=args.fail_on_brain_prng,
                     pe32_ownerbrain_lockstep=args.pe32_ownerbrain_lockstep,
+                    continuous=args.continuous,
                 ): (realm, rid)
                 for realm, rid in batch
             }
@@ -1579,9 +1683,9 @@ def main(argv: list[str] | None = None) -> int:
                         "error": str(exc),
                     }
                     print(f"[ERROR] {rk:12s} | {exc}", file=sys.stderr, flush=True)
-                write_leaderboard(out_root, results, started_wall)
+                write_leaderboard(out_root, results, started_wall, continuous=args.continuous)
 
-    write_leaderboard(out_root, results, started_wall)
+    write_leaderboard(out_root, results, started_wall, continuous=args.continuous)
     print(f"\nLeaderboard: {out_root / 'leaderboard.md'}", flush=True)
     failed = sum(1 for r in results.values() if r.get("status") != "PASS")
     return 0 if failed == 0 else 1
