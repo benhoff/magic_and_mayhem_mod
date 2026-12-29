@@ -36,9 +36,13 @@ model::OwnedCreatureCommands context(Continuation &s, const Hooks &h) {
 }
 } // namespace
 Runtime::Runtime(Continuation initial, game::Bytes profile, HookFactory hooks,
-                 std::function<void(const Continuation &)> validateBackend)
+                 std::function<void(const Continuation &)> validateBackend,
+                 std::function<std::vector<std::uint8_t>()> captureDualBrain,
+                 std::function<void(const std::vector<std::uint8_t> &)> restoreDualBrain)
     : initial_(std::move(initial)), profile_(std::move(profile)), hooks_(std::move(hooks)),
-      validateBackend_(std::move(validateBackend)) {
+      validateBackend_(std::move(validateBackend)),
+      captureDualBrain_(std::move(captureDualBrain)),
+      restoreDualBrain_(std::move(restoreDualBrain)) {
   need(bool(hooks_), "native command providers are missing");
   command_session::validate(initial_);
 }
@@ -129,7 +133,9 @@ void Runtime::project(game::State &s, const Continuation &c) const {
         std::optional<game::Handle>{{unsigned(a.ai.target), c.generations.at(unsigned(a.ai.target))}};
   }
 }
-void Runtime::publish(game::State &s, const Continuation &c) const {
+void Runtime::publish(game::State &s, Continuation &c) const {
+  if (captureDualBrain_)
+    c.native.dualOwnerBrainSnapshot = captureDualBrain_();
   command_session::validate(c);
   if (validateBackend_)
     validateBackend_(c);
@@ -150,7 +156,10 @@ std::vector<game::CreatureRuleEvent> Runtime::stepContinuation(
   return events;
 }
 std::vector<game::CreatureRuleEvent> Runtime::step(game::State &s, game::TickInput input) const {
-  auto c = read(s); auto h = hooks_(c);
+  auto c = read(s);
+  if (restoreDualBrain_)
+    restoreDualBrain_(c.native.dualOwnerBrainSnapshot);
+  auto h = hooks_(c);
   auto events = stepContinuation(c, h, input);
   publish(s, c);
   return events;
@@ -257,7 +266,10 @@ void Runtime::commandContinuation(Continuation &c, const Hooks &h,
   }
 }
 void Runtime::command(game::State &s, const game::CreatureIntent &intent) const {
-  auto c = read(s); auto h = hooks_(c);
+  auto c = read(s);
+  if (restoreDualBrain_)
+    restoreDualBrain_(c.native.dualOwnerBrainSnapshot);
+  auto h = hooks_(c);
   commandContinuation(c, h, intent);
   publish(s, c);
 }
@@ -272,11 +284,18 @@ std::shared_ptr<const Continuation> sharedContinuation(const game::CreatureRuleS
   return std::shared_ptr<const Continuation>(std::move(live), &live->continuation);
 }
 std::unique_ptr<game::LiveRuleState> Runtime::hydrate(const game::State &s) const {
-  return std::make_unique<LiveContinuation>(read(s));
+  auto c = read(s);
+  if (restoreDualBrain_)
+    restoreDualBrain_(c.native.dualOwnerBrainSnapshot);
+  return std::make_unique<LiveContinuation>(std::move(c));
 }
 void Runtime::materialize(const game::LiveRuleState &live, game::Bytes &systems) const {
   const auto *typed = dynamic_cast<const LiveContinuation *>(&live);
   need(typed != nullptr, "native command live continuation type mismatch");
+  if (captureDualBrain_) {
+    auto &mut = const_cast<Continuation &>(typed->continuation);
+    mut.native.dualOwnerBrainSnapshot = captureDualBrain_();
+  }
   systems = encode(typed->continuation);
 }
 std::vector<game::CreatureRuleEvent> Runtime::stepLive(
@@ -355,6 +374,8 @@ LiveSession LiveSession::fromState(const game::State &saved,
                                    std::shared_ptr<const Runtime> runtime) {
   need(bool(runtime), "live session runtime is missing");
   auto state = std::make_unique<Continuation>(runtime->read(saved));
+  if (runtime->restoreDualBrain_)
+    runtime->restoreDualBrain_(state->native.dualOwnerBrainSnapshot);
   auto shell = saved;
   shell.systems.clear();
   return {std::move(runtime), std::move(shell), std::move(state)};

@@ -69,6 +69,7 @@ void testAuthenticRivalBossProfilesAndRefusals(const std::filesystem::path &inst
   // 1. Cornelius (_start.wzd) vs Camulos (Celtic11.wzd)
   {
     RealmBattleRequest req;
+    req.enablePe32DualOwnerBrain = false;
     req.realm = "Celtic/Forest";
     req.section = "CFsec01";
     req.summonRoster = allCreatureSpecies();
@@ -257,6 +258,7 @@ void testAuthenticRivalBossProfilesAndRefusals(const std::filesystem::path &inst
   //    authentic spells include Bat(15), Elf(16), Zombie(21), Fireball(71), IronSkin(74), Tornado(75), Haste(82).
   {
     RealmBattleRequest req;
+    req.enablePe32DualOwnerBrain = false;
     req.realm = "Celtic/Forest";
     req.section = "CFsec01";
     req.summonRoster = allCreatureSpecies();
@@ -304,6 +306,7 @@ void testAuthenticRivalBossProfilesAndRefusals(const std::filesystem::path &inst
   //    WizardAnimFile=Medwizard01, authentic spells {3,13,41,69,70,73,74,78}.
   {
     RealmBattleRequest req;
+    req.enablePe32DualOwnerBrain = false;
     req.realm = "Celtic/Forest";
     req.section = "CFsec01";
     req.summonRoster = allCreatureSpecies();
@@ -330,6 +333,7 @@ void testAuthenticRivalBossProfilesAndRefusals(const std::filesystem::path &inst
 
 void testPersonalityWeightDifferentiation(const std::filesystem::path &installRoot) {
   RealmBattleRequest req;
+  req.enablePe32DualOwnerBrain = false;
   req.realm = "Celtic/Forest";
   req.section = "CFsec01";
   req.summonRoster = {10, 12, 16};
@@ -517,6 +521,7 @@ void testPersonalityWeightDifferentiation(const std::filesystem::path &installRo
 
 void testScriptedDeploymentDirectives(const std::filesystem::path &installRoot) {
   RealmBattleRequest req;
+  req.enablePe32DualOwnerBrain = false;
   req.realm = "Celtic/Forest";
   req.section = "CFsec01";
   req.summonRoster = {10, 12};
@@ -609,6 +614,7 @@ void testScriptedDeploymentDirectives(const std::filesystem::path &installRoot) 
 void testDifficultyArtifactsAndAiCfgWiring(const std::filesystem::path &installRoot) {
   auto makeReq = [](std::uint32_t difficulty) {
     RealmBattleRequest req;
+    req.enablePe32DualOwnerBrain = false;
     req.realm = "Celtic/Forest";
     req.section = "CFsec01";
     req.summonRoster = {10u, 11u};
@@ -764,6 +770,7 @@ void testDifficultyArtifactsAndAiCfgWiring(const std::filesystem::path &installR
 
 void testPe32SpeciesProfileScoringInStrategicAi(const std::filesystem::path &installRoot) {
   RealmBattleRequest req;
+  req.enablePe32DualOwnerBrain = false;
   req.realm = "Celtic/Forest";
   req.section = "CFsec01";
   // Brownie(1), Griffin(4, flier), Unicorn(7, high MR + strong anti-undead),
@@ -990,6 +997,7 @@ void testBossDefensiveCastingAndExponentialTaskReplacement(
   //    and brain1 spell task pacing (Gurgurant does not dump mana in 2-3 tick bursts).
   {
     RealmBattleRequest req;
+    req.enablePe32DualOwnerBrain = false;
     req.realm = "Celtic/Forest";
     req.section = "CFsec01";
     req.summonRoster = allCreatureSpecies();
@@ -1071,6 +1079,7 @@ void testBossDefensiveCastingAndExponentialTaskReplacement(
   //    Kind 11 Scout replaced immediately when commander is rushed -> Kind 14 Guard Wizard).
   {
     RealmBattleRequest req;
+    req.enablePe32DualOwnerBrain = false;
     req.realm = "Celtic/Forest";
     req.section = "CFsec01";
     req.summonRoster = {10, 11};
@@ -1126,6 +1135,7 @@ void testKind7AndBrain1SpellAimers(const std::filesystem::path &installRoot) {
   // 1. Task Kind 7 Cautious Attack (Medieval152.wzd has CautiousAttack = 100 + Brain.dat 72-dim model).
   {
     RealmBattleRequest req;
+    req.enablePe32DualOwnerBrain = false;
     req.realm = "Celtic/Forest";
     req.section = "CFsec01";
     req.summonRoster = {1u, 10u, 11u, 21u};
@@ -1183,6 +1193,7 @@ void testKind7AndBrain1SpellAimers(const std::filesystem::path &installRoot) {
   // 2. Brain1 spell aimers: Sloth(68) cone direction (0x00412630) & Totem(69/70) cluster centroid (0x00413940).
   {
     RealmBattleRequest req;
+    req.enablePe32DualOwnerBrain = false;
     req.realm = "Celtic/Forest";
     req.section = "CFsec01";
     req.summonRoster = {1u, 10u, 21u};
@@ -1310,6 +1321,7 @@ void testKind7AndBrain1SpellAimers(const std::filesystem::path &installRoot) {
 
 void testRegionalAStarTaskProbes(const std::filesystem::path &installRoot) {
   RealmBattleRequest req;
+  req.enablePe32DualOwnerBrain = false;
   req.realm = "Celtic/Forest";
   req.section = "CFsec01";
   req.summonRoster = {10, 15}; // Redcap (ground) + Bat (flier)
@@ -1439,6 +1451,7 @@ void testRegionalAStarTaskProbes(const std::filesystem::path &installRoot) {
 
 void testPe32FullSpellbookAiEvaluators(const std::filesystem::path &installRoot) {
   RealmBattleRequest req;
+  req.enablePe32DualOwnerBrain = false;
   req.realm = "Celtic/Forest";
   req.section = "CFsec01";
   req.summonRoster = {1u, 4u, 21u}; // Brownie(1), Griffin(4 flier), Troll(21 tank)
@@ -1612,6 +1625,7 @@ void testUnifiedBrain0SchedulerAndDynamicSplitMerge(
   //    dynamic mid-battle MERGE (s.merges >= 1) across two nearby same-owner guards.
   {
     RealmBattleRequest req;
+    req.enablePe32DualOwnerBrain = false;
     req.realm = "Celtic/Forest";
     req.section = "CFsec01";
     req.summonRoster = {10u, 11u, 21u};
@@ -1699,6 +1713,7 @@ void testUnifiedBrain0SchedulerAndDynamicSplitMerge(
   //    advanceOwnerSourceDecision (stage 4) so the detached member replans independently.
   {
     RealmBattleRequest req;
+    req.enablePe32DualOwnerBrain = false;
     req.realm = "Celtic/Forest";
     req.section = "CFsec01";
     req.summonRoster = {10u, 11u};
@@ -1765,6 +1780,7 @@ void testUnifiedBrain0SchedulerAndDynamicSplitMerge(
   //    must NOT be absorbed into a neighbor's merge proposal.
   {
     RealmBattleRequest req;
+    req.enablePe32DualOwnerBrain = false;
     req.realm = "Celtic/Forest";
     req.section = "CFsec01";
     req.summonRoster = {10u};
@@ -1812,6 +1828,7 @@ void testUnifiedBrain0SchedulerAndDynamicSplitMerge(
 void testStandaloneKind10EvadeDetection(
     const std::filesystem::path &installRoot) {
   RealmBattleRequest req;
+  req.enablePe32DualOwnerBrain = false;
   req.realm = "Celtic/Forest";
   req.section = "CFsec01";
   req.summonRoster = {10u};
@@ -1961,6 +1978,7 @@ void testStandaloneKind10EvadeDetection(
 void testUnifiedStrategicFallbackAndItemCollection(
     const std::filesystem::path &installRoot) {
   RealmBattleRequest req;
+  req.enablePe32DualOwnerBrain = false;
   req.realm = "Celtic/Forest";
   req.section = "CFsec01";
   req.summonRoster = {10u};
@@ -2045,6 +2063,7 @@ void testUnifiedStrategicFallbackAndItemCollection(
 
 void testPe32Brain1StandSearchAndOrderRestore(const std::filesystem::path &installRoot) {
   RealmBattleRequest req;
+  req.enablePe32DualOwnerBrain = false;
   req.realm = "Celtic/Forest";
   req.section = "CFsec01";
   req.summonRoster = {1u, 4u, 21u};
@@ -2353,6 +2372,7 @@ void testPe32Brain1StandSearchAndOrderRestore(const std::filesystem::path &insta
 void testPe32SpellObservationManaReserveAndLookahead(
     const std::filesystem::path &installRoot) {
   RealmBattleRequest req;
+  req.enablePe32DualOwnerBrain = false;
   req.realm = "Celtic/Forest";
   req.section = "CFsec01";
   req.summonRoster = {4u, 21u}; // Griffin (flier) & Troll (ground)
@@ -2510,6 +2530,7 @@ void testPe32SpellObservationManaReserveAndLookahead(
 void testUnifiedWizardBrain1AndDefensiveMovement(
     const std::filesystem::path &installRoot) {
   RealmBattleRequest req;
+  req.enablePe32DualOwnerBrain = false;
   req.realm = "Celtic/Forest";
   req.section = "CFsec01";
   req.summonRoster = {10u};
@@ -2715,6 +2736,7 @@ void testPe32SpyingEyeAndGroupHasteLive(const std::filesystem::path &installRoot
   //      in direct sight, Kind 16 admits and picks an open column aim != wizard position!
   {
     RealmBattleRequest req;
+    req.enablePe32DualOwnerBrain = false;
     req.realm = "Celtic/Forest";
     req.section = "CFsec01";
     req.summonRoster = {10u, 22u};
@@ -2765,6 +2787,7 @@ void testPe32SpyingEyeAndGroupHasteLive(const std::filesystem::path &installRoot
   //    and chains to the remaining moving ally once the first is hasted (status778 > 0).
   {
     RealmBattleRequest req;
+    req.enablePe32DualOwnerBrain = false;
     req.realm = "Celtic/Forest";
     req.section = "CFsec01";
     req.summonRoster = {10u};
@@ -2820,6 +2843,7 @@ void testPe32SpyingEyeAndGroupHasteLive(const std::filesystem::path &installRoot
 
 void testPe32Group4StrategicTacticalWiring(const std::filesystem::path &installRoot) {
   RealmBattleRequest req;
+  req.enablePe32DualOwnerBrain = false;
   req.realm = "Celtic/Forest";
   req.section = "CFsec01";
   req.summonRoster = {10u, 11u};
@@ -3099,6 +3123,7 @@ void testCfgGuardTrapMutualExclusionAndDisenchantParity(
   //    Poison/Promotion are mutually exclusive if / else if / else arms.
   {
     InstalledMissionLoadOptions opts;
+    opts.enablePe32DualOwnerBrain = false;
     opts.realm = "Celtic";
     opts.regionId = 1;
     opts.difficulty = 1;
@@ -3168,6 +3193,7 @@ void testCfgGuardTrapMutualExclusionAndDisenchantParity(
   //    carrying only negative debuffs (Sloth/Earthbind/Lure).
   {
     RealmBattleRequest req;
+    req.enablePe32DualOwnerBrain = false;
     req.realm = "Celtic/Forest";
     req.section = "CFsec01";
     req.summonRoster = {1u, 11u};
@@ -3408,6 +3434,7 @@ void testPe32Gap1k16AndTacticalAiDriftParity(const std::filesystem::path &instal
   // --- B. Live selectFullWizardTacticalPlan parity guards ---
   {
     RealmBattleRequest req;
+    req.enablePe32DualOwnerBrain = false;
     req.realm = "Celtic/Forest";
     req.section = "CFsec01";
     req.summonRoster = {1u, 10u, 11u, 15u, 21u, 22u};
@@ -3582,6 +3609,7 @@ void testChasedRivalWizardCastsInsteadOfEndlessRetreat(
   // and Kind-12 strategic retreat (even below 35% HP) to actually cast spells.
   auto runChaseScenario = [&](unsigned rivalHpPercent, const char *label) {
     RealmBattleRequest req;
+    req.enablePe32DualOwnerBrain = false;
     req.realm = "Celtic/Forest";
     req.section = "CFsec01";
     req.summonRoster = allCreatureSpecies();
@@ -3738,6 +3766,7 @@ void testPe32CfgGuard512bWave2CombatDoorsQbParity(const std::filesystem::path &i
   //    and GAP-512B-16 (0x00466f40 Thor's Hammer visibility + LOS guard).
   {
     RealmBattleRequest req;
+    req.enablePe32DualOwnerBrain = false;
     req.realm = "Celtic/Plains";
     req.section = "CPsec01";
     req.summonRoster = {1u, 9u}; // Brownie(1), Elf(9, ranged)
@@ -3855,6 +3884,7 @@ void testPe32CfgGuard512bWave2CombatDoorsQbParity(const std::filesystem::path &i
   //    PoP markers into the optional weighted pool, so quickBattlePlacesOfPower = 0 spawns 0 PoPs.
   {
     RealmBattleRequest qbReq;
+    qbReq.enablePe32DualOwnerBrain = false;
     qbReq.realm = "Celtic/Plains";
     qbReq.section = "CPsec01";
     qbReq.summonRoster = {1u};
@@ -3878,6 +3908,7 @@ void testHighValueLiveAiTailsParity(const std::filesystem::path &installRoot) {
   const auto clearLos = [](unsigned, unsigned) -> bool { return true; };
 
   RealmBattleRequest req;
+  req.enablePe32DualOwnerBrain = false;
   req.realm = "Celtic/Forest";
   req.section = "CFsec01";
   req.summonRoster = {1u, 10u, 21u};
@@ -4039,6 +4070,7 @@ void testHighValueLiveAiTailsParity(const std::filesystem::path &installRoot) {
   //    x*32, y*32, z*16) and lands on the NW neighbor (x-1, y-1, z or z-1) within 2-3 ticks.
   {
     RealmBattleRequest plainsReq;
+    plainsReq.enablePe32DualOwnerBrain = false;
     plainsReq.realm = "Celtic/Plains";
     plainsReq.section = "CPsec01";
     plainsReq.summonRoster = {1u};
@@ -4342,6 +4374,7 @@ void testHighValueLiveAiTailsParity(const std::filesystem::path &installRoot) {
 
 void testAiDuelFuzzPe32Parity(const std::filesystem::path &installRoot) {
   RealmBattleRequest req;
+  req.enablePe32DualOwnerBrain = false;
   req.realm = "Celtic/Forest";
   req.section = "CFsec01";
   req.summonRoster = {10u, 11u};
@@ -4526,6 +4559,7 @@ void testSpellAndProjectileGapPe32Parity(const std::filesystem::path &installRoo
     require(g::kPe32PetrifyShatterThreshold == 30 && g::kPe32FreezeShatterThreshold == 60,
             "SpellGapParity: kPe32PetrifyShatterThreshold/Freeze must match SpellDef.Data1 (30/60)");
     RealmBattleRequest req;
+    req.enablePe32DualOwnerBrain = false;
     req.realm = "Celtic/Forest";
     req.section = "CFsec01";
     req.summonRoster = {5u, 9u, 21u};
@@ -4583,6 +4617,7 @@ void testSpellAndProjectileGapPe32Parity(const std::filesystem::path &installRoo
   //    at z=7 instead of climbing vertically to z=8, and Manticore fires ranged action 8.
   {
     InstalledMissionLoadOptions opts;
+    opts.enablePe32DualOwnerBrain = false;
     opts.realm = "Celtic";
     opts.regionId = 1u;
     opts.difficulty = 1u;
@@ -4617,6 +4652,7 @@ void testSpellAndProjectileGapPe32Parity(const std::filesystem::path &installRoo
   //    refund) & 0x0051ff00 Excalibur replacing Scythian Bow (cancels draw-delayed arrow).
   {
     RealmBattleRequest req;
+    req.enablePe32DualOwnerBrain = false;
     req.realm = "Celtic/Forest";
     req.section = "CFsec01";
     req.summonRoster = {5u, 9u};
@@ -4766,6 +4802,7 @@ void testSpellAndProjectileGapPe32Parity(const std::filesystem::path &installRoo
 
 void testMidBattleSavedWorldRestoreParity(const std::filesystem::path &installRoot) {
   InstalledMissionLoadOptions opts;
+  opts.enablePe32DualOwnerBrain = false;
   opts.realm = "Celtic";
   opts.regionId = 1;
   opts.difficulty = 1;
@@ -4935,6 +4972,7 @@ void testBrain1SummonBudgetThreatAndMovingBuffParity(
   //    collapsing dx==dy==0 into the vertical floor-voxel block.
   {
     RealmBattleRequest req;
+    req.enablePe32DualOwnerBrain = false;
     req.realm = "Celtic";
     req.regionId = 1u;
     req.regionSeed = 4101u;
@@ -5009,6 +5047,7 @@ void testBrain1SummonBudgetThreatAndMovingBuffParity(
   //    non-targeting nearby enemies (0x0044f577) so Iron Skin does not get a false threat boost.
   {
     RealmBattleRequest req;
+    req.enablePe32DualOwnerBrain = false;
     req.realm = "Celtic/Forest";
     req.section = "CFsec01";
     req.summonRoster = {10u, 11u, 15u, 16u};
@@ -5046,6 +5085,7 @@ void testBrain1SummonBudgetThreatAndMovingBuffParity(
 void testVisualParityFinal3AiRegressionChecks(
     const std::filesystem::path &installRoot) {
   RealmBattleRequest req;
+  req.enablePe32DualOwnerBrain = false;
   req.realm = "Celtic/Forest";
   req.section = "CFsec01";
   req.summonRoster = {7u, 19u};
@@ -5283,6 +5323,7 @@ void testOwnerBrainWave3StandBudgetAndManaReserveBrain0Parity(
   //    must skip stand search for undead targets.
   {
     RealmBattleRequest req;
+    req.enablePe32DualOwnerBrain = false;
     req.realm = "Celtic/Forest";
     req.section = "CFsec01";
     req.summonRoster = {10u, 11u};
@@ -5389,6 +5430,7 @@ void testOwnerBrainWave3StandBudgetAndManaReserveBrain0Parity(
   //    must continue sweeping that wizard every tick rather than flatlining at 0 draws.
   {
     RealmBattleRequest req;
+    req.enablePe32DualOwnerBrain = false;
     req.realm = "Celtic/Forest";
     req.section = "CFsec01";
     req.summonRoster = {10u, 11u};

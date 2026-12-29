@@ -361,6 +361,10 @@ struct Pe32DualOwnerBrain {
   };
 
   std::array<BrainInstance, 2> brains{};
+  Pe32DualOwnerBrain() {
+    brains[0].clear(0);
+    brains[1].clear(1);
+  }
   // Exact Chaos.exe 0x005064c5: track already-living creatures from Reset so
   // syncAdmissions only registers newly spawned creatures, owner conversions,
   // or creatures that newly gain strategyGuard (+0x8e5) — never retroactively

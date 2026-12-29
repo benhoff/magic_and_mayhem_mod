@@ -105,16 +105,22 @@ class Runtime final : public game::CreatureRuleRuntime {
   HookFactory hooks_;
   // Only the provider knows the format of its opaque backend bytes.
   std::function<void(const Continuation &)> validateBackend_;
+  // Optional hooks for external per-session state (e.g. Pe32DualOwnerBrain)
+  // captured lazily on snapshot export and restored on CMD1 cold reload.
+  std::function<std::vector<std::uint8_t>()> captureDualBrain_;
+  std::function<void(const std::vector<std::uint8_t> &)> restoreDualBrain_;
   Continuation read(const game::State &) const;
   void project(game::State &, const Continuation &) const;
-  void publish(game::State &, const Continuation &) const;
+  void publish(game::State &, Continuation &) const;
   std::vector<game::CreatureRuleEvent> stepContinuation(Continuation &, const Hooks &,
                                                         game::TickInput) const;
   void commandContinuation(Continuation &, const Hooks &, const game::CreatureIntent &) const;
   friend class LiveSession;
 public:
   Runtime(Continuation initial, game::Bytes profile, HookFactory,
-          std::function<void(const Continuation &)> validateBackend = {});
+          std::function<void(const Continuation &)> validateBackend = {},
+          std::function<std::vector<std::uint8_t>()> captureDualBrain = {},
+          std::function<void(const std::vector<std::uint8_t> &)> restoreDualBrain = {});
   void initialize(game::State &, std::uint32_t seed) const override;
   void validate(const game::State &) const override;
   std::vector<game::CreatureRuleEvent> step(game::State &, game::TickInput) const override;

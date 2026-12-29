@@ -1674,6 +1674,7 @@ int runMicroDiff(const fs::path &install,
   opts.stitchFullRegion = true;
   opts.loadCampaignWizardProfiles = true;
   opts.poolCapacity = 96u;
+  opts.enablePe32DualOwnerBrain = pe32OwnerBrainLockstep;
   if (scriptOverride)
     opts.scriptOverrideText = *scriptOverride;
   if (playerWzdOverride)
@@ -1688,8 +1689,9 @@ int runMicroDiff(const fs::path &install,
   loaded.profile.strictPe32KingDeathSuccession = true;
   loaded.profile.strictPe32EmptyCourierPickupAni = true;
   if (pe32OwnerBrainLockstep) {
-    loaded.profile.pe32DualOwnerBrain =
-        std::make_shared<enc::Pe32DualOwnerBrain>();
+    if (!loaded.profile.pe32DualOwnerBrain)
+      loaded.profile.pe32DualOwnerBrain =
+          std::make_shared<enc::Pe32DualOwnerBrain>();
     loaded.profile.pe32DualOwnerBrain->traceEnabled = pe32OwnerBrainTrace;
     loaded.profile.pe32DualOwnerBrain->continuousSavSegment = savContinuousCommands;
   }

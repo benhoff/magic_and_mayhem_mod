@@ -198,7 +198,8 @@ CampaignMissionSession CampaignMissionSession::fromCheckpoint(
     if (obj.active)
       session.knownActiveWorldObjects_.insert(obj.id);
   }
-  if (!session.profile_.wizardAnimMotionSamples.empty() &&
+  if (session.session_.continuation().native.actorMotionOverrides.empty() &&
+      !session.profile_.wizardAnimMotionSamples.empty() &&
       !session.profile_.native.types.empty()) {
     session.session_.mutate([&](cs::Continuation &cont) {
       std::unordered_map<unsigned, const Profile::WizardAnimMotionEntry *> assetToEntry;

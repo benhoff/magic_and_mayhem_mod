@@ -248,6 +248,31 @@ struct Writer {
         if(v.ownerVisibility)value(v.ownerVisibility->glassesVisionTicks);
         if(v.regionalMaintenance)value(v.regionalMaintenance->pausedCatchup);
       }
+      if(version>=48){
+        need(v.dualOwnerBrainSnapshot.size()<=4u*1024u*1024u,"native dual owner brain snapshot limit");
+        value(v.dualOwnerBrainSnapshot);
+        need(v.actorMotionOverrides.size()<=256u,"native actor motion overrides limit");
+        word(std::uint32_t(v.actorMotionOverrides.size()));
+        for(auto &[slot,ov]:v.actorMotionOverrides){
+          word(slot);
+          value(ov.type_d8);
+          word(ov.type_3c);
+          value(ov.routeCostFactor);
+          word(ov.bodyAsset);
+        }
+        if(v.regionalDanger)value(v.regionalDanger->inputs.ownerOrder);
+        for(auto &o:v.worldObjects)value(o.region);
+        if(v.wizards){
+          for(auto &lease:v.wizards->blastPoolLeases)word(lease.occupiedMaskLow32);
+          for(auto &ctrl:v.wizards->controllers)value(ctrl.canCastOnAllies);
+        }
+        if(v.ownerSources){
+          need(v.ownerSources->actorAttachOnAdmit.size()<=256u,"native ownerSources actorAttachOnAdmit limit");
+          value(v.ownerSources->actorAttachOnAdmit);
+          need(v.ownerSources->actorSeenAliveGen.size()<=256u,"native ownerSources actorSeenAliveGen limit");
+          value(v.ownerSources->actorSeenAliveGen);
+        }
+      }
     }}}
     else if constexpr(std::is_same_v<T,NativeWizardState>){
       std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));
@@ -546,6 +571,45 @@ struct Reader {
             need(ticks<=1000000u,"native glasses vision ticks bound");
         }
         if(v.regionalMaintenance)value(v.regionalMaintenance->pausedCatchup);
+      }
+      v.dualOwnerBrainSnapshot.clear();
+      v.actorMotionOverrides.clear();
+      if(v.regionalDanger)v.regionalDanger->inputs.ownerOrder={0,1,2,3,4,5,6,7};
+      if(version>=48){
+        value(v.dualOwnerBrainSnapshot);
+        need(v.dualOwnerBrainSnapshot.size()<=4u*1024u*1024u,"native dual owner brain snapshot limit");
+        const auto ovCount=word();
+        need(ovCount<=256u,"native actor motion overrides count limit");
+        for(std::uint32_t i=0u;i<ovCount;++i){
+          const unsigned slot=word();
+          NativeProviderState::ActorMotionOverride ov{};
+          value(ov.type_d8);
+          ov.type_3c=word();
+          value(ov.routeCostFactor);
+          ov.bodyAsset=word();
+          v.actorMotionOverrides.emplace(slot,ov);
+        }
+        if(v.regionalDanger){
+          value(v.regionalDanger->inputs.ownerOrder);
+          for(int o:v.regionalDanger->inputs.ownerOrder)
+            need(o>=0&&o<8,"native regional danger ownerOrder bound");
+        }
+        for(auto &o:v.worldObjects){
+          value(o.region);
+          need(o.region>=-2&&o.region<65536,"native world object region bound");
+        }
+        if(v.wizards){
+          for(auto &lease:v.wizards->blastPoolLeases)lease.occupiedMaskLow32=word();
+          for(auto &ctrl:v.wizards->controllers)value(ctrl.canCastOnAllies);
+        }
+        if(v.ownerSources){
+          value(v.ownerSources->actorAttachOnAdmit);
+          need(v.ownerSources->actorAttachOnAdmit.size()<=256u,"native ownerSources actorAttachOnAdmit limit");
+          for(auto f:v.ownerSources->actorAttachOnAdmit)
+            need(f<=1u,"native ownerSources actorAttachOnAdmit flag");
+          value(v.ownerSources->actorSeenAliveGen);
+          need(v.ownerSources->actorSeenAliveGen.size()<=256u,"native ownerSources actorSeenAliveGen limit");
+        }
       }
     }}}
     else if constexpr(std::is_same_v<T,NativeWizardState>){
@@ -1036,7 +1100,7 @@ void validate(const Continuation &c){
     for(const auto &row:native.mapObservationIntel.lastSeenHolderOwner)
       for(const auto owner:row)
         need(owner>=-1&&owner<8,"native map observation intel owner");
-  }else need(native.animation.empty()&&native.cells.empty()&&native.search.empty()&&native.initialization.empty()&&native.regions.empty()&&!native.regionalSearch.initialized&&native.regionalSearch.open.empty()&&native.regionalSearch.records.empty()&&native.regionalRiskPowers==std::array<unsigned,2>{}&&!native.regionalMaintenance&&!native.regionalDanger&&!native.ownerKnowledge&&!native.ownerVisibility&&!native.ownerPlanner&&!native.ownerSources&&native.projectiles.empty()&&native.worldObjects.empty()&&native.observationPoints.empty()&&!hasNonDefaultMapObservationIntel(native.mapObservationIntel),"absent native provider roots differ");
+  }else need(native.animation.empty()&&native.cells.empty()&&native.search.empty()&&native.initialization.empty()&&native.regions.empty()&&!native.regionalSearch.initialized&&native.regionalSearch.open.empty()&&native.regionalSearch.records.empty()&&native.regionalRiskPowers==std::array<unsigned,2>{}&&!native.regionalMaintenance&&!native.regionalDanger&&!native.ownerKnowledge&&!native.ownerVisibility&&!native.ownerPlanner&&!native.ownerSources&&native.projectiles.empty()&&native.worldObjects.empty()&&native.observationPoints.empty()&&!hasNonDefaultMapObservationIntel(native.mapObservationIntel)&&native.dualOwnerBrainSnapshot.empty(),"absent native provider roots differ");
   validateNativeOwnerPlanner(c);
   need(c.scheduler.cursor>=0&&unsigned(c.scheduler.cursor)<n&&c.scheduler.phase20>=0&&c.scheduler.phase20<20&&c.scheduler.phase90>=0&&c.scheduler.phase90<90,"native command scheduler out of bounds");
   need(c.backend.size()<=65536,"native command backend continuation limit");
@@ -1178,6 +1242,28 @@ game::Bytes encode(const Continuation &input, unsigned version){
                            (!e.extended->fireTileMeta.empty() ||
                             !e.extended->fireTileBirthTicks.empty());
                   });
+  const bool hasNonIdentityOwnerOrder =
+      input.native.regionalDanger &&
+      input.native.regionalDanger->inputs.ownerOrder != std::array<int,8>{0,1,2,3,4,5,6,7};
+  const bool hasNonDefaultWorldObjectRegion =
+      std::any_of(input.native.worldObjects.begin(),input.native.worldObjects.end(),
+                  [](const auto &o){return o.region!=-2;});
+  const bool hasNonZeroBlastOccupiedMask =
+      input.native.wizards &&
+      std::any_of(input.native.wizards->blastPoolLeases.begin(),
+                  input.native.wizards->blastPoolLeases.end(),
+                  [](const auto &l){return l.occupiedMaskLow32!=0u;});
+  const bool hasOwnerSourceAdmitTracking =
+      input.native.ownerSources &&
+      (!input.native.ownerSources->actorAttachOnAdmit.empty() ||
+       !input.native.ownerSources->actorSeenAliveGen.empty());
+  const bool hasCanCastOnAllies =
+      input.native.wizards &&
+      std::any_of(input.native.wizards->controllers.begin(),
+                  input.native.wizards->controllers.end(),
+                  [](const auto &ctrl){return ctrl.canCastOnAllies;});
+  const bool hasV48State=!input.native.dualOwnerBrainSnapshot.empty()||!input.native.actorMotionOverrides.empty()||hasNonIdentityOwnerOrder||hasNonDefaultWorldObjectRegion||hasNonZeroBlastOccupiedMask||hasOwnerSourceAdmitTracking||hasCanCastOnAllies;
+  if(!version && hasV48State)version=48;
   if(!version && hasV47State)version=47;
   if(!version && hasV46State)version=46;
   if(!version && hasV45State)version=45;
@@ -1208,7 +1294,8 @@ game::Bytes encode(const Continuation &input, unsigned version){
   if(!version && driver)version=19;
   if(!version && extended)version=18;
   if(!version)version=input.native.ownerSources || (input.native.ownerPlanner && !input.native.ownerPlanner->members.empty())?17:16;
-  validate(input);need(version>=1&&version<=47,"unsupported native command write version");
+  validate(input);need(version>=1&&version<=48,"unsupported native command write version");
+  if(version<48)need(!hasV48State,"legacy command write loses v48 dual owner brain snapshot");
   if(version<47)need(!hasV47State,"legacy command write loses v47 fire tile overflow meta/birth ticks");
   if(version<46)need(!hasV46State,"legacy command write loses v46 brain1 planning units paid");
   if(version<45)need(!hasV45State,"legacy command write loses v45 disenchant wave nodes");
@@ -1269,7 +1356,7 @@ game::Bytes encode(const Continuation &input, unsigned version){
 }
 Continuation decode(const game::Bytes &bytes){
   need(bytes.size()>=8&&bytes.size()<=16*1024*1024&&game::Bytes(bytes.begin(),bytes.begin()+4)==game::Bytes{'C','M','D','1'},"unknown native command continuation");
-  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=47,"unsupported native command continuation version");Continuation c;r.version=version;
+  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=48,"unsupported native command continuation version");Continuation c;r.version=version;
   if(version==1)std::apply([&](auto &...x){(r.value(x),...);},fieldsV1(c));
   else if(version==2)std::apply([&](auto &...x){(r.value(x),...);},fieldsV2(c));
   else if(version==3)std::apply([&](auto &...x){(r.value(x),...);},fieldsV3(c));

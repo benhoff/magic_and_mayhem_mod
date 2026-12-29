@@ -71,6 +71,8 @@ encounter::RealmBattleRequest buildRequest(const ArmSpec &spec) {
   req.extraSpells = {33u, 34u, 38u, 43u, 46u, 52u, 54u, 55u, 58u, 65u, 69u,
                      70u, 71u, 72u, 74u, 78u, 80u, 82u, 83u, 84u, 85u, 86u, 87u};
   if (spec.wizardCount > 2u) {
+    if (spec.wizardCount > 4u)
+      req.quickBattleLives = 10u;
     static constexpr std::array<const char *, 8> kWzdPaths = {
         "Wizards/_start.wzd",      "Wizards/Celtic11.wzd",
         "Wizards/Greek11.wzd",     "Wizards/Medieval11.wzd",

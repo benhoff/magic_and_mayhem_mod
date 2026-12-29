@@ -263,6 +263,9 @@ struct NativeProviderState {
   // cadences (0 = player wizard, 1..M = MPS creatures, M+1.. = EVT deployments incl. wizards).
   std::vector<unsigned> pe32PhaseSlots;
   unsigned nextPe32PhaseSlot = 0u;
+  // v48: opaque MNMDOB01 snapshot of per-session Pe32DualOwnerBrain state for
+  // lossless CMD1 cold-reload, multiplayer reconnect, and MNMREP01 replay parity.
+  std::vector<std::uint8_t> dualOwnerBrainSnapshot;
   // Per-slot movement sample overrides for rival wizards (PE32 species 24/25/26, e.g.
   // Percival.ani / Ariadne.ani / Lucan.ani) whose CreatureType+0xd8 walk sample banks
   // differ from Cornelius's CREATURE_0 wizard1/3/5.ani while retaining ai.type == 0.

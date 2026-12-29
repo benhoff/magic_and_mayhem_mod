@@ -1,4 +1,5 @@
 #include "combat_internal.hpp"
+#include "pe32_dual_owner_brain.hpp"
 #include "../../game/simulation/pe32_spell_parity.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_sources.hpp"
@@ -679,8 +680,13 @@ cs::NativeConsequenceFactory consequences(const Profile &p) {
   };
 }
 std::shared_ptr<const cs::Runtime> runtime(const Profile &p,cs::NativeOwnerTaskVerifier verifier, WizardVerifier wizardVerifier, bool deferOwnerVisibility) {
-  auto lower=consequences(p);
-  const auto owned=std::make_shared<const Profile>(p);
+  auto ownedMut = std::make_shared<Profile>(p);
+  if (!deferOwnerVisibility && ownedMut->pe32DualOwnerBrain) {
+    auto freshBrain = std::make_shared<Pe32DualOwnerBrain>(*ownedMut->pe32DualOwnerBrain);
+    ownedMut->pe32DualOwnerBrain = std::move(freshBrain);
+  }
+  const std::shared_ptr<const Profile> owned = ownedMut;
+  auto lower=consequences(*owned);
   cs::NativeConsequenceFactory checked=[verifier,owned,wizardVerifier,deferOwnerVisibility](auto &c){
     auto combat = std::make_shared<Combat>(c, owned);
     auto fx = combat->services(combat);
@@ -716,6 +722,18 @@ std::shared_ptr<const cs::Runtime> runtime(const Profile &p,cs::NativeOwnerTaskV
     return fx;
   };
   auto providers = cs::nativeProviders(p.native, std::move(checked));
+  std::function<std::vector<std::uint8_t>()> captureDualBrain;
+  std::function<void(const std::vector<std::uint8_t> &)> restoreDualBrain;
+  if (!deferOwnerVisibility && owned->pe32DualOwnerBrain) {
+    auto brainPtr = owned->pe32DualOwnerBrain;
+    captureDualBrain = [brainPtr]() { return encodePe32DualOwnerBrain(*brainPtr); };
+    restoreDualBrain = [brainPtr](const std::vector<std::uint8_t> &bytes) {
+      if (!bytes.empty())
+        decodePe32DualOwnerBrain(bytes, *brainPtr);
+      else
+        brainPtr->reset();
+    };
+  }
   return std::make_shared<const cs::Runtime>(
       p.initial, p.bytes, [providers, owned, lower](cs::Continuation &c) {
         auto hooks = providers(c);
@@ -768,7 +786,7 @@ std::shared_ptr<const cs::Runtime> runtime(const Profile &p,cs::NativeOwnerTaskV
                  "dynamic summon slot profile mismatch");
           }
         }
-      });
+      }, std::move(captureDualBrain), std::move(restoreDualBrain));
 }
 game::CreatureRuleSession create(const Profile &p, unsigned seed,cs::NativeOwnerTaskVerifier verifier, WizardVerifier wizardVerifier) {
   return {runtime(p,std::move(verifier),std::move(wizardVerifier)), p.bytes, seed, unsigned(p.initial.world.creatures.size())};

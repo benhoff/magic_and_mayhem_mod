@@ -134,9 +134,10 @@ struct RealmBattleRequest {
   // Opt-in oracle parity flag preserving unpatched retail v1.000 data fixes
   // (RBF-09/11); serialized under MNMBAT01 flag bit 65536.
   bool strictPe32V1000Data = false;
-  // Opt-in exact Chaos.exe dual OwnerBrain (Brain 0 + Brain 1) lockstep AI;
-  // serialized under MNMBAT01 flag bit 131072 (default false preserves legacy AI).
-  bool enablePe32DualOwnerBrain = false;
+  // Exact Chaos.exe dual OwnerBrain (Brain 0 + Brain 1) AI engine (default true
+  // when enableStrategicAI is enabled; set false to opt out to legacy strategic AI);
+  // serialized under MNMBAT01 flag bit 131072.
+  bool enablePe32DualOwnerBrain = true;
   // Optional per-wizard display-name overrides (indexed by wizard slot 0..7, e.g.
   // Quick Battle Setup names); serialized under MNMBAT01 flag bit 32768 when any is non-empty.
   std::vector<std::string> wizardDisplayNames;

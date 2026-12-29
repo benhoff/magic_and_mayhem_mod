@@ -913,16 +913,30 @@ void testDualOwnerBrainCodecAndMissionCheckpointRoundtrip(
     auto loaded = loadInstalledCampaignMission(installRoot, opts);
     enablePe32DualOwnerBrain(loaded.profile);
 
-    // Also verify InstalledMissionLoadOptions::enablePe32DualOwnerBrain and
-    // per-session isolation when starting multiple sessions from one LoadedCampaignMission.
+    // Verify default cutover (enablePe32DualOwnerBrain defaults to true),
+    // legacy opt-out (enablePe32DualOwnerBrain = false), tick-0 checkpoint
+    // round-trip before the first step(), and per-session isolation when
+    // starting multiple sessions from one LoadedCampaignMission.
     {
-      auto optDual = opts;
-      optDual.enablePe32DualOwnerBrain = true;
-      const auto loadedDual = loadInstalledCampaignMission(installRoot, optDual);
+      require(opts.enablePe32DualOwnerBrain,
+              "InstalledMissionLoadOptions::enablePe32DualOwnerBrain must default to true");
+      const auto loadedDual = loadInstalledCampaignMission(installRoot, opts);
       require(loadedDual.profile.pe32DualOwnerBrain != nullptr,
-              "InstalledMissionLoadOptions::enablePe32DualOwnerBrain populates Profile::pe32DualOwnerBrain");
+              "Default InstalledMissionLoadOptions populates Profile::pe32DualOwnerBrain");
+      auto optLegacy = opts;
+      optLegacy.enablePe32DualOwnerBrain = false;
+      const auto loadedLegacy = loadInstalledCampaignMission(installRoot, optLegacy);
+      require(loadedLegacy.profile.pe32DualOwnerBrain == nullptr,
+              "enablePe32DualOwnerBrain=false opts out to legacy strategic AI");
       auto sessA = loadedDual.start(18u);
       auto sessB = loadedDual.start(18u);
+      // Tick-0 checkpoint round-trip before first step() must preserve brainId 0/1.
+      const auto tick0Bytes = sessA.exportCheckpointBytes();
+      auto tick0Resumed = loadedDual.resume(tick0Bytes);
+      require(tick0Resumed.profile().pe32DualOwnerBrain != nullptr &&
+                  tick0Resumed.profile().pe32DualOwnerBrain->brains[0].brainId == 0 &&
+                  tick0Resumed.profile().pe32DualOwnerBrain->brains[1].brainId == 1,
+              "Tick-0 MNMMIS01 checkpoint round-trip preserves dual brain indices");
       require(sessA.profile().pe32DualOwnerBrain != nullptr &&
                   sessB.profile().pe32DualOwnerBrain != nullptr &&
                   sessA.profile().pe32DualOwnerBrain != sessB.profile().pe32DualOwnerBrain &&
@@ -1008,7 +1022,8 @@ void testQuickBattleDualOwnerBrainLockstepAndRespawn(
   req.powerPointsOnly = true;
   req.enableFullSpellbook = true;
   req.enableStrategicAI = true;
-  req.enablePe32DualOwnerBrain = true;
+  require(req.enablePe32DualOwnerBrain,
+          "RealmBattleRequest::enablePe32DualOwnerBrain must default to true");
   req.playerControlLimit = 20u;
   req.playerMaxHealth = 400u;
   req.quickBattlePlacesOfPower = 4u;
@@ -1032,21 +1047,42 @@ void testQuickBattleDualOwnerBrainLockstepAndRespawn(
   const auto blob = loadRealmBattleInputs(installRoot, req);
   auto profile = decodeInputs(blob);
   require(profile.pe32DualOwnerBrain != nullptr,
-          "Quick Battle RealmBattleRequest::enablePe32DualOwnerBrain must populate Profile::pe32DualOwnerBrain");
+          "Quick Battle default RealmBattleRequest must populate Profile::pe32DualOwnerBrain");
+  {
+    auto noAiReq = req;
+    noAiReq.enableStrategicAI = false;
+    const auto noAiProf = decodeInputs(loadRealmBattleInputs(installRoot, noAiReq));
+    require(noAiProf.pe32DualOwnerBrain == nullptr,
+            "RealmBattleRequest with enableStrategicAI=false must not enable Pe32DualOwnerBrain");
+  }
 
   auto live = createLive(profile, 18u);
   for (unsigned t = 0u; t < 40u; ++t)
     (void)live.step();
 
-  const auto &brain = *profile.pe32DualOwnerBrain;
-  require(brain.initialized, "Quick Battle Pe32DualOwnerBrain must initialize on step");
-  require(brain.brains[0].driver.clock == 40 && brain.brains[1].driver.clock == 40,
-          "Quick Battle Brain 0 and Brain 1 clocks must advance every tick");
-  require(brain.brains[0].storage.manager.nodes.size() >= 3u &&
-              brain.brains[1].storage.manager.nodes.size() >= 3u,
-          "Quick Battle must admit all 3 AI wizards to Brain 0 and Brain 1");
-  require(brain.brains[0].nextSerial > 0u && brain.brains[1].nextSerial > 0u,
-          "Quick Battle AI wizards must install Brain 0 and Brain 1 tasks");
+  auto decodeSessionBrain = [](const cs::LiveSession &sess) {
+    const auto exported = sess.exportState();
+    const auto decodedCont = cs::decode(exported.systems);
+    require(!decodedCont.native.dualOwnerBrainSnapshot.empty(),
+            "Quick Battle LiveSession export must persist dualOwnerBrainSnapshot in CMD1 v48");
+    Pe32DualOwnerBrain out;
+    decodePe32DualOwnerBrain(decodedCont.native.dualOwnerBrainSnapshot, out);
+    return out;
+  };
+
+  require(!profile.pe32DualOwnerBrain->initialized,
+          "Quick Battle session must clone Profile::pe32DualOwnerBrain to avoid peer aliasing");
+  {
+    const auto brain = decodeSessionBrain(live);
+    require(brain.initialized, "Quick Battle Pe32DualOwnerBrain must initialize on step");
+    require(brain.brains[0].driver.clock == 40 && brain.brains[1].driver.clock == 40,
+            "Quick Battle Brain 0 and Brain 1 clocks must advance every tick");
+    require(brain.brains[0].storage.manager.nodes.size() >= 3u &&
+                brain.brains[1].storage.manager.nodes.size() >= 3u,
+            "Quick Battle must admit all 3 AI wizards to Brain 0 and Brain 1");
+    require(brain.brains[0].nextSerial > 0u && brain.brains[1].nextSerial > 0u,
+            "Quick Battle AI wizards must install Brain 0 and Brain 1 tasks");
+  }
 
   // Kill AI wizard owner 1 (2 lives -> 1 life) and verify clean prune + 50-tick respawn re-admission.
   unsigned wiz1Slot = UINT32_MAX;
@@ -1067,8 +1103,11 @@ void testQuickBattleDualOwnerBrainLockstepAndRespawn(
   require(!live.continuation().world.creatures.at(wiz1Slot).ai.active ||
               live.continuation().world.creatures.at(wiz1Slot).ai.health == 0u,
           "Killed AI wizard stays dead during 50-tick Quick Battle respawn timer");
-  require(!brain.brains[1].storage.sources.roots.at(wiz1Slot)[1].has_value(),
-          "Dead Quick Battle AI wizard leaf must be pruned from Brain 1");
+  {
+    const auto brainAfterKill = decodeSessionBrain(live);
+    require(!brainAfterKill.brains[1].storage.sources.roots.at(wiz1Slot)[1].has_value(),
+            "Dead Quick Battle AI wizard leaf must be pruned from Brain 1");
+  }
 
   for (unsigned t = 0u; t < 50u; ++t)
     (void)live.step();
@@ -1076,9 +1115,12 @@ void testQuickBattleDualOwnerBrainLockstepAndRespawn(
   require(afterCont.world.creatures.at(wiz1Slot).ai.active &&
               afterCont.world.creatures.at(wiz1Slot).ai.health > 0u,
           "Quick Battle AI wizard must respawn with remaining life");
-  require(brain.brains[0].storage.sources.roots.at(wiz1Slot)[0].has_value() &&
-              brain.brains[1].storage.sources.roots.at(wiz1Slot)[1].has_value(),
-          "Respawned Quick Battle AI wizard must be re-admitted into Brain 0 and Brain 1");
+  {
+    const auto brainAfterRespawn = decodeSessionBrain(live);
+    require(brainAfterRespawn.brains[0].storage.sources.roots.at(wiz1Slot)[0].has_value() &&
+                brainAfterRespawn.brains[1].storage.sources.roots.at(wiz1Slot)[1].has_value(),
+            "Respawned Quick Battle AI wizard must be re-admitted into Brain 0 and Brain 1");
+  }
 }
 
 } // namespace

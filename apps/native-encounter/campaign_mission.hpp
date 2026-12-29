@@ -753,8 +753,9 @@ struct InstalledMissionLoadOptions {
   bool sp1Balance = false;
   // Opt-in oracle parity flag preserving unpatched retail v1.000 data (RBF-09..12/15).
   bool strictPe32V1000Data = false;
-  // Opt-in exact Chaos.exe dual OwnerBrain (Brain 0 + Brain 1) AI engine.
-  bool enablePe32DualOwnerBrain = false;
+  // Exact Chaos.exe dual OwnerBrain (Brain 0 + Brain 1) AI engine (default true;
+  // set false to opt out to legacy strategic AI).
+  bool enablePe32DualOwnerBrain = true;
   // Conquered global campaign regions (1..36) forwarded into ScenarioWorldView::completedRegions.
   std::set<std::int32_t> completedRegions{};
   // Permanently dead campaign characters carried from prior missions (DEAD_IN_CAMPAIGN).
