@@ -196,13 +196,13 @@ inline bool hasClearOverheadCell(const cs::Continuation &c,
          (cell.occupant == 0xffffu || cell.occupant == a.ai.slot);
 }
 
-// Exact Chaos.exe 3D octile distance metric: max + mid/2 + min/4.
+// Exact Chaos.exe 0x004eac10 (distance_metric): 2*max + mid + min.
 inline std::int32_t pe32OctMetric3(int a, int b, int cc) {
   int v0 = std::abs(a), v1 = std::abs(b), v2 = std::abs(cc);
   if (v0 < v1) std::swap(v0, v1);
   if (v0 < v2) std::swap(v0, v2);
   if (v1 < v2) std::swap(v1, v2);
-  return std::int32_t(v0 + (v1 >> 1) + (v2 >> 2));
+  return std::int32_t(2 * v0 + v1 + v2);
 }
 
 inline std::int32_t pe32WrappedTravelMetric(m::Cell from, m::Cell to,

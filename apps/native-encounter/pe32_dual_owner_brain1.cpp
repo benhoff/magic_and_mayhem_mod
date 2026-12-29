@@ -1037,7 +1037,10 @@ void prepareBrain1Spell(Pe32DualOwnerBrain::Brain1SpellScanState &st,
       st.eyeProbes = int(enemyCl.size()); // prefix count of regional clusters
       st.clusters = std::move(enemyCl);
     }
-    if (!ownedAllies.empty() && !visibleEnemies.empty()) {
+    // Exact Chaos.exe owner_campaign_summon_effects.cpp:195-204:
+    // Guardian (35) and Totem of Fear (55) scan regional observations AND
+    // owned observations independently (owned clusters do not require visible enemies).
+    if (!ownedAllies.empty()) {
       auto allyCl = buildClustersForSlots(c, profile, ownedAllies, false);
       st.clusters.insert(st.clusters.end(), allyCl.begin(), allyCl.end());
     }
@@ -1253,8 +1256,7 @@ std::optional<float> nextBrain1SpellCandidate(
       if (!actorLiving(a) || a.block7c != 0u)
         continue;
       const auto &am = c.maintenance.at(tid);
-      if (am.status78c != 0u ||
-          strategic_detail::hasPendingTargetedSpell(sWiz, 41u, tid))
+      if (am.status78c != 0u)
         continue;
       const unsigned maxHp = std::max(1u, a.ai.maximumHealth);
       const unsigned missing = maxHp > a.ai.health ? (maxHp - a.ai.health) : 0u;
@@ -1305,8 +1307,6 @@ std::optional<float> nextBrain1SpellCandidate(
         continue;
       const auto &am = c.maintenance.at(tid);
       const auto &ae = c.execution.at(tid);
-      if (strategic_detail::hasPendingTargetedSpell(sWiz, st.spellId, tid))
-        continue;
       const unsigned overlayMode = strategic_detail::pe32OverlayMode(a, am);
       if (st.kind == 39u && ae.mitigation90 != 0u)
         continue;
@@ -1378,8 +1378,7 @@ std::optional<float> nextBrain1SpellCandidate(
       const unsigned tid = st.targets[st.cursor++];
       const auto &a = c.world.creatures.at(tid);
       if (!actorLiving(a) || a.block7c != 0u ||
-          c.maintenance.at(tid).status78c != 0u ||
-          strategic_detail::hasPendingTargetedSpell(sWiz, 79u, tid))
+          c.maintenance.at(tid).status78c != 0u)
         continue;
       if (checkPe32CastAdmissible(c, profile, st.caster, 79u, tid,
                                   a.ai.position, std::nullopt) != 0)
@@ -1496,7 +1495,6 @@ std::optional<float> nextBrain1SpellCandidate(
         }
         if (!strategic_detail::isPe32MoveOrderBehavior(a.ai.behavior) ||
             a.destination == wizard.ai.position ||
-            strategic_detail::hasPendingTargetedSpell(sWiz, 82u, aid) ||
             unsigned(m::creatureDistance(wizard.ai.position, a.ai.position, dims)) >
                 hRange * 2u ||
             checkPe32CastAdmissible(c, profile, st.caster, 82u, aid,
@@ -2095,8 +2093,7 @@ std::optional<float> nextBrain1SpellCandidate(
     while (st.cursor < st.targets.size()) {
       const unsigned eid = st.targets[st.cursor];
       const auto &e = c.world.creatures.at(eid);
-      if (!actorLiving(e) ||
-          strategic_detail::hasPendingTargetedSpell(sWiz, st.spellId, eid)) {
+      if (!actorLiving(e)) {
         resetStandSearch(st);
         ++st.cursor;
         continue;

@@ -227,6 +227,7 @@ public:
       std::size_t *consumedStamps = nullptr) {
     StepResult out{};
     std::vector<command_session::model::Cell> hermesImmediateReveals;
+    std::vector<std::size_t> preFowHermesSpawns;
     std::vector<bool> skipProbeThisTick(c.world.creatures.size(), false);
     bool deferForceRefreshAfterTick = false;
     auto isPostFowDeployed = [&](std::size_t slot) -> bool {
@@ -279,13 +280,20 @@ public:
             // 0x0051ec40) does NOT call 0x004f2dd0; it enters UpdateFow naturally on its
             // next round-robin sub-tick.
             if (cr.ai.type == 27u) {
-              // Exact Chaos.exe 0x00567630: newly-spawned Hermes (species 27) never
-              // enters UpdateFow probes on its spawn tick (its DIALOGUE Illuminate
-              // stamp already updated shroudGrid_, while displayGrid_ stays at the
-              // pre-Hermes probes until the next 8-tick FOW commit).
-              skipProbeThisTick[s] = true;
+              // Exact Chaos.exe 0x00567630 + Phase 23 UpdateFow (0x004f27d0):
+              // - Post-FOW Hermes spawns (Phase 24 EventManager::Update) were not
+              //   alive during Phase 23 UpdateFow, so skip probing on this tick
+              //   and apply the immediate reveal after stepTick.
+              // - Pre-FOW Hermes spawns (e.g. Phase 11 TriggerLocation dialogue,
+              //   such as Celtic_R6 @t54) ARE in the live creature pool during
+              //   Phase 23 UpdateFow: if a forceRefresh executes on the same tick
+              //   (e.g. local summon spawn), UpdateFow scans all live slots
+              //   including Hermes; otherwise skip probing until the next cycle.
               if (isPostFowDeployed(s)) {
+                skipProbeThisTick[s] = true;
                 hermesImmediateReveals.push_back(cr.ai.position);
+              } else {
+                preFowHermesSpawns.push_back(s);
               }
             } else if (!prevAnyAlive_[s]) {
               if (isPostFowDeployed(s)) {
@@ -329,6 +337,10 @@ public:
           prevAnyAlive_[s] = anyAliveNow;
           if (nowAlive)
             prevProbePos_[s] = cr.ai.position;
+        }
+        if (!grid.forceRefreshPending()) {
+          for (std::size_t hs : preFowHermesSpawns)
+            skipProbeThisTick[hs] = true;
         }
         lastLocalOwner_ = effectiveOwner;
       }

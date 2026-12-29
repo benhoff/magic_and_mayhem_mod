@@ -589,8 +589,19 @@ m::CampaignCandidateServices buildCandidateServices(
     out.freeWizard = isWizardSpecies(a.ai.kind) && a.block7c == 0u;
     return out;
   };
-  s.claim = [&brain](m::CampaignTaskId actorId)
+  s.claim = [&brain, evalMembers](m::CampaignTaskId actorId)
       -> std::optional<m::CampaignCandidateClaim> {
+    // Exact Chaos.exe 0x004245d6..0x00424630 (Stage 2 merge) & 0x004245ac
+    // (Stage 4 split): during merge/split evaluation, candidate members are
+    // temporarily parented under a taskless merge/split node, so 0x00522770
+    // walks up to that temporary root with activeTask == nullptr and returns
+    // no claim for any member in evalMembers.
+    if (brain.decision.stage == 2 || brain.decision.stage == 4) {
+      if (std::find(evalMembers.begin(), evalMembers.end(), actorId) !=
+          evalMembers.end()) {
+        return std::nullopt;
+      }
+    }
     if (actorId >= brain.storage.sources.roots.size())
       return std::nullopt;
     auto node = brain.storage.sources.roots[actorId][unsigned(brain.brainId)];
@@ -980,14 +991,37 @@ void prepareKind6(Pe32DualOwnerBrain::Kind6ScanState &st,
   if (cmd < 0)
     return;
   bool hasWiz = false;
+  bool allOffSpecialCells = true;
   for (unsigned id : members) {
     const auto &a = c.world.creatures.at(id);
     if (a.region < 0)
       return;
-    if (isWizardSpecies(a.ai.kind))
+    if (isActorOnPowerPoint(c, a.ai.position))
+      allOffSpecialCells = false;
+    if (isWizardSpecies(a.ai.kind) && a.block7c == 0u)
       hasWiz = true;
   }
-  if (hasWiz && ownerDistressed(c, unsigned(cmd)))
+  // Exact Chaos.exe 0x00431c2a..0x00431c5f (owner_task_lifecycle.cpp:9):
+  // require (allOffSpecialCells || singletonWizardReady) and unconditional
+  // !ownerDistressed(commander).
+  if (!allOffSpecialCells) {
+    bool singletonWizardReady = false;
+    if (members.size() == 1u) {
+      const auto &a = c.world.creatures.at(members.front());
+      if (isWizardSpecies(a.ai.kind) && a.block7c == 0u) {
+        int controlled = 0;
+        for (const auto &other : c.world.creatures) {
+          if (actorLiving(other) && other.ai.owner == a.ai.owner &&
+              !isWizardSpecies(other.ai.kind))
+            ++controlled;
+        }
+        singletonWizardReady = controlled > 0;
+      }
+    }
+    if (!singletonWizardReady)
+      return;
+  }
+  if (ownerDistressed(c, unsigned(cmd)))
     return;
 
   // Exact Chaos.exe 0x00431c7a -> 0x00413330 (buildOwnerMemoryGroups with stale=true).
@@ -2006,7 +2040,10 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
         auto cand = buildCandidateServices(c, profile, geometry, br, evalMembers);
         auto prep = buildPrepServices(c, evalMembers);
         // Exact Chaos.exe 0x0044a0c2 ([source+0x5] != 0): source already has an active task.
-        const bool hasActiveTask = br.sourceTasks.find(root) != br.sourceTasks.end();
+        // During Stage 2 (merge) / Stage 4 (split), the temporary source has activeTask == nullptr.
+        const bool hasActiveTask =
+            (br.decision.stage != 2 && br.decision.stage != 4) &&
+            br.sourceTasks.find(root) != br.sourceTasks.end();
         const m::CampaignTaskSource src{
             root, unsigned(b), hasParent, hasActiveTask,
             evalMembers.size() == 1u
@@ -2885,18 +2922,13 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
             !br.storage.sources.graph[br.otherRoot].parent) {
           retireTaskForRoot(root);
           retireTaskForRoot(br.otherRoot);
+          // Exact Chaos.exe source_lifecycle.cpp::mergeOwnerSources (0x00424660):
+          // unqueue(br.otherRoot) removes `otherRoot` from all 4 pending queues,
+          // while `root` is only popped from the current phase's queue by
+          // OwnerBrainDriver (remaining in pendingRoots as a child node whose
+          // Pass-2 visit draws 0x00423a2b and exits with hasParent == true).
           const auto change =
               m::mergeOwnerSources(br.storage, root, br.otherRoot);
-          auto discard = [&](auto &q) {
-            for (unsigned leaf : {root, br.otherRoot}) {
-              if (leaf != change.root)
-                q.erase(std::remove(q.begin(), q.end(), leaf), q.end());
-            }
-          };
-          discard(br.storage.pending.general);
-          discard(br.storage.pending.wizard);
-          discard(br.storage.pending.other);
-          discard(br.storage.pendingRoots);
           installRoot = change.root;
         } else if (winnerStage == 4 &&
                    root < br.storage.sources.graph.size() &&
