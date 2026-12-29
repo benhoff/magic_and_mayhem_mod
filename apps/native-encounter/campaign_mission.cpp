@@ -2127,6 +2127,7 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
     });
   }
   Pe32DualBrainCommandBridge cmdBridge;
+  Pe32DualBrainScriptCastBridge scriptCastBridge;
   std::vector<game::ScenarioAction> brainCommandActions;
   std::optional<game::ScenarioWorldView> preBrainWorld;
   if (profile_.pe32DualOwnerBrain) {
@@ -2516,18 +2517,104 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
     cmdBridge.expireCommand = [&](const Pe32DualBrainCommandCandidate &cand) {
       (void)runner_.abortActiveCommand(cand.eventId);
     };
+    scriptCastBridge.candidates =
+        [&](const cs::Continuation &curC, unsigned casterSlot)
+        -> std::vector<Pe32DualBrainScriptCastCandidate> {
+      std::vector<Pe32DualBrainScriptCastCandidate> out;
+      if (!preBrainWorld || casterSlot >= curC.world.creatures.size())
+        return out;
+      const std::string name = actorNameForSlot(casterSlot);
+      if (name.empty())
+        return out;
+      const auto &wiz = curC.world.creatures[casterSlot];
+      if (!isLiving(wiz) || !cs::model::isWizardKind(wiz.ai.kind))
+        return out;
+      const auto dims = curC.world.dimensions;
+      const auto ready = runner_.readyBrainCommandEventIndices(*preBrainWorld, name);
+      for (const std::size_t evIdx : ready) {
+        const auto &ev = runner_.script().events[evIdx];
+        if (!ev.command.spellToCast || *ev.command.spellToCast <= 0 ||
+            *ev.command.spellToCast >= 104)
+          continue;
+        if (preservedContinuousCommandEventIds_.count(ev.id) != 0u)
+          continue;
+        if (const auto ppIt = commandPostPauseResumeTick_.find(ev.id);
+            ppIt != commandPostPauseResumeTick_.end() &&
+            curC.native.tick < ppIt->second)
+          continue;
+        Pe32DualBrainScriptCastCandidate sc;
+        sc.eventIndex = evIdx;
+        sc.eventId = ev.id;
+        sc.casterSlot = casterSlot;
+        sc.spellId = unsigned(*ev.command.spellToCast);
+        sc.stand = wiz.ai.position;
+        sc.aim = wiz.ai.position;
+        sc.fundCast = ev.deployment.manaBoost.value_or(false);
+        const int rating = ev.command.rating.value_or(100);
+        sc.priority = rating > 0 ? std::clamp(float(rating) / 100.0f, 0.0f, 1.0f) : 0.0f;
+        const std::string spTarget =
+            ev.command.spellTarget ? asciiLower(trim(*ev.command.spellTarget)) : "";
+        if (ev.command.destinationLocation && !ev.command.destinationLocation->empty()) {
+          if (const auto center =
+                  runner_.areas().centerOf(*ev.command.destinationLocation)) {
+            sc.aim = config_.coordTransform.toArena(*center, dims.z);
+            sc.groundTarget = true;
+          }
+        }
+        if (spTarget == "self" || spTarget == "wizard") {
+          sc.targetSlot = casterSlot;
+          sc.aim = wiz.ai.position;
+        } else {
+          const std::string tgtName =
+              ev.command.targetCharacter && !ev.command.targetCharacter->empty()
+                  ? *ev.command.targetCharacter
+                  : (ev.command.destinationCharacter &&
+                             !ev.command.destinationCharacter->empty()
+                         ? *ev.command.destinationCharacter
+                         : (spTarget != "character" && spTarget != "location" &&
+                                    !spTarget.empty()
+                                ? *ev.command.spellTarget
+                                : ""));
+          if (!tgtName.empty()) {
+            if (const auto *tgt = findActor(tgtName);
+                tgt && !tgt->exited && tgt->slot < curC.world.creatures.size() &&
+                isLiving(curC.world.creatures[tgt->slot])) {
+              sc.targetSlot = tgt->slot;
+              sc.aim = curC.world.creatures[tgt->slot].ai.position;
+            }
+          }
+        }
+        out.push_back(std::move(sc));
+      }
+      return out;
+    };
+    scriptCastBridge.completeCast =
+        [&](const Pe32DualBrainScriptCastCandidate &cand, cs::Continuation &) {
+          if (preBrainWorld) {
+            if (auto act = runner_.activateBrainCommandEvent(cand.eventIndex,
+                                                             *preBrainWorld)) {
+              brainCommandActions.push_back(std::move(*act));
+            }
+          }
+          (void)runner_.completeActiveCommand(cand.eventId, /*applyPostWait=*/false);
+        };
     profile_.pe32DualOwnerBrain->commandBridge = &cmdBridge;
+    profile_.pe32DualOwnerBrain->scriptCastBridge = &scriptCastBridge;
   }
   try {
     report.simulationEvents = session_.step(input);
   } catch (...) {
-    if (profile_.pe32DualOwnerBrain)
+    if (profile_.pe32DualOwnerBrain) {
       profile_.pe32DualOwnerBrain->commandBridge = nullptr;
+      profile_.pe32DualOwnerBrain->scriptCastBridge = nullptr;
+    }
     session_.setPostMaintainHook({});
     throw;
   }
-  if (profile_.pe32DualOwnerBrain)
+  if (profile_.pe32DualOwnerBrain) {
     profile_.pe32DualOwnerBrain->commandBridge = nullptr;
+    profile_.pe32DualOwnerBrain->scriptCastBridge = nullptr;
+  }
   if (!brainCommandActions.empty()) {
     preCommandActions.insert(preCommandActions.end(),
                              brainCommandActions.begin(),

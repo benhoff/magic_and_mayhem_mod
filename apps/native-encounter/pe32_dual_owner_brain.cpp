@@ -1,4 +1,5 @@
 #include "pe32_dual_owner_brain.hpp"
+#include "pe32_dual_owner_brain1_internal.hpp"
 #include "../command-session/native_owner_group_planner_internal.hpp"
 #include "encounter_profile.hpp"
 #include "encounter_projectiles.hpp"
@@ -951,7 +952,9 @@ void Pe32DualOwnerBrain::BrainInstance::clear(int id) {
   decisionInputs = {};
   hasOther = false;
   otherRoot = 0u;
+  brain1Scan = {};
   evaluators = {};
+  bestEvaluators = {};
   generalRestart = true;
   generalPhase = 0u;
   generalKind5 = {};
@@ -959,6 +962,14 @@ void Pe32DualOwnerBrain::BrainInstance::clear(int id) {
   generalKind12Scan = {};
   generalKind14 = {};
   generalKind14Scan = {};
+}
+
+bool Pe32DualOwnerBrain::isBrain1SpellKind(unsigned kind) noexcept {
+  return brain1_detail::isBrain1SpellKind(kind);
+}
+
+unsigned Pe32DualOwnerBrain::brain1SpellIdForKind(unsigned kind) noexcept {
+  return brain1_detail::spellIdForBrain1Kind(kind);
 }
 
 void Pe32DualOwnerBrain::reset() {
@@ -1358,6 +1369,8 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
         if (tit->second.kind == 5u && tit->second.commandCand &&
             !tit->second.complete && commandBridge && commandBridge->expireCommand) {
           commandBridge->expireCommand(*tit->second.commandCand);
+        } else if (tit->second.brain1Spell) {
+          brain1_detail::retireBrain1SpellTask(tit->second, c, commands);
         }
       }
       br.sourceTasks.erase(it);
@@ -1370,7 +1383,9 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
 
     auto installTaskOnRoot = [&](unsigned root, unsigned owner, unsigned kind,
                                  int duration, float score, bool weighted,
-                                 const EvaluatorBank &bank) {
+                                 const EvaluatorBank &bank,
+                                 std::optional<InstalledTask::Brain1SpellTask>
+                                     installedBrain1Spell = std::nullopt) {
       retireTaskForRoot(root);
       const unsigned serial = br.nextSerial++;
       InstalledTask task;
@@ -1415,15 +1430,13 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
       } else if (kind == 15u) {
         task.summonTask = bank.kind15;
         task.summonExec = {};
-      } else if (kind == 39u || kind == 51u || kind == 52u || kind == 53u) {
-        const auto &sp =
-            kind == 39u ? bank.kind39
-            : kind == 51u ? bank.kind51
-            : kind == 52u ? bank.kind52
-                          : bank.kind53;
-        if (sp.winnerTarget) {
-          task.brain1Spell = InstalledTask::Brain1SpellTask{
-              kind, sp.spellId, sp.caster, *sp.winnerTarget, sp.wait, false};
+      } else if (brain1_detail::isBrain1SpellKind(kind)) {
+        if (installedBrain1Spell) {
+          task.brain1Spell = std::move(installedBrain1Spell);
+        } else if (bank.brain1Winner) {
+          InstalledTask::Brain1SpellTask bt;
+          bt.plan = *bank.brain1Winner;
+          task.brain1Spell = std::move(bt);
         }
       }
       br.tasks[serial] = std::move(task);
@@ -1642,6 +1655,7 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
         br.decisionNodesSnapshot = br.storage.manager.nodes;
         br.hasOther = false;
         br.otherRoot = 0u;
+        br.brain1Scan = {};
         br.evaluators = {};
         br.bestEvaluators = {};
       }
@@ -2190,204 +2204,18 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
         };
         manaSvc.producerRate = c.native.wizards->economy.manaRecovery;
 
-        // Brain 1 targeted ally-buff & self-haste helpers (Kinds 39, 51, 52, 53).
-        auto prepareBrain1AllySpell = [&](Pe32DualOwnerBrain::Brain1SpellScanState &st,
-                                          unsigned kindId, unsigned spellId) {
-          st = {};
-          if (b != 1 || src.hasParent || src.summonRestricted || !src.actor ||
-              !castCallbacks || !castCallbacks->wait || !c.native.wizards)
-            return;
-          const unsigned casterId = *src.actor;
-          const auto &caster = c.world.creatures.at(casterId);
-          if (!actorLiving(caster) || !isWizardSpecies(caster.ai.kind) ||
-              caster.block7c != 0u)
-            return;
-          const auto *ctrl = findWizardController(casterId);
-          if (!ctrl || spellId >= ctrl->learned.size() || !ctrl->learned[spellId])
-            return;
-          if (kindId == 53u) {
-            if (c.maintenance.at(casterId).status778 != 0u)
-              return;
-            if (!strategic_detail::isPe32MoveOrderBehavior(caster.ai.behavior) ||
-                caster.destination == caster.ai.position)
-              return;
-          }
-          const int w = castCallbacks->wait(casterId, spellId, 1u);
-          if (w < 0 || w == std::numeric_limits<int>::max())
-            return;
-          st.kind = kindId;
-          st.spellId = spellId;
-          st.caster = casterId;
-          st.wait = w;
-          st.deadline = taskDeadlineForKind(int(tick), kindId, 1);
-          if (kindId == 53u) {
-            st.targets.push_back(casterId);
-          } else {
-            const int co = caster.ai.owner;
-            for (const auto &cr : c.world.creatures) {
-              if (!actorLiving(cr) || cr.ai.owner < 0 || cr.ai.owner >= 8)
-                continue;
-              const bool okOwner =
-                  (cr.ai.owner == co) ||
-                  (ctrl->canCastOnAllies && co >= 0 && co < 8 &&
-                   c.world.relation[unsigned(co)][unsigned(cr.ai.owner)] != 0u);
-              if (okOwner)
-                st.targets.push_back(cr.ai.slot);
-            }
-          }
-          st.eligible = !st.targets.empty();
-        };
-
-        auto nextBrain1AllySpell = [&](Pe32DualOwnerBrain::Brain1SpellScanState &st)
-            -> std::optional<float> {
-          if (!st.eligible || int(tick) > st.deadline || !castCallbacks)
-            return std::nullopt;
-          const auto *ctrl = findWizardController(st.caster);
-          if (!ctrl)
-            return std::nullopt;
-          const auto &sWiz = *c.native.wizards;
-          const auto dims = c.world.dimensions;
-          const bool wrapToroidal = profile.navigationSeal.empty();
-          const unsigned obsRange = strategic_detail::pe32ObservedAttackRange(sWiz);
-          while (st.cursor < st.targets.size()) {
-            const unsigned tid = st.targets[st.cursor++];
-            const auto &a = c.world.creatures.at(tid);
-            if (!actorLiving(a) || a.block7c != 0u)
-              continue;
-            const auto &am = c.maintenance.at(tid);
-            const auto &ae = c.execution.at(tid);
-            if (st.kind == 39u && ae.mitigation90 != 0u)
-              continue;
-            if (st.kind == 51u &&
-                (am.status78c != 0u || a.ai.behavior != 2u || a.specialVision != 0u))
-              continue;
-            if (st.kind == 52u &&
-                (!isCombatCreature(a.ai.type) || am.timer94 != 0u))
-              continue;
-            if (st.kind == 53u) {
-              if (am.status778 != 0u ||
-                  !strategic_detail::isPe32MoveOrderBehavior(a.ai.behavior) ||
-                  a.destination == a.ai.position)
-                continue;
-            } else {
-              if (checkPe32CastAdmissible(c, profile, st.caster, st.spellId, tid,
-                                          a.ai.position, std::nullopt) != 0)
-                continue;
-            }
-            strategic_detail::WizardTacticalContext ctx(
-                c, profile, *ctrl, castCallbacks->wait, castCallbacks->clearShot,
-                &brainRng, 0);
-            const auto areaAllies = ctx.collectPe32ObsGroup(
-                ctx.allies, a.ai.position, obsRange,
-                game::pe32AiObsFilterForStrictOwnedIn3DRange());
-            const auto areaEnemies = ctx.collectPe32ObsGroup(
-                ctx.enemies, a.ai.position, obsRange,
-                game::pe32AiObsFilterForHostilesIn3DRange());
-            if (st.kind == 53u) {
-              const std::int32_t travel = strategic_detail::pe32WrappedTravelMetric(
-                  a.ai.position, a.destination, dims, wrapToroidal);
-              const std::int32_t excess = travel - std::int32_t(obsRange);
-              if (excess <= 0)
-                continue;
-              // Active Brain-0 task kind on caster (1 or 12 adds urgency bonus).
-              unsigned activeKind = 0u;
-              const auto &b0 = brains[0];
-              if (st.caster < b0.storage.sources.roots.size() &&
-                  b0.storage.sources.roots[st.caster][0].has_value()) {
-                unsigned r0 = *b0.storage.sources.roots[st.caster][0];
-                while (r0 < b0.storage.sources.graph.size() &&
-                       b0.storage.sources.graph[r0].parent)
-                  r0 = *b0.storage.sources.graph[r0].parent;
-                if (const auto tit = b0.sourceTasks.find(r0);
-                    tit != b0.sourceTasks.end()) {
-                  if (const auto kit = b0.tasks.find(tit->second);
-                      kit != b0.tasks.end())
-                    activeKind = kit->second.kind;
-                }
-              }
-              const std::int32_t bonuses =
-                  std::int32_t(activeKind == 1u || activeKind == 12u) +
-                  std::int32_t(a.ai.incoming != 0u || a.ai.engaged != 0u);
-              game::Pe32AiHasteInput hi;
-              hi.isSelfMoveHaste = true;
-              hi.travelDistance = excess;
-              hi.bonusCount = bonuses;
-              hi.targetGroup = areaAllies.empty()
-                                   ? std::vector<game::Pe32AiCreatureMetrics>{ctx.metricsOf(tid)}
-                                   : areaAllies;
-              hi.enemyGroup = areaEnemies;
-              hi.ctx = ctx.groupCtx;
-              hi.cast = ctx.makeCastCommon(82u, 0u, 0);
-              const auto ev = game::pe32AiScoreHaste(hi, ctx.aiSlots);
-              if (ev.admissible) {
-                st.candidateTarget = tid;
-                return float(ev.finalScore);
-              }
-              continue;
-            }
-            if (st.kind == 39u && areaEnemies.empty())
-              continue;
-            game::Pe32AiAllyBuffInput bi;
-            bi.target = ctx.metricsOf(tid);
-            bi.targetIsCaster = (tid == st.caster);
-            bi.regionalDanger = ctx.dangerForActor(a);
-            bi.threats = ctx.threatsForAlly(tid, 6u);
-            bi.areaAllies = areaAllies;
-            bi.areaEnemies = areaEnemies;
-            const double ironDur =
-                (sWiz.spells.size() > 74u && sWiz.spells[74].duration > 0)
-                    ? double(sWiz.spells[74].duration)
-                    : 0.0;
-            const double hasteDur =
-                (sWiz.spells.size() > 82u && sWiz.spells[82].duration > 0)
-                    ? double(sWiz.spells[82].duration)
-                    : 0.0;
-            bi.defenseRemainingRatio =
-                ae.mitigation90 > 0u
-                    ? (ironDur > 0.0 ? std::clamp(double(ae.mitigation90) / ironDur, 0.0, 1.0) : 0.5)
-                    : 0.0;
-            bi.secondaryRemainingRatio =
-                am.status778 > 0u
-                    ? (hasteDur > 0.0 ? std::clamp(double(am.status778) / hasteDur, 0.0, 1.0) : 0.5)
-                    : 0.0;
-            if (st.kind == 52u) {
-              unsigned activeKind = 0u;
-              const auto &b0 = brains[0];
-              if (st.caster < b0.storage.sources.roots.size() &&
-                  b0.storage.sources.roots[st.caster][0].has_value()) {
-                unsigned r0 = *b0.storage.sources.roots[st.caster][0];
-                while (r0 < b0.storage.sources.graph.size() &&
-                       b0.storage.sources.graph[r0].parent)
-                  r0 = *b0.storage.sources.graph[r0].parent;
-                if (const auto tit = b0.sourceTasks.find(r0);
-                    tit != b0.sourceTasks.end()) {
-                  if (const auto kit = b0.tasks.find(tit->second);
-                      kit != b0.tasks.end())
-                    activeKind = kit->second.kind;
-                }
-              }
-              bi.attackTaskActive = (activeKind == 6u);
-            }
-            bi.ctx = ctx.groupCtx;
-            bi.cast = ctx.makeCastCommon(st.spellId, 0u, 0);
-            const auto ev =
-                st.kind == 39u   ? game::pe32AiScoreIronSkin(bi, ctx.aiSlots)
-                : st.kind == 51u ? game::pe32AiScoreInvisibility(bi, ctx.aiSlots)
-                                 : game::pe32AiScoreBloodLust(bi, ctx.aiSlots);
-            if (ev.admissible) {
-              st.candidateTarget = tid;
-              return float(ev.finalScore);
-            }
-          }
-          return std::nullopt;
-        };
-
         m::OwnerTaskSelectionServices selSvc;
         selSvc.count = unsigned(kPe32OwnerTaskOrder.size());
         selSvc.root = isRoot;
         selSvc.prepare = [&](unsigned idx) {
           const unsigned kind = kPe32OwnerTaskOrder[idx];
           auto &bank = br.evaluators;
+          if (brain1_detail::isBrain1SpellKind(kind)) {
+            brain1_detail::prepareBrain1Spell(br.brain1Scan, kind, c, profile,
+                                              *this, b, root, int(tick), src,
+                                              castCallbacks);
+            return;
+          }
           switch (kind) {
           case 0u:
             m::prepareOwnerFallback(bank.kind0, false);
@@ -2457,18 +2285,6 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
                 m::prepareCampaignSummonTask(bank.kind15, src, int(tick), sumPrep);
             }
             break;
-          case 39u:
-            prepareBrain1AllySpell(bank.kind39, 39u, 74u);
-            break;
-          case 51u:
-            prepareBrain1AllySpell(bank.kind51, 51u, 85u);
-            break;
-          case 52u:
-            prepareBrain1AllySpell(bank.kind52, 52u, 42u);
-            break;
-          case 53u:
-            prepareBrain1AllySpell(bank.kind53, 53u, 82u);
-            break;
           case 59u:
             bank.kind59 = {};
             m::prepareCampaignManaReserve(bank.kind59, src, manaPrep);
@@ -2483,69 +2299,63 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
           const auto before = brainRng;
           const int bBefore = bLeft;
           std::optional<float> res;
-          switch (kind) {
-          case 0u:
-            res = m::nextOwnerFallback(bank.kind0);
-            break;
-          case 5u:
-            res = nextKind5(bank.kind5, commandBridge, c, int(tick), bLeft, cand);
-            break;
-          case 6u:
-            res = nextKind6(bank.kind6, c, profile, int(tick), bLeft, brainRng,
-                            cand);
-            break;
-          case 8u:
-            res = m::nextCampaignCellCandidate(bank.kind8, bank.kind8Scan, int(tick),
-                                               bLeft, brainRng, cand, cellCand);
-            break;
-          case 9u:
-            res = m::nextCampaignItemCandidate(bank.kind9, bank.kind9Scan, int(tick),
-                                               bLeft, brainRng, cand);
-            break;
-          case 11u: {
-            m::CampaignWizardBudget wb{0, 0, bLeft};
-            res = m::nextCampaignKind11Candidate(bank.kind11, int(tick), wb,
-                                                 brainRng, k11cand);
-            bLeft = wb.count;
-            break;
-          }
-          case 12u:
-            res = m::nextCampaignRetreatCandidate(bank.kind12, bank.kind12Scan,
-                                                  int(tick), bLeft, brainRng,
-                                                  cand, rcand);
-            break;
-          case 13u:
-            res = m::nextCampaignEffectCandidate(bank.kind13, bank.kind13Scan,
-                                                 int(tick), bLeft, brainRng, cand);
-            break;
-          case 14u:
-            res = m::nextCampaignGuardCandidate(bank.kind14, bank.kind14Scan,
-                                                bLeft, brainRng, cand, noGuardObs);
-            break;
-          case 15u:
-            res = m::nextCampaignSummonCandidate(bank.kind15, int(tick), bLeft,
-                                                 sumCand);
-            break;
-          case 39u:
-            res = nextBrain1AllySpell(bank.kind39);
-            break;
-          case 51u:
-            res = nextBrain1AllySpell(bank.kind51);
-            break;
-          case 52u:
-            res = nextBrain1AllySpell(bank.kind52);
-            break;
-          case 53u:
-            res = nextBrain1AllySpell(bank.kind53);
-            break;
-          case 59u: {
-            m::CampaignWizardBudget wb{0, 0, bLeft};
-            res = m::nextCampaignManaReserveCandidate(bank.kind59, wb, manaSvc);
-            bLeft = wb.count;
-            break;
-          }
-          default:
-            break;
+          if (brain1_detail::isBrain1SpellKind(kind)) {
+            res = brain1_detail::nextBrain1SpellCandidate(
+                br.brain1Scan, c, profile, *this, int(tick), bLeft, brainRng,
+                castCallbacks);
+          } else {
+            switch (kind) {
+            case 0u:
+              res = m::nextOwnerFallback(bank.kind0);
+              break;
+            case 5u:
+              res = nextKind5(bank.kind5, commandBridge, c, int(tick), bLeft, cand);
+              break;
+            case 6u:
+              res = nextKind6(bank.kind6, c, profile, int(tick), bLeft, brainRng,
+                              cand);
+              break;
+            case 8u:
+              res = m::nextCampaignCellCandidate(bank.kind8, bank.kind8Scan, int(tick),
+                                                 bLeft, brainRng, cand, cellCand);
+              break;
+            case 9u:
+              res = m::nextCampaignItemCandidate(bank.kind9, bank.kind9Scan, int(tick),
+                                                 bLeft, brainRng, cand);
+              break;
+            case 11u: {
+              m::CampaignWizardBudget wb{0, 0, bLeft};
+              res = m::nextCampaignKind11Candidate(bank.kind11, int(tick), wb,
+                                                   brainRng, k11cand);
+              bLeft = wb.count;
+              break;
+            }
+            case 12u:
+              res = m::nextCampaignRetreatCandidate(bank.kind12, bank.kind12Scan,
+                                                    int(tick), bLeft, brainRng,
+                                                    cand, rcand);
+              break;
+            case 13u:
+              res = m::nextCampaignEffectCandidate(bank.kind13, bank.kind13Scan,
+                                                   int(tick), bLeft, brainRng, cand);
+              break;
+            case 14u:
+              res = m::nextCampaignGuardCandidate(bank.kind14, bank.kind14Scan,
+                                                  bLeft, brainRng, cand, noGuardObs);
+              break;
+            case 15u:
+              res = m::nextCampaignSummonCandidate(bank.kind15, int(tick), bLeft,
+                                                   sumCand);
+              break;
+            case 59u: {
+              m::CampaignWizardBudget wb{0, 0, bLeft};
+              res = m::nextCampaignManaReserveCandidate(bank.kind59, wb, manaSvc);
+              bLeft = wb.count;
+              break;
+            }
+            default:
+              break;
+            }
           }
           if (traceEnabled && (bLeft != bBefore || res.has_value())) {
             std::fprintf(stderr,
@@ -2562,48 +2372,40 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
           auto &bank = br.evaluators;
           bank.winningKind = kind;
           bank.winningMembers = evalMembers;
-          switch (kind) {
-          case 5u:
-            bank.kind5.winner = bank.kind5.candidate;
-            break;
-          case 6u:
-            bank.kind6.winner = bank.kind6.candidate;
-            break;
-          case 8u:
-            m::saveCampaignCellWinner(bank.kind8);
-            break;
-          case 9u:
-            m::saveCampaignItemWinner(bank.kind9);
-            break;
-          case 11u:
-            m::saveCampaignKind11Winner(bank.kind11);
-            break;
-          case 12u:
-            m::saveCampaignRetreatWinner(bank.kind12);
-            break;
-          case 13u:
-            m::saveCampaignEffectWinner(bank.kind13);
-            break;
-          case 14u:
-            m::saveCampaignGuardWinner(bank.kind14);
-            break;
-          case 15u:
-            m::saveCampaignSummonWinner(bank.kind15);
-            break;
-          case 39u:
-            bank.kind39.winnerTarget = bank.kind39.candidateTarget;
-            break;
-          case 51u:
-            bank.kind51.winnerTarget = bank.kind51.candidateTarget;
-            break;
-          case 52u:
-            bank.kind52.winnerTarget = bank.kind52.candidateTarget;
-            break;
-          case 53u:
-            bank.kind53.winnerTarget = bank.kind53.candidateTarget;
-            break;
-          default:
-            break;
+          if (brain1_detail::isBrain1SpellKind(kind)) {
+            brain1_detail::saveBrain1SpellWinner(br.brain1Scan, bank.brain1Winner);
+          } else {
+            switch (kind) {
+            case 5u:
+              bank.kind5.winner = bank.kind5.candidate;
+              break;
+            case 6u:
+              bank.kind6.winner = bank.kind6.candidate;
+              break;
+            case 8u:
+              m::saveCampaignCellWinner(bank.kind8);
+              break;
+            case 9u:
+              m::saveCampaignItemWinner(bank.kind9);
+              break;
+            case 11u:
+              m::saveCampaignKind11Winner(bank.kind11);
+              break;
+            case 12u:
+              m::saveCampaignRetreatWinner(bank.kind12);
+              break;
+            case 13u:
+              m::saveCampaignEffectWinner(bank.kind13);
+              break;
+            case 14u:
+              m::saveCampaignGuardWinner(bank.kind14);
+              break;
+            case 15u:
+              m::saveCampaignSummonWinner(bank.kind15);
+              break;
+            default:
+              break;
+            }
           }
           br.bestEvaluators = bank;
         };
@@ -2656,88 +2458,74 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
         auto &winBank = br.bestEvaluators;
         const unsigned winKind = winBank.winningKind;
         int duration = m::ownerFallbackDuration();
+        std::optional<InstalledTask::Brain1SpellTask> installedBrain1Spell;
         const m::CampaignFeatureRegistration noReg = [](unsigned, const auto &) {
           return 0u;
         };
-        switch (winKind) {
-        case 0u:
-          duration = m::ownerFallbackDuration();
-          break;
-        case 5u:
-          if (winBank.kind5.winner && commandBridge &&
-              commandBridge->installCommand) {
-            duration = commandBridge->installCommand(
-                *winBank.kind5.winner, int(tick), c, commands);
-          } else {
-            duration = winBank.kind5.winner
-                           ? std::max(1, winBank.kind5.winner->duration)
-                           : 75;
+        if (brain1_detail::isBrain1SpellKind(winKind) && winBank.brain1Winner) {
+          InstalledTask::Brain1SpellTask bt;
+          bt.plan = *winBank.brain1Winner;
+          duration =
+              brain1_detail::installBrain1SpellLifetime(bt, c, profile, commands);
+          installedBrain1Spell = std::move(bt);
+        } else {
+          switch (winKind) {
+          case 0u:
+            duration = m::ownerFallbackDuration();
+            break;
+          case 5u:
+            if (winBank.kind5.winner && commandBridge &&
+                commandBridge->installCommand) {
+              duration = commandBridge->installCommand(
+                  *winBank.kind5.winner, int(tick), c, commands);
+            } else {
+              duration = winBank.kind5.winner
+                             ? std::max(1, winBank.kind5.winner->duration)
+                             : 75;
+            }
+            break;
+          case 6u:
+            duration = winBank.kind6.winner
+                           ? std::max(1, winBank.kind6.winner->duration)
+                           : 50;
+            break;
+          case 8u:
+            duration = m::installCampaignCellLifetime(winBank.kind8, noReg);
+            break;
+          case 9u:
+            duration = m::installCampaignItemLifetime(winBank.kind9, noReg);
+            break;
+          case 11u:
+            duration = m::installCampaignKind11Lifetime(winBank.kind11, noReg);
+            break;
+          case 12u:
+            duration = m::installCampaignRetreatLifetime(winBank.kind12, noReg);
+            break;
+          case 13u:
+            duration = m::installCampaignEffectLifetime(winBank.kind13, noReg);
+            break;
+          case 14u:
+            duration = m::installCampaignGuardLifetime(winBank.kind14, noReg);
+            break;
+          case 15u: {
+            const auto beforeInst = brainRng;
+            duration = m::installCampaignSummonLifetime(
+                winBank.kind15, brainRng,
+                [](m::CampaignTaskId) { return std::array<std::uint32_t, 5>{}; });
+            captureDraws(*this, tick, b, root, 15u, "0x40b3fb_k15_inst",
+                         beforeInst, brainRng, budget);
+            break;
           }
-          break;
-        case 6u:
-          duration = winBank.kind6.winner
-                         ? std::max(1, winBank.kind6.winner->duration)
-                         : 50;
-          break;
-        case 8u:
-          duration = m::installCampaignCellLifetime(winBank.kind8, noReg);
-          break;
-        case 9u:
-          duration = m::installCampaignItemLifetime(winBank.kind9, noReg);
-          break;
-        case 11u:
-          duration = m::installCampaignKind11Lifetime(winBank.kind11, noReg);
-          break;
-        case 12u:
-          duration = m::installCampaignRetreatLifetime(winBank.kind12, noReg);
-          break;
-        case 13u:
-          duration = m::installCampaignEffectLifetime(winBank.kind13, noReg);
-          break;
-        case 14u:
-          duration = m::installCampaignGuardLifetime(winBank.kind14, noReg);
-          break;
-        case 15u: {
-          const auto beforeInst = brainRng;
-          duration = m::installCampaignSummonLifetime(
-              winBank.kind15, brainRng,
-              [](m::CampaignTaskId) { return std::array<std::uint32_t, 5>{}; });
-          captureDraws(*this, tick, b, root, 15u, "0x40b3fb_k15_inst",
-                       beforeInst, brainRng, budget);
-          break;
-        }
-        case 39u:
-        case 51u:
-        case 52u:
-        case 53u: {
-          const auto &sp =
-              winKind == 39u ? winBank.kind39
-              : winKind == 51u ? winBank.kind51
-              : winKind == 52u ? winBank.kind52
-                               : winBank.kind53;
-          const int base = (winKind == 39u) ? 8 : 5;
-          int delay = 2;
-          if (sp.winnerTarget && *sp.winnerTarget < c.world.creatures.size()) {
-            const auto &ta = c.world.creatures[*sp.winnerTarget];
-            // Exact Chaos.exe 0x0045d7ba..0x0045d7fd:
-            // ((CreatureDef+0x19c [aimZ] - finePosition.z + dims.z * 16) / 12)
-            // + (IndirectSpellParticlePeriod [ds:0x5e147c = 20] / 2).
-            const int aimZ = ta.aimZ > 0 ? ta.aimZ : int(ta.height) * 8;
-            delay = int((std::uint32_t(aimZ) - std::uint32_t(ta.finePosition.z) +
-                         std::uint32_t(c.world.dimensions.z) * 16u) / 12u) +
-                    10;
+          case 59u:
+            duration = m::installCampaignManaReserveLifetime();
+            break;
+          default:
+            break;
           }
-          duration = std::max(1, sp.wait + base + delay);
-          break;
-        }
-        case 59u:
-          duration = m::installCampaignManaReserveLifetime();
-          break;
-        default:
-          break;
         }
         installTaskOnRoot(root, owner, winKind, duration, unbiasedScore,
-                          br.decisionInputs.weighted, winBank);
+                          br.decisionInputs.weighted, winBank,
+                          std::move(installedBrain1Spell));
       }
       br.hasDecision = false;
       br.hasOther = false;
@@ -2800,6 +2588,11 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
           return true;
         return false;
       };
+      if (brain1_detail::isBrain1SpellKind(task.kind)) {
+        brain1_detail::executeBrain1SpellTask(task, c, profile, commands,
+                                              castCallbacks, scriptCastBridge);
+        return;
+      }
       switch (task.kind) {
       case 0u:
         // Kind 0 Fallback execution costs 0 budget and always continues until expiry.
@@ -2819,57 +2612,6 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
         break;
       case 59u:
         // Kind 59 ManaReserve execution costs 0 budget and continues for 40 ticks.
-        break;
-      case 39u:
-      case 51u:
-      case 52u:
-      case 53u:
-        if (task.brain1Spell && castCallbacks && castCallbacks->castSpell) {
-          auto &st = *task.brain1Spell;
-          if (st.caster >= c.world.creatures.size() ||
-              st.target >= c.world.creatures.size() ||
-              !actorLiving(c.world.creatures[st.caster]) ||
-              !actorLiving(c.world.creatures[st.target])) {
-            task.complete = true;
-            break;
-          }
-          const auto &casterA = c.world.creatures[st.caster];
-          const auto &targetA = c.world.creatures[st.target];
-          const auto &tm = c.maintenance.at(st.target);
-          const auto &te = c.execution.at(st.target);
-          const bool alreadyApplied =
-              (st.kind == 39u && te.mitigation90 != 0u) ||
-              (st.kind == 51u && targetA.specialVision != 0u) ||
-              (st.kind == 52u && tm.timer94 != 0u) ||
-              (st.kind == 53u && tm.status778 != 0u);
-          if (alreadyApplied) {
-            task.complete = true;
-            break;
-          }
-          if (!st.issued && castCallbacks->wait &&
-              castCallbacks->wait(st.caster, st.spellId, 1u) == 0) {
-            const unsigned manaNow =
-                (c.native.wizards &&
-                 st.caster < c.native.wizards->admission.resource.size())
-                    ? (c.native.wizards->admission.resource[st.caster] >> 8u)
-                    : 0u;
-            if (castCallbacks->spellCost &&
-                manaNow < castCallbacks->spellCost(st.spellId)) {
-              if (castCallbacks->useMana)
-                castCallbacks->useMana(st.caster);
-            } else {
-              const bool moveOk =
-                  st.kind != 53u ||
-                  (strategic_detail::isPe32MoveOrderBehavior(casterA.ai.behavior) &&
-                   !(casterA.destination == casterA.ai.position));
-              if (moveOk) {
-                castCallbacks->castSpell(st.caster, st.spellId, st.target,
-                                         targetA.ai.position, std::nullopt);
-                st.issued = true;
-              }
-            }
-          }
-        }
         break;
       case 15u:
         if (task.summonTask && castCallbacks && castCallbacks->castSpell) {

@@ -30,7 +30,7 @@ target_compile_features(mnm-encounter-input-decoders PUBLIC cxx_std_17)
 target_compile_options(mnm-encounter-input-decoders PRIVATE -ffunction-sections -fdata-sections)
 target_include_directories(mnm-encounter-input-decoders PRIVATE ../../assets ../../reconstruction/rendering ../../reconstruction/pathfinding ../../reconstruction/motion)
 target_link_libraries(mnm-encounter-input-decoders PUBLIC mnm-native-command-session)
-add_library(mnm-native-encounter STATIC profile.cpp species.cpp realm_map.cpp realm_battle.cpp realm_battle_decode.cpp realm_battle_mps_terrain.cpp realm_battle_arena_setup.cpp region_stitch.cpp combat.cpp combat_aux.cpp combat_veterancy.cpp combat_services_helpers.cpp combat_movement_status.cpp combat_damage.cpp combat_ranged.cpp combat_projectiles.cpp combat_world_artifacts.cpp combat_artifact_effects.cpp combat_world_systems.cpp commander.cpp navigation.cpp wizards.cpp wizards_summons.cpp wizards_casting.cpp wizards_ai.cpp wizards_ai_execute.cpp wizards_projectiles.cpp wizards_projectile_los.cpp wizard_profile.cpp spell_catalog.cpp spell_catalog_config.cpp spell_catalog_blast_collapse.cpp spell_catalog_advance.cpp spell_catalog_fire_advance.cpp spell_catalog_zone_advance.cpp spell_catalog_effects.cpp spell_catalog_zone_pulses.cpp spell_catalog_totems.cpp spell_catalog_terrain_lightning.cpp spell_catalog_placement.cpp spell_catalog_summon_teleport.cpp spell_catalog_delivery.cpp spell_catalog_delivery_tick.cpp strategic_ai.cpp strategic_ai_geometry.cpp strategic_ai_orders.cpp strategic_ai_candidates.cpp strategic_ai_wizard_tactics.cpp strategic_ai_wizard_support.cpp strategic_ai_wizard_summons.cpp strategic_ai_wizard_offense.cpp pe32_dual_owner_brain.cpp campaign_mission.cpp
+add_library(mnm-native-encounter STATIC profile.cpp species.cpp realm_map.cpp realm_battle.cpp realm_battle_decode.cpp realm_battle_mps_terrain.cpp realm_battle_arena_setup.cpp region_stitch.cpp combat.cpp combat_aux.cpp combat_veterancy.cpp combat_services_helpers.cpp combat_movement_status.cpp combat_damage.cpp combat_ranged.cpp combat_projectiles.cpp combat_world_artifacts.cpp combat_artifact_effects.cpp combat_world_systems.cpp commander.cpp navigation.cpp wizards.cpp wizards_summons.cpp wizards_casting.cpp wizards_ai.cpp wizards_ai_execute.cpp wizards_projectiles.cpp wizards_projectile_los.cpp wizard_profile.cpp spell_catalog.cpp spell_catalog_config.cpp spell_catalog_blast_collapse.cpp spell_catalog_advance.cpp spell_catalog_fire_advance.cpp spell_catalog_zone_advance.cpp spell_catalog_effects.cpp spell_catalog_zone_pulses.cpp spell_catalog_totems.cpp spell_catalog_terrain_lightning.cpp spell_catalog_placement.cpp spell_catalog_summon_teleport.cpp spell_catalog_delivery.cpp spell_catalog_delivery_tick.cpp strategic_ai.cpp strategic_ai_geometry.cpp strategic_ai_orders.cpp strategic_ai_candidates.cpp strategic_ai_wizard_tactics.cpp strategic_ai_wizard_support.cpp strategic_ai_wizard_summons.cpp strategic_ai_wizard_offense.cpp pe32_dual_owner_brain.cpp pe32_dual_owner_brain1.cpp campaign_mission.cpp
   ../../reconstruction/creature-ai/owner_campaign_kind11.cpp
   ../../reconstruction/creature-ai/owner_campaign_mana.cpp
   ../../reconstruction/creature-ai/owner_campaign_wizard.cpp
@@ -80,6 +80,9 @@ target_compile_options(native-region-stitch-test PRIVATE -Wall -Wextra -Werror -
 add_executable(native-wizard-wzd-ai-test ../../tests/native-wizard-wzd-ai-test.cpp)
 target_link_libraries(native-wizard-wzd-ai-test PRIVATE mnm-native-encounter)
 target_compile_options(native-wizard-wzd-ai-test PRIVATE -Wall -Wextra -Werror -pedantic)
+add_executable(pe32-dual-owner-brain1-test ../../tests/pe32-dual-owner-brain1-test.cpp)
+target_link_libraries(pe32-dual-owner-brain1-test PRIVATE mnm-native-encounter)
+target_compile_options(pe32-dual-owner-brain1-test PRIVATE -Wall -Wextra -Werror -pedantic)
 add_executable(native-multi-wizard-test ../../tests/native-multi-wizard-test.cpp)
 target_link_libraries(native-multi-wizard-test PRIVATE mnm-native-encounter)
 target_compile_options(native-multi-wizard-test PRIVATE -Wall -Wextra -Werror -pedantic)
@@ -178,6 +181,7 @@ if(MNM_ENCOUNTER_INSTALL)
   add_test(NAME native-campaign-mission COMMAND native-campaign-mission-test "${MNM_ENCOUNTER_INSTALL}")
   add_test(NAME native-region-stitch COMMAND native-region-stitch-test "${MNM_ENCOUNTER_INSTALL}")
   add_test(NAME native-wizard-wzd-ai COMMAND native-wizard-wzd-ai-test "${MNM_ENCOUNTER_INSTALL}")
+  add_test(NAME pe32-dual-owner-brain1 COMMAND pe32-dual-owner-brain1-test "${MNM_ENCOUNTER_INSTALL}")
   add_test(NAME native-multi-wizard COMMAND native-multi-wizard-test "${MNM_ENCOUNTER_INSTALL}")
   add_test(NAME native-multiwizard-skirmish-soak COMMAND native-multiwizard-skirmish-soak-test "${MNM_ENCOUNTER_INSTALL}")
   add_test(NAME native-determinism-benchmark COMMAND native-determinism-benchmark-test "${MNM_ENCOUNTER_INSTALL}" --ticks 40)

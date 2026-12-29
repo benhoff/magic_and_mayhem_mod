@@ -1,0 +1,744 @@
+#include "../apps/command-session/native_owner_sources.hpp"
+#include "../apps/native-encounter/encounter.hpp"
+#include "../apps/native-encounter/pe32_dual_owner_brain.hpp"
+#include "../apps/native-encounter/pe32_dual_owner_brain1_internal.hpp"
+#include "../apps/native-encounter/species.hpp"
+#include "../apps/native-encounter/spell_catalog.hpp"
+#include "../game/simulation/pe32_spell_ai_tasks.hpp"
+#include "../game/simulation/pe32_terrain_placement_intel.hpp"
+#include <algorithm>
+#include <array>
+#include <filesystem>
+#include <iostream>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+using namespace mnm::encounter;
+namespace cs = mnm::command_session;
+namespace m = cs::model;
+
+void require(bool cond, const char *msg) {
+  if (!cond)
+    throw std::runtime_error(msg);
+}
+
+struct RecordedCast {
+  unsigned caster = 0u;
+  unsigned spell = 0u;
+  unsigned target = 0u;
+  m::Cell aim{};
+};
+
+Pe32DualBrainCastCallbacks makeTestCallbacks(
+    const cs::Continuation &c, std::vector<RecordedCast> &casts,
+    bool allowClearShot = true, unsigned fixedSpellCost = 5u,
+    std::vector<std::pair<unsigned, std::uint32_t>> *funded = nullptr) {
+  Pe32DualBrainCastCallbacks cb;
+  cb.wait = [&](unsigned, unsigned, unsigned) { return 0; };
+  cb.prepare = [&](unsigned, unsigned, unsigned) { return 0; };
+  cb.useMana = [&](unsigned) {};
+  cb.clearShot = [allowClearShot](unsigned, unsigned) { return allowClearShot; };
+  cb.spellCost = [&c, fixedSpellCost](unsigned sp) {
+    if (c.native.wizards && sp < c.native.wizards->admission.spells.size() &&
+        c.native.wizards->admission.spells[sp].cost > 0u)
+      return c.native.wizards->admission.spells[sp].cost;
+    return fixedSpellCost;
+  };
+  cb.castSpell = [&casts](unsigned caster, unsigned spell, unsigned target,
+                          m::Cell aim, std::optional<m::Cell>) {
+    casts.push_back({caster, spell, target, aim});
+  };
+  cb.fundCast = [funded, &c](unsigned caster, std::uint32_t fpMana) {
+    if (funded)
+      funded->push_back({caster, fpMana});
+    if (c.native.wizards && caster < c.native.wizards->admission.resource.size())
+      const_cast<cs::Continuation &>(c).native.wizards->admission.resource[caster] =
+          fpMana;
+  };
+  return cb;
+}
+
+m::OwnedCreatureCommands makeDirectCommands(cs::Continuation &c) {
+  auto makeExecSvc = [](unsigned) {
+    m::ExecutionServices es;
+    es.behavior = [](m::AutonomousCreature &a, unsigned b) { a.ai.behavior = b; };
+    es.action = [](m::AutonomousCreature &a, unsigned act) { a.ai.action = act; };
+    es.releaseEffect = [](std::uint32_t) {};
+    es.restoreColor = [](unsigned) {};
+    es.peerEngagement = [](m::AutonomousCreature &, unsigned) {};
+    es.movementRenewal = [](m::AutonomousCreature &) { return false; };
+    es.orient = [](m::AutonomousCreature &, m::Cell) {};
+    es.deliverQueue = [](m::AutonomousCreature &) {};
+    es.updateQueue = [](m::AutonomousCreature &) {};
+    es.performOrder = [](const m::CreatureOrder &) {};
+    es.adjustDuplicate = [](m::Cell &) { return false; };
+    es.duplicateMove = [](m::AutonomousCreature &, m::Cell p) { return p; };
+    es.terrainHeight = [](m::Cell p) { return p.z; };
+    return es;
+  };
+  return m::OwnedCreatureCommands(
+      c.world, c.execution, c.bindings, makeExecSvc,
+      [](unsigned) { return m::BehaviorExecutionServices{}; },
+      [](unsigned) { return m::FollowServices{}; }, makeExecSvc,
+      [](m::AutonomousCreature &, unsigned) {},
+      [](m::AutonomousCreature &) {}, [](unsigned) {},
+      [](m::AutonomousCreature &, bool) {});
+}
+
+// Build a clean live encounter on Celtic/Forest CFsec01 with a fully initialized
+// spellbook, terrain, dynamicSpecies, and wizard controllers.
+struct Brain1TestHarness {
+  Profile profile;
+  cs::Continuation state;
+
+  explicit Brain1TestHarness(const std::filesystem::path &installRoot) {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = allCreatureSpecies();
+    req.poolCapacity = 24;
+    req.startingMana = 200;
+    req.humanPlayer = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.playerWizardPath = "Wizards/_start.wzd";
+    req.enemyWizardPath = "Wizards/Celtic11.wzd";
+    req.useAuthenticEnemySpellbook = false;
+    const auto bytes = loadRealmBattleInputs(installRoot, req);
+    profile = decodeInputs(bytes);
+    state = profile.initial;
+  }
+
+  cs::Continuation &cont() { return state; }
+};
+
+void placeCreatureAt(cs::Continuation &c, const Profile &profile, unsigned slot,
+                     int owner, unsigned speciesType, unsigned kind, m::Cell pos,
+                     unsigned hp, unsigned maxHp) {
+  auto &a = c.world.creatures.at(slot);
+  const auto &nt = profile.native.types.at(speciesType);
+  const bool wasActive = a.ai.active;
+  a.ai.active = true;
+  a.ai.slot = slot;
+  a.ai.owner = owner;
+  a.ai.type = speciesType;
+  a.ai.kind = kind;
+  a.ai.position = pos;
+  a.destination = pos;
+  a.finePosition = {pos.x * 32 + 16, pos.y * 32 + 16, pos.z * 16};
+  a.ai.health = hp;
+  a.ai.maximumHealth = maxHp;
+  a.ai.behavior = 1u;
+  a.ai.action = 0u;
+  a.ai.motion = false;
+  a.ai.engaged = 0u;
+  a.ai.incoming = 0u;
+  a.block7c = 0u;
+  a.block723 = 0u;
+  a.block71c = 0u;
+  a.blockDE3 = 0u;
+  a.flag104 = 0u;
+  a.ai.flying = 0u;
+  a.specialVision = 0u;
+  a.animationKind = 0u;
+  a.mode = 0u;
+  a.width = unsigned(nt.width);
+  a.height = unsigned(nt.height);
+  a.movementKind = unsigned(nt.movementKind);
+  a.aimXY = 16u;
+  a.aimZ = std::max(1u, a.height) * 8u;
+  for (unsigned o = 0u; o < 8u; ++o)
+    a.ai.visible[o] = 1u;
+  if (c.native.wizards && c.native.worldSummonGenerations &&
+      slot < c.native.worldSummonGenerations->size() && !wasActive) {
+    if (slot < c.native.wizards->usedSummonSlots.size())
+      c.native.wizards->usedSummonSlots[slot] = 1u;
+  }
+  if (c.native.ownerSources)
+    c.native.ownerSources->expandedPool = true;
+  if (slot < c.maintenance.size())
+    c.maintenance[slot] = {};
+  if (slot < c.execution.size()) {
+    c.execution[slot].mitigation90 = 0u;
+    c.execution[slot].orders.clear();
+  }
+}
+
+m::Cell findFlatOpenGround(const cs::Continuation &c, const Profile &profile) {
+  const auto dims = c.world.dimensions;
+  for (int y = 6; y < dims.y - 6; ++y) {
+    for (int x = 6; x < dims.x - 6; ++x) {
+      for (int z = 1; z < dims.z - 5; ++z) {
+        auto cellAt = [&](int cx, int cy, int cz) -> const auto & {
+          return c.native.cells.at(
+              (std::size_t(cz) * std::size_t(dims.y) + std::size_t(cy)) *
+                  std::size_t(dims.x) +
+              std::size_t(cx));
+        };
+        bool patchOk = true;
+        for (int dy = -2; dy <= 2 && patchOk; ++dy) {
+          for (int dx = -2; dx <= 2 && patchOk; ++dx) {
+            const auto &below = cellAt(x + dx, y + dy, z - 1);
+            if (below.kind == 0u || below.kind >= profile.native.terrain.size() ||
+                profile.native.terrain[below.kind].classification_94 != 0x10 ||
+                (profile.native.terrain[below.kind].flags_b0 & 0x08u) == 0u) {
+              patchOk = false;
+              break;
+            }
+            for (int dz = 0; dz < 4; ++dz) {
+              const auto &up = cellAt(x + dx, y + dy, z + dz);
+              if (up.kind != 0u || (up.flags & 0x4000u) != 0u) {
+                patchOk = false;
+                break;
+              }
+            }
+          }
+        }
+        if (patchOk)
+          return {x, y, z};
+      }
+    }
+  }
+  return c.world.creatures.at(1).ai.position;
+}
+
+void testAll45Brain1KindsTableCompleteness() {
+  require(kPe32OwnerTaskOrder.size() == 54u, "kPe32OwnerTaskOrder has 54 entries");
+  std::set<unsigned> brain1Kinds;
+  for (std::size_t i = 9u; i < kPe32OwnerTaskOrder.size(); ++i) {
+    const unsigned k = kPe32OwnerTaskOrder[i];
+    require(k >= 15u && k <= 59u, "Brain 1 order entry in [15..59]");
+    require(brain1Kinds.insert(k).second, "No duplicate Brain 1 kind");
+  }
+  require(brain1Kinds.size() == 45u, "All 45 Brain 1 kinds (15..59) present");
+
+  // Verify exact Chaos.exe 0x005d8474 kind -> spellId mapping for all 45 kinds.
+  const std::array<std::pair<unsigned, unsigned>, 45> expectedMap = {{
+      {15u, 0u},  {16u, 22u}, {17u, 33u}, {18u, 34u}, {19u, 35u}, {20u, 38u},
+      {21u, 41u}, {22u, 43u}, {23u, 44u}, {24u, 46u}, {25u, 50u}, {26u, 52u},
+      {27u, 54u}, {28u, 55u}, {29u, 58u}, {30u, 60u}, {31u, 62u}, {32u, 65u},
+      {33u, 68u}, {34u, 69u}, {35u, 70u}, {36u, 71u}, {37u, 72u}, {38u, 73u},
+      {39u, 74u}, {40u, 75u}, {41u, 76u}, {42u, 77u}, {43u, 78u}, {44u, 79u},
+      {45u, 80u}, {46u, 81u}, {47u, 83u}, {48u, 84u}, {49u, 87u}, {50u, 88u},
+      {51u, 85u}, {52u, 42u}, {53u, 82u}, {54u, 82u}, {55u, 91u}, {56u, 92u},
+      {57u, 86u}, {58u, 0u},  {59u, 0u},
+  }};
+  for (const auto &[k, sp] : expectedMap) {
+    require(Pe32DualOwnerBrain::brain1SpellIdForKind(k) == sp,
+            "Exact Chaos.exe kind -> spellId mapping");
+    const bool expectSpellKind = (k >= 16u && k <= 58u);
+    require(Pe32DualOwnerBrain::isBrain1SpellKind(k) == expectSpellKind,
+            "isBrain1SpellKind classification");
+  }
+  require(!Pe32DualOwnerBrain::isBrain1SpellKind(0u) &&
+              !Pe32DualOwnerBrain::isBrain1SpellKind(5u) &&
+              !Pe32DualOwnerBrain::isBrain1SpellKind(14u) &&
+              !Pe32DualOwnerBrain::isBrain1SpellKind(15u) &&
+              !Pe32DualOwnerBrain::isBrain1SpellKind(59u),
+          "Non-spell kinds excluded from isBrain1SpellKind");
+}
+
+void runSingleKindRoundTrip(
+    Brain1TestHarness &h, Pe32DualOwnerBrain &brain, unsigned kind,
+    unsigned casterSlot, int tick, int &budget, m::RandomState &rng,
+    const Pe32DualBrainCastCallbacks &cb,
+    std::vector<RecordedCast> &casts,
+    Pe32DualOwnerBrain::InstalledTask *outTask = nullptr) {
+  auto &c = h.cont();
+  Pe32DualOwnerBrain::Brain1SpellScanState st;
+  const m::CampaignTaskSource src{0u, 1u, false, false, casterSlot};
+  brain1_detail::prepareBrain1Spell(st, kind, c, h.profile, brain, 1, 0u, tick,
+                                    src, &cb);
+  const std::string tag = "kind=" + std::to_string(kind);
+  require(st.eligible, (tag + ": prepared as eligible").c_str());
+  std::optional<float> bestScore;
+  std::optional<Pe32DualOwnerBrain::Brain1SpellCandidate> winner;
+  for (int guard = 0; guard < 64 && budget > 0; ++guard) {
+    const auto sc = brain1_detail::nextBrain1SpellCandidate(
+        st, c, h.profile, brain, tick, budget, rng, &cb);
+    if (!sc)
+      break;
+    if (!bestScore || *sc > *bestScore) {
+      bestScore = *sc;
+      brain1_detail::saveBrain1SpellWinner(st, winner);
+    }
+  }
+  require(bestScore.has_value() && winner.has_value(),
+          (tag + ": produced admissible scored candidate & saved winner").c_str());
+
+  Pe32DualOwnerBrain::InstalledTask task;
+  task.serial = 1u;
+  task.kind = kind;
+  task.owner = unsigned(c.world.creatures.at(casterSlot).ai.owner);
+  task.started = tick;
+  Pe32DualOwnerBrain::InstalledTask::Brain1SpellTask bt;
+  bt.plan = *winner;
+  const std::size_t castsBefore = casts.size();
+  auto commands = makeDirectCommands(c);
+  const int life =
+      brain1_detail::installBrain1SpellLifetime(bt, c, h.profile, commands);
+  require(life >= 1, (tag + ": installed positive lifetime").c_str());
+  task.expires = tick + life;
+  task.brain1Spell = bt;
+  // If wizard was moved to stand, warp to stand to verify arrival cast.
+  if (task.brain1Spell->plan.usesStandSearch) {
+    auto &w = c.world.creatures[casterSlot];
+    w.ai.position = task.brain1Spell->plan.stand;
+    w.ai.action = 0u;
+  }
+  brain1_detail::executeBrain1SpellTask(
+      task, c, h.profile, commands, &cb, brain.scriptCastBridge);
+  require(casts.size() == castsBefore + 1u,
+          (tag + ": execute issued spell cast via callback").c_str());
+  require(task.brain1Spell->issued,
+          (tag + ": task marked issued after cast").c_str());
+  const unsigned expectedSp = Pe32DualOwnerBrain::brain1SpellIdForKind(kind);
+  if (expectedSp != 0u) {
+    require(casts.back().spell == expectedSp,
+            "Brain 1 execute cast exact Chaos.exe spell ID");
+  }
+  if (outTask)
+    *outTask = std::move(task);
+}
+
+void testAllBrain1FamiliesEndToEnd(const std::filesystem::path &installRoot) {
+  Brain1TestHarness h(installRoot);
+  auto &c = h.cont();
+  auto &ws = *c.native.wizards;
+  const m::Cell base = findFlatOpenGround(c, h.profile);
+
+  // Configure AI wizard at slot 1 (owner 1) with ALL spells learned and ample mana.
+  const unsigned wizSlot = 1u;
+  auto &wizCtrl = ws.controllers.at(1);
+  require(wizCtrl.actor == wizSlot, "Slot 1 is AI wizard controller");
+  wizCtrl.learned.fill(true);
+  wizCtrl.canCastOnAllies = true;
+  wizCtrl.maximumMana = 200u;
+  wizCtrl.spellbook.enabled = true;
+  wizCtrl.spellbook.controlLimit = 10u;
+  ws.admission.resource[wizSlot] = 180u * 256u;
+  c.world.human[0] = 1u;
+  c.world.human[1] = 0u;
+  c.world.relation[1][0] = 0u;
+  c.world.relation[0][1] = 0u;
+
+  // Place player wizard (slot 0) nearby, AI wizard (slot 1) at base.
+  placeCreatureAt(c, h.profile, 0u, 0, 0u, 0u, {base.x + 5, base.y, base.z}, 200u, 200u);
+  placeCreatureAt(c, h.profile, wizSlot, 1, 0u, 0u, base, 150u, 200u);
+  // Pick unused summon slots so initial ownerSources roots remain 100% consistent.
+  std::vector<unsigned> freeSlots;
+  for (unsigned slot = 2u; slot < c.world.creatures.size(); ++slot) {
+    if (!c.world.creatures[slot].ai.active)
+      freeSlots.push_back(slot);
+  }
+  require(freeSlots.size() >= 7u, "Pool has >= 7 free summon slots");
+  const unsigned ally1 = freeSlots[0];
+  const unsigned ally2 = freeSlots[1];
+  const unsigned enemy1 = freeSlots[2];
+  const unsigned enemyUndead = freeSlots[3];
+  const unsigned enemyFlyer = freeSlots[4];
+  const unsigned enemyBuffed = freeSlots[5];
+  const unsigned ally3 = freeSlots[6];
+  placeCreatureAt(c, h.profile, ally1, 1, 10u, 1u, {base.x + 4, base.y, base.z}, 40u, 100u);
+  placeCreatureAt(c, h.profile, ally2, 1, 10u, 1u, {base.x + 1, base.y + 1, base.z}, 100u, 100u);
+  c.world.creatures[ally2].ai.behavior = 2u;
+  c.world.creatures[ally2].destination = {base.x + 12, base.y + 1, base.z};
+  placeCreatureAt(c, h.profile, enemy1, 0, 10u, 1u, {base.x + 4, base.y + 1, base.z}, 80u, 80u);
+  placeCreatureAt(c, h.profile, enemyUndead, 0, 11u, 1u, {base.x + 5, base.y + 1, base.z}, 70u, 70u);
+  c.world.creatures[enemyUndead].ai.physical = 1u; // undead flag
+  placeCreatureAt(c, h.profile, enemyFlyer, 0, 4u, 1u, {base.x + 4, base.y - 1, base.z + 2}, 60u, 60u);
+  c.world.creatures[enemyFlyer].ai.flying = 1u;
+  c.world.creatures[enemyFlyer].flag104 = 1u;
+  placeCreatureAt(c, h.profile, enemyBuffed, 0, 10u, 1u, {base.x + 5, base.y - 1, base.z}, 80u, 80u);
+  c.execution[enemyBuffed].mitigation90 = 100u; // Iron Skin buff for Disenchant
+
+  // Activate a hostile Guardian totem (spell 70) in an existing pool slot for
+  // Disenchant / Lightning / Bombardment.
+  {
+    cs::NativeWizardEffect hostileTotem;
+    hostileTotem.active = true;
+    hostileTotem.generation = 1u;
+    hostileTotem.spell = 70u;
+    cs::NativeExtendedEffect ex;
+    ex.kind = cs::NativeExtendedEffectKind::totem;
+    ex.owner = 0u;
+    ex.source = 0u;
+    ex.target = 0u;
+    ex.origin = {base.x + 5, base.y + 2, base.z};
+    ex.aim = {base.x + 5, base.y + 2, base.z};
+    ex.remainingTicks = 50u;
+    hostileTotem.extended = ex;
+    for (auto &ef : ws.effects) {
+      if (!ef.active) {
+        ef = hostileTotem;
+        break;
+      }
+    }
+  }
+
+  // Mark a graveyard terrain flag near base for Kind 26 Raise Dead.
+  {
+    const auto dims = c.world.dimensions;
+    const std::size_t gIdx =
+        (std::size_t(base.z - 1) * std::size_t(dims.y) + std::size_t(base.y)) *
+            std::size_t(dims.x) +
+        std::size_t(base.x + 2);
+    const std::uint16_t tk = c.native.cells.at(gIdx).kind;
+    if (tk != 0u && tk < h.profile.native.terrain.size())
+      h.profile.native.terrain[tk].flags_b0 |= mnm::game::kPe32TerrainFlagGraveyard;
+  }
+
+  Pe32DualOwnerBrain brain;
+  brain.resetFromContinuation(c, true);
+  std::vector<RecordedCast> casts;
+  auto cb = makeTestCallbacks(c, casts, true);
+  auto rng = m::seedRandom(12345u);
+
+  // 1. Direct Ally Heal, Buffs, Overlays, Sacrifice (Kinds 21, 39, 43, 44, 47, 48, 51, 52, 53)
+  c.world.creatures[wizSlot].ai.behavior = 2u;
+  c.world.creatures[wizSlot].destination = {base.x + 14, base.y, base.z};
+  for (unsigned kind : {21u, 39u, 43u, 44u, 47u, 48u, 51u, 52u, 53u}) {
+    int budget = 50;
+    runSingleKindRoundTrip(h, brain, kind, wizSlot, 10, budget, rng, cb, casts);
+  }
+
+  // 2. Kind 28 Teleport (moving wizard, travel > 4)
+  {
+    c.world.creatures[wizSlot].ai.behavior = 2u;
+    c.world.creatures[wizSlot].destination = {base.x + 8, base.y, base.z};
+    int budget = 50;
+    runSingleKindRoundTrip(h, brain, 28u, wizSlot, 10, budget, rng, cb, casts);
+    // Verify action == 9 rejects Teleport.
+    c.world.creatures[wizSlot].ai.action = 9u;
+    Pe32DualOwnerBrain::Brain1SpellScanState stReject;
+    brain1_detail::prepareBrain1Spell(stReject, 28u, c, h.profile, brain, 1, 0u,
+                                      10, {0u, 1u, false, false, wizSlot}, &cb);
+    require(!stReject.eligible, "Teleport rejected when action == 9");
+    c.world.creatures[wizSlot].ai.action = 0u;
+  }
+
+  // 3. Kind 54 Group Haste (multi-target queue + 10-tick cooldown)
+  {
+    // Build a 2-member moving Brain-0 group (ally1 and ally2) belonging to owner 1.
+    placeCreatureAt(c, h.profile, ally1, 1, 10u, 1u, {base.x + 1, base.y, base.z}, 100u, 100u);
+    c.world.creatures[ally1].ai.behavior = 2u;
+    c.world.creatures[ally1].destination = {base.x + 12, base.y, base.z};
+    placeCreatureAt(c, h.profile, ally2, 1, 10u, 1u, {base.x + 1, base.y + 1, base.z}, 100u, 100u);
+    c.world.creatures[ally2].ai.behavior = 2u;
+    c.world.creatures[ally2].destination = {base.x + 12, base.y + 1, base.z};
+    // Group ally1 & ally2 under one root node in brain 0.
+    auto &b0 = brain.brains[0];
+    const unsigned n2 = *b0.storage.sources.roots[ally1][0];
+    const unsigned n3 = *b0.storage.sources.roots[ally2][0];
+    const unsigned parentId = unsigned(b0.storage.sources.graph.size());
+    m::SourceGraphNode pnode;
+    pnode.activity = 3u;
+    pnode.free.fill(1u);
+    pnode.children = {n2, n3};
+    b0.storage.sources.graph.push_back(pnode);
+    b0.storage.sources.information.push_back({});
+    b0.storage.manager.nodes.push_back(parentId);
+    b0.storage.sources.graph[n2].parent = parentId;
+    b0.storage.sources.graph[n3].parent = parentId;
+
+    int budget = 50;
+    Pe32DualOwnerBrain::InstalledTask ghTask;
+    runSingleKindRoundTrip(h, brain, 54u, wizSlot, 10, budget, rng, cb, casts, &ghTask);
+    require(ghTask.brain1Spell && ghTask.brain1Spell->cooldown == 10u,
+            "Group Haste sets 10-tick inter-cast cooldown after first cast");
+    require(ghTask.brain1Spell->plan.groupTargets.size() == 1u,
+            "Group Haste keeps second target queued");
+    const std::size_t castsAfterFirst = casts.size();
+    auto ghCommands = makeDirectCommands(c);
+    for (int t = 0; t < 10; ++t) {
+      brain1_detail::executeBrain1SpellTask(ghTask, c, h.profile, ghCommands,
+                                            &cb, nullptr);
+      require(casts.size() == castsAfterFirst,
+              "Group Haste holds during 10-tick cooldown");
+    }
+    brain1_detail::executeBrain1SpellTask(ghTask, c, h.profile, ghCommands,
+                                          &cb, nullptr);
+    require(casts.size() == castsAfterFirst + 1u && casts.back().spell == 82u,
+            "Group Haste casts Spell 82 on second queued ally after cooldown");
+  }
+
+  // 4. Kind 30 Unsummon (mana < maxMana / 2, distant creature)
+  {
+    ws.admission.resource[wizSlot] = 30u * 256u;
+    c.world.creatures[ally1].ai.behavior = 6u; // holding/entangled admits Unsummon
+    int budget = 50;
+    runSingleKindRoundTrip(h, brain, 30u, wizSlot, 10, budget, rng, cb, casts);
+    ws.admission.resource[wizSlot] = 180u * 256u;
+    c.world.creatures[ally1].ai.behavior = 1u;
+  }
+
+  // 5. Offensive Bolts & Lightning (Kinds 36, 37, 38, 49)
+  c.world.creatures[wizSlot].ai.behavior = 1u;
+  c.world.creatures[wizSlot].destination = base;
+  for (unsigned kind : {36u, 37u, 38u, 49u}) {
+    int budget = 50;
+    const int bBefore = budget;
+    runSingleKindRoundTrip(h, brain, kind, wizSlot, 10, budget, rng, cb, casts);
+    if (kind == 38u)
+      require(budget <= bBefore - 2, "Kind 38 Magic Sphere charges >= 2 budget");
+    if (kind == 49u)
+      require(budget <= bBefore - 1, "Kind 49 Chain Lightning charges >= 1 budget");
+  }
+
+  // 6. Control & Elevation Debuffs (Kinds 23, 24, 25, 27, 45)
+  for (unsigned kind : {23u, 24u, 25u, 27u, 45u}) {
+    int budget = 50;
+    runSingleKindRoundTrip(h, brain, kind, wizSlot, 10, budget, rng, cb, casts);
+  }
+
+  // 7. Bombardment, Terrain, Fire/SuperFireball, AoE, Hazards, Sloth, Entangling
+  //    (Kinds 17, 18, 19, 20, 22, 29, 31, 32, 33, 40, 41, 42, 46, 50)
+  // Place enemies at safe bombardment distance (>= 7 tiles) for self-harming AoE/TangleVine.
+  placeCreatureAt(c, h.profile, enemy1, 0, 10u, 1u, {base.x + 8, base.y, base.z}, 80u, 80u);
+  placeCreatureAt(c, h.profile, enemyUndead, 0, 11u, 1u, {base.x + 8, base.y + 1, base.z}, 70u, 70u);
+  c.world.creatures[enemyUndead].ai.physical = 1u;
+  placeCreatureAt(c, h.profile, enemyFlyer, 0, 4u, 1u, {base.x + 8, base.y - 2, base.z + 2}, 60u, 60u);
+  c.world.creatures[enemyFlyer].ai.flying = 1u;
+  c.world.creatures[enemyFlyer].flag104 = 1u;
+  placeCreatureAt(c, h.profile, enemyBuffed, 0, 10u, 1u, {base.x + 8, base.y - 1, base.z}, 80u, 80u);
+  c.execution[enemyBuffed].mitigation90 = 100u;
+  placeCreatureAt(c, h.profile, 0u, 0, 0u, 0u, {base.x + 9, base.y, base.z}, 200u, 200u);
+  // Keep friendly creatures away from blast zone so net impact stays positive.
+  placeCreatureAt(c, h.profile, ally1, 1, 10u, 1u, {base.x - 1, base.y, base.z}, 40u, 100u);
+  placeCreatureAt(c, h.profile, ally2, 1, 10u, 1u, {base.x - 1, base.y + 1, base.z}, 100u, 100u);
+
+  for (unsigned kind : {17u, 18u, 19u, 20u, 22u, 29u, 31u, 32u, 33u, 40u, 41u,
+                        42u, 46u, 50u}) {
+    int budget = 50;
+    runSingleKindRoundTrip(h, brain, kind, wizSlot, 10, budget, rng, cb, casts);
+  }
+
+  // 8. Totems (Kinds 34 Totem of Life, 35 Guardian, 55 Totem of Fear, 56 Lorelei)
+  for (unsigned kind : {34u, 35u, 55u}) {
+    int budget = 50;
+    runSingleKindRoundTrip(h, brain, kind, wizSlot, 10, budget, rng, cb, casts);
+  }
+  // Kind 56 Lorelei rejects placement overlapping an enemy Guardian (spell 70),
+  // then succeeds cleanly once the hostile Guardian is cleared.
+  for (auto &ef : ws.effects) {
+    if (ef.active && ef.spell == 70u)
+      ef.active = false;
+  }
+  {
+    int budget = 50;
+    runSingleKindRoundTrip(h, brain, 56u, wizSlot, 10, budget, rng, cb, casts);
+  }
+
+  // 9. Raise Dead (Kind 26) & Illusion (Kind 57)
+  for (unsigned kind : {26u, 57u}) {
+    int budget = 50;
+    runSingleKindRoundTrip(h, brain, kind, wizSlot, 10, budget, rng, cb, casts);
+  }
+
+  // 10. Spying Eye (Kind 16): requires >= 3 other owned creatures, cap > used + 4,
+  //     and no enemy in direct unobstructed sight.
+  {
+    placeCreatureAt(c, h.profile, ally3, 1, 10u, 1u, {base.x - 2, base.y, base.z}, 80u, 80u);
+    // Hide enemies from owner 1 so clearEyeSight passes.
+    for (unsigned eid : {0u, enemy1, enemyUndead, enemyFlyer, enemyBuffed})
+      c.world.creatures[eid].ai.visible[1] = 0u;
+    int budget = 50;
+    const int bBefore = budget;
+    runSingleKindRoundTrip(h, brain, 16u, wizSlot, 10, budget, rng, cb, casts);
+    require(budget <= bBefore - 2, "Kind 16 Spying Eye charges >= 2 budget per probe");
+  }
+
+  // 11. Script Cast (Kind 58) with ManaBoost funding + completion callback
+  {
+    std::vector<std::pair<unsigned, std::uint32_t>> funded;
+    auto cbFund = makeTestCallbacks(c, casts, true, 50u, &funded);
+    ws.admission.resource[wizSlot] = 2u * 256u; // Below Spell 71 cost
+    bool completed = false;
+    Pe32DualBrainScriptCastBridge sBridge;
+    sBridge.candidates = [&](const cs::Continuation &, unsigned casterSlot) {
+      Pe32DualBrainScriptCastCandidate sc;
+      sc.eventId = 777u;
+      sc.casterSlot = casterSlot;
+      sc.spellId = 71u;
+      sc.targetSlot = enemy1;
+      sc.aim = c.world.creatures[enemy1].ai.position;
+      sc.stand = c.world.creatures[casterSlot].ai.position;
+      sc.priority = 0.95f;
+      sc.fundCast = true;
+      return std::vector<Pe32DualBrainScriptCastCandidate>{sc};
+    };
+    sBridge.completeCast = [&](const Pe32DualBrainScriptCastCandidate &cand,
+                               cs::Continuation &) {
+      require(cand.eventId == 777u, "Script Cast completed event 777");
+      completed = true;
+    };
+    brain.scriptCastBridge = &sBridge;
+    int budget = 20;
+    runSingleKindRoundTrip(h, brain, 58u, wizSlot, 10, budget, rng, cbFund, casts);
+    require(!funded.empty(), "Kind 58 ManaBoost invoked fundCast");
+    require(completed, "Kind 58 invoked scriptCastBridge.completeCast");
+    brain.scriptCastBridge = nullptr;
+    ws.admission.resource[wizSlot] = 180u * 256u;
+  }
+}
+
+void testWalkToStandArrivalCastOrderRestoreAndBudgetPause(
+    const std::filesystem::path &installRoot) {
+  Brain1TestHarness h(installRoot);
+  auto &c = h.cont();
+  auto &ws = *c.native.wizards;
+  const m::Cell base = findFlatOpenGround(c, h.profile);
+
+  const unsigned wizSlot = 1u;
+  auto &wizCtrl = ws.controllers.at(1);
+  wizCtrl.learned.fill(false);
+  wizCtrl.learned[71u] = true; // Fireball (Kind 36)
+  wizCtrl.maximumMana = 100u;
+  ws.admission.resource[wizSlot] = 80u * 256u;
+  c.world.human[0] = 1u;
+  c.world.human[1] = 0u;
+  c.world.relation[1][0] = 0u;
+  c.world.relation[0][1] = 0u;
+
+  placeCreatureAt(c, h.profile, wizSlot, 1, 0u, 0u, base, 200u, 200u);
+  // Give the wizard an active move order before Brain 1 installs stand walk.
+  const m::Cell origDest{base.x + 1, base.y + 2, base.z};
+  c.world.creatures[wizSlot].ai.behavior = 2u;
+  c.world.creatures[wizSlot].destination = origDest;
+  // Place enemy within range at (base.x + 5, base.y, base.z).
+  placeCreatureAt(c, h.profile, 0u, 0, 0u, 0u, {base.x + 5, base.y, base.z}, 200u, 200u);
+
+  Pe32DualOwnerBrain brain;
+  brain.resetFromContinuation(c, true);
+  std::vector<RecordedCast> casts;
+  // clearShot = false at current tile forces stand-search (0x0042ed60) to expand!
+  auto cbNoCurLos = makeTestCallbacks(c, casts, false);
+  auto rng = m::seedRandom(99u);
+
+  // Test 1: Budget pause mid-stand-search preserves standActive and does not drop candidate.
+  Pe32DualOwnerBrain::Brain1SpellScanState st;
+  brain1_detail::prepareBrain1Spell(st, 36u, c, h.profile, brain, 1, 0u, 10,
+                                    {0u, 1u, false, false, wizSlot}, &cbNoCurLos);
+  require(st.eligible, "Fireball prepared with enemy in range");
+  int tinyBudget = 1;
+  const auto pausedRes = brain1_detail::nextBrain1SpellCandidate(
+      st, c, h.profile, brain, 10, tinyBudget, rng, &cbNoCurLos);
+  if (!pausedRes) {
+    require(tinyBudget <= 0 && st.standActive,
+            "Stand search paused cleanly when budget exhausted");
+  }
+
+  // Test 2: Install walk-to-stand, verify hold while walking, cast on arrival, and order restore.
+  const m::Cell standTile{base.x + 1, base.y, base.z};
+  Pe32DualOwnerBrain::InstalledTask task;
+  task.serial = 42u;
+  task.kind = 36u;
+  task.owner = 1u;
+  task.started = 10;
+  Pe32DualOwnerBrain::InstalledTask::Brain1SpellTask bt;
+  bt.plan.kind = 36u;
+  bt.plan.spellId = 71u;
+  bt.plan.caster = wizSlot;
+  bt.plan.target = 0u;
+  bt.plan.aim = c.world.creatures[0].ai.position;
+  bt.plan.stand = standTile;
+  bt.plan.travelTicks = 6;
+  bt.plan.usesStandSearch = true;
+
+  auto cbGoodLos = makeTestCallbacks(c, casts, true);
+  {
+    auto commands = makeDirectCommands(c);
+    const int life =
+        brain1_detail::installBrain1SpellLifetime(bt, c, h.profile, commands);
+    require(life >= 6, "Walk-to-stand lifetime accounts for travel ticks");
+    require(bt.hasSavedOrder && bt.savedBehavior == 2u &&
+                bt.savedDestination == origDest,
+            "Install snapshotted wizard prior move order");
+    require(c.world.creatures[wizSlot].destination == standTile,
+            "Install redirected wizard to stand cell");
+    task.expires = 10 + life;
+    task.brain1Spell = bt;
+
+    // While wizard is NOT yet at standTile, execute must NOT cast.
+    brain1_detail::executeBrain1SpellTask(task, c, h.profile, commands,
+                                          &cbGoodLos, nullptr);
+    require(casts.empty() && !task.brain1Spell->issued,
+            "Does not cast before reaching stand cell");
+
+    // Arrive at standTile but still mid-step (action == 2): must still wait.
+    c.world.creatures[wizSlot].ai.position = standTile;
+    c.world.creatures[wizSlot].ai.action = 2u;
+    brain1_detail::executeBrain1SpellTask(task, c, h.profile, commands,
+                                          &cbGoodLos, nullptr);
+    require(casts.empty() && !task.brain1Spell->issued,
+            "Does not cast while action == 2 at stand");
+
+    // Settle at standTile (action == 0): must cast and restore origDest!
+    c.world.creatures[wizSlot].ai.action = 0u;
+    brain1_detail::executeBrain1SpellTask(task, c, h.profile, commands,
+                                          &cbGoodLos, nullptr);
+    require(casts.size() == 1u && casts.back().spell == 71u,
+            "Casts Fireball immediately on arrival at stand");
+    require(task.brain1Spell->issued, "Task marked issued");
+    require(!task.brain1Spell->hasSavedOrder &&
+                c.world.creatures[wizSlot].destination == origDest,
+            "Prior move order restored after stand cast");
+  }
+
+  // Test 3: Full Pe32DualOwnerBrain::step integrates Brain 1 selection & execution
+  //         (both Spell 71 Fireball when enemy visible AND Kind 59 Mana Reserve when idle).
+  {
+    Brain1TestHarness hStep(installRoot);
+    auto &sc = hStep.cont();
+    auto &sws = *sc.native.wizards;
+    const m::Cell sBase = findFlatOpenGround(sc, hStep.profile);
+    sws.controllers[1].learned.fill(false);
+    sws.controllers[1].learned[71u] = true;
+    sws.controllers[1].maximumMana = 100u;
+    sws.admission.resource[1] = 80u * 256u;
+    sc.world.human[0] = 1u;
+    sc.world.human[1] = 0u;
+    sc.world.relation[1][0] = 0u;
+    sc.world.relation[0][1] = 0u;
+    placeCreatureAt(sc, hStep.profile, 1u, 1, 0u, 0u, sBase, 200u, 200u);
+    placeCreatureAt(sc, hStep.profile, 0u, 0, 0u, 0u,
+                    {sBase.x + 4, sBase.y, sBase.z}, 200u, 200u);
+    Pe32DualOwnerBrain fullBrain;
+    std::vector<RecordedCast> stepCasts;
+    auto stepCb = makeTestCallbacks(sc, stepCasts, true);
+    sws.pe32Brain1Bootstrap = true;
+    auto stepCommands = makeDirectCommands(sc);
+    sc.native.tick = 1u;
+    fullBrain.step(sc, hStep.profile, stepCommands, {}, &stepCb);
+    sc.native.tick = 2u;
+    sws.pe32Brain1Bootstrap = false;
+    fullBrain.step(sc, hStep.profile, stepCommands, {}, &stepCb);
+    bool installedFireballOrReserve = false;
+    for (const auto &[_, t] : fullBrain.brains[1].tasks) {
+      if (t.kind == 36u || t.kind == 59u)
+        installedFireballOrReserve = true;
+    }
+    require(installedFireballOrReserve,
+            "Full Pe32DualOwnerBrain::step installed Brain 1 task");
+    require(!stepCasts.empty() && stepCasts.front().spell == 71u,
+            "Full Pe32DualOwnerBrain::step selected and cast Fireball (Kind 36)");
+  }
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+  if (argc < 2) {
+    std::cerr << "Usage: pe32-dual-owner-brain1-test <install-root>\n";
+    return 2;
+  }
+  const std::filesystem::path installRoot(argv[1]);
+  testAll45Brain1KindsTableCompleteness();
+  testAllBrain1FamiliesEndToEnd(installRoot);
+  testWalkToStandArrivalCastOrderRestoreAndBudgetPause(installRoot);
+  std::cout << "pe32-dual-owner-brain1-test: ALL PASS (45/45 Brain 1 kinds verified)\n";
+  return 0;
+}

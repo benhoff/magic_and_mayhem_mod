@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../../game/simulation/pe32_ai_tactical.hpp"
+#include "../../game/simulation/pe32_spell_ai_spatial.hpp"
 #include "../../reconstruction/creature-ai/owner_brain_driver.hpp"
 #include "../../reconstruction/creature-ai/owner_campaign_defence.hpp"
 #include "../../reconstruction/creature-ai/owner_campaign_general_queue.hpp"
@@ -16,6 +18,7 @@
 #include "../command-session/runtime.hpp"
 #include <array>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <map>
 #include <memory>
@@ -41,51 +44,51 @@ inline constexpr std::array<unsigned, 54> kPe32OwnerTaskOrder = {
     12u, // [6]  Retreat (Brain 0)
     13u, // [7]  Eat Food / Avoid Hazard (Brain 0)
     14u, // [8]  Guard / Protect Wizard (Brain 0)
-    15u, // [9]  Summon (Brain 1)
-    16u, // [10] Spying Eye
-    17u, // [11] Gooey Blob
-    18u, // [12] Tangle Vine
-    19u, // [13]
-    20u, // [14] Bury
-    21u, // [15] Cure
-    52u, // [16] Blood Lust
-    22u, // [17]
-    23u, // [18]
-    24u, // [19]
-    25u, // [20]
-    26u, // [21] Raise Dead
-    27u, // [22] Subversion
-    28u, // [23]
-    29u, // [24]
-    30u, // [25] Unsummon
-    31u, // [26]
-    32u, // [27]
-    33u, // [28]
-    34u, // [29]
-    35u, // [30]
-    36u, // [31] Fireball
-    37u, // [32] Lightning
-    38u, // [33]
-    39u, // [34] Iron Skin
-    40u, // [35]
-    41u, // [36]
-    42u, // [37]
-    43u, // [38] Scythian Bow
-    44u, // [39]
-    45u, // [40]
-    46u, // [41]
-    53u, // [42] Self Haste
-    54u, // [43] Group Haste
-    47u, // [44] Excalibur
-    48u, // [45] Ornithopter
-    51u, // [46] Invisibility
-    57u, // [47] Illusion
-    49u, // [48]
-    50u, // [49]
-    55u, // [50]
-    56u, // [51]
-    58u, // [52]
-    59u, // [53] Mana Reserve
+    15u, // [9]  Summon (Brain 1, spells 1..21, 23)
+    16u, // [10] Spying Eye (spell 22)
+    17u, // [11] Gooey Blob (spell 33)
+    18u, // [12] Meteor Shower (spell 34)
+    19u, // [13] Tangle Vine (spell 35)
+    20u, // [14] Bury (spell 38)
+    21u, // [15] Cure (spell 41)
+    52u, // [16] Blood Lust (spell 42)
+    22u, // [17] Disenchant (spell 43)
+    23u, // [18] Earthbind (spell 44)
+    24u, // [19] Gorgon Stare (spell 46)
+    25u, // [20] Lure (spell 50)
+    26u, // [21] Raise Dead (spell 52)
+    27u, // [22] Subversion (spell 54)
+    28u, // [23] Teleport (spell 55)
+    29u, // [24] Fire (spell 58)
+    30u, // [25] Unsummon (spell 60)
+    31u, // [26] Super Fireball (spell 62)
+    32u, // [27] Pestilence (spell 65)
+    33u, // [28] Sloth (spell 68)
+    34u, // [29] Totem of Life (spell 69)
+    35u, // [30] Guardian (spell 70)
+    36u, // [31] Fireball (spell 71)
+    37u, // [32] Lightning (spell 72)
+    38u, // [33] Magic Sphere (spell 73)
+    39u, // [34] Iron Skin (spell 74)
+    40u, // [35] Tornado (spell 75)
+    41u, // [36] Terror (spell 76)
+    42u, // [37] Magic Mist (spell 77)
+    43u, // [38] Scythian Bow (spell 78)
+    44u, // [39] Lucifer's Farewell (spell 79)
+    45u, // [40] Levitate (spell 80)
+    46u, // [41] Judgement (spell 81)
+    53u, // [42] Self Haste (spell 82)
+    54u, // [43] Group Haste (spell 82)
+    47u, // [44] Excalibur (spell 83)
+    48u, // [45] Ornithopter (spell 84)
+    51u, // [46] Invisibility (spell 85)
+    57u, // [47] Illusion (spell 86)
+    49u, // [48] Chain Lightning (spell 87)
+    50u, // [49] Storm Lightning (spell 88)
+    55u, // [50] Totem of Fear (spell 91)
+    56u, // [51] Lorelei (spell 92)
+    58u, // [52] Script Cast (EVT command spellToCast)
+    59u, // [53] Mana Reserve (40-tick conservation hold)
 };
 
 struct Pe32DualBrainDrawRecord {
@@ -131,6 +134,29 @@ struct Pe32DualBrainCommandBridge {
   std::function<void(const Pe32DualBrainCommandCandidate &cand)> expireCommand;
 };
 
+struct Pe32DualBrainScriptCastCandidate {
+  std::size_t eventIndex = 0u;
+  std::uint32_t eventId = 0u;
+  unsigned casterSlot = 0u;
+  unsigned spellId = 0u;
+  std::optional<unsigned> targetSlot;
+  cs::model::Cell aim{};
+  cs::model::Cell stand{};
+  int travelTicks = 0;
+  float priority = 0.0f;
+  bool fundCast = false;
+  bool groundTarget = false;
+};
+
+struct Pe32DualBrainScriptCastBridge {
+  std::function<std::vector<Pe32DualBrainScriptCastCandidate>(
+      const cs::Continuation &c, unsigned casterSlot)>
+      candidates;
+  std::function<void(const Pe32DualBrainScriptCastCandidate &cand,
+                     cs::Continuation &c)>
+      completeCast;
+};
+
 struct Pe32DualBrainCastCallbacks {
   std::function<int(unsigned actor, unsigned spell, unsigned count)> wait;
   std::function<int(unsigned actor, unsigned spell, unsigned target)> prepare;
@@ -141,9 +167,27 @@ struct Pe32DualBrainCastCallbacks {
                      cs::model::Cell aim,
                      std::optional<cs::model::Cell> fineAim)>
       castSpell;
+  std::function<void(unsigned caster, std::uint32_t fixedPointMana)> fundCast;
 };
 
 struct Pe32DualOwnerBrain {
+  struct Brain1SpellCandidate {
+    unsigned kind = 0u;
+    unsigned spellId = 0u;
+    unsigned caster = 0u;
+    unsigned target = 0u;
+    cs::model::Cell aim{};
+    cs::model::Cell stand{};
+    int wait = 0;
+    int travelTicks = 0;
+    bool groundAim = false;
+    bool usesStandSearch = false;
+    bool isCorpseTarget = false;
+    std::optional<unsigned> effectIndex;
+    std::deque<unsigned> groupTargets;
+    std::optional<Pe32DualBrainScriptCastCandidate> scriptCast;
+  };
+
   struct InstalledTask {
     unsigned serial = 0u;
     unsigned root = 0u;
@@ -155,7 +199,7 @@ struct Pe32DualOwnerBrain {
     float baseline = 0.0f;
     bool weighted = false;
     bool complete = false;
-    // Task payload for execution (Kinds 6, 8, 9, 11, 12, 13, 14, 15, 59, etc.).
+    // Task payload for execution (Kinds 5, 6, 8, 9, 11, 12, 13, 14, 15..59).
     std::optional<cs::model::CampaignCellTask> cellTask;
     std::optional<cs::model::CampaignEffectTask> effectTask;
     std::optional<cs::model::CampaignKind11Task> kind11Task;
@@ -164,12 +208,13 @@ struct Pe32DualOwnerBrain {
     std::optional<cs::model::CampaignSummonTask> summonTask;
     cs::model::CampaignSummonExecutionState summonExec;
     struct Brain1SpellTask {
-      unsigned kind = 0u;
-      unsigned spellId = 0u;
-      unsigned caster = 0u;
-      unsigned target = 0u;
-      int wait = 0;
+      Brain1SpellCandidate plan;
       bool issued = false;
+      unsigned cooldown = 0u;
+      bool hasSavedOrder = false;
+      unsigned savedBehavior = 0u;
+      cs::model::Cell savedDestination{};
+      int savedTarget = -1;
     };
     std::optional<Brain1SpellTask> brain1Spell;
     std::optional<Pe32DualBrainCommandCandidate> commandCand;
@@ -230,12 +275,22 @@ struct Pe32DualOwnerBrain {
     unsigned kind = 0u;
     unsigned spellId = 0u;
     unsigned caster = 0u;
+    unsigned owner = 0u;
     int wait = 0;
     int deadline = 0;
-    std::vector<unsigned> targets;
+    std::size_t phase = 0u;
     std::size_t cursor = 0u;
-    std::optional<unsigned> candidateTarget;
-    std::optional<unsigned> winnerTarget;
+    std::vector<unsigned> targets;
+    std::vector<cs::model::Cell> cells;
+    std::vector<unsigned> effectIndices;
+    std::vector<std::vector<unsigned>> groups;
+    std::vector<game::Pe32AiUnitCluster> clusters;
+    std::vector<Pe32DualBrainScriptCastCandidate> scriptRequests;
+    game::Pe32AiStandSearchState standState;
+    bool standActive = false;
+    int standGrantRemaining = 0;
+    int eyeProbes = 0;
+    std::optional<Brain1SpellCandidate> candidate;
   };
 
   struct EvaluatorBank {
@@ -255,10 +310,7 @@ struct Pe32DualOwnerBrain {
     cs::model::CampaignDefenceScan kind14Scan;
     cs::model::CampaignSummonTask kind15;
     cs::model::CampaignSummonCaster kind15Caster;
-    Brain1SpellScanState kind39;
-    Brain1SpellScanState kind51;
-    Brain1SpellScanState kind52;
-    Brain1SpellScanState kind53;
+    std::optional<Brain1SpellCandidate> brain1Winner;
     cs::model::CampaignManaReserveEvaluator kind59;
     // Winning task kind recorded on save() inside OwnerTaskSelection.
     unsigned winningKind = 0u;
@@ -283,6 +335,7 @@ struct Pe32DualOwnerBrain {
     std::vector<unsigned> decisionNodesSnapshot; // Exact Chaos.exe 0x11de5 snapshot at decision start.
     bool hasOther = false;
     unsigned otherRoot = 0u;
+    Brain1SpellScanState brain1Scan;
     EvaluatorBank evaluators;
     EvaluatorBank bestEvaluators;
 
@@ -310,7 +363,11 @@ struct Pe32DualOwnerBrain {
   bool traceEnabled = false;
   bool continuousSavSegment = false;
   Pe32DualBrainCommandBridge *commandBridge = nullptr;
+  Pe32DualBrainScriptCastBridge *scriptCastBridge = nullptr;
   std::vector<Pe32DualBrainDrawRecord> drawLog;
+
+  static bool isBrain1SpellKind(unsigned kind) noexcept;
+  static unsigned brain1SpellIdForKind(unsigned kind) noexcept;
 
   void reset();
   void resetFromContinuation(const cs::Continuation &c, bool isBootstrap = true);

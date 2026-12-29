@@ -620,6 +620,19 @@ void WizardFrame::runMixed() {
                        m::Cell aim, std::optional<m::Cell> fineAim) {
       castSpell(caster, spell, target, aim, fineAim);
     };
+    cb.fundCast = [&](unsigned caster, std::uint32_t fixedPointMana) {
+      if (caster < s.admission.resource.size()) {
+        const unsigned whole = fixedPointMana >> 8u;
+        for (auto &ctrl : s.controllers) {
+          if (ctrl.actor == caster && ctrl.maximumMana < whole) {
+            ctrl.maximumMana = whole;
+            break;
+          }
+        }
+        if (s.admission.resource[caster] < fixedPointMana)
+          s.admission.resource[caster] = fixedPointMana;
+      }
+    };
     profile.pe32DualOwnerBrain->step(c, profile, commands, fx, &cb);
     return;
   }
