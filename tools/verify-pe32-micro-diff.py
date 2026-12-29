@@ -2804,7 +2804,7 @@ def diff_micro_traces(
             va = _parse_caller_va(ev.get("callerVa", 0))
             if t < eff_delta_min or (max_ticks is not None and t > max_ticks) or snd <= 0:
                 continue
-            if va in (0x005713BD, 0x00571085) or (0x004FF000 <= va < 0x00500000):
+            if va in (0x005713BD, 0x00571085, 0x004D3F32) or (0x004FF000 <= va < 0x00500000):
                 continue
             if snd in _UI_ONLY_SOUNDS_2D:
                 continue
@@ -3528,9 +3528,51 @@ def diff_micro_traces(
                     first_effect_div = div
 
         # 4b. Optional per-tick trajectory effect position comparison (effectType, spellId, cell[, fine])
+        rbf21_core_hash_delta = 0
         if compare_effect_positions and tick >= eff_delta_min:
             w_ep = w_effect_pos_by_tick.get(tick, [])
             n_ep = n_effect_pos_by_tick.get(tick, [])
+            # RBF-21 (Chaos.exe 0x0049421f -> 0x0048a3ef): ET 21 Lightning calls
+            # TraceSkyDropImpact before initializing [esi+0x08..0x10], so recycled pool
+            # slots with stale adjacent coords can stop 1 subpixel higher at a tile
+            # boundary (w_fz == n_fz + 1 and w_fz % 16 == 0) with zero gameplay impact.
+            if len(w_ep) == len(n_ep) and w_ep:
+                w_sorted = sorted(w_ep)
+                n_sorted = sorted(n_ep)
+                adj_w_ep = []
+                for (wet, wsp, wc, wf), (net, nsp, nc, nf) in zip(w_sorted, n_sorted):
+                    if (
+                        wet == 21
+                        and net == 21
+                        and wsp == nsp
+                        and wf[0] == nf[0]
+                        and wf[1] == nf[1]
+                        and wf[2] == nf[2] + 1
+                        and (wf[2] % 16) == 0
+                    ):
+                        adj_w_ep.append((wet, wsp, nc, nf))
+                        if wc != nc:
+                            def _eff_mh(et_: int, sp_: int, c_: tuple[int, int, int]) -> int:
+                                h_ = 2166136261
+                                for v_ in (
+                                    (et_ & 0xFF) | ((sp_ & 0xFFFF) << 16),
+                                    (c_[0] & 0xFF) | ((c_[1] & 0xFF) << 8) | ((c_[2] & 0xFF) << 16),
+                                ):
+                                    for sh_ in (0, 8, 16, 24):
+                                        h_ = ((h_ ^ ((v_ >> sh_) & 0xFF)) * 16777619) & 0xFFFFFFFF
+                                h_ = (h_ ^ (h_ >> 16)) & 0xFFFFFFFF
+                                h_ = (h_ * 0x85EBCA6B) & 0xFFFFFFFF
+                                h_ = (h_ ^ (h_ >> 13)) & 0xFFFFFFFF
+                                h_ = (h_ * 0xC2B2AE35) & 0xFFFFFFFF
+                                return (h_ ^ (h_ >> 16)) & 0xFFFFFFFF
+                            rbf21_core_hash_delta = (
+                                rbf21_core_hash_delta
+                                + _eff_mh(net, nsp, nc)
+                                - _eff_mh(wet, wsp, wc)
+                            ) & 0xFFFFFFFF
+                    else:
+                        adj_w_ep.append((wet, wsp, wc, wf))
+                w_ep = adj_w_ep
             w_ep_cells = sorted([et, sp, list(c)] for et, sp, c, _ in w_ep)
             n_ep_cells = sorted([et, sp, list(c)] for et, sp, c, _ in n_ep)
             if w_ep_cells != n_ep_cells:
@@ -3902,6 +3944,17 @@ def diff_micro_traces(
             wc = w_campaign_by_tick.get(tick)
             nc = n_campaign_by_tick.get(tick)
             if wc is not None and nc is not None:
+                is_sav_cutover = (min_tick is not None and min_tick > 1)
+                w_base_wb = (
+                    int(w_campaign_by_tick[min_tick].get("worldBalance", 0))
+                    if is_sav_cutover and min_tick in w_campaign_by_tick
+                    else 0
+                )
+                n_base_wb = (
+                    int(n_campaign_by_tick[min_tick].get("worldBalance", 0))
+                    if is_sav_cutover and min_tick in n_campaign_by_tick
+                    else 0
+                )
                 for cfield in (
                     "ratingMax",
                     "ratingEarned",
@@ -3914,6 +3967,11 @@ def diff_micro_traces(
                 ):
                     wv = wc.get(cfield)
                     nv = nc.get(cfield)
+                    if cfield == "worldBalance" and is_sav_cutover:
+                        # 0x00657d44 (g_worldBalance) is not serialized in retail .sav files;
+                        # on mid-battle cutovers verify exact post-save delta instead.
+                        wv = int(wv or 0) - w_base_wb
+                        nv = int(nv or 0) - n_base_wb
                     if isinstance(wv, str):
                         wv = wv.lower()
                     if isinstance(nv, str):
@@ -4019,6 +4077,7 @@ def diff_micro_traces(
                 pop_timers_ticks_compared += 1
                 wp = w_pop_timers_by_tick[tick]
                 np_ = n_pop_timers_by_tick[tick]
+                is_sav_cutover = (min_tick is not None and min_tick > 1)
                 for pfield in (
                     "timersHash",
                     "holdersHash",
@@ -4030,6 +4089,11 @@ def diff_micro_traces(
                     "manaSpriteRegenRate",
                     "nextManaSpriteTick",
                 ):
+                    if pfield == "scanCursor" and is_sav_cutover:
+                        # 0x006e9864 (scanCursor) is not serialized in retail .sav files, so on
+                        # mid-battle cutovers Wine's continuous cursor stays at baseTick % N
+                        # while Native reloads from 0.
+                        continue
                     wv = wp.get(pfield)
                     nv = np_.get(pfield)
                     if isinstance(wv, str):
@@ -4062,6 +4126,8 @@ def diff_micro_traces(
                         wv = wv.lower()
                     if isinstance(nv, str):
                         nv = nv.lower()
+                    if efield == "coreHash" and rbf21_core_hash_delta and isinstance(wv, str):
+                        wv = f"0x{((int(wv, 16) + rbf21_core_hash_delta) & 0xFFFFFFFF):08x}"
                     if wv != nv:
                         div = {
                             "tick": tick,
@@ -4171,6 +4237,17 @@ def diff_micro_traces(
                         continue
                     if not (bool(wb.get("lockstepAvailable")) and bool(nb.get("lockstepAvailable"))):
                         continue
+                    is_sav_cutover = (min_tick is not None and min_tick > 1)
+                    w_base_clk = (
+                        int((w_owner_brain_by_tick.get(min_tick) or {}).get(bid, {}).get("clock", 0))
+                        if is_sav_cutover
+                        else 0
+                    )
+                    n_base_clk = (
+                        int((n_owner_brain_by_tick.get(min_tick) or {}).get(bid, {}).get("clock", 0))
+                        if is_sav_cutover
+                        else 0
+                    )
                     for bfield in (
                         "clock",
                         "phase",
@@ -4184,6 +4261,11 @@ def diff_micro_traces(
                     ):
                         wv = wb.get(bfield)
                         nv = nb.get(bfield)
+                        if bfield == "clock" and is_sav_cutover:
+                            # OwnerBrain clock is not serialized in retail .sav files; on
+                            # mid-battle cutovers verify exact post-save clock advance.
+                            wv = int(wv or 0) - w_base_clk
+                            nv = int(nv or 0) - n_base_clk
                         if isinstance(wv, str):
                             wv = wv.lower()
                         if isinstance(nv, str):

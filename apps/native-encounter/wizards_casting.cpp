@@ -873,7 +873,7 @@ bool WizardFrame::hasPendingBloodLust(unsigned target) const {
 }
 
 void WizardFrame::bloodLust(cs::NativeWizardEffect &e) {
-  auto followTargetTop = [&]() {
+  auto followTargetTop = [&](int zTileOffset) {
     if (e.cure.target >= c.world.creatures.size())
       return;
     const auto &tgt = c.world.creatures.at(e.cure.target);
@@ -892,7 +892,10 @@ void WizardFrame::bloodLust(cs::NativeWizardEffect &e) {
     if (fy >= hSub)
       fy -= hSub;
     const int maxFz = std::max(0, (dims.z - 1) * 16);
-    const int fz = std::clamp(tgt.finePosition.z + int(tgt.height) * 16, 0, maxFz);
+    // Exact Chaos.exe: 0x00494ab0 SetType case 0x44 (ET 76 transition) calls
+    // Effect::TrackCreature(target, -2); 0x004970e0 Tick case 0x4a calls
+    // Effect::TrackCreature(target, 0).
+    const int fz = std::clamp(tgt.finePosition.z + (int(tgt.height) + zTileOffset) * 16, 0, maxFz);
     e.cure.position = {fx, fy, fz};
     e.placement.units = {static_cast<unsigned>(std::max(0, fx)),
                          static_cast<unsigned>(std::max(0, fy)),
@@ -909,14 +912,14 @@ void WizardFrame::bloodLust(cs::NativeWizardEffect &e) {
     }
     e.cure.type = 77;
     e.cure.cachedActor = e.cure.target;
-    followTargetTop();
+    followTargetTop(-2);
     startAnimation(e, s.bloodLustAsset, s.bloodLustSequence);
     return;
   }
   if (s.economy.originalRules && e.cure.type == 77u) {
-    // Exact Chaos.exe 0x00499990 -> 0x004896b0(target, 0): track target creature
+    // Exact Chaos.exe 0x004970e0 case 0x4a -> 0x004896b0(target, 0): track target creature
     // center XY and top Z (fineZ + height*16, clamped to (mapD-1)*16) every tick.
-    followTargetTop();
+    followTargetTop(0);
     if (e.cure.target >= c.world.creatures.size() ||
         !living(c.world.creatures.at(e.cure.target))) {
       e.active = false;

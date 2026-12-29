@@ -279,8 +279,12 @@ public:
             // 0x0051ec40) does NOT call 0x004f2dd0; it enters UpdateFow naturally on its
             // next round-robin sub-tick.
             if (cr.ai.type == 27u) {
+              // Exact Chaos.exe 0x00567630: newly-spawned Hermes (species 27) never
+              // enters UpdateFow probes on its spawn tick (its DIALOGUE Illuminate
+              // stamp already updated shroudGrid_, while displayGrid_ stays at the
+              // pre-Hermes probes until the next 8-tick FOW commit).
+              skipProbeThisTick[s] = true;
               if (isPostFowDeployed(s)) {
-                skipProbeThisTick[s] = true;
                 hermesImmediateReveals.push_back(cr.ai.position);
               }
             } else if (!prevAnyAlive_[s]) {

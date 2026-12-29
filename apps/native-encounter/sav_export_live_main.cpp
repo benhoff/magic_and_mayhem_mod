@@ -1942,14 +1942,21 @@ int main(int argc, char **argv) {
       if (pe >= 0 && pe < 8 && peName[static_cast<std::size_t>(pe)].empty() && !b.army.empty())
         peName[static_cast<std::size_t>(pe)] = b.army;
     }
-    // Ensure every owner present on any active creature (plus the human player's PE32 army slot,
-    // which is non-zero in regions like Medieval R1 and Greek R8 where Army_0 = Wandering) has a state slot.
+    // Ensure every army/owner present in the region config, relation matrix, or
+    // any active creature (plus the human player's PE32 army slot) has a state
+    // slot so Chaos.exe reloads the full diplomacy matrix even for armies with
+    // zero currently-living creatures.
     const int humanPe = mission.pe32OwnerForNativeOwner(0);
     std::set<int> neededPeOwners;
     if (humanPe >= 0 && humanPe < 8)
       neededPeOwners.insert(humanPe);
     else
       neededPeOwners.insert(0);
+    for (const auto &[armyLow, peIdx] : loaded.missionConfig.pe32ArmyIndices) {
+      (void)armyLow;
+      if (peIdx >= 0 && peIdx < 8)
+        neededPeOwners.insert(peIdx);
+    }
     for (const auto &cr : exportedCreatures) {
       if (cr.owner >= 0 && cr.owner < 8)
         neededPeOwners.insert(cr.owner);

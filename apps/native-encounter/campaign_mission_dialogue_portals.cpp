@@ -930,14 +930,38 @@ std::optional<cs::model::Cell> CampaignMissionSession::initializeHermesActorAndS
       c.native.nextPe32PhaseSlot = cand + 1u;
   }
 
-  // Exact Chaos.exe 0x00567816..0x00567823: Creature::Spawn (0x00506290)
-  // initializes Hermes with facing 0 (push 0x5 at 0x0056781b is PRINTFX_5
-  // fade-in via ColorEffects::Add, not facing 5).
+  // Exact Chaos.exe 0x00567816 -> 0x00506ac9..0x00506af2 (Creature::Spawn):
+  // every non-wizard creature faces its owner's wizard (default facing 3 if
+  // no living owner wizard).
+  unsigned initDir = 3u;
+  if (c.native.wizards) {
+    for (const auto &ctrl : c.native.wizards->controllers) {
+      if (ctrl.actor < c.world.creatures.size()) {
+        const auto &wiz = c.world.creatures[ctrl.actor];
+        if (wiz.ai.active && wiz.ai.health > 0u && wiz.ai.owner == 0u) {
+          const auto dims = c.world.dimensions;
+          int dx = wiz.ai.position.x - stand->x;
+          int dy = wiz.ai.position.y - stand->y;
+          if (dims.x > 0) {
+            if (dx > dims.x / 2) dx -= dims.x;
+            else if (dx < -dims.x / 2) dx += dims.x;
+          }
+          if (dims.y > 0) {
+            if (dy > dims.y / 2) dy -= dims.y;
+            else if (dy < -dims.y / 2) dy += dims.y;
+          }
+          if (auto f = cs::nativeFacingFromDelta(dx, dy, profile_.native.cameraTurn, false))
+            initDir = f->direction;
+          break;
+        }
+      }
+    }
+  }
   if (chosenSlot < c.actions.motion.size())
-    c.actions.motion[chosenSlot].direction = 0u;
+    c.actions.motion[chosenSlot].direction = initDir;
   if (chosenSlot < c.execution.size()) {
     c.execution[chosenSlot].animationFacing =
-        (0u - 2u * profile_.native.cameraTurn) & 7u;
+        (initDir - 2u * profile_.native.cameraTurn) & 7u;
   }
 
   // Mark pool slot as non-summon (species 27 is not an ordinary combatant).

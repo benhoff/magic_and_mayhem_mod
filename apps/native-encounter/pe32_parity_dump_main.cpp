@@ -419,7 +419,10 @@ void appendEffectPoolHashJson(std::ostringstream &os,
   };
 
   if (snapC.native.wizards) {
-    for (const auto &fx : snapC.native.wizards->effects) {
+    const auto &ws = *snapC.native.wizards;
+    const int maxZ = std::max(0, snapC.world.dimensions.z - 1);
+    for (unsigned fxSlot = 0u; fxSlot < ws.effects.size(); ++fxSlot) {
+      const auto &fx = ws.effects[fxSlot];
       if (!fx.active)
         continue;
       if (fx.extended && fx.spell == 58u &&
@@ -440,7 +443,20 @@ void appendEffectPoolHashJson(std::ostringstream &os,
           if (birthTick == UINT32_MAX)
             continue;
           const auto &fc = ex.trailCells[k];
-          recordEffect(14u, 58u, fc.x, fc.y, fc.z);
+          int liveZ = fc.z;
+          if (!ws.fallingFireTiles.empty()) {
+            const std::uint64_t fKey =
+                (std::uint64_t(fxSlot & 0xffu) << 40u) |
+                (std::uint64_t(fx.generation & 0xffffu) << 24u) |
+                (std::uint64_t(fc.x & 0xff) << 16u) |
+                (std::uint64_t(fc.y & 0xff) << 8u) |
+                std::uint64_t(fc.z & 0xff);
+            if (const auto fit = ws.fallingFireTiles.find(fKey);
+                fit != ws.fallingFireTiles.end()) {
+              liveZ = std::clamp(fit->second.first >> 4, 0, maxZ);
+            }
+          }
+          recordEffect(14u, 58u, fc.x, fc.y, liveZ);
         }
         continue;
       }
@@ -483,8 +499,10 @@ void appendEffectPoolHashJson(std::ostringstream &os,
             etype = (ext.appliedCount == 0u && ext.pulseCounter > 0u) ? 32u : 33u;
           } else if (ext.kind == cs::NativeExtendedEffectKind::lightning && fx.spell == 34u) {
             etype = ext.resolved ? 36u : 35u;
-          } else if (ext.kind == cs::NativeExtendedEffectKind::lightning) {
+          } else if (ext.kind == cs::NativeExtendedEffectKind::lightning && fx.spell == 72u) {
             etype = 21u;
+          } else if (ext.kind == cs::NativeExtendedEffectKind::lightning && fx.spell == 87u) {
+            etype = 46u; // Chain Lightning controller (non-core in Chaos.exe EffectManager)
           }
         }
       }
@@ -493,8 +511,11 @@ void appendEffectPoolHashJson(std::ostringstream &os,
         if (pillarSpec.valid && pillarSpec.pillarHeight > 1)
           ez = fx.extended->aim.z + (pillarSpec.pillarHeight - 1);
       }
-      if (etype > 0u)
-        recordEffect(etype, fx.spell, ex, ey, ez);
+      if (etype > 0u) {
+        const unsigned emitSpell =
+            (etype == 13u && fx.spell == 50u) ? 0xffffu : fx.spell;
+        recordEffect(etype, emitSpell, ex, ey, ez);
+      }
     }
   }
   for (const auto &pr : snapC.native.projectiles) {
@@ -1924,6 +1945,7 @@ int runMicroDiff(const fs::path &install,
   std::map<unsigned, unsigned> liveNativeToPe32;
   std::map<unsigned, unsigned> lastNativeForPe32;
   auto syncLivePe32Slots = [&](const cs::Continuation &c, bool useInitialPhaseSlots) {
+    (void)useInitialPhaseSlots;
     for (auto it = liveNativeToPe32.begin(); it != liveNativeToPe32.end(); ) {
       const unsigned ns = it->first;
       if (ns >= c.world.creatures.size() || !c.world.creatures[ns].ai.active) {
@@ -1940,7 +1962,8 @@ int runMicroDiff(const fs::path &install,
       if (liveNativeToPe32.find(s) != liveNativeToPe32.end())
         continue;
       unsigned pe32Id = 0u;
-      if (useInitialPhaseSlots && s < c.native.pe32PhaseSlots.size() &&
+      if (s < c.native.pe32PhaseSlots.size() &&
+          c.native.pe32PhaseSlots[s] != UINT32_MAX &&
           livePe32ToNative.find(c.native.pe32PhaseSlots[s]) == livePe32ToNative.end()) {
         pe32Id = c.native.pe32PhaseSlots[s];
       } else {
@@ -2231,6 +2254,15 @@ int runMicroDiff(const fs::path &install,
     if (expectedCells == 0u || snapC.native.cells.size() != expectedCells)
       return;
     const auto &terrainDefs = mission.profile().native.terrain;
+    std::vector<std::uint8_t> linkedAnimMask;
+    if (!mission.profile().linkedTerrainAnimations.empty()) {
+      linkedAnimMask.assign(expectedCells, 0u);
+      for (const auto &[cellIdx, seqId] : mission.profile().linkedTerrainAnimations) {
+        (void)seqId;
+        if (cellIdx < expectedCells)
+          linkedAnimMask[cellIdx] = 1u;
+      }
+    }
     std::uint32_t terrainHash = 2166136261u;
     std::uint32_t rawHash = 2166136261u;
     std::uint32_t nonEmptyCells = 0u;
@@ -2246,7 +2278,10 @@ int runMicroDiff(const fs::path &install,
         ++nonEmptyCells;
         const std::uint32_t cls94 =
             (kind < terrainDefs.size()) ? static_cast<std::uint32_t>(terrainDefs[kind].classification_94) : 0u;
-        if ((flags10 & kAnimTileFlag) != 0u || cls94 == 16u) {
+        const bool isAnimTile =
+            (flags10 & kAnimTileFlag) != 0u ||
+            (!linkedAnimMask.empty() && linkedAnimMask[idx] != 0u);
+        if (isAnimTile || cls94 == 16u) {
           canonKind = 0x8000u | (cls94 & 0x7fffu);
         }
       }
@@ -4554,6 +4589,7 @@ int runSavReplay(const fs::path &install,
   std::map<unsigned, unsigned> livePe32ToNative;
   std::map<unsigned, unsigned> liveNativeToPe32;
   auto syncLivePe32Slots = [&](const cs::Continuation &c, bool useInitialPhaseSlots) {
+    (void)useInitialPhaseSlots;
     if (savPath.empty())
       return;
     for (auto it = liveNativeToPe32.begin(); it != liveNativeToPe32.end(); ) {
@@ -4571,7 +4607,8 @@ int runSavReplay(const fs::path &install,
       if (liveNativeToPe32.find(s) != liveNativeToPe32.end())
         continue;
       unsigned pe32Id = 0u;
-      if (useInitialPhaseSlots && s < c.native.pe32PhaseSlots.size() &&
+      if (s < c.native.pe32PhaseSlots.size() &&
+          c.native.pe32PhaseSlots[s] != UINT32_MAX &&
           livePe32ToNative.find(c.native.pe32PhaseSlots[s]) == livePe32ToNative.end()) {
         pe32Id = c.native.pe32PhaseSlots[s];
       } else {

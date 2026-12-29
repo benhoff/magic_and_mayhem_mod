@@ -549,7 +549,7 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
     e.extended = std::move(ex);
     if (s.economy.originalRules) {
       e.placement.parameters[kPe32FireClusterOrdParam] =
-          allocatePe32FireClusterOrd(s, c.native.tick, 1u, &c.native.projectiles);
+          assignPe32FireClusterLowOrd(s, slot, c.native.tick, 1u, &c.native.projectiles);
     }
     applySpellAlignmentBalance(s, source, spell);
     return;
@@ -865,7 +865,7 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
     e.extended = std::move(ex);
     if (s.economy.originalRules) {
       e.placement.parameters[kPe32FireClusterOrdParam] =
-          allocatePe32FireClusterOrd(s, c.native.tick, 1u, &c.native.projectiles);
+          assignPe32FireClusterLowOrd(s, slot, c.native.tick, 1u, &c.native.projectiles);
     }
     return true;
   }

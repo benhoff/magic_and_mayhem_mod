@@ -663,9 +663,12 @@ Pe32LightFowStepReport Pe32LightFowGrid::stepTick(
                     ++lightCursor_;
                 }
                 report.lightsProcessed = processed;
-            } else if (forceRefresh_) {
-                lightSubTick_ = kPe32LightAmortizedTicks - 1;
             }
+            // Exact Chaos.exe 0x004f2c78..0x004f2d97: when lightRemaining_ == 0,
+            // 0x4f2c7a jumps straight to 0x4f2d80 (lightSubTick = (lightSubTick + 1) % 2)
+            // WITHOUT setting lightSubTick = 1 on forceRefresh_, leaving lightPassActive_
+            // set for one extra tick so a follow-up forceRefresh on the next tick commits
+            // FOW to fowSnapshot_ with fowDirectToDisplay_ = false (0x004f2a8e).
 
             lightSubTick_ = (lightSubTick_ + 1) % kPe32LightAmortizedTicks;
             if (lightSubTick_ == 0) {

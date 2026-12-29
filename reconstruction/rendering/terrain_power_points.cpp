@@ -11,11 +11,13 @@ void stampCampaignPowerPointTerrain(assets::MapAsset& map, const assets::Terrain
     constexpr std::array<std::array<int, 2>, 8> offsets{{
         {{0, -1}}, {{1, -1}}, {{1, 0}}, {{1, 1}}, {{0, 1}}, {{-1, 1}}, {{-1, 0}}, {{-1, -1}},
     }};
-    constexpr std::array<std::array<unsigned, 8>, 2> rings{{
+    constexpr std::array<std::array<unsigned, 8>, 3> rings{{
         {{242, 238, 241, 237, 244, 240, 243, 239}},
         {{250, 246, 249, 245, 252, 248, 251, 247}},
+        {{258, 254, 257, 253, 260, 256, 259, 255}},
     }};
-    if (variant >= rings.size() || catalog.records.size() <= 252 || frame >= catalog.records.size() ||
+    const unsigned maxRingTile = (variant == 2u) ? 260u : 252u;
+    if (variant >= rings.size() || catalog.records.size() <= maxRingTile || frame >= catalog.records.size() ||
         !map.width || map.width > 128 || !map.height || map.height > 128 ||
         map.layers < 2 || map.layers > 32 || map.cells.size() != std::size_t(map.width)*map.height*map.layers ||
         x < 0 || unsigned(x) >= map.width || y < 0 || unsigned(y) >= map.height || z >= map.layers - 1)

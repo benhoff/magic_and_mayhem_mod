@@ -1440,8 +1440,26 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
             }
           }
         }
-        else if (s.effects[bestSlot].extended->kind == cs::NativeExtendedEffectKind::totem)
+        else if (s.effects[bestSlot].extended->kind == cs::NativeExtendedEffectKind::totem) {
           tickTotemEffect(c, profile, commands, fx, s, bDesc, bestSlot, s.effects[bestSlot]);
+          // If this deferred totem (e.g. Totem of Life / Guardian deferred to the
+          // Fire cluster slot) spawned a same-tick ET 42/46 bolt into a slot < slotIdx
+          // that the outer EffectManager loop already passed, tick it now so it hits
+          // on the spawn tick just as Chaos.exe's higher-slot totem bolt does.
+          for (unsigned h = 0u; h < slotIdx && h < s.effects.size(); ++h) {
+            auto &be = s.effects[h];
+            if (be.active && be.extended &&
+                be.extended->kind == cs::NativeExtendedEffectKind::castDelivery &&
+                be.placement.active &&
+                (be.placement.type == 0x2au || be.placement.type == 0x2eu) &&
+                be.extended->pulseInterval == 1u && be.extended->pulseCounter == 0u) {
+              tickCastDeliveryEffect(c, profile, commands, fx, s,
+                                     pe32SpellDescriptor(be.spell), h, be);
+              if (alreadyTicked && h < alreadyTicked->size())
+                (*alreadyTicked)[h] = true;
+            }
+          }
+        }
         else
           tickPersistentZoneEffect(c, profile, commands, fx, s, bDesc, bestSlot,
                                    s.effects[bestSlot], nullptr);

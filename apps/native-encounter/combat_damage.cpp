@@ -275,14 +275,14 @@ void Combat::repairPeers(unsigned removed) {
       const unsigned peerSlot = peer.ai.slot;
       if (peer.ai.action == 8u && peer.ai.target == int(removed) &&
           removed < c.world.creatures.size()) {
-        // Exact Chaos.exe 0x00516100: a ranged attacker mid-throw (action 8) whose
-        // target dies/shatters before projectile release still fires toward the
-        // target's last aim coordinates.
+        // Exact Chaos.exe 0x0057ba2c..0x0057ba4f: when a ranged attacker's target
+        // dies/vanishes before projectile release (health == 0), CastSpell aims at
+        // the target's tile center (x*32+16, y*32+16, z*16+8) rather than fine+aimZ.
         const auto &rem = c.world.creatures[removed];
         c.execution.at(peerSlot).castAim = {
-            rem.finePosition.x + rem.aimXY,
-            rem.finePosition.y + rem.aimXY,
-            rem.finePosition.z + rem.aimZ};
+            rem.ai.position.x * 32 + 16,
+            rem.ai.position.y * 32 + 16,
+            rem.ai.position.z * 16 + 8};
       }
       services.restoreColor = [this, peerSlot](unsigned key) {
         updateActorColor(peerSlot, m::MaintenanceColor::clear, key);
@@ -1119,12 +1119,12 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
       a.ai.slot < c.maintenance.size()) {
     auto &mt = c.maintenance[a.ai.slot];
     if (mt.status8cd >= 0) {
-      // Exact Chaos.exe 0x00514a1e + 0x0050a43c: PRINTFX_8 fade runs for 8 ticks
-      // and removes the illusion on t+8. During Phase 6 (melee/ranged disbelief
-      // before advanceSecondaryStatusesAndAlignment), start at -1 so same-tick
-      // decrement reaches -2; during Phase 11 (spell damage after the status loop),
-      // start at -2 so both paths vanish on the exact same tick (t+8).
-      mt.status8cd = c.native.wizards->inEffectAdvanceLoop ? -2 : -1;
+      // Exact Chaos.exe 0x00514a1e..0x00514a3e + 0x0050a43c: PRINTFX_8 fade always
+      // starts at status8cd = -1 (0x00514a38) regardless of phase. During Phase 6
+      // (melee/ranged disbelief before advanceSecondaryStatusesAndAlignment) same-tick
+      // maintenance decrements -1 -> -2 and removes on t+8; during Phase 11 (Disenchant
+      // / spell damage after maintenance) first decrement runs on t+1, removing on t+9.
+      mt.status8cd = -1;
       applyCreatureDeathManaEconomy(a, source, sourceSlot, true);
     }
     return;

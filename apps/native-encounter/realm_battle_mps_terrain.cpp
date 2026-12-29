@@ -321,7 +321,7 @@ CollectedMpsPlacements collectMpsPlacements(DecodedRealmBattleInputs &d) {
         // Authentic PE32 Place of Power (artifact type 61 / 0x3d):
         // parameters[1] = spawn chance (100 = authored/guaranteed),
         // parameters[2] = 3x3 rune stone ring variant (0 or 1).
-        const unsigned variant = unsigned(std::clamp(item.parameters[2], 0, 1));
+        const unsigned variant = unsigned(std::clamp(item.parameters[2], 0, 2));
         const int chance = item.parameters[1];
         if (chance >= 100)
           out.guaranteedPoPs.push_back({pos, variant, chance});
@@ -377,7 +377,7 @@ std::vector<PowerPointCandidate> selectPowerPointsFromMps(
     const auto cellKey = std::make_tuple(pos.x, pos.y, pos.z);
     if (occupiedPoPCells.count(cellKey) != 0u)
       continue;
-    const unsigned variant = unsigned(std::clamp(item.parameters[2], 0, 1));
+    const unsigned variant = unsigned(std::clamp(item.parameters[2], 0, 2));
     const int chance = item.parameters[1];
     // Exact Chaos.exe 0x004f07da/0x004f07df: in Quick Battle / Multiplayer (mode 1 or 2),
     // redirect chance == 100 PoP markers into the optional weighted random pool instead
@@ -505,28 +505,9 @@ void stampPowerPointsOntoSourceMap(DecodedRealmBattleInputs &d,
     }
     const int standZ =
         stamped ? std::min(g.z + 1, int(d.sourceMap.layers) - 1) : g.z;
-    // Ensure a stamped Place of Power center has 4-layer vertical headroom
-    // for a wizard (TileHeight=4) by clearing any non-structural same-level
-    // hanging pillar/prop tiles intruding into [standZ, standZ + 3] without
-    // disturbing upper-floor roof slabs (different flags8 level bits).
-    if (stamped && standZ + 4 <= int(d.sourceMap.layers)) {
-      const auto &groundCell =
-          d.sourceMap.cell(unsigned(g.x), unsigned(g.y), unsigned(g.z));
-      const std::uint16_t baseLevel = groundCell.flags8 & 3u;
-      for (int hz = standZ; hz < standZ + 4; ++hz) {
-        const std::size_t idx =
-            (std::size_t(hz) * d.sourceMap.height + std::size_t(g.y)) *
-                d.sourceMap.width +
-            std::size_t(g.x);
-        auto &above = d.sourceMap.cells[idx];
-        if (above.definition != 0u &&
-            (above.flags8 & 3u) == baseLevel &&
-            (above.flags10 & 0x4000u) == 0u) {
-          above.definition = 0u;
-          above.flags10 &= std::uint16_t(~0x0001u);
-        }
-      }
-    }
+    // Exact Chaos.exe 0x004ecc80: stamping a Place of Power never clears
+    // terrain tiles above g.z (Medieval R16 PoPs have overhead architectural
+    // tiles at standZ..standZ+3 that must remain intact for terrain parity).
     summary.powerPoints.push_back({g.x, g.y, standZ});
   }
 }

@@ -81,8 +81,9 @@ unsigned allocatePe32FireClusterOrdForSlot(const cs::Continuation &c,
           if (used)
             break;
         }
-        if (ef.placement.parameters[58] > 0u &&
-            ef.placement.parameters[58] == ord) {
+        if ((ord == 0u && ef.placement.parameters[58] == 1023u) ||
+            (ef.placement.parameters[58] > 0u &&
+             ef.placement.parameters[58] == ord)) {
           if (ef.placement.type == 19u && ef.extended &&
               ef.extended->remainingTicks <= 1u && ord < callerOrd) {
             continue;

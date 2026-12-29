@@ -1703,10 +1703,13 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
           if (ef.extended->aim.x == ex.aim.x && ef.extended->aim.y == ex.aim.y) {
             totemBaseZ = ef.extended->aim.z;
             // Exact Chaos.exe 0x00490354 (Totem::Destroy): clears pillar slices
-            // dz = 1..pillarHeight-1 above the embedded base tile (dz = 0 stays intact).
+            // dz = 1..pillarHeight-1 above the embedded base tile (dz = 0 stays intact)
+            // and spawns an ET 13 (EXPLODE, spellId = 0xffff) smoke effect per cleared slice
+            // at 0x004904fc..0x0049051d.
             const auto spec = game::pe32TotemPillarSpec(ef.spell);
             const int height = spec.valid ? spec.pillarHeight : 8;
-            for (int dz = 1; dz < height; ++dz) {
+            std::vector<m::Cell> destroyedPillarCells;
+            for (int dz = height - 1; dz >= 1; --dz) {
               const int z = ef.extended->aim.z + dz;
               if (z < 0 || z >= dims.z)
                 continue;
@@ -1720,12 +1723,62 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
                     (cell.kind >= spec.baseTileId &&
                      cell.kind < static_cast<std::uint16_t>(spec.baseTileId + spec.pillarHeight))) {
                   clearTotemPillarCell(c, profile, cIdx);
+                  destroyedPillarCells.push_back(m::Cell{ef.extended->aim.x, ef.extended->aim.y, z});
                 } else {
                   cell.flags &= std::uint16_t(~0x4000u);
                   cell.links &= std::uint16_t(~0x0200u);
                   ++c.native.cellEpoch;
                   cs::NativeCreatureGeometry geom(c, profile.native);
                   geom.syncEditedCell(cIdx);
+                }
+              }
+            }
+            const unsigned meteorSlotIdx =
+                (&e >= s.effects.data() && &e < s.effects.data() + s.effects.size())
+                    ? unsigned(&e - s.effects.data())
+                    : UINT32_MAX;
+            if (s.economy.originalRules && !destroyedPillarCells.empty()) {
+              // Exact Chaos.exe 0x004904fc..0x00490689: spawn ET 13 smoke effects BEFORE
+              // deactivating the totem slot (`ef`) so the totem's own slot remains free
+              // for subsequent allocations after Totem::Destroy finishes.
+              const std::size_t cap = std::max<std::size_t>(s.effectCapacity, s.effects.size());
+              for (const auto &pc : destroyedPillarCells) {
+                unsigned smokeSlot = UINT32_MAX;
+                for (unsigned j = 0u; j < s.effects.size(); ++j) {
+                  if (!s.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
+                    smokeSlot = j;
+                    break;
+                  }
+                }
+                if (smokeSlot == UINT32_MAX && s.effects.size() < s.effects.capacity() &&
+                    s.effects.size() < cap) {
+                  smokeSlot = unsigned(s.effects.size());
+                  s.effects.emplace_back();
+                }
+                if (smokeSlot != UINT32_MAX) {
+                  auto &se = s.effects[smokeSlot];
+                  const unsigned gen = se.generation;
+                  se = {};
+                  se.generation = (gen + 1u == 0u) ? 1u : (gen + 1u);
+                  se.active = true;
+                  se.spell = 50u;
+                  se.placement.active = true;
+                  se.placement.initialized = true;
+                  se.placement.type = 13u;
+                  se.placement.position = {unsigned(std::max(0, pc.x)),
+                                           unsigned(std::max(0, pc.y)),
+                                           unsigned(std::max(0, pc.z))};
+                  cs::NativeExtendedEffect sex{};
+                  sex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+                  sex.resolved = true;
+                  sex.source = UINT32_MAX;
+                  sex.target = UINT32_MAX;
+                  sex.origin = pc;
+                  sex.aim = pc;
+                  sex.hopsRemaining = 13u;
+                  sex.appliedCount = (smokeSlot < meteorSlotIdx) ? (c.native.tick + 1u) : 0u;
+                  sex.remainingTicks = (smokeSlot > meteorSlotIdx) ? 8u : 7u;
+                  se.extended = std::move(sex);
                 }
               }
             }

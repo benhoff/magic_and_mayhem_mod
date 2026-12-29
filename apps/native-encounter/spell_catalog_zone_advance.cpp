@@ -706,7 +706,9 @@ void prepareSuperFireballDetonation(cs::Continuation &c, const Profile &profile,
     const unsigned freedBelow = castPoolUsed > used ? (castPoolUsed - used) : 0u;
     const unsigned castFireOrd = e.placement.parameters[kPe32FireClusterOrdParam];
     const unsigned freeOrdsBelow =
-        castFireOrd > 0u ? countFreePe32FireClusterOrdsBelow(s, castFireOrd) : 0u;
+        (castFireOrd > 0u && castFireOrd < 1023u)
+            ? countFreePe32FireClusterOrdsBelow(s, castFireOrd)
+            : 0u;
     unsigned freeEffectSlotsBelow = 0u;
     if (slotIdx < 24u) {
       for (unsigned j = 0u; j < slotIdx && j < s.effects.size(); ++j) {

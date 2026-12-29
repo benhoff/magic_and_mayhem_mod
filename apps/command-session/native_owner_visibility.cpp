@@ -418,39 +418,68 @@ void updateNativeOwnerVisibility(Continuation &c,
   {
     game::pe32AgeObservationPointIntel(c.native.mapObservationIntel);
     std::vector<game::Pe32IntVec3> mapPoints;
+    auto toGroundPoP = [&](const model::Cell &pt) -> game::Pe32IntVec3 {
+      // Exact Chaos.exe 0x004f07fd / 0x004f0981: g_map+0x84 stores the raw
+      // ground PoP tile Z (g.z), one layer below WorldObject(61) / strategic
+      // standZ (g.z + 1) when the cell below is a stamped class-16 PoP center.
+      int z = pt.z;
+      const auto d = c.world.dimensions;
+      if (z > 0 && d.x > 0 && d.y > 0 && pt.x >= 0 && pt.x < d.x &&
+          pt.y >= 0 && pt.y < d.y && !c.native.cells.empty()) {
+        const std::size_t belowIdx =
+            (std::size_t(z - 1) * std::size_t(d.y) + std::size_t(pt.y)) *
+                std::size_t(d.x) +
+            std::size_t(pt.x);
+        if (belowIdx < c.native.cells.size()) {
+          const unsigned kind = c.native.cells[belowIdx].kind;
+          if (kind == 285u ||
+              (kind < profile.terrain.size() &&
+               profile.terrain[kind].classification_94 == 16)) {
+            --z;
+          }
+        }
+      }
+      return {pt.x, pt.y, z};
+    };
     if (c.native.wizards && !c.native.wizards->strategic.powerPoints.empty()) {
       mapPoints.reserve(c.native.wizards->strategic.powerPoints.size());
       for (const auto &pt : c.native.wizards->strategic.powerPoints)
-        mapPoints.push_back({pt.x, pt.y, pt.z});
+        mapPoints.push_back(toGroundPoP(pt));
     } else if (c.native.regionalDanger &&
                !c.native.regionalDanger->inputs.observationPoints.empty()) {
       mapPoints.reserve(c.native.regionalDanger->inputs.observationPoints.size());
       for (const auto &pt : c.native.regionalDanger->inputs.observationPoints)
-        mapPoints.push_back({pt.x, pt.y, pt.z});
+        mapPoints.push_back(toGroundPoP(pt));
     }
     if (!mapPoints.empty()) {
       const auto d = c.world.dimensions;
       std::vector<game::Pe32ObservationPointActor> obsActors;
       obsActors.reserve(c.world.creatures.size());
-      bool anyExplicitFc = false;
-      for (const auto &a : c.world.creatures) {
-        if (a.ai.active && a.ai.health > 0 && a.ai.type != 27u &&
-            a.ai.slot < c.actions.segments.size() &&
-            c.actions.segments[a.ai.slot].scorePendingFc) {
-          anyExplicitFc = true;
-          break;
+      // Exact Chaos.exe 0x0052b97c: creature +0xfc (a.ai.gateFC in live
+      // encounters once simulation has ticked, or segment scorePendingFc in
+      // legacy standalone tests). At tick 0 before maintenance has stamped
+      // gateFC, fall back to PoP proximity for standalone unit harnesses.
+      const bool hasAuthoritativeFc = c.native.wizards.has_value() && c.native.tick > 0u;
+      bool anyExplicitFc = hasAuthoritativeFc;
+      if (!anyExplicitFc) {
+        for (const auto &a : c.world.creatures) {
+          if (a.ai.active && a.ai.health > 0 && a.ai.type != 27u &&
+              (a.ai.gateFC != 0u ||
+               (a.ai.slot < c.actions.segments.size() &&
+                c.actions.segments[a.ai.slot].scorePendingFc))) {
+            anyExplicitFc = true;
+            break;
+          }
         }
       }
       for (const auto &a : c.world.creatures) {
         const bool isLiving = a.ai.active && a.ai.health > 0 && a.ai.type != 27u;
         bool onPop = false;
         if (isLiving) {
-          // Exact Chaos.exe 0x0052b97c: prefer creature +0xfc (scorePendingFc)
-          // when populated, falling back to toroidal 3D proximity for legacy
-          // setups that do not maintain segment scorePendingFc.
           if (anyExplicitFc) {
-            onPop = a.ai.slot < c.actions.segments.size() &&
-                    c.actions.segments[a.ai.slot].scorePendingFc;
+            onPop = a.ai.gateFC != 0u ||
+                    (a.ai.slot < c.actions.segments.size() &&
+                     c.actions.segments[a.ai.slot].scorePendingFc);
           } else {
             for (const auto &pt : mapPoints) {
               if (std::max(wrappedAxisDelta(a.ai.position.x, pt.x, d.x),

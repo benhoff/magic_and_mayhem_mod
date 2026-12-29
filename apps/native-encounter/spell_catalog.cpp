@@ -541,16 +541,16 @@ void tickTerrainEditEffect(cs::Continuation &c, const Profile &profile,
   auto &e = c.native.wizards->effects[slotIdx];
   auto &ex = *e.extended;
   if (ex.resolved &&
-      (ex.hopsRemaining == 8u || ex.hopsRemaining == 0x11u ||
+      (ex.hopsRemaining == 8u || ex.hopsRemaining == 13u || ex.hopsRemaining == 0x11u ||
        ex.hopsRemaining == 0x22u || ex.hopsRemaining == 0x26u ||
        ex.hopsRemaining == 0x28u || ex.hopsRemaining == 0x31u ||
        ex.hopsRemaining == 0x3bu || ex.hopsRemaining == 0x3cu ||
        ex.hopsRemaining == 0x45u || ex.hopsRemaining == 0x52u ||
        ex.hopsRemaining == 0x55u || ex.hopsRemaining == 0x58u)) {
-    // Exact Chaos.exe EffectType 8 (summon puff) / 0x22 (ET 34 gaze beam) /
-    // 0x3b (ET 59 melee hit spark) / 0x52 (ET 82 floating XP digit):
+    // Exact Chaos.exe EffectType 8 (summon puff) / 13 (ET 13 EXPLODE smoke) /
+    // 0x22 (ET 34 gaze beam) / 0x3b (ET 59 melee hit spark) / 0x52 (ET 82 XP digit):
     // hold EffectManager slot for the animation lifetime.
-    if ((ex.hopsRemaining == 8u || ex.hopsRemaining == 0x52u) &&
+    if ((ex.hopsRemaining == 8u || ex.hopsRemaining == 13u || ex.hopsRemaining == 0x52u) &&
         ex.appliedCount == c.native.tick + 1u)
       return;
     if (ex.remainingTicks <= 1u) {

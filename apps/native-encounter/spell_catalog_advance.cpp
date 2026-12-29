@@ -931,6 +931,7 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
                 : 24u;
         unsigned childSlot = UINT32_MAX;
         bool meteorBlastLeasePlugged = false;
+        std::uint32_t pluggingOccupiedMask = 0u;
         if (s.economy.originalRules) {
           unsigned prevPlugEndTick = 0u;
           for (const auto &lease : s.blastPoolLeases) {
@@ -948,6 +949,21 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
             prevPlugEndTick = lease.startTick + firstExpireDt;
             if (c.native.tick >= lease.startTick && c.native.tick < prevPlugEndTick) {
               meteorBlastLeasePlugged = true;
+              pluggingOccupiedMask = lease.occupiedMaskLow32;
+              break;
+            }
+          }
+        }
+        // Exact Chaos.exe 0x0049cdb0: BlastWave ET 44 only plugs slots that were FREE
+        // when BlastWave ran. Any low slot (< slotIdx) that was occupied during BlastWave
+        // (e.g. Super Fireball freeing its own slot right after BlastWave returned) and
+        // is now free is recycled first before scanning past the blast wave cloud.
+        if (meteorBlastLeasePlugged && pluggingOccupiedMask != 0u) {
+          const unsigned lowLimit = std::min<unsigned>(32u, slotIdx);
+          for (unsigned j = 0u; j < lowLimit && j < s.effects.size(); ++j) {
+            if (((pluggingOccupiedMask & (1u << j)) != 0u) &&
+                !s.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
+              childSlot = j;
               break;
             }
           }
@@ -958,11 +974,13 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
                       s.effects.size() > 8u ? unsigned(s.effects.size() - 8u) : 0u,
                       std::max<unsigned>(slotIdx + 1u, 32u))
                 : 0u;
-        for (unsigned j = meteorStartScan; j < s.effects.size(); ++j) {
-          if (!s.effects[j].active &&
-              (!s.economy.originalRules || !isPe32EffectSlotBusy(c, j))) {
-            childSlot = j;
-            break;
+        if (childSlot == UINT32_MAX) {
+          for (unsigned j = meteorStartScan; j < s.effects.size(); ++j) {
+            if (!s.effects[j].active &&
+                (!s.economy.originalRules || !isPe32EffectSlotBusy(c, j))) {
+              childSlot = j;
+              break;
+            }
           }
         }
         const std::size_t cap = std::max<std::size_t>(s.effectCapacity, s.effects.size());

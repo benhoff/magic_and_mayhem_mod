@@ -703,7 +703,7 @@ void populateSpeciesRankThresholdsAndAiGuard(DecodedRealmBattleInputs &d,
     p.maxManaSprites = *d.stitchedMaxManaSprites;
   if (d.stitchedManaSpriteRegenRate.has_value())
     p.manaSpriteRegenRate = *d.stitchedManaSpriteRegenRate;
-  if (p.maxManaSprites > 0u && p.manaSpriteRegenRate == 0u)
+  if (p.manaSpriteRegenRate == 0u)
     p.manaSpriteRegenRate = 4000u;
 
   const unsigned wizardCount = unsigned(d.wizardDefs.size());

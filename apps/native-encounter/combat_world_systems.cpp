@@ -559,6 +559,11 @@ void Combat::advanceWorldObjects() {
                   ++c.native.wizards->strategic.itemsCollected;
                 count(5);
                 if (payloadId == 19u && c.native.worldObjects.size() < 128u) {
+                  // Opening a chest containing a Mana Sprite consumes the world-counted
+                  // Mana Sprite (0x0046842d -> World::OnManaSpriteCollected decrements
+                  // activeManaSpriteCount while spawning the 7-tick ANI_37 dissipation VFX).
+                  if (c.native.activeManaSpriteCount > 0u)
+                    --c.native.activeManaSpriteCount;
                   cs::NativeWorldObject dissipating{};
                   dissipating.active = true;
                   dissipating.category = cs::NativeWorldObjectKind::manaArtifact;

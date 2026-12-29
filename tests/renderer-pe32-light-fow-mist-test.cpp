@@ -168,7 +168,9 @@ void testDynamicLighting2TickCompositorAndIsoBridge() {
     // and must clear cleanly back to FOW when extinguished.
     {
         Pe32LightFowGrid g2(64, 64, 4, Pe32LightConfig::retailDefaults());
-        // Establish clean FOW with no lights (sets fowDirectToDisplay_ = true).
+        // Establish clean FOW with no lights (0x004f2c78: 0-light forceRefresh
+        // takes 2 ticks to clear lightPassActive_, so settle one extra empty tick).
+        (void)g2.stepTick(units, vision, {});
         (void)g2.stepTick(units, vision, {});
         check(g2.displayAt(32, 32, 0) == kPe32LightDarkest, "unexplored tile starts dark");
         const std::vector<Pe32DynamicLightSource> oneLight = {{32, 32, 0, 18, true, true}};
