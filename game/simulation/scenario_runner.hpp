@@ -179,6 +179,7 @@ public:
     const ScenarioDiplomacyState& diplomacy() const { return diplomacy_; }
     const ScenarioAreaIndex& areas() const { return areas_; }
     void replaceAreas(ScenarioAreaIndex areas) { areas_ = std::move(areas); }
+    void seedActorPositions(const ScenarioWorldView& world);
     const std::vector<ScenarioExperienceAction>& awardedExperience() const {
         return awardedExperience_;
     }
@@ -273,6 +274,7 @@ private:
     std::int64_t totalExperiencePoints_ = 0;
     std::vector<ScenarioPortalAction> openedPortals_;
     std::vector<std::int32_t> gainedItems_;
+    std::map<std::string, Point> lastActorPositions_;
 };
 
 } // namespace mnm::game

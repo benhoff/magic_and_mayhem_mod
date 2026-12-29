@@ -2142,7 +2142,39 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
       const std::string name = actorNameForSlot(actorSlot);
       if (name.empty())
         return false;
-      return runner_.hasPendingCommandForCharacter(name);
+      const auto &curC = session_.continuation();
+      if (actorSlot >= curC.world.creatures.size())
+        return false;
+      const auto &cr = curC.world.creatures[actorSlot];
+      if (cr.ai.flag704 != 0u || cr.ai.type == 22u)
+        return false;
+      for (const auto &pi : pendingInteractions_) {
+        if (eqIgnoreCase(pi.actorName, name))
+          return false;
+      }
+      if (!runner_.hasPendingCommandForCharacter(name))
+        return false;
+      if (preBrainWorld &&
+          (!commandPostPauseResumeTick_.empty() ||
+           !preservedContinuousCommandEventIds_.empty())) {
+        const auto ready = runner_.readyBrainCommandEventIndices(*preBrainWorld, name);
+        bool anyUnblocked = false;
+        for (const std::size_t evIdx : ready) {
+          const auto &ev = runner_.script().events[evIdx];
+          if (preservedContinuousCommandEventIds_.count(ev.id) != 0u)
+            continue;
+          if (const auto ppIt = commandPostPauseResumeTick_.find(ev.id);
+              ppIt != commandPostPauseResumeTick_.end() &&
+              curC.native.tick < ppIt->second) {
+            continue;
+          }
+          anyUnblocked = true;
+          break;
+        }
+        if (!anyUnblocked)
+          return false;
+      }
+      return true;
     };
     cmdBridge.nextCandidate = [&](const cs::Continuation &curC,
                                   unsigned actorSlot, int, int &budget,
@@ -2156,8 +2188,12 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
       if (actorSlot >= curC.world.creatures.size())
         return std::nullopt;
       const auto &cr = curC.world.creatures[actorSlot];
-      if (!isLiving(cr) || cr.region < 0)
+      if (!isLiving(cr) || cr.region < 0 || cr.ai.flag704 != 0u || cr.ai.type == 22u)
         return std::nullopt;
+      for (const auto &pi : pendingInteractions_) {
+        if (eqIgnoreCase(pi.actorName, name))
+          return std::nullopt;
+      }
       const auto ready = runner_.readyBrainCommandEventIndices(*preBrainWorld, name);
       const bool canFly =
           (cr.ai.type < profile_.native.types.size() &&
@@ -2186,6 +2222,13 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
       for (; cursor < ready.size(); ++cursor) {
         const std::size_t evIdx = ready[cursor];
         const auto &ev = runner_.script().events[evIdx];
+        if (preservedContinuousCommandEventIds_.count(ev.id) != 0u)
+          continue;
+        if (const auto ppIt = commandPostPauseResumeTick_.find(ev.id);
+            ppIt != commandPostPauseResumeTick_.end() &&
+            curC.native.tick < ppIt->second) {
+          continue;
+        }
         const bool interruptible = ev.dialogue.interrupt.value_or(true);
         if (!interruptible) {
           if (cr.ai.engaged != 0u || cr.ai.incoming != 0u ||
@@ -2510,6 +2553,8 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
     // on tick 26 instead of being re-polled during tick 26's Brain 0 pass.
     std::set<std::uint32_t> liveEventIds;
     for (std::uint32_t evId : profile_.pe32DualOwnerBrain->activeCommandEventIds())
+      liveEventIds.insert(evId);
+    for (std::uint32_t evId : preservedContinuousCommandEventIds_)
       liveEventIds.insert(evId);
     for (const auto &pi : pendingInteractions_) {
       if (pi.eventId != 0u)

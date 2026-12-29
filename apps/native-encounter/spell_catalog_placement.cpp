@@ -129,6 +129,16 @@ void configureLightningEffect(const cs::Continuation &c,
     ex.remainingTicks = 64u;
     ex.pulseInterval = 6u;
     ex.hopsRemaining = 20u;
+  } else if (desc.kind == Pe32SpellHandlerKind::boltLightning &&
+             c.native.wizards && c.native.wizards->economy.originalRules) {
+    // Exact Chaos.exe 0x00498a9c (ET 46, SPELL_100 Bolt Lightning):
+    // fires on its very first EffectManager::Update tick for SPELL[70].Damage
+    // (0x006bd8eb = 24) and immediately frees itself.
+    ex.remainingTicks = 1u;
+    ex.pulseInterval = 1u;
+    ex.hopsRemaining = 1u;
+    const auto &g70 = spellMetaFor(*c.native.wizards, 70u);
+    ex.damage = g70.damage > 0 ? g70.damage : 24;
   } else {
     ex.remainingTicks = unsigned(std::max(3, sp.duration > 0 ? sp.duration : int(desc.defaultDuration)));
     ex.pulseInterval = desc.pulseInterval;

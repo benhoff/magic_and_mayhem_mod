@@ -643,6 +643,34 @@ void CampaignMissionSession::preserveRestoredActiveCommands() {
     }
     preservedContinuousCommandEventIds_.insert(ev.id);
   }
+  // Exact Chaos.exe 0x00441c9f..0x00441ce8 -> 0x00441810..0x0044186f:
+  // When a repeatable COMMAND event (NumberOfActions < 0, PostPause > 0) finishes
+  // its move in Wine's continuous run, TaskKind5::Update resets event.state = 0
+  // immediately while holding task+0x18a = PostPause (not serialized in .sav).
+  // Defer already-ready repeatable PostPause COMMAND events in state == 0 across
+  // their PostPause window so continuous-run reloads do not spuriously re-fire
+  // TaskKind 5 on tick t0+1 while Wine's live TaskKind 5 is still in PostPause.
+  const auto worldAtT0 = buildWorldView();
+  for (std::size_t i = 0; i < events.size() && i < snap.slots.size(); ++i) {
+    const auto &ev = events[i];
+    const auto &slot = snap.slots[i];
+    if (slot.activeCommand || slot.completed ||
+        ev.type != assets::ScenarioEventType::command)
+      continue;
+    if (ev.numberOfActions.value_or(1) >= 0 || ev.postPause.value_or(0) <= 0)
+      continue;
+    if (!ev.command.commandCharacter || ev.command.commandCharacter->empty())
+      continue;
+    const auto *actor = findActor(*ev.command.commandCharacter);
+    if (!actor || actor->exited || actor->slot >= cont.world.creatures.size() ||
+        !isLiving(cont.world.creatures[actor->slot]))
+      continue;
+    const auto ready = runner_.readyBrainCommandEventIndices(worldAtT0, actor->name);
+    if (std::find(ready.begin(), ready.end(), i) == ready.end())
+      continue;
+    commandPostPauseResumeTick_[ev.id] =
+        cont.native.tick + static_cast<std::uint32_t>(*ev.postPause);
+  }
 }
 
 void CampaignMissionSession::completeCommandWithTaskPostPause(std::uint32_t eventId) {

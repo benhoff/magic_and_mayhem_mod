@@ -564,6 +564,14 @@ std::vector<ScenarioAction> ScenarioRunner::advanceAutoDismissDialogues(
     return emitted;
 }
 
+void ScenarioRunner::seedActorPositions(const ScenarioWorldView& world) {
+    lastActorPositions_.clear();
+    for (const auto& a : world.actors) {
+        if (!a.name.empty())
+            lastActorPositions_[asciiLower(trim(a.name))] = a.position;
+    }
+}
+
 std::vector<ScenarioAction> ScenarioRunner::pollTriggerLocationDialogues(
     const ScenarioWorldView& world) {
     std::vector<ScenarioAction> emitted;
@@ -580,7 +588,8 @@ std::vector<ScenarioAction> ScenarioRunner::pollTriggerLocationDialogues(
             continue;
         if (slot.postPauseRemaining > 0 || slot.prePauseRemaining >= 0)
             continue;
-        if (ev.type != assets::ScenarioEventType::dialogue)
+        if (ev.type != assets::ScenarioEventType::dialogue &&
+            ev.type != assets::ScenarioEventType::trap)
             continue;
         if (!ev.conditions.triggerLocation || ev.conditions.triggerLocation->empty())
             continue;
@@ -719,6 +728,21 @@ std::vector<ScenarioAction> ScenarioRunner::step(const ScenarioWorldView& world)
         const auto match = evaluateConditions(ev, stepWorld);
         if (!match.satisfied)
             return;
+        // Exact Chaos.exe 0x005121c0 -> 0x00564e90(1): TriggerLocation events fire
+        // when a creature steps onto a flagged tile (cell != prevCell), not every tick
+        // while standing stationary inside the area (e.g. GreekScript12 EVENT_121..130
+        // GL23 Mana drain location).
+        if (ev.conditions.triggerLocation && !ev.conditions.triggerLocation->empty() &&
+            ev.numberOfActions.value_or(1) < 0 && match.activeActor != nullptr) {
+            const std::string key = asciiLower(trim(match.activeActor->name));
+            const auto prevIt = lastActorPositions_.find(key);
+            if (prevIt != lastActorPositions_.end() &&
+                prevIt->second.x == match.activeActor->position.x &&
+                prevIt->second.y == match.activeActor->position.y &&
+                prevIt->second.z == match.activeActor->position.z) {
+                return;
+            }
+        }
 
         // Exact Chaos.exe 0x00566d80..0x00566da5: non-COMMAND events with PrePause > 0
         // enter PrePause directly; COMMAND events with PrePause > 0 enter PrePause
@@ -749,6 +773,9 @@ std::vector<ScenarioAction> ScenarioRunner::step(const ScenarioWorldView& world)
     for (std::size_t i = 0; i < script_.events.size(); ++i) {
         if (emitted.size() >= config_.maxActionsPerTick)
             break;
+        const auto& ev = script_.events[i];
+        if (ev.conditions.triggerLocation && !ev.conditions.triggerLocation->empty())
+            continue;
         tryFirePass1Slot(i);
     }
 
@@ -810,6 +837,7 @@ std::vector<ScenarioAction> ScenarioRunner::step(const ScenarioWorldView& world)
         }
     }
     brainPrePausePolledThisTick_ = false;
+    seedActorPositions(world);
 
     return emitted;
 }

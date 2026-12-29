@@ -541,7 +541,8 @@ void tickTerrainEditEffect(cs::Continuation &c, const Profile &profile,
   auto &e = c.native.wizards->effects[slotIdx];
   auto &ex = *e.extended;
   if (ex.resolved &&
-      (ex.hopsRemaining == 8u || ex.hopsRemaining == 0x22u ||
+      (ex.hopsRemaining == 8u || ex.hopsRemaining == 0x11u ||
+       ex.hopsRemaining == 0x22u || ex.hopsRemaining == 0x26u ||
        ex.hopsRemaining == 0x28u || ex.hopsRemaining == 0x31u ||
        ex.hopsRemaining == 0x3bu || ex.hopsRemaining == 0x3cu ||
        ex.hopsRemaining == 0x45u || ex.hopsRemaining == 0x52u ||

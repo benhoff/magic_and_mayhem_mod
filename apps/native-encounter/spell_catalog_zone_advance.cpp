@@ -443,10 +443,13 @@ void stepTangleVinePillar(cs::Continuation &c, const Profile &profile,
         }
       }
       if (validCaster) {
-        const int dx = wrapToroidal
+        // Exact Chaos.exe 0x00492393..0x004923b9 (TangleVine::SplitWings):
+        // subtracts raw aim.x - caster.x / aim.y - caster.y without toroidal wrap.
+        const bool useToroidalDelta = wrapToroidal && !s.economy.originalRules;
+        const int dx = useToroidalDelta
                            ? game::pe32TorusSignedDelta(aim.x, refOrigin.x, dims.x)
                            : (aim.x - refOrigin.x);
-        const int dy = wrapToroidal
+        const int dy = useToroidalDelta
                            ? game::pe32TorusSignedDelta(aim.y, refOrigin.y, dims.y)
                            : (aim.y - refOrigin.y);
         const unsigned facing = game::pe32Direction8FromDelta(dx, dy);

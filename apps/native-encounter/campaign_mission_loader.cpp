@@ -1,4 +1,5 @@
 #include "campaign_mission_internal.hpp"
+#include "combat_internal.hpp"
 #include "pe32_dual_owner_brain.hpp"
 #include "encounter_projectiles.hpp"
 #include "region_stitch.hpp"
@@ -715,7 +716,7 @@ void restoreSavedCreatureStatuses(cs::Continuation &c, unsigned chosenSlot,
     // -1 = permanently petrified (kPe32PetrifyPermanentSentinel).
     maint.status8cd = (sc.stone8cd < 0) ? -1 : std::min(sc.stone8cd, 65535);
     if (sc.poison8d5 > 0u) {
-      maint.status8d5 = std::min(sc.poison8d5, 255u);
+      maint.status8d5 = std::min(sc.poison8d5, 100000u);
       maint.status8d9 = sc.poisonTick8d9;
       maint.status8dd = sc.poisonSource8dd < 8u ? sc.poisonSource8dd : 0u;
     }
@@ -1857,7 +1858,20 @@ void restoreSavedActiveEffects(
     }
     // Restore in-flight Magic Sphere (ET 3, SPELL 73) non-extended projectile.
     if (et == 3u && spellId == 73u) {
-      auto *slotPtr = allocEffectSlot();
+      const unsigned cap = std::max<unsigned>(128u, wiz.effectCapacity);
+      cs::NativeWizardEffect *slotPtr = nullptr;
+      if (se.effectId >= 125u && (se.effectId - 125u) < cap) {
+        const unsigned pe32Idx = se.effectId - 125u;
+        while (wiz.effects.size() <= pe32Idx && wiz.effects.size() < cap) {
+          wiz.effects.emplace_back();
+          if (wiz.effectCapacity < wiz.effects.size())
+            wiz.effectCapacity = static_cast<unsigned>(wiz.effects.size());
+        }
+        if (pe32Idx < wiz.effects.size() && !wiz.effects[pe32Idx].active)
+          slotPtr = &wiz.effects[pe32Idx];
+      }
+      if (!slotPtr)
+        slotPtr = allocEffectSlot();
       if (!slotPtr)
         break;
       std::string dummyArmy;
@@ -1973,7 +1987,20 @@ void restoreSavedActiveEffects(
       // Non-extended Cure (41) / Blood Lust (42) swirl (ET 77, Effects3.ani seq 14 / 12):
       // restores exact NoCdAnimationController pc from se.anim.frameIndex so WizardFrame::cure
       // / bloodLust fires on the exact tick when animate(e) hits opcode 6.
-      auto *slotPtr = allocEffectSlot();
+      const unsigned cap = std::max<unsigned>(128u, wiz.effectCapacity);
+      cs::NativeWizardEffect *slotPtr = nullptr;
+      if (se.effectId >= 125u && (se.effectId - 125u) < cap) {
+        const unsigned pe32Idx = se.effectId - 125u;
+        while (wiz.effects.size() <= pe32Idx && wiz.effects.size() < cap) {
+          wiz.effects.emplace_back();
+          if (wiz.effectCapacity < wiz.effects.size())
+            wiz.effectCapacity = static_cast<unsigned>(wiz.effects.size());
+        }
+        if (pe32Idx < wiz.effects.size() && !wiz.effects[pe32Idx].active)
+          slotPtr = &wiz.effects[pe32Idx];
+      }
+      if (!slotPtr)
+        slotPtr = allocEffectSlot();
       if (!slotPtr)
         break;
       std::string dummyArmy;
@@ -2069,7 +2096,7 @@ void restoreSavedActiveEffects(
       extKind = cs::NativeExtendedEffectKind::targetedBuff;
     } else if (et == 72u && spellId == 82u) {
       extKind = cs::NativeExtendedEffectKind::targetedBuff;
-    } else if (et == 52u) {
+    } else if (et == 51u || et == 52u) {
       spellId = 78u;
       extKind = cs::NativeExtendedEffectKind::targetedBuff;
     } else if (et == 30u && spellId > 0u && spellId < wiz.spells.size()) {
@@ -2102,13 +2129,15 @@ void restoreSavedActiveEffects(
       // Exact Chaos.exe ET 0x17 (falling collapsed terrain block, 0x00496827 / 0x0049a0d1):
       spellId = 38u;
       extKind = cs::NativeExtendedEffectKind::terrainEdit;
-    } else if (et == 60u || et == 85u || et == 49u || et == 88u || et == 19u) {
+    } else if (et == 60u || et == 85u || et == 49u || et == 88u || et == 19u ||
+               et == 17u || et == 38u) {
       // Exact Chaos.exe ET 0x3c (persistent world-object animation, 0x00499332),
       // ET 0x55 (collapsed terrain debris animation, 0x00499d5f), ET 0x31 (Tangle
       // Vine blocking wall tile, 0x0049811e), ET 0x58 (artifact pickup flash,
-      // 0x004986ca), and ET 0x13 (projectile trail, 0x004983e9): hold their exact
-      // EffectManager slot so subsequent EffectManager::Alloc preserves exact order.
-      // Use catalog spell 38u (ET 88 stores objectType in se.spellId, ET 49 stores -1).
+      // 0x004986ca), ET 0x13 (projectile trail, 0x004983e9), ET 0x11 (Place of
+      // Power permanent ambient slot), and ET 0x26 (eatFood floating icon): hold
+      // their exact EffectManager slot so subsequent EffectManager::Alloc preserves
+      // exact slot order. Use catalog spell 38u.
       spellId = 38u;
       extKind = cs::NativeExtendedEffectKind::terrainEdit;
     } else if (et == 22u) {
@@ -2149,8 +2178,9 @@ void restoreSavedActiveEffects(
       }
     }
 
-    if (et != 5u && et != 6u && et != 7u && et != 19u && et != 23u && et != 35u && et != 36u &&
-        et != 37u && et != 49u && et != 67u && et != 68u && et != 72u && et != 88u &&
+    if (et != 5u && et != 6u && et != 7u && et != 17u && et != 19u && et != 23u &&
+        et != 35u && et != 36u && et != 37u && et != 38u && et != 49u && et != 67u &&
+        et != 68u && et != 72u && et != 88u &&
         !seenEffects.insert({et, spellId, cell.x, cell.y, cell.z}).second)
       continue;
 
@@ -2303,11 +2333,13 @@ void restoreSavedActiveEffects(
         ex.pulseCounter = 0u;
         ex.remainingTicks = (f < 46u) ? ((46u - f) * 2u + 1u) : 1u;
       }
-    } else if (et == 52u && spellId == 78u) {
-      // Exact Chaos.exe 0x00498c69..0x00498c96 (ET 52 Scythian Bow hovering turret):
+    } else if ((et == 51u || et == 52u) && spellId == 78u) {
+      // Exact Chaos.exe 0x00498c69..0x00498cd5 (ET 51 firing / ET 52 hovering Scythian Bow):
       // sourceCreatureId (+0x44) is the equipped wizard, targetCreatureId (+0x48) is
       // the previously locked enemy (-1 if none), and remainingTicks (+0x1d2) is the
       // 30-tick scan countdown (fires 0x00491b30 when --remainingTicks <= 0 or > 30).
+      // ET 51 finishes [ANI_44] (Effects2.ani seq 0, STOP at rec 13 after delay=5 at rec 11)
+      // and transitions to ET 52 with +0x1d2 = 1 (scanning on the following tick).
       ex.resolved = true;
       ex.target = srcSlot;
       if (se.targetCreatureId >= 0) {
@@ -2332,10 +2364,23 @@ void restoreSavedActiveEffects(
         ex.remainingTicks = c.maintenance[srcSlot].status8c5;
       }
       if (srcSlot < c.execution.size()) {
-        const unsigned scanDelay =
-            (se.remainingTicks >= 1 && se.remainingTicks <= 30)
-                ? static_cast<unsigned>(se.remainingTicks)
-                : 1u;
+        unsigned scanDelay = 1u;
+        if (et == 51u) {
+          // Exact Effects2.ani seq 0 remaining ticks after Anim::Load (elapsed=0) + 1 tick for ET 52 (+0x1d2=1).
+          const unsigned f = se.anim.frameIndex;
+          unsigned remAnim = 1u;
+          if (f <= 1u) remAnim = 36u;
+          else if (f <= 5u) remAnim = (6u - f) + 14u;
+          else if (f <= 7u) remAnim = 14u;
+          else if (f <= 10u) remAnim = (11u - f) + 6u;
+          else remAnim = 6u;
+          scanDelay = remAnim + 1u;
+        } else {
+          scanDelay =
+              (se.remainingTicks >= 1 && se.remainingTicks <= 30)
+                  ? static_cast<unsigned>(se.remainingTicks)
+                  : 1u;
+        }
         c.execution[srcSlot].rangedDeadline = savedWorld.counter + scanDelay;
       }
     } else if (et == 21u) {
@@ -2480,7 +2525,8 @@ void restoreSavedActiveEffects(
       ex.pulseCounter = se.fallSpeed226;
       ex.pulseInterval = 1u;
       ex.remainingTicks = 256u;
-    } else if (et == 60u || et == 85u || et == 49u || et == 88u || et == 19u) {
+    } else if (et == 60u || et == 85u || et == 49u || et == 88u || et == 19u ||
+               et == 17u || et == 38u) {
       ef.placement.active = true;
       ef.placement.type = et;
       ex.source = UINT32_MAX;
@@ -2513,6 +2559,81 @@ void restoreSavedActiveEffects(
         const unsigned trailLife = (se.spellId == 68) ? 6u : 8u;
         ex.remainingTicks =
             (trailLife > se.anim.frameIndex) ? (trailLife - se.anim.frameIndex) : 1u;
+      } else if (et == 38u) {
+        // Exact Chaos.exe 0x00498264..0x00498367 (ET 38 EAT_FOOD, Effects6.ani seq 171+foodId):
+        // se.spellId is foodId (0..6), se.owner (+0x50) is heal per bite, se.sourceCreatureId
+        // (+0x44) is eater. Compute exact remaining ticks after Anim::Load (elapsed=0) and
+        // persist ActiveArtifactPickup in c.backend so Combat::advanceActivePickups heals on bites.
+        const unsigned foodId =
+            (se.spellId >= 0 && se.spellId <= 6) ? static_cast<unsigned>(se.spellId) : 0u;
+        const unsigned f = se.anim.frameIndex;
+        unsigned firstEventIdx = 14u;
+        unsigned firstBiteTick = 20u;
+        unsigned totalEvents = 4u;
+        unsigned endTick = 62u;
+        if (foodId == 1u || foodId == 4u || foodId == 6u) {
+          firstEventIdx = 13u;
+          firstBiteTick = 18u;
+          endTick = 60u;
+        } else if (foodId == 2u) {
+          firstEventIdx = 12u;
+          firstBiteTick = 17u;
+          totalEvents = 5u;
+          endTick = 71u;
+        } else if (foodId == 3u) {
+          firstEventIdx = 17u;
+          firstBiteTick = 27u;
+          endTick = 69u;
+        } else if (foodId == 5u) {
+          firstEventIdx = 1u;
+          firstBiteTick = 2u;
+          totalEvents = 0u;
+          endTick = 2u;
+        }
+        unsigned bitesApplied = 0u;
+        unsigned phaseTick = 0u;
+        if (totalEvents > 0u) {
+          if (f >= firstEventIdx) {
+            const unsigned delta = f - firstEventIdx;
+            const unsigned passedEvents = (delta + 1u) / 2u;
+            bitesApplied = std::min<unsigned>(passedEvents, 4u);
+            const unsigned remToNextEvent = (delta % 2u == 0u) ? 6u : 12u;
+            const unsigned nextEventTick = firstBiteTick + passedEvents * 12u;
+            phaseTick = (nextEventTick > remToNextEvent) ? (nextEventTick - remToNextEvent) : 0u;
+          } else {
+            // Still in intro frames before first EVENT(2)
+            unsigned remBeforeFirst = 6u; // the frame immediately preceding firstEventIdx has delay=5
+            if (f + 1u < firstEventIdx)
+              remBeforeFirst += (firstEventIdx - 1u - f);
+            phaseTick = (firstBiteTick > remBeforeFirst) ? (firstBiteTick - remBeforeFirst) : 0u;
+          }
+        }
+        ex.remainingTicks = (endTick > phaseTick) ? (endTick - phaseTick) : 1u;
+        if (hasSourceActor && srcSlot < c.world.creatures.size() && totalEvents > 0u &&
+            phaseTick < endTick) {
+          std::vector<ActiveArtifactPickup> pickups;
+          std::uint64_t nextPickupId = 1u;
+          combat_detail::loadPickupsFromBackend(c, pickups, nextPickupId);
+          ActiveArtifactPickup pk{};
+          pk.id = nextPickupId++;
+          pk.kind = ArtifactPickupKind::eatFood;
+          pk.phase = ArtifactPickupPhase::eating;
+          pk.objectType = foodId;
+          pk.magnitude = (se.owner > 0 && se.owner <= 1000)
+                             ? static_cast<unsigned>(se.owner) * 4u
+                             : 60u;
+          pk.charges = 1u;
+          pk.carrierSlot = srcSlot;
+          pk.wizardSlot = (ex.target != UINT32_MAX && ex.target < c.world.creatures.size())
+                              ? ex.target
+                              : srcSlot;
+          pk.owner = std::clamp(nativeOwner, 0, 7);
+          pk.phaseTick = phaseTick;
+          pk.totalTick = phaseTick;
+          pk.bitesApplied = bitesApplied;
+          pickups.push_back(pk);
+          combat_detail::savePickupsToBackend(c, pickups, nextPickupId);
+        }
       } else {
         ex.remainingTicks = 1000000u;
       }
@@ -2751,7 +2872,12 @@ void restoreSavedActiveEffects(
         // Exact Chaos.exe 0x00490ed9 (Guardian 70) & 0x004912d9 (Totem of Life 69):
         // pre-decrements Effect+0x1d2 (se.remainingTicks) before checking > 0, so
         // remainingTicks == N waits N ticks before next pulse (pulseCounter = N - 1).
-        ex.pulseInterval = (sm && sm->data1 > 0) ? static_cast<unsigned>(sm->data1) : 10u;
+        // On fire/heal, reloads Effect+0x1d2 from SPELL[id].SpellStrength (0x6b1274:
+        // 50 for Totem of Life 69, 100 for Guardian 70), NOT Data1.
+        ex.pulseInterval =
+            (sm && sm->strength > 0)
+                ? static_cast<unsigned>(sm->strength)
+                : (spellId == 70u ? 100u : 50u);
         ex.pulseCounter =
             (se.remainingTicks > 1 && se.remainingTicks <= 10000)
                 ? static_cast<unsigned>(se.remainingTicks - 1)
@@ -2759,9 +2885,14 @@ void restoreSavedActiveEffects(
       }
     } else if (et == 56u && spellId == 35u) {
       // Exact Chaos.exe 0x004970e0 case 0x38 -> 0x00492450 (ET 56 Tangle Vine):
-      // +0x50 (se.owner) = remaining wing hops, +0x58 (se.aux58) = wingDir (-1 root, 0..7 wing),
+      // +0x50 (se.owner) = remaining wing pillars to spawn (root starts at 4,
+      // wings decrement 3 -> 2 -> 1 -> 0); Native root passes hopsRemaining
+      // unchanged to step-1 wings while wing children decrement hopsRemaining - 1,
+      // so root (se.aux58 < 0) needs (se.owner - 1) to match 4 wings (3..0).
+      // +0x58 (se.aux58) = wingDir (-1 root, 0..7 wing),
       // +0x1da (se.aux1da) = heightStep, +0x1d2 (se.remainingTicks) = 2-tick cadence countdown.
-      ex.hopsRemaining = static_cast<unsigned>(std::max(0, se.owner));
+      ex.hopsRemaining = static_cast<unsigned>(
+          std::max(0, se.aux58 < 0 ? (se.owner - 1) : se.owner));
       ex.damage = se.aux58 + 1;
       ex.appliedCount = static_cast<unsigned>(std::max(0, se.aux1da));
       ex.strength = (sm && sm->strength > 0) ? sm->strength : 5;
@@ -2774,6 +2905,7 @@ void restoreSavedActiveEffects(
         static constexpr int kDirDy[8] = {-1, -1, 0, 1, 1, 1, 0, -1};
         const unsigned dir = static_cast<unsigned>(se.targetCreatureId) & 7u;
         ex.origin = {cell.x - kDirDx[dir], cell.y - kDirDy[dir], cell.z};
+        ef.placement.parameters[54] = 4u;
       } else if (srcSlot < c.world.creatures.size() && c.world.creatures[srcSlot].ai.active) {
         ex.origin = c.world.creatures[srcSlot].ai.position;
       }
@@ -2921,6 +3053,18 @@ void restoreSavedActiveEffects(
       ef.placement.parameters[4] = uFy;
       ef.placement.parameters[5] = uFz;
       ef.placement.parameters[6] = 0u;
+    } else if (et == 9u && spellId == 75u) {
+      // Exact Chaos.exe 0x0048e900 / 0x00492de0 (ET 9 Tornado persistent vortex):
+      // ticks every tick (pulseInterval = 1), remaining lifetime in +0x1d2 (se.remainingTicks),
+      // and when saved with ET 20 sub-vortices already present has finished spin-up.
+      ex.pulseInterval = 1u;
+      ex.pulseCounter = 0u;
+      ex.remainingTicks =
+          (se.remainingTicks > 0 && se.remainingTicks <= 1000000)
+              ? static_cast<unsigned>(se.remainingTicks)
+              : 1u;
+      ex.hopsRemaining = 0u;
+      ex.appliedCount = 9u;
     } else {
       ex.pulseInterval = (sm && sm->data1 > 0) ? static_cast<unsigned>(sm->data1) : 1u;
       ex.pulseCounter = 0u;
@@ -3728,6 +3872,13 @@ void CampaignMissionSession::restoreSavedCreatures(
         1u, 100000u);
     actor.ai.maximumHealth = restoredMaxHp;
     resetCombatSlot(c, chosenSlot, restoredMaxHp);
+    // Exact Chaos.exe 0x005194ae: creature+0x128 (s48Off+44 = sc.field128) stores
+    // accumulated veterancy XP for combat creatures (species 1..23).
+    if (sc.field128 > 0u && sc.field128 < 0x40000000u &&
+        isCombatCreature(actor.ai.type) &&
+        combat_detail::isVeterancyBackend(c)) {
+      combat_detail::put(c.backend, combat_detail::xpOffset(c, chosenSlot) + 4u, sc.field128);
+    }
     actor.ai.flying = (sc.flying108 != 0u) ? 1 : 0;
     if (sc.flag104 != 0u)
       actor.flag104 = sc.flag104;
@@ -4980,6 +5131,7 @@ CampaignMissionSession::applyOriginalSavedWorld(
 
   syncDiplomacyToSession(false);
   updateMissionOutcome();
+  runner_.seedActorPositions(buildWorldView());
   return report;
 }
 

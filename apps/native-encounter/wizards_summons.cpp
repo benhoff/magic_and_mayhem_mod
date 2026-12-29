@@ -44,7 +44,7 @@ std::optional<m::Cell> WizardFrame::summonPoint(unsigned actor, const m::Autonom
   // must have a clear ballistic throw arc from the caster so clicking a solid wall
   // cannot teleport a summon across it.
   const auto clearSummonArc = [&](const m::Cell &cell) -> bool {
-    if (!preferredAim.has_value() || c.native.cells.empty())
+    if (!preferredAim.has_value() || c.native.cells.empty() || cell == casterPos)
       return true;
     // Engine Bug #23: Summon spells have Spell.Speed == 0 and previously fell back to
     // speed=16, which is physically capped below ~4.3 tiles for +6-layer uphill throws even
@@ -340,10 +340,11 @@ std::optional<m::Cell> WizardFrame::summonPoint(unsigned actor, const m::Autonom
   return std::nullopt;
 }
 
-bool WizardFrame::summon(unsigned actor, unsigned spell, m::Cell aim) {
+bool WizardFrame::summon(unsigned actor, unsigned spell, m::Cell aim, bool explicitTarget) {
   const auto &caster = c.world.creatures.at(actor);
   const auto owner = caster.ai.owner;
-  const bool hasExplicitAim = aim.x != caster.ai.position.x ||
+  const bool hasExplicitAim = explicitTarget ||
+                              aim.x != caster.ai.position.x ||
                               aim.y != caster.ai.position.y ||
                               aim.z != caster.ai.position.z;
   const std::optional<m::Cell> preferred =
@@ -1162,7 +1163,7 @@ bool WizardFrame::advanceSummonThrowAtSlot(unsigned i) {
       const unsigned refundMana = unsigned(std::max(0, ex.damage)) * 256u;
       bool materialized = false;
       if (source < c.world.creatures.size() && living(c.world.creatures.at(source))) {
-        if (summon(source, spell, hitCell)) {
+        if (summon(source, spell, hitCell, true)) {
           materialized = true;
         } else if (refundMana > 0u) {
           mana(source, refundMana);

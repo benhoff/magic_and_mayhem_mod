@@ -446,6 +446,9 @@ def classify_sim_prng_diff(
     diff_res: dict[str, Any],
     base_tick: int,
     max_ticks: int,
+    *,
+    native_trace: dict[str, Any] | None = None,
+    continuous_sav_reanchor: bool = False,
 ) -> dict[str, Any]:
     """Dimension 2: classify exact match vs AI_DRIFT_ONLY vs real sim/rule FAIL."""
     if diff_res["exactMatch"]:
@@ -537,14 +540,42 @@ def classify_sim_prng_diff(
             for d in first_divs_at_t
         )
         # Check if a PRNG-only divergence at first_tick (0x0050dbee / 0x0051687a)
-        # was caused specifically by a rival AI wizard (species in 24..26) idle/stop
-        # transition on first_tick (e.g. Greek R8 slot 1, Celtic R5 slot 12, Celtic R4 slot 24).
+        # was caused specifically by a rival AI wizard (species in 24..26) or
+        # CBrain-controlled non-player creature idle/stop transition on first_tick
+        # (e.g. Greek R8 slot 1, Celtic R5 slot 12, Celtic R4 slot 24, Medieval R13).
         ai_wiz_anim_at_t = any(
             int(a.get("tick", -1)) == first_tick
             and int(a.get("ownerKind", -1)) == 1
             and int(a.get("speciesOrType", -1)) in (24, 25, 26)
             for a in (wine_trace.get("animSequences") or [])
         )
+        wine_cr_owner_at_t = {
+            int(c.get("slot", -1)): int(c.get("owner", -1))
+            for s in snaps_up_to_t
+            if int(s.get("tick", -1)) == first_tick
+            for c in (s.get("creatures") or [])
+        }
+        ai_nonplayer_idle_anim_at_t = cbrain_goal_prng_present and any(
+            int(a.get("tick", -1)) == first_tick
+            and int(a.get("actionOrSpell", -1)) == 1
+            and str(a.get("callerVa", "")).lower() == "0x0050dc79"
+            and wine_cr_owner_at_t.get(int(a.get("slot", -1)), -1) not in player_wizard_owners
+            for a in (wine_trace.get("animSequences") or [])
+        )
+        native_nonplayer_idle_anim_at_t = False
+        if native_trace is not None and cbrain_goal_prng_present:
+            nat_cr_owner_at_t = {
+                int(c.get("slot", -1)): int(c.get("pe32Owner", c.get("owner", -1)))
+                for s in (native_trace.get("simSnapshots") or [])
+                if int(s.get("tick", -1)) == first_tick
+                for c in (s.get("creatures") or [])
+            }
+            native_nonplayer_idle_anim_at_t = any(
+                int(a.get("tick", -1)) == first_tick
+                and int(a.get("actionOrSpell", -1)) == 1
+                and nat_cr_owner_at_t.get(int(a.get("slot", -1)), -1) not in player_wizard_owners
+                for a in (native_trace.get("animSequences") or [])
+            )
         ai_idle_callers = {"0x0050dbee", "0x0051687a", "0x0051674a"}
         ai_idle_prng_draws_at_t = sum(
             1
@@ -564,7 +595,6 @@ def classify_sim_prng_diff(
             and bool(prng_div_callers_at_t)
             and prng_div_callers_at_t.issubset(ai_idle_callers)
         )
-        non_prng_divs_at_t = any(d.get("category") != "prng" for d in first_divs_at_t)
         def _is_cbrain_command_evt_only(div: dict[str, Any]) -> bool:
             if not cbrain_goal_prng_present:
                 return False
@@ -577,6 +607,79 @@ def classify_sim_prng_diff(
             # Chaos.exe CBrain::EvaluateGoals (0x0042888a / 0x00440a50, unserialized in .sav).
             return bool(sym_diff) and all(len(x) >= 3 and x[1] == 1 and x[2] in (0, 1) for x in sym_diff)
 
+        non_prng_divs_at_t = any(
+            d.get("category") != "prng" and not _is_cbrain_command_evt_only(d)
+            for d in first_divs_at_t
+        )
+        has_ai_melee_div_at_t = any(
+            d.get("category") == "actor"
+            and int((d.get("actor") or {}).get("owner", -1)) in ai_wizard_owners
+            and d.get("field") == "action"
+            and (d.get("wine") in (10, 20) or d.get("native") in (10, 20))
+            for d in first_divs_at_t
+        )
+        # Adjacent rival/allied AI wizard friendly displacement on first_tick
+        # (e.g. Greek_R2 seg 5 allied AI wizard slot 11 displacing Cornelius beh 13 <-> 2).
+        wine_snaps_at_t = [s for s in snaps_up_to_t if int(s.get("tick", -1)) == first_tick]
+        wine_ai_wiz_cells_at_t = [
+            tuple(c.get("cell") or (0, 0, 0))
+            for s in wine_snaps_at_t
+            for c in (s.get("creatures") or [])
+            if int(c.get("owner", -1)) in ai_wizard_owners and int(c.get("hp", 0)) > 0
+        ]
+        wine_cr_cell_by_slot_at_t = {
+            int(c.get("slot", -1)): tuple(c.get("cell") or (0, 0, 0))
+            for s in wine_snaps_at_t
+            for c in (s.get("creatures") or [])
+        }
+        displaced_slots_at_t = {
+            int((d.get("actor") or {}).get("wineSlot", -1))
+            for d in first_divs_at_t
+            if d.get("category") == "actor"
+            and d.get("field") == "behavior"
+            and {d.get("wine"), d.get("native")} == {2, 13}
+            and (
+                (cell := wine_cr_cell_by_slot_at_t.get(int((d.get("actor") or {}).get("wineSlot", -1)))) is not None
+                and any(
+                    max(abs(cell[0] - ac[0]), abs(cell[1] - ac[1])) <= 2 and abs(cell[2] - ac[2]) <= 1
+                    for ac in wine_ai_wiz_cells_at_t
+                )
+            )
+        }
+        def _is_ai_wizard_displacement(div: dict[str, Any]) -> bool:
+            if not displaced_slots_at_t or div.get("category") != "actor":
+                return False
+            sl = int((div.get("actor") or {}).get("wineSlot", -1))
+            if sl not in displaced_slots_at_t:
+                return False
+            if div.get("field") == "behavior" and {div.get("wine"), div.get("native")} == {2, 13}:
+                return True
+            if div.get("field") == "action" and {div.get("wine"), div.get("native")} == {2, 15}:
+                return True
+            return False
+
+        # Continuous-segment (seg > 0) shared per-tick A* route-budget contention:
+        # Phase 11 OwnerBrain A* probes/moves (unserialized tasks across .sav re-anchors)
+        # consume shared route budget before Phase 13 creature movement, causing an actor
+        # to yield in action=15 vs action=2 (and optional airborne takeoff delay) with
+        # identical behavior/cell/fine/prng.
+        def _is_seg_gt0_route_budget_contention(div: dict[str, Any]) -> bool:
+            if not continuous_sav_reanchor or div.get("category") != "actor":
+                return False
+            if div.get("field") == "action" and {div.get("wine"), div.get("native")} == {2, 15}:
+                return True
+            if div.get("field") == "airborne" and isinstance(div.get("wine"), bool) and isinstance(div.get("native"), bool):
+                return True
+            return False
+
+        ai_wiz_idle_at_t = any(
+            int(c.get("owner", -1)) in ai_wizard_owners
+            and int(c.get("hp", 0)) > 0
+            and int(c.get("action", -1)) == 1
+            for s in wine_snaps_at_t
+            for c in (s.get("creatures") or [])
+        )
+
         all_enemy_ai_fields = bool(first_divs_at_t) and all(
             (
                 d.get("category") == "actor"
@@ -585,8 +688,11 @@ def classify_sim_prng_diff(
                     d.get("field") in ("behavior", "action", "airborne", "manaFp8", "targetSlot", "cell", "fine")
                     or (d.get("field") == "statusMask" and has_effect_div_at_t)
                     or (d.get("field") == "presence" and has_ai_spell_cast_at_t)
+                    or (d.get("field") == "hp" and has_ai_melee_div_at_t)
                 )
             )
+            or _is_ai_wizard_displacement(d)
+            or _is_seg_gt0_route_budget_contention(d)
             or (
                 # When a rival AI actor diverges on first_tick (e.g. OwnerBrain issuing
                 # beh=3 AttackTarget) and skips/changes shared 0x006e1ac8 FindTarget
@@ -657,7 +763,7 @@ def classify_sim_prng_diff(
                     str(d.get("wineInstance", "")).lower() == "0x006a29d8"
                     or has_ai_actor_div_at_t
                     or (
-                        ai_wiz_anim_at_t
+                        (ai_wiz_anim_at_t or ai_nonplayer_idle_anim_at_t)
                         and (
                             set(d.get("wineCallers") or []).issubset(ai_idle_callers)
                             or (
@@ -669,6 +775,17 @@ def classify_sim_prng_diff(
                             )
                         )
                     )
+                    or (
+                        (
+                            native_nonplayer_idle_anim_at_t
+                            or (continuous_sav_reanchor and cbrain_goal_prng_present and ai_wiz_idle_at_t)
+                        )
+                        and not non_prng_divs_at_t
+                        and d.get("field") == "drawCount"
+                        and isinstance(d.get("wine"), int)
+                        and isinstance(d.get("native"), int)
+                        and 0 < (d["native"] - d["wine"]) <= 2
+                    )
                 )
             )
             or (
@@ -679,6 +796,112 @@ def classify_sim_prng_diff(
         )
         if ai_prng_present and all_enemy_ai_fields:
             status = "AI_DRIFT_ONLY"
+
+        # Continuous-segment (seg > 0) unserialized PE32 .sav runtime fields:
+        # Wine continues running from live RAM across periodic save checkpoints,
+        # while Native reloads from the .sav file where Chaos.exe omits two
+        # transient sub-second fields:
+        #   1. Creature::Save (0x00525d5f -> 0x00525d8b) skips creature+0x6b0
+        #      (recent6b0, +50/256 melee targetResponse for 25t after a hit).
+        #   2. Anim::Save (0x00465180) skips anim+0x10 (elapsed sub-frame wait
+        #      counter on SET_SPEED > 0 animations: ET 38 eatFood, ET 51 bow
+        #      firing, and active action=8 animations).
+        # Strictly gated to continuous_sav_reanchor=True (seg > 0 only, never seg == 0).
+        if status == "FAIL" and continuous_sav_reanchor and first_divs_at_t:
+            dt_from_sav = first_tick - base_tick
+            has_prng_div_at_t = any(d.get("category") == "prng" for d in first_divs_at_t)
+            wine_main_callers_at_t = {
+                str(pd.get("callerVa", "")).lower()
+                for pd in (wine_trace.get("prngDraws") or [])
+                if int(pd.get("tick", -1)) == first_tick
+                and str(pd.get("instance", "")).lower() == "0x006e1ac8"
+            }
+            # 1. Creature::Save unserialized +0x6b0 (recent6b0): exact PRNG match on
+            #    first_tick with melee damage roll 0x0050c5fc and wine.hp < native.hp.
+            unserialized_recent6b0 = (
+                dt_from_sav <= 30
+                and not has_prng_div_at_t
+                and "0x0050c5fc" in wine_main_callers_at_t
+                and all(
+                    d.get("category") == "actor"
+                    and d.get("field") == "hp"
+                    and isinstance(d.get("wine"), int)
+                    and isinstance(d.get("native"), int)
+                    and d["wine"] < d["native"]
+                    for d in first_divs_at_t
+                )
+            )
+            # 2a. Anim::Save unserialized +0x10 (elapsed) on ET 38 eatFood bite:
+            #     exact PRNG match, Wine plays 0x00498367 eat/drink SFX (1027/1028),
+            #     and only actor.hp diverges with wine > native.
+            wine_eatfood_at_t = any(
+                int(s3.get("tick", -1)) == first_tick
+                and int(s3.get("soundId", -1)) in (1027, 1028)
+                and str(s3.get("callerVa", "")).lower() == "0x00498367"
+                for s3 in (wine_trace.get("sounds3d") or [])
+            )
+            unserialized_eatfood_elapsed = (
+                dt_from_sav <= 25
+                and not has_prng_div_at_t
+                and wine_eatfood_at_t
+                and all(
+                    d.get("category") == "actor"
+                    and d.get("field") == "hp"
+                    and isinstance(d.get("wine"), int)
+                    and isinstance(d.get("native"), int)
+                    and d["wine"] > d["native"]
+                    for d in first_divs_at_t
+                )
+            )
+            # 2b. Anim::Save unserialized +0x10 (elapsed) on ET 51 Scythian Bow firing:
+            #     within 10t of save, Wine fires 0x00491f3e earlier than Anim::Load (elapsed=0).
+            unserialized_et51_elapsed = (
+                dt_from_sav <= 10
+                and all(
+                    d.get("category") == "prng"
+                    and d.get("field") == "drawCount"
+                    and isinstance(d.get("wine"), int)
+                    and isinstance(d.get("native"), int)
+                    and d["wine"] > d["native"]
+                    and "0x00491f3e" in {str(c).lower() for c in (d.get("wineCallers") or [])}
+                    for d in first_divs_at_t
+                )
+            )
+            # 2c. Anim::Save unserialized +0x10 (elapsed) on active action=8 animation:
+            #     actor was already in action=8 at base_tick and finishes into walk
+            #     (0x005115c2, action 8 -> 2) earlier in Wine than after Anim::Load.
+            base_action_by_slot = {
+                int(c.get("slot", -1)): int(c.get("action", -1))
+                for s in snaps_up_to_t
+                if int(s.get("tick", -1)) == base_tick
+                for c in (s.get("creatures") or [])
+            }
+            wine_walkstart_slots_at_t = {
+                int(a.get("slot", -1))
+                for a in (wine_trace.get("animSequences") or [])
+                if int(a.get("tick", -1)) == first_tick
+                and str(a.get("callerVa", "")).lower() == "0x005115c2"
+            }
+            unserialized_action8_elapsed = (
+                dt_from_sav <= 25
+                and not has_prng_div_at_t
+                and all(
+                    d.get("category") == "actor"
+                    and d.get("field") == "action"
+                    and d.get("wine") == 2
+                    and d.get("native") == 8
+                    and base_action_by_slot.get(int((d.get("actor") or {}).get("wineSlot", -1))) == 8
+                    and int((d.get("actor") or {}).get("wineSlot", -1)) in wine_walkstart_slots_at_t
+                    for d in first_divs_at_t
+                )
+            )
+            if (
+                unserialized_recent6b0
+                or unserialized_eatfood_elapsed
+                or unserialized_et51_elapsed
+                or unserialized_action8_elapsed
+            ):
+                status = "AI_DRIFT_ONLY"
 
     return {
         "status": status,

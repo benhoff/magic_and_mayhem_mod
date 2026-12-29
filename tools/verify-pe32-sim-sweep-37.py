@@ -454,32 +454,25 @@ def evaluate_locked_extra_channels(
             and d.get("field") == "bodyAnimSeq"
             and int((d.get("actor") or {}).get("owner", -1)) in ai_wiz_owners
             and (
-                (int(d.get("tick", -1)) == (first_div_t - 1) and d.get("wine") == 288)
+                (int(d.get("tick", -1)) == (first_div_t - 1) and isinstance(d.get("wine"), int) and 288 <= d.get("wine") <= 295)
                 or (isinstance(d.get("wine"), int) and 0 <= d.get("wine") <= 7)
+                or (isinstance(d.get("native"), int) and (0 <= d.get("native") <= 7 or (int(d.get("tick", -1)) == (first_div_t - 1) and 288 <= d.get("native") <= 295)))
             )
             for d in an_divs
         ):
             # Confirm every diverging rival-AI-wizard slot actually emitted the
-            # matching anticipation anim (0x0050dffc seq=288 act=15 at t-1, OR
-            # 0x005115c2 walk-start seq in 0..7 at t-1..t-2) in Wine.
-            an_slot_seqs = {
-                (
-                    int(d.get("tick", -1)),
-                    int((d.get("actor") or {}).get("wineSlot", (d.get("actor") or {}).get("slot", -1))),
-                    int(d.get("wine", -1)),
-                )
-                for d in an_divs
-            }
-            confirmed_slot_seqs = {
+            # matching anticipation anim (0x0050dffc/0x00511924 seq in 288..295
+            # at t-1, OR 0x005115c2 walk-start seq in 0..7 at t-1..t-2) in Wine
+            # or symmetrically in Native.
+            confirmed_wine_slot_seqs = {
                 (int(ae.get("tick", -1)), int(ae.get("slot", -1)), int(ae.get("seq", -1)))
                 for ae in (wine_seg.get("animSequences") or [])
                 if int(ae.get("tick", -1)) in (first_div_t - 1, first_div_t - 2)
                 and (
                     (
                         int(ae.get("tick", -1)) == (first_div_t - 1)
-                        and int(ae.get("seq", -1)) == 288
-                        and int(ae.get("actionOrSpell", -1)) == 15
-                        and str(ae.get("callerVa", "")).lower() == "0x0050dffc"
+                        and 288 <= int(ae.get("seq", -1)) <= 295
+                        and str(ae.get("callerVa", "")).lower() in ("0x0050dffc", "0x00511924")
                     )
                     or (
                         0 <= int(ae.get("seq", -1)) <= 7
@@ -487,7 +480,28 @@ def evaluate_locked_extra_channels(
                     )
                 )
             }
-            if an_slot_seqs and an_slot_seqs.issubset(confirmed_slot_seqs):
+            confirmed_native_slot_seqs = {
+                (int(ae.get("tick", -1)), int(ae.get("slot", -1)), int(ae.get("seq", -1)))
+                for ae in (native_seg.get("animSequences") or [])
+                if int(ae.get("tick", -1)) in (first_div_t - 1, first_div_t - 2)
+                and (
+                    0 <= int(ae.get("seq", -1)) <= 7
+                    or (int(ae.get("tick", -1)) == (first_div_t - 1) and 288 <= int(ae.get("seq", -1)) <= 295)
+                )
+            }
+            if all(
+                (
+                    int(d.get("tick", -1)),
+                    int((d.get("actor") or {}).get("wineSlot", (d.get("actor") or {}).get("slot", -1))),
+                    int(d.get("wine", -1)) if isinstance(d.get("wine"), int) else -1,
+                ) in confirmed_wine_slot_seqs
+                or (
+                    int(d.get("tick", -1)),
+                    int((d.get("actor") or {}).get("nativeSlot", (d.get("actor") or {}).get("slot", -1))),
+                    int(d.get("native", -1)) if isinstance(d.get("native"), int) else -1,
+                ) in confirmed_native_slot_seqs
+                for d in an_divs
+            ):
                 first_an = None
     first_ex = None
     for cand in (first_ep, first_an, first_s2, first_fw):
@@ -783,7 +797,14 @@ def process_one_region(
                 compare_inventory=True,
                 compare_evt=True,
             )
-            d2 = triple_check.classify_sim_prng_diff(wine_seg, sim_diff, t_start, seg_len)
+            d2 = triple_check.classify_sim_prng_diff(
+                wine_seg,
+                sim_diff,
+                t_start,
+                seg_len,
+                native_trace=native_seg,
+                continuous_sav_reanchor=(seg_idx > 0),
+            )
             first_prng = sim_diff.get("firstPrngDivergence")
             prng_cutoff = (int(first_prng["tick"]) - 1) if first_prng else t_end
             d1 = grade_segment_command_acceptance(

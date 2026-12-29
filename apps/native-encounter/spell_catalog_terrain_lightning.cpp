@@ -1502,8 +1502,23 @@ bool tickBoltLightningEffect(cs::Continuation &c, const Profile &profile,
                              cs::NativeWizardState &s,
                              cs::NativeWizardEffect &e) {
   auto &ex = *e.extended;
-  if (!ex.resolved)
-    executeDirectLightning(c, profile, fx, s, ex);
+  if (!ex.resolved) {
+    if (s.economy.originalRules) {
+      // Exact Chaos.exe 0x00498a9c (ET 46, SPELL_100): ApplyMagicDamage (0x514860)
+      // with SPELL[70].Damage (24) and no melee retaliation, then free immediately.
+      if (ex.target < c.world.creatures.size()) {
+        auto &victim = c.world.creatures.at(ex.target);
+        if (living(victim) && !isTargetMagicImmune(c, victim.ai.slot)) {
+          fx.damage(victim, std::max(1, ex.damage), int(ex.owner), ex.source);
+          increment(s.impacts);
+          ++ex.appliedCount;
+        }
+      }
+      ex.resolved = true;
+    } else {
+      executeDirectLightning(c, profile, fx, s, ex);
+    }
+  }
   return false;
 }
 

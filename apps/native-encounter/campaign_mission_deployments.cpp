@@ -1137,8 +1137,9 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
   const std::string actorName =
       dep.characterName.empty() ? ("Unit_" + std::to_string(chosenSlot)) : dep.characterName;
   auto *existing = findActorMutable(actorName);
+  const bool effectiveIsWiz = isWiz || (existing && existing->isWizard);
   const std::int32_t bindingSpecies = resolveRivalWizardBindingSpecies(
-      actors_, session_.continuation().world.creatures, existing, requestedSpecies, isWiz,
+      actors_, session_.continuation().world.creatures, existing, requestedSpecies, effectiveIsWiz,
       chosenSlot);
   // When deployment displaced the actor off the authored arenaTarget cell
   // (e.g. Celtic R4 EVENT_60 C4ALLFaun displaced off occupied CV0 PoP),
@@ -1149,7 +1150,7 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
   const game::Point placedScriptPos =
       (placedCell == authoredArenaPos) ? scriptPos : config_.coordTransform.toScript(placedCell);
   upsertMissionActorBinding(actors_, existing, actorName, dep, chosenSlot, chosenGen, owner,
-                            bindingSpecies, isWiz, placedCell, placedScriptPos);
+                            bindingSpecies, effectiveIsWiz, placedCell, placedScriptPos);
 }
 
 } // namespace mnm::encounter

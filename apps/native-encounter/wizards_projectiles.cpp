@@ -294,7 +294,7 @@ std::optional<unsigned> checkPoolCreatureHit(
     const std::vector<r::EffectCollisionCreature> &creatures,
     const std::array<std::uint32_t, 3> &units,
     const std::array<unsigned, 27> &candidates, unsigned width, unsigned height,
-    unsigned &lastCandidate) {
+    unsigned &lastCandidate, bool strictPe32RawSubDelta = false) {
   const auto spanFx = int(width * 32u);
   const auto spanFy = int(height * 32u);
   for (auto ordinal : candidates) {
@@ -304,10 +304,11 @@ std::optional<unsigned> checkPoolCreatureHit(
     const auto &actor = creatures[ordinal];
     if (actor.status == 27)
       continue;
-    const auto dx = spanFx > 128
+    // Exact Chaos.exe 0x00488a1d..0x00488a3c: subtracts raw fine X/Y without toroidal wrap.
+    const auto dx = (!strictPe32RawSubDelta && spanFx > 128)
                         ? game::pe32TorusSignedDelta(int(units[0]), int(actor.units[0]), spanFx)
                         : signedEffectBits(units[0] - actor.units[0]);
-    const auto dy = spanFy > 128
+    const auto dy = (!strictPe32RawSubDelta && spanFy > 128)
                         ? game::pe32TorusSignedDelta(int(units[1]), int(actor.units[1]), spanFy)
                         : signedEffectBits(units[1] - actor.units[1]);
     if (!actor.footprint.occupied(dx, dy,
@@ -596,7 +597,7 @@ bool bounceType3Projectile(const cs::Continuation &c, const Profile &profile,
   };
 
   const bool strictZeroNormal =
-      c.native.wizards && c.native.wizards->economy.originalRules;
+      false;
   const auto ricochet = game::pe32ComputeRicochetTrajectory(
       prevOpenSub, hitSub, segOrigin, segTarget, dims.x, dims.y, dims.z,
       isSubSolid, 1.0f, 0, strictZeroNormal);
@@ -890,9 +891,11 @@ unsigned SparseType3ProjectilePool::step(
                                     candidates);
     }
     if (!skipCreatureCollision) {
+      const bool strictRawSubDelta =
+          c.native.wizards && c.native.wizards->economy.originalRules;
       if (const auto hitId = checkPoolCreatureHit(
               creatures_, cur.units, candidates, width_, height_,
-              next.candidate)) {
+              next.candidate, strictRawSubDelta)) {
         cur.parameters[7] = *hitId;
         return 0u;
       }

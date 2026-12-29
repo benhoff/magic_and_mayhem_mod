@@ -68,7 +68,7 @@ class WizardFrame {
   std::optional<m::Cell> summonPoint(unsigned actor, const m::AutonomousCreature &probe,
                                      std::optional<m::Cell> preferredAim = std::nullopt,
                                      unsigned maxRange = 7u);
-  bool summon(unsigned actor, unsigned spell, m::Cell aim);
+  bool summon(unsigned actor, unsigned spell, m::Cell aim, bool explicitTarget = false);
   static void setSummonThrowPlacement(const cs::Continuation &c,
                                       cs::NativeWizardEffect &e,
                                       int fx, int fy, int fz);

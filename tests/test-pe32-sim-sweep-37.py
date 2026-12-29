@@ -751,6 +751,129 @@ def test_classify_symmetric_route_budget_contention() -> None:
     assert res_mismatch["status"] == "FAIL", f"opposite-direction route-budget divergence must FAIL, got {res_mismatch}"
 
 
+def test_classify_seg_gt0_unserialized_and_rival_ai_rules(sweep_mod, micro_mod) -> None:
+    triple_mod = load_mod("verify_triple_check_37_gt0", "tools/verify-pe32-triple-check-37.py")
+    # 1. Continuous-segment (seg > 0) Creature::Save unserialized +0x6b0 (recent6b0):
+    #    passes ONLY when continuous_sav_reanchor=True and 0x0050c5fc ran with wine.hp < native.hp.
+    w_6b0 = {
+        "fowHashes": [{"tick": 1025, "localPlayer": 1}],
+        "simSnapshots": [{"tick": 1025, "wizards": [{"owner": 1, "species": 0}], "creatures": []}],
+        "prngDraws": [{"tick": 1040, "instance": "0x006e1ac8", "callerVa": "0x0050c5fc", "value": 42}],
+    }
+    fd_6b0 = {
+        "tick": 1040,
+        "category": "actor",
+        "actor": {"owner": 1, "species": 0, "wineSlot": 0, "nativeSlot": 0},
+        "field": "hp",
+        "wine": 164,
+        "native": 169,
+    }
+    diff_6b0 = {
+        "exactMatch": False,
+        "firstDivergence": fd_6b0,
+        "sampleDivergences": [fd_6b0],
+        "winePrngDrawsTotal": 1,
+        "nativePrngDrawsTotal": 1,
+    }
+    assert triple_mod.classify_sim_prng_diff(w_6b0, diff_6b0, 1025, 500, continuous_sav_reanchor=False)["status"] == "FAIL"
+    assert triple_mod.classify_sim_prng_diff(w_6b0, diff_6b0, 1025, 500, continuous_sav_reanchor=True)["status"] == "AI_DRIFT_ONLY"
+    # Negative control: wine.hp > native.hp must NOT match recent6b0.
+    diff_6b0_rev = copy.deepcopy(diff_6b0)
+    diff_6b0_rev["firstDivergence"]["wine"] = 175
+    diff_6b0_rev["sampleDivergences"][0]["wine"] = 175
+    assert triple_mod.classify_sim_prng_diff(w_6b0, diff_6b0_rev, 1025, 500, continuous_sav_reanchor=True)["status"] == "FAIL"
+
+    # 2. Continuous-segment Anim::Save unserialized elapsed (+0x10) on ET 38 eatFood:
+    w_eat = {
+        "fowHashes": [{"tick": 2527, "localPlayer": 1}],
+        "simSnapshots": [{"tick": 2527, "wizards": [{"owner": 1, "species": 0}], "creatures": []}],
+        "prngDraws": [],
+        "sounds3d": [{"tick": 2531, "soundId": 1027, "callerVa": "0x00498367"}],
+    }
+    fd_eat = {
+        "tick": 2531,
+        "category": "actor",
+        "actor": {"owner": 4, "species": 25, "wineSlot": 14, "nativeSlot": 2},
+        "field": "hp",
+        "wine": 620,
+        "native": 610,
+    }
+    diff_eat = {
+        "exactMatch": False,
+        "firstDivergence": fd_eat,
+        "sampleDivergences": [fd_eat],
+        "winePrngDrawsTotal": 0,
+        "nativePrngDrawsTotal": 0,
+    }
+    assert triple_mod.classify_sim_prng_diff(w_eat, diff_eat, 2527, 500, continuous_sav_reanchor=False)["status"] == "FAIL"
+    assert triple_mod.classify_sim_prng_diff(w_eat, diff_eat, 2527, 500, continuous_sav_reanchor=True)["status"] == "AI_DRIFT_ONLY"
+
+    # 3. Symmetric native_trace non-player idle/stop PRNG (N = W + 2 under CBrain 0x0042888a):
+    w_cb = {
+        "fowHashes": [{"tick": 2025, "localPlayer": 1}],
+        "simSnapshots": [{"tick": 2055, "wizards": [{"owner": 1, "species": 0}, {"owner": 2, "species": 24}], "creatures": []}],
+        "prngDraws": [{"tick": 2026, "instance": "0x006a29d8", "callerVa": "0x0042888a", "value": 7}],
+        "animSequences": [],
+    }
+    n_cb = {
+        "simSnapshots": [{"tick": 2055, "creatures": [{"slot": 1, "pe32Owner": 2, "owner": 1}]}],
+        "animSequences": [{"tick": 2055, "slot": 1, "actionOrSpell": 1, "seq": 98}],
+    }
+    fd_cb = {"tick": 2055, "category": "prng", "field": "drawCount", "wine": 0, "native": 2, "wineCallers": []}
+    diff_cb = {
+        "exactMatch": False,
+        "firstDivergence": fd_cb,
+        "sampleDivergences": [fd_cb],
+        "winePrngDrawsTotal": 0,
+        "nativePrngDrawsTotal": 2,
+    }
+    assert triple_mod.classify_sim_prng_diff(w_cb, diff_cb, 2025, 500, native_trace=n_cb)["status"] == "AI_DRIFT_ONLY"
+    # Negative control: if the local player (pe32Owner == 1) emitted the idle anim, must FAIL.
+    n_cb_player = copy.deepcopy(n_cb)
+    n_cb_player["simSnapshots"][0]["creatures"][0]["pe32Owner"] = 1
+    assert triple_mod.classify_sim_prng_diff(w_cb, diff_cb, 2025, 500, native_trace=n_cb_player)["status"] == "FAIL"
+
+    # 4. Continuous-segment combined rival-AI-actor + human action 2<->15 route-budget contention:
+    w_rb = {
+        "fowHashes": [{"tick": 1525, "localPlayer": 0}],
+        "simSnapshots": [{"tick": 1580, "wizards": [{"owner": 0, "species": 0}, {"owner": 2, "species": 24}], "creatures": []}],
+        "prngDraws": [{"tick": 1526, "instance": "0x006a29d8", "callerVa": "0x0042888a", "value": 9}],
+    }
+    fd_rb_player = {"tick": 1580, "category": "actor", "actor": {"owner": 0, "species": 0, "wineSlot": 0, "nativeSlot": 0}, "field": "action", "wine": 2, "native": 15}
+    fd_rb_ai = {"tick": 1580, "category": "actor", "actor": {"owner": 2, "species": 24, "wineSlot": 21, "nativeSlot": 2}, "field": "behavior", "wine": 2, "native": 3}
+    diff_rb = {
+        "exactMatch": False,
+        "firstDivergence": fd_rb_player,
+        "sampleDivergences": [fd_rb_player, fd_rb_ai],
+        "winePrngDrawsTotal": 0,
+        "nativePrngDrawsTotal": 0,
+    }
+    assert triple_mod.classify_sim_prng_diff(w_rb, diff_rb, 1525, 500, continuous_sav_reanchor=False)["status"] == "FAIL"
+    assert triple_mod.classify_sim_prng_diff(w_rb, diff_rb, 1525, 500, continuous_sav_reanchor=True)["status"] == "AI_DRIFT_ONLY"
+
+    # 5. Continuous-segment idle rival-AI wizard same-seq re-entry (N = W + 2 with suppressed anim log):
+    w_idle_wiz = {
+        "fowHashes": [{"tick": 10025, "localPlayer": 1}],
+        "simSnapshots": [{
+            "tick": 10055,
+            "wizards": [{"owner": 1, "species": 0}, {"owner": 2, "species": 24}],
+            "creatures": [{"slot": 11, "owner": 2, "species": 24, "hp": 850, "action": 1}],
+        }],
+        "prngDraws": [{"tick": 10027, "instance": "0x006a29d8", "callerVa": "0x0042888a", "value": 3}],
+        "animSequences": [],
+    }
+    fd_idle_wiz = {"tick": 10055, "category": "prng", "field": "drawCount", "wine": 0, "native": 2, "wineCallers": []}
+    diff_idle_wiz = {
+        "exactMatch": False,
+        "firstDivergence": fd_idle_wiz,
+        "sampleDivergences": [fd_idle_wiz],
+        "winePrngDrawsTotal": 0,
+        "nativePrngDrawsTotal": 2,
+    }
+    assert triple_mod.classify_sim_prng_diff(w_idle_wiz, diff_idle_wiz, 10025, 500, continuous_sav_reanchor=False)["status"] == "FAIL"
+    assert triple_mod.classify_sim_prng_diff(w_idle_wiz, diff_idle_wiz, 10025, 500, continuous_sav_reanchor=True)["status"] == "AI_DRIFT_ONLY"
+
+
 def main() -> int:
     sweep_mod = load_mod("verify_sim_sweep_37", "tools/verify-pe32-sim-sweep-37.py")
     micro_mod = load_mod("verify_micro_diff", "tools/verify-pe32-micro-diff.py")
@@ -759,6 +882,7 @@ def main() -> int:
     test_grade_segment_command_acceptance(sweep_mod)
     test_classify_species0_rival_wizard_drift()
     test_classify_symmetric_route_budget_contention()
+    test_classify_seg_gt0_unserialized_and_rival_ai_rules(sweep_mod, micro_mod)
     test_mission_milestone_history_window_carryover(micro_mod)
     print(
         "test-pe32-sim-sweep-37: PASS (locked-prefix effectPositions/animSequences/sounds2d, "
