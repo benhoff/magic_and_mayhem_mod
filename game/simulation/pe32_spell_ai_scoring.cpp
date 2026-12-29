@@ -302,7 +302,9 @@ Pe32AiSpellEvalResult pe32AiFinalizeSpellEval(
     // spellPriorP Bayes transform applies).
     sc.initialTotalWeight = res.totalWeight;
     sc.initialScore = res.rawScore;
-    if (cast.rngNext != nullptr) {
+    // Exact Chaos.exe 0x0040EC88: when wait > 200 (kPe32AiSpellCastMaxRange),
+    // AiScoreSpellCast returns -1.0f immediately without drawing jitter RNG (0x40ed48).
+    if (cast.rngNext != nullptr && sc.castRange <= kPe32AiSpellCastMaxRange) {
         sc.applyJitter = true;
         sc.rngRaw = cast.rngNext(cast.rngCtx);
     } else {

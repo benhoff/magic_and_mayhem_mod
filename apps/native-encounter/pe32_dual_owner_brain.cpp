@@ -582,13 +582,40 @@ m::CampaignCandidateServices buildCandidateServices(
   s.destinationBlocked = [&c, &profile](int region) {
     return regionSkyBlocked(c, profile, region);
   };
-  s.features = [&c, &profile, evalMembers](
-                   m::CampaignTaskId, m::CampaignTaskId, int duration,
+  s.features = [&c, &profile, &brain, evalMembers](
+                   m::CampaignTaskId, m::CampaignTaskId context, int duration,
                    const std::array<unsigned, 67> &) {
     const unsigned owner =
         (!evalMembers.empty() && c.world.creatures.at(evalMembers.front()).ai.owner >= 0)
             ? unsigned(c.world.creatures.at(evalMembers.front()).ai.owner)
             : 0u;
+    // Context encoding:
+    //   0x80000000u: empty enemy context (Kind 8/14 newContext when no enemy group near)
+    //   0x10000u + i: Kind 8 nearest enemy memory group i
+    //   0x20000u + i: Kind 14 nearest enemy memory group i
+    //   0u: Exact Chaos.exe 0x0040fc40 (buildAttackerContextForSource)
+    if (context == 0x80000000u) {
+      return cs::buildNativeCampaignFeaturePrefix(c, profile.native, owner,
+                                                  evalMembers, duration, {});
+    }
+    if (context >= 0x20000u && context < 0x30000u) {
+      const std::size_t idx = std::size_t(context - 0x20000u);
+      const std::vector<unsigned> empty;
+      const auto &enemies = idx < brain.evaluators.kind14Obs.size()
+                                ? brain.evaluators.kind14Obs[idx].actors
+                                : empty;
+      return cs::buildNativeCampaignFeaturePrefix(c, profile.native, owner,
+                                                  evalMembers, duration, enemies);
+    }
+    if (context >= 0x10000u && context < 0x20000u) {
+      const std::size_t idx = std::size_t(context - 0x10000u);
+      const std::vector<unsigned> empty;
+      const auto &enemies = idx < brain.evaluators.kind8Obs.size()
+                                ? brain.evaluators.kind8Obs[idx].actors
+                                : empty;
+      return cs::buildNativeCampaignFeaturePrefix(c, profile.native, owner,
+                                                  evalMembers, duration, enemies);
+    }
     // Exact Chaos.exe 0x0040fc40 (buildAttackerContextForSource):
     // collect all living creatures currently attacking any member of evalMembers
     // via active order kind == 3 (Attack) targeting member, OR behavior in {9, 10, 11}
@@ -762,6 +789,64 @@ std::optional<float> nextKind5(Pe32DualOwnerBrain::Kind5ScanState &st,
       return std::nullopt;
   }
   return std::nullopt;
+}
+
+// Exact Chaos.exe 0x00413330 (buildOwnerMemoryGroups): collect enemy memory
+// groups for Kind 6, Kind 8, and Kind 14 observations.
+std::vector<Pe32DualOwnerBrain::ObservationGroupEntry>
+collectOwnerMemoryObservationGroups(const cs::Continuation &c,
+                                    cs::NativeCreatureGeometry &geometry,
+                                    unsigned owner, bool stale) {
+  std::vector<Pe32DualOwnerBrain::ObservationGroupEntry> out;
+  if (!c.native.ownerKnowledge || owner >= 8u)
+    return out;
+  m::OwnerMemoryGroups memGroups;
+  m::OwnerMemoryGroupServices msvc;
+  msvc.skipUnmergeablePairs = true;
+  const reconstruction::CreatureMovementParameters shape{4, 1, 1, 3, 0, 0, 0};
+  msvc.regional = [&](int rA, int rB, int &middle) -> bool {
+    return m::regionalDangerCenter(c.native.regions, rA, rB, shape,
+                                   c.world.dimensions, middle);
+  };
+  msvc.line = [&](m::Cell aCell, m::Cell bCell) -> bool {
+    auto h = geometry.movement();
+    return reconstruction::test_creature_line(
+        {aCell.x, aCell.y, aCell.z}, {bCell.x, bCell.y, bCell.z}, shape,
+        {h.dimensions,
+         [h](auto pa, auto pb, const auto &pp, int &category, int original) {
+           return reconstruction::test_movement(pa, pb, pp, category, original, h);
+         }});
+  };
+  m::buildOwnerMemoryGroups(memGroups, *c.native.ownerKnowledge, owner,
+                            int(c.native.tick), stale, c.world.dimensions,
+                            c.world.relation, msvc);
+  if (memGroups.nodes.empty())
+    return out;
+  const auto &records = c.native.ownerKnowledge->records[owner];
+  for (unsigned rootNode : memGroups.nodes[0].children) {
+    if (rootNode >= memGroups.nodes.size())
+      continue;
+    const auto &gn = memGroups.nodes[rootNode];
+    std::vector<unsigned> grp;
+    for (int key : m::ownerGroupKeys(memGroups, rootNode)) {
+      auto it = std::find_if(records.begin(), records.end(),
+                             [key](const auto &row) {
+                               return row.memory.key == key;
+                             });
+      if (it != records.end() && it->memory.actor.slot >= 0 &&
+          std::size_t(it->memory.actor.slot) < c.world.creatures.size()) {
+        grp.push_back(unsigned(it->memory.actor.slot));
+      }
+    }
+    if (grp.empty())
+      continue;
+    Pe32DualOwnerBrain::ObservationGroupEntry entry;
+    entry.actors = std::move(grp);
+    entry.position = gn.position;
+    entry.uncertaintySquared = gn.uncertaintySquared;
+    out.push_back(std::move(entry));
+  }
+  return out;
 }
 
 // Kind 6 (Aggressive Attack) stateful prepare & nextCandidate.
@@ -1825,8 +1910,12 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
           return unsigned(
               std::min<std::size_t>(15u, c.native.wizards->strategic.powerPoints.size()));
         };
-        cellPrep.observations = [](unsigned, int, bool) { return 0u; };
-        cellPrep.newContext = []() { return 0u; };
+        cellPrep.observations = [&](unsigned own, int, bool stale) {
+          br.evaluators.kind8Obs =
+              collectOwnerMemoryObservationGroups(c, geometry, own, stale);
+          return 1u;
+        };
+        cellPrep.newContext = []() { return 0x80000000u; };
 
         m::CampaignCellCandidateServices cellCand;
         cellCand.cellPosition = cellPrep.cellPosition;
@@ -1901,11 +1990,23 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
             return std::nullopt;
           return castCallbacks->wait(actorId, spell, 1u);
         };
-        cellCand.observations = [](m::CampaignTaskId) {
-          return std::vector<m::CampaignTaskId>{};
+        cellCand.observations = [&](m::CampaignTaskId) {
+          std::vector<m::CampaignTaskId> ids;
+          ids.reserve(br.evaluators.kind8Obs.size());
+          for (std::size_t i = 0; i < br.evaluators.kind8Obs.size(); ++i)
+            ids.push_back(m::CampaignTaskId(0x10000u + i));
+          return ids;
         };
-        cellCand.observationPosition = [](m::CampaignTaskId) { return m::Cell{}; };
-        cellCand.radiusSquared = [](m::CampaignTaskId) { return 0; };
+        cellCand.observationPosition = [&](m::CampaignTaskId obsId) {
+          if (obsId >= 0x10000u && (obsId - 0x10000u) < br.evaluators.kind8Obs.size())
+            return br.evaluators.kind8Obs[obsId - 0x10000u].position;
+          return m::Cell{};
+        };
+        cellCand.radiusSquared = [&](m::CampaignTaskId obsId) {
+          if (obsId >= 0x10000u && (obsId - 0x10000u) < br.evaluators.kind8Obs.size())
+            return br.evaluators.kind8Obs[obsId - 0x10000u].uncertaintySquared;
+          return 0;
+        };
 
         m::CampaignRetreatPreparationServices rprep;
         rprep.otherEligibleOwner = [&](unsigned own) {
@@ -1948,17 +2049,51 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
           const int own = c.world.creatures.at(id).ai.owner;
           return own >= 0 ? unsigned(own) : 0u;
         };
+        // Exact Chaos.exe 0x0043a... (Kind 14 Guard): check ANY active task kind
+        // on the actor's root source, including Kind 14 itself (not only cand.claim).
         gprep.activeTaskKind = [&](m::CampaignTaskId id) -> std::optional<unsigned> {
-          if (const auto cl = cand.claim(id))
-            return cl->kind;
-          return std::nullopt;
+          if (id >= br.storage.sources.roots.size())
+            return std::nullopt;
+          const auto nodeOpt = br.storage.sources.roots[id][unsigned(b)];
+          if (!nodeOpt)
+            return std::nullopt;
+          unsigned r = *nodeOpt;
+          while (r < br.storage.sources.graph.size() &&
+                 br.storage.sources.graph[r].parent) {
+            r = *br.storage.sources.graph[r].parent;
+          }
+          const auto sit = br.sourceTasks.find(r);
+          if (sit == br.sourceTasks.end())
+            return std::nullopt;
+          const auto tit = br.tasks.find(sit->second);
+          if (tit == br.tasks.end())
+            return std::nullopt;
+          return tit->second.kind;
         };
-        gprep.observations = [](unsigned, int, bool) { return 0u; };
-        gprep.newContext = []() { return 0u; };
+        gprep.observations = [&](unsigned own, int, bool stale) {
+          br.evaluators.kind14Obs =
+              collectOwnerMemoryObservationGroups(c, geometry, own, stale);
+          return 1u;
+        };
+        gprep.newContext = []() { return 0x80000000u; };
         const m::CampaignGuardObservations noGuardObs{
-            [](m::CampaignTaskId) { return std::vector<m::CampaignTaskId>{}; },
-            [](m::CampaignTaskId) { return m::Cell{}; },
-            [](m::CampaignTaskId) { return 0; }};
+            [&](m::CampaignTaskId) {
+              std::vector<m::CampaignTaskId> ids;
+              ids.reserve(br.evaluators.kind14Obs.size());
+              for (std::size_t i = 0; i < br.evaluators.kind14Obs.size(); ++i)
+                ids.push_back(m::CampaignTaskId(0x20000u + i));
+              return ids;
+            },
+            [&](m::CampaignTaskId obsId) {
+              if (obsId >= 0x20000u && (obsId - 0x20000u) < br.evaluators.kind14Obs.size())
+                return br.evaluators.kind14Obs[obsId - 0x20000u].position;
+              return m::Cell{};
+            },
+            [&](m::CampaignTaskId obsId) {
+              if (obsId >= 0x20000u && (obsId - 0x20000u) < br.evaluators.kind14Obs.size())
+                return br.evaluators.kind14Obs[obsId - 0x20000u].uncertaintySquared;
+              return 0;
+            }};
 
         m::CampaignKind11PreparationServices k11prep{prep};
         m::CampaignKind11CandidateServices k11cand;

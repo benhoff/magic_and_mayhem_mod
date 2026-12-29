@@ -1075,6 +1075,7 @@ bool WizardFrame::advanceSummonThrowAtSlot(unsigned i) {
     const std::size_t terrainCount = profile.native.terrain.size();
     // Exact Chaos.exe 0x004891c3..0x004891e0 -> 0x004df4f2: ET 6 ballistic
     // step passes &accDist (+0x1ce) to Ray3D::init, resetting accDist = 0 each tick.
+    accDist = 0;
     auto ray = game::Pe32Ray3D::init(x, y, z, nx, ny, nz, dims.x, dims.y, 32, &accDist);
     bool hitTerrain = false;
     unsigned hitCreatureSlot = UINT32_MAX;

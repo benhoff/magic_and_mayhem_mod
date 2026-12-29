@@ -2388,6 +2388,7 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
           brainCommandActions.push_back(std::move(*act));
         }
       }
+      int motion = 0;
       if (cand.actorSlot < mut.world.creatures.size() &&
           isLiving(mut.world.creatures[cand.actorSlot])) {
         auto &a = mut.world.creatures[cand.actorSlot];
@@ -2395,9 +2396,26 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
           commands.reset(a);
         else
           commands.move(a, cand.destination);
+        // Exact Chaos.exe 0x00441748 (owner_campaign_interaction.cpp:274):
+        // if actor is currently in action 2 (moving), add 0x1200 / motionSpeed.
+        if (a.ai.action == 2u) {
+          int motionSpeed = 0;
+          if (const auto ovIt = mut.native.actorMotionOverrides.find(cand.actorSlot);
+              ovIt != mut.native.actorMotionOverrides.end() &&
+              ovIt->second.routeCostFactor > 0) {
+            motionSpeed = ovIt->second.routeCostFactor;
+          } else if (a.ai.type < profile_.native.types.size()) {
+            motionSpeed = profile_.native.types[a.ai.type].routeCostFactor;
+          }
+          if (motionSpeed > 0)
+            motion = 0x1200 / motionSpeed;
+        }
       }
-      const int delay = cand.prePause + cand.postPause;
-      return std::max(1, cand.duration + 50 + delay);
+      int delay = cand.postPause;
+      if (delay == 0 && cand.deferredCompletion)
+        delay = 40;
+      delay += cand.prePause;
+      return std::max(1, cand.duration + motion + 50 + delay);
     };
     cmdBridge.executeCommand = [&](Pe32DualBrainCommandCandidate &cand,
                                    int tick, int &delay, int &lastTick,

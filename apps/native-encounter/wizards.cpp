@@ -387,6 +387,9 @@ unsigned WizardFrame::ownerManaProducers(int owner) const {
 int WizardFrame::wait(unsigned actor, unsigned spell, unsigned count) {
   const auto &a = c.world.creatures.at(actor);
   if (s.economy.originalRules && isRealmBattle(profile.bytes)) {
+    // Exact Chaos.exe 0x0051e542..0x0051e551: spell cost > maximumMana -> INT_MAX.
+    if (costs.at(spell) > controller(actor).maximumMana)
+      return std::numeric_limits<int>::max();
     std::vector<game::Pe32ManaInventorySlot> invSlots;
     invSlots.reserve(a.inventory.size());
     for (const auto &item : a.inventory) {

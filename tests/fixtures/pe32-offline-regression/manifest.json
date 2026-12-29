@@ -387,7 +387,7 @@
     },
     {
       "id": "celtic_r8_seg0_sav_ownerbrain_lockstep",
-      "description": "Celtic R8 .sav restore + exact Pe32DualOwnerBrain lockstep — 100/100 EXACT sim, 33-creature orderRoute, doorTrapPortal, effectPool, magicMist, 3-wizard wizardState, terrainHash & 309/309 Brain PRNG",
+      "description": "Celtic R8 .sav restore + exact Pe32DualOwnerBrain lockstep — 100/100 EXACT sim, 200/200 Brain 0/1 Channel 42 ownerBrain, diplomacyDanger, 33-creature orderRoute, doorTrapPortal, effectPool, magicMist, 3-wizard wizardState, terrainHash & 309/309 Brain PRNG",
       "mode": "sav_segment",
       "realm": "Celtic",
       "regionId": 8,
@@ -434,13 +434,13 @@
         "brainPrng": true,
         "terrainHash": true,
         "wizardState": true,
-        "diplomacyDanger": false,
+        "diplomacyDanger": true,
         "magicMist": true,
         "popTimers": false,
         "effectPool": true,
         "doorTrapPortal": true,
         "orderRoute": true,
-        "ownerBrain": false
+        "ownerBrain": true
       }
     }
   ]

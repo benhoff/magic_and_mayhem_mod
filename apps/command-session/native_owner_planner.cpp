@@ -34,6 +34,11 @@ model::OwnerPlannerActor nativeOwnerPlannerActor(const Continuation &c,
   out.combatValue = e.combatValue;
   out.position = a.ai.position;
   out.speed = type.routeCostFactor;
+  if (const auto ovIt = c.native.actorMotionOverrides.find(slot);
+      ovIt != c.native.actorMotionOverrides.end() &&
+      ovIt->second.routeCostFactor > 0) {
+    out.speed = ovIt->second.routeCostFactor;
+  }
   if (c.maintenance.at(slot).status778)
     out.speed *= 2;
   if (c.maintenance.at(slot).status77c)

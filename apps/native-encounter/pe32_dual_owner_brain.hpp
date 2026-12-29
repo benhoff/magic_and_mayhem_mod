@@ -294,12 +294,19 @@ struct Pe32DualOwnerBrain {
     std::optional<Brain1SpellCandidate> candidate;
   };
 
+  struct ObservationGroupEntry {
+    std::vector<unsigned> actors;
+    cs::model::Cell position{};
+    int uncertaintySquared = 0;
+  };
+
   struct EvaluatorBank {
     cs::model::OwnerFallbackCandidate kind0;
     Kind5ScanState kind5;
     Kind6ScanState kind6;
     cs::model::CampaignCellTask kind8;
     cs::model::CampaignCellScan kind8Scan;
+    std::vector<ObservationGroupEntry> kind8Obs;
     cs::model::CampaignEffectTask kind9;
     cs::model::CampaignEffectScan kind9Scan;
     cs::model::CampaignKind11Task kind11;
@@ -309,6 +316,7 @@ struct Pe32DualOwnerBrain {
     cs::model::CampaignEffectScan kind13Scan;
     cs::model::CampaignGuardTask kind14;
     cs::model::CampaignDefenceScan kind14Scan;
+    std::vector<ObservationGroupEntry> kind14Obs;
     cs::model::CampaignSummonTask kind15;
     cs::model::CampaignSummonCaster kind15Caster;
     std::optional<Brain1SpellCandidate> brain1Winner;

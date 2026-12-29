@@ -217,17 +217,10 @@ StandSearchStepResult advanceStandSearch(
     if (checkCell(wizard.ai.position))
       return {true, false, wizard.ai.position, 0};
 
-    const bool canStep = !wizard.block7c && !wizard.block71c &&
-                         !wizard.block723 && !wizard.blockDE3 &&
-                         !wizard.ai.engaged && wizard.ai.behavior != 3u &&
-                         wizard.ai.behavior != 8u && wizard.ai.behavior != 9u;
-    constexpr unsigned kMaxStandRadius = 5u;
-    const unsigned curDist =
-        unsigned(m::creatureDistance(wizard.ai.position, aimCell, dims));
-    if (!canStep || initialGrant <= 0 ||
-        curDist > (rng + kMaxStandRadius) * 2u + kMaxStandRadius) {
+    // Exact Chaos.exe 0x0042ed60: does not pre-reject on behavior==3 or a
+    // heuristic distance cap before starting the resumable Dijkstra stand search.
+    if (initialGrant <= 0)
       return {false, false, {}, 0};
-    }
     if (budget <= 0)
       return {false, true, {}, 0};
     st.standState.reset();
@@ -652,6 +645,27 @@ void prepareBrain1Spell(Pe32DualOwnerBrain::Brain1SpellScanState &st,
 
   const auto dims = c.world.dimensions;
   const bool wrapToroidal = profile.navigationSeal.empty();
+  const int spellRange =
+      (spellId < sWiz.spells.size() && sWiz.spells[spellId].range > 0)
+          ? sWiz.spells[spellId].range
+          : 8;
+  // Exact Chaos.exe 0x0040ff50 -> 0x00419920 -> 0x0040a6b0 (areaInRange):
+  // ((dx*32)^2 + (dy*32)^2 + (dz*16)^2) >> 10 <= range^2.
+  auto inSpellRange = [&](m::Cell pt) -> bool {
+    const int dx = (wrapToroidal
+                        ? game::pe32TorusSignedDelta(caster.ai.position.x, pt.x, dims.x)
+                        : (pt.x - caster.ai.position.x)) *
+                   32;
+    const int dy = (wrapToroidal
+                        ? game::pe32TorusSignedDelta(caster.ai.position.y, pt.y, dims.y)
+                        : (pt.y - caster.ai.position.y)) *
+                   32;
+    const int dz = (pt.z - caster.ai.position.z) * 16;
+    const std::uint32_t distSq =
+        (std::uint32_t(dx * dx) + std::uint32_t(dy * dy) + std::uint32_t(dz * dz)) >>
+        10u;
+    return int(distSq) <= spellRange * spellRange;
+  };
   const unsigned summonCap =
       ctrl->spellbook.enabled ? ctrl->spellbook.controlLimit : 4u;
   unsigned ownedCombat = 0u;
@@ -798,14 +812,14 @@ void prepareBrain1Spell(Pe32DualOwnerBrain::Brain1SpellScanState &st,
     return;
   }
 
-  case 20u: { // Bury (38)
+  case 20u: { // Bury (38) — exact 0x0040ff50 nearbyOpponents(range)
     for (unsigned eid : visibleEnemies) {
       const auto &e = c.world.creatures[eid];
       const bool undead =
           (e.ai.physical != 0u) ||
           (e.ai.type < profile.native.types.size() &&
            profile.native.types[e.ai.type].isUndead);
-      if (undead && e.block723 == 0u)
+      if (undead && e.block723 == 0u && inSpellRange(e.ai.position))
         st.targets.push_back(eid);
     }
     st.eligible = !st.targets.empty();
@@ -835,15 +849,16 @@ void prepareBrain1Spell(Pe32DualOwnerBrain::Brain1SpellScanState &st,
     return;
   }
 
-  case 22u: { // Disenchant (43)
+  case 22u: { // Disenchant (43) — exact 0x0040ff50 nearbyOpponents(range)
     for (std::size_t ei = 0u; ei < sWiz.effects.size(); ++ei) {
       const auto &ef = sWiz.effects[ei];
       if (!ef.active || !ef.extended ||
           strategic_detail::isAllied(c, int(owner), int(ef.extended->owner)))
         continue;
-      if (ef.extended->kind == cs::NativeExtendedEffectKind::totem ||
-          ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone ||
-          ef.extended->kind == cs::NativeExtendedEffectKind::bombardment) {
+      if ((ef.extended->kind == cs::NativeExtendedEffectKind::totem ||
+           ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone ||
+           ef.extended->kind == cs::NativeExtendedEffectKind::bombardment) &&
+          inSpellRange(ef.extended->aim)) {
         st.effectIndices.push_back(unsigned(ei));
       }
     }
@@ -851,6 +866,8 @@ void prepareBrain1Spell(Pe32DualOwnerBrain::Brain1SpellScanState &st,
       const auto &em = c.maintenance.at(eid);
       const auto &ee = c.execution.at(eid);
       const auto &e = c.world.creatures[eid];
+      if (!inSpellRange(e.ai.position))
+        continue;
       if (ee.mitigation90 > 0u || em.timer94 > 0u || em.status778 > 0u ||
           em.lifespan > 0 || e.specialVision > 0u ||
           strategic_detail::pe32OverlayMode(e, em) != 0u) {
@@ -865,7 +882,8 @@ void prepareBrain1Spell(Pe32DualOwnerBrain::Brain1SpellScanState &st,
     for (unsigned eid : visibleEnemies) {
       const auto &e = c.world.creatures[eid];
       const auto &em = c.maintenance.at(eid);
-      if (e.flag104 != 0u || e.ai.flying != 0u || em.status819 > 0u)
+      if ((e.flag104 != 0u || e.ai.flying != 0u || em.status819 > 0u) &&
+          inSpellRange(e.ai.position))
         st.targets.push_back(eid);
     }
     st.eligible = !st.targets.empty();
@@ -877,7 +895,8 @@ void prepareBrain1Spell(Pe32DualOwnerBrain::Brain1SpellScanState &st,
   case 45u: // Levitate (80)
   case 46u: { // Judgement (81)
     for (unsigned eid : visibleEnemies) {
-      if (!isWizardSpecies(c.world.creatures[eid].ai.kind))
+      const auto &e = c.world.creatures[eid];
+      if (!isWizardSpecies(e.ai.kind) && inSpellRange(e.ai.position))
         st.targets.push_back(eid);
     }
     st.eligible = !st.targets.empty();
@@ -888,7 +907,8 @@ void prepareBrain1Spell(Pe32DualOwnerBrain::Brain1SpellScanState &st,
     if (ownedCombat >= summonCap)
       return;
     for (unsigned eid : visibleEnemies) {
-      if (!isWizardSpecies(c.world.creatures[eid].ai.kind))
+      const auto &e = c.world.creatures[eid];
+      if (!isWizardSpecies(e.ai.kind) && inSpellRange(e.ai.position))
         st.targets.push_back(eid);
     }
     st.eligible = !st.targets.empty();
@@ -951,7 +971,10 @@ void prepareBrain1Spell(Pe32DualOwnerBrain::Brain1SpellScanState &st,
   case 41u:   // Terror (76)
   case 42u:   // Magic Mist (77)
   case 49u: { // Chain Lightning (87)
-    st.targets = std::move(visibleEnemies);
+    for (unsigned eid : visibleEnemies) {
+      if (inSpellRange(c.world.creatures[eid].ai.position))
+        st.targets.push_back(eid);
+    }
     st.eligible = !st.targets.empty();
     return;
   }
@@ -977,7 +1000,10 @@ void prepareBrain1Spell(Pe32DualOwnerBrain::Brain1SpellScanState &st,
   case 31u:   // Super Fireball (62)
   case 37u: { // Lightning (72)
     collectHostileTotems();
-    st.targets = std::move(visibleEnemies);
+    for (unsigned eid : visibleEnemies) {
+      if (inSpellRange(c.world.creatures[eid].ai.position))
+        st.targets.push_back(eid);
+    }
     st.eligible = !st.effectIndices.empty() || !st.targets.empty();
     return;
   }
@@ -989,7 +1015,7 @@ void prepareBrain1Spell(Pe32DualOwnerBrain::Brain1SpellScanState &st,
           (e.ai.physical != 0u) ||
           (e.ai.type < profile.native.types.size() &&
            profile.native.types[e.ai.type].isUndead);
-      if (!undead)
+      if (!undead && inSpellRange(e.ai.position))
         st.targets.push_back(eid);
     }
     st.eligible = !st.targets.empty();
@@ -1153,6 +1179,39 @@ std::optional<float> nextBrain1SpellCandidate(
   strategic_detail::WizardTacticalContext ctx(
       c, profile, *ctrl, castCallbacks->wait, castCallbacks->clearShot,
       &brainRng, 0);
+  // Exact Chaos.exe 0x0040fc40(opponentContext) for Brain-1 offensive spells:
+  // living creatures currently attacking any visible enemy in ctx.enemies.
+  std::vector<game::Pe32AiCreatureMetrics> opponentAttackers;
+  if (!ctx.enemies.empty()) {
+    for (const auto &cr : c.world.creatures) {
+      if (!actorLiving(cr))
+        continue;
+      const auto &ex = c.execution.at(cr.ai.slot);
+      const m::CreatureOrder *curOrder = nullptr;
+      if (ex.orderCursor) {
+        for (const auto &ord : ex.orders) {
+          if (ord.serial == *ex.orderCursor) {
+            curOrder = &ord;
+            break;
+          }
+        }
+      }
+      if (!curOrder && !ex.orders.empty())
+        curOrder = &ex.orders.front();
+      const bool orderAttack = curOrder && curOrder->kind == 3u;
+      const bool behAttack =
+          (cr.ai.behavior == 9u || cr.ai.behavior == 10u || cr.ai.behavior == 11u);
+      if (!orderAttack && !behAttack)
+        continue;
+      for (unsigned eid : ctx.enemies) {
+        if ((orderAttack && curOrder->target == int(eid)) ||
+            cr.ai.target == int(eid)) {
+          opponentAttackers.push_back(ctx.metricsOf(cr.ai.slot));
+          break;
+        }
+      }
+    }
+  }
   const unsigned obsRange = strategic_detail::pe32ObservedAttackRange(sWiz);
 
   auto emitCandidate = [&](unsigned targetSlot, m::Cell aim, m::Cell stand,
@@ -1254,7 +1313,10 @@ std::optional<float> nextBrain1SpellCandidate(
       if (st.kind == 51u &&
           (am.status78c != 0u || a.ai.behavior != 2u || a.specialVision != 0u))
         continue;
-      if (st.kind == 52u && (!isCombatCreature(a.ai.type) || am.timer94 != 0u))
+      // Exact Chaos.exe owner_campaign_enchant.cpp:17: Kind 52 (Blood Lust 42)
+      // admits all living non-blocked allies (including wizards), excluding only
+      // Spying Eyes (species 22) and actors already under Blood Lust (timer94 != 0).
+      if (st.kind == 52u && (a.ai.type == 22u || am.timer94 != 0u))
         continue;
       if ((st.kind == 43u || st.kind == 47u) &&
           (overlayMode != 0u || am.status78c != 0u))
@@ -1795,7 +1857,7 @@ std::optional<float> nextBrain1SpellCandidate(
       ai.maxMana = std::int32_t(ctrl->maximumMana);
       ai.affectedAllies = std::move(affAllies);
       ai.affectedEnemies = std::move(affEnemies);
-      ai.contextAllies = ctx.wizardAreaAllies;
+      ai.contextAllies = opponentAttackers;
       ai.contextEnemies = ctx.enemyMetrics;
       ai.ctx = ctx.groupCtx;
       ai.cast = ctx.makeCastCommon(st.spellId, castDist, 0);
@@ -1890,7 +1952,7 @@ std::optional<float> nextBrain1SpellCandidate(
       bi.targetProtected = (c.execution.at(eid).mitigation90 > 0u);
       bi.targetPetrified = (e.mode == 1u);
       bi.petrifiedThreshold = game::kPe32PetrifyShatterThreshold;
-      bi.contextAllies = ctx.wizardAreaAllies;
+      bi.contextAllies = opponentAttackers;
       bi.contextEnemies = ctx.enemyMetrics;
       bi.ctx = ctx.groupCtx;
       bi.cast = ctx.makeCastCommon(
@@ -1942,7 +2004,7 @@ std::optional<float> nextBrain1SpellCandidate(
       bi.target = ctx.metricsOf(eid);
       bi.baseDamage = baseDmg;
       bi.protectionPct = ctx.spellIronSkinPct;
-      bi.contextAllies = ctx.wizardAreaAllies;
+      bi.contextAllies = opponentAttackers;
       bi.contextEnemies = ctx.enemyMetrics;
       bi.ctx = ctx.groupCtx;
       bi.cast = ctx.makeCastCommon(st.spellId, castDist, standRes.travelTicks);
@@ -2130,7 +2192,7 @@ std::optional<float> nextBrain1SpellCandidate(
         const unsigned ov = strategic_detail::pe32OverlayMode(e, em);
         if (ov != 0u)
           addBonus(ov == 1u ? 83u : (ov == 2u ? 78u : 84u), 30);
-        di.areaAllies = ctx.wizardAreaAllies;
+        di.areaAllies = opponentAttackers;
         di.areaEnemies = ctx.enemyMetrics;
         di.creatureProfileScore = prof.finalScore;
         di.spellStrength = subvStr;
@@ -2353,9 +2415,74 @@ std::optional<float> nextBrain1SpellCandidate(
         ++st.cursor;
         continue;
       }
-      m::Cell aim = e.ai.position;
+      // Exact Chaos.exe owner_campaign_terrain_spells.cpp:142 (findAreaAim):
+      // step 1 tile from target toward caster, probe z-1..z+1 for an open
+      // unblocked/unoccupied air tile, and verify areaInRange(from, aim, range)
+      // before entering stand search.
+      const int buryRange =
+          (38u < sWiz.spells.size() && sWiz.spells[38u].range > 0)
+              ? sWiz.spells[38u].range
+              : 8;
+      auto findBuryAim = [&](m::Cell target, m::Cell from) -> std::optional<m::Cell> {
+        const int dxRaw = wrapToroidal
+                              ? game::pe32TorusSignedDelta(target.x, from.x, dims.x)
+                              : (from.x - target.x);
+        const int dyRaw = wrapToroidal
+                              ? game::pe32TorusSignedDelta(target.y, from.y, dims.y)
+                              : (from.y - target.y);
+        int ax = target.x + ((dxRaw > 0) - (dxRaw < 0));
+        int ay = target.y + ((dyRaw > 0) - (dyRaw < 0));
+        if (wrapToroidal && dims.x > 0 && dims.y > 0) {
+          ax = ((ax % dims.x) + dims.x) % dims.x;
+          ay = ((ay % dims.y) + dims.y) % dims.y;
+        } else if (ax < 0 || ax >= dims.x || ay < 0 || ay >= dims.y) {
+          return std::nullopt;
+        }
+        for (int dz = -1; dz <= 1; ++dz) {
+          const int az = target.z + dz;
+          if (az < 1 || az >= dims.z)
+            continue;
+          const std::size_t idx =
+              (std::size_t(az) * std::size_t(dims.y) + std::size_t(ay)) *
+                  std::size_t(dims.x) +
+              std::size_t(ax);
+          if (idx >= c.native.cells.size())
+            continue;
+          const auto &cell = c.native.cells[idx];
+          const bool blocked = (cell.flags & 0x4000u) != 0u;
+          const bool solidCat =
+              cell.kind < profile.native.terrain.size() &&
+              profile.native.terrain[cell.kind].classification_94 == 0x10;
+          if (!blocked && cell.occupant == 0xffffu && cell.kind == 0u && !solidCat) {
+            const int rx = (wrapToroidal
+                                ? game::pe32TorusSignedDelta(from.x, ax, dims.x)
+                                : (ax - from.x)) *
+                           32;
+            const int ry = (wrapToroidal
+                                ? game::pe32TorusSignedDelta(from.y, ay, dims.y)
+                                : (ay - from.y)) *
+                           32;
+            const int rz = (az - from.z) * 16;
+            const std::uint32_t dSq =
+                (std::uint32_t(rx * rx) + std::uint32_t(ry * ry) + std::uint32_t(rz * rz)) >>
+                10u;
+            if (int(dSq) <= buryRange * buryRange)
+              return m::Cell{ax, ay, az};
+            return std::nullopt;
+          }
+        }
+        return std::nullopt;
+      };
+      const auto aimOpt = findBuryAim(e.ai.position, wizard.ai.position);
+      if (!aimOpt) {
+        resetStandSearch(st);
+        ++st.cursor;
+        continue;
+      }
+      const m::Cell aim = *aimOpt;
       const auto standRes = advanceStandSearch(
-          st, c, profile, 38u, eid, aim, false, true, 0u, 50, budget, brainRng);
+          st, c, profile, 38u, st.caster, aim, false, true, 0u, 50, budget,
+          brainRng);
       if (standRes.paused)
         return std::nullopt;
       ++st.cursor;
@@ -2418,7 +2545,7 @@ std::optional<float> nextBrain1SpellCandidate(
       ai.netImpact = netImpact;
       ai.affectedEnemies = std::move(affEnemies);
       ai.affectedAllies = std::move(affAllies);
-      ai.contextAllies = ctx.wizardAreaAllies;
+      ai.contextAllies = opponentAttackers;
       ai.contextEnemies = ctx.enemyMetrics;
       ai.ctx = ctx.groupCtx;
       ai.cast = ctx.makeCastCommon(38u, castDist, standRes.travelTicks);
@@ -2693,7 +2820,7 @@ std::optional<float> nextBrain1SpellCandidate(
       if (primaryEnemy)
         ai.primaryTarget = ctx.metricsOf(*primaryEnemy);
       ai.netImpact = netImpact;
-      ai.contextAllies = ctx.wizardAreaAllies;
+      ai.contextAllies = opponentAttackers;
       ai.contextEnemies = ctx.enemyMetrics;
       ai.ctx = ctx.groupCtx;
       ai.cast = ctx.makeCastCommon(62u, castDist, sr.travelTicks);
@@ -2855,7 +2982,7 @@ std::optional<float> nextBrain1SpellCandidate(
       ai.maxMana = std::int32_t(ctrl->maximumMana);
       ai.affectedEnemies = std::move(affEnemies);
       ai.affectedAllies = std::move(affAllies);
-      ai.contextAllies = ctx.wizardAreaAllies;
+      ai.contextAllies = opponentAttackers;
       ai.contextEnemies = ctx.enemyMetrics;
       ai.ctx = ctx.groupCtx;
       ai.cast = ctx.makeCastCommon(st.spellId, castDist, sr.travelTicks);
@@ -2990,12 +3117,39 @@ std::optional<float> nextBrain1SpellCandidate(
         ctrl->learned[34u] || ctrl->learned[58u] || ctrl->learned[62u] ||
         ctrl->learned[75u] || ctrl->learned[88u];
 
+    const int castRange =
+        (st.spellId < sWiz.spells.size() && sWiz.spells[st.spellId].range > 0)
+            ? sWiz.spells[st.spellId].range
+            : 8;
+    auto inCastRange = [&](m::Cell pt) -> bool {
+      const int dx = (wrapToroidal
+                          ? game::pe32TorusSignedDelta(wizard.ai.position.x, pt.x, dims.x)
+                          : (pt.x - wizard.ai.position.x)) *
+                     32;
+      const int dy = (wrapToroidal
+                          ? game::pe32TorusSignedDelta(wizard.ai.position.y, pt.y, dims.y)
+                          : (pt.y - wizard.ai.position.y)) *
+                     32;
+      const int dz = (pt.z - wizard.ai.position.z) * 16;
+      const std::uint32_t distSq =
+          (std::uint32_t(dx * dx) + std::uint32_t(dy * dy) + std::uint32_t(dz * dz)) >>
+          10u;
+      return int(distSq) <= castRange * castRange;
+    };
+
     while (st.cursor < st.clusters.size()) {
       const bool regionalCluster =
           (st.kind == 56u) ||
           ((st.kind == 35u || st.kind == 55u) && int(st.cursor) < st.eyeProbes);
       const auto &cl = st.clusters[st.cursor];
       const m::Cell clCell{cl.centroid.x, cl.centroid.y, cl.centroid.z};
+      // Exact Chaos.exe owner_campaign_summon_effects.cpp:250: areaInRange(from, origin, castRange)
+      // before placement / stand search.
+      if (!inCastRange(clCell)) {
+        resetStandSearch(st);
+        ++st.cursor;
+        continue;
+      }
       const m::Cell placeCell = ctx.findTotemHazardCell(clCell, st.spellId);
       if (strategic_detail::hasActiveEffectForSpell(sWiz, st.spellId, st.owner,
                                                     placeCell, exclRad)) {
