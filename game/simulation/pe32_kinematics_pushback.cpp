@@ -593,13 +593,19 @@ Pe32RicochetReflectionResult pe32ReflectVelocityOnVoxels(Pe32IntVec3 hitSub,
             out.vz = -(restitution * vz);
             return out;
         }
-        const float factor =
-            ((restitution + 1.0f) *
-             (static_cast<float>(tx) * vx + static_cast<float>(ty) * vy + static_cast<float>(tz) * vz)) /
-            static_cast<float>(lenSq);
-        out.vx = factor * static_cast<float>(tx) - vx;
-        out.vy = factor * static_cast<float>(ty) - vy;
-        out.vz = factor * static_cast<float>(tz) - vz;
+        // Exact Chaos.exe 0x004f72a8..0x004f7343: x87 evaluates dot & division in
+        // extended precision, spills factor32 via `fst DWORD PTR [esp+0x10]` while
+        // keeping the unspilled factor on st(0) for vx, then multiplies & subtracts
+        // in x87 before each `fstp DWORD PTR [...]`.
+        const double dotD = static_cast<double>(tz) * static_cast<double>(vz) +
+                            static_cast<double>(tx) * static_cast<double>(vx) +
+                            static_cast<double>(static_cast<float>(ty)) * static_cast<double>(vy);
+        const double factorD = ((static_cast<double>(restitution) + 1.0) * dotD) / static_cast<double>(lenSq);
+        const float factor = static_cast<float>(factorD);
+        out.vx = static_cast<float>(factorD * static_cast<double>(tx) - static_cast<double>(vx));
+        out.vy = static_cast<float>(static_cast<double>(factor) * static_cast<double>(static_cast<float>(ty)) -
+                                    static_cast<double>(vy));
+        out.vz = static_cast<float>(static_cast<double>(factor) * static_cast<double>(tz) - static_cast<double>(vz));
         return out;
     }
 
@@ -634,13 +640,21 @@ Pe32RicochetReflectionResult pe32ReflectVelocityOnVoxels(Pe32IntVec3 hitSub,
         out.vz = -(restitution * vz);
         return out;
     }
-    const float factor =
-        -((restitution + 1.0f) *
-          (static_cast<float>(nx) * vx + static_cast<float>(ny) * vy + static_cast<float>(nz) * vz)) /
-        static_cast<float>(nLenSq);
-    out.vx = vx + static_cast<float>(nx) * factor;
-    out.vy = vy + static_cast<float>(ny) * factor;
-    out.vz = vz + static_cast<float>(nz) * factor;
+    // Exact Chaos.exe 0x004f7497..0x004f752a: x87 evaluates dot & division in
+    // extended precision, spills factor to float32 at 0x004f750c (fstp DWORD),
+    // then evaluates `n_i * factor + v_i` in x87 before spilling each component
+    // to float32 (0x004f7516/0x004f7522/0x004f752a). Preserving x87 intermediate
+    // width avoids SSE2 float32 rounding away sub-ULP excess (e.g. -704 * float(3/11)
+    // -> -192.00000572 + 96.0 -> -96.0000076f -> trunc(1474 + vx) = 1377).
+    const double dotD = static_cast<double>(nz) * static_cast<double>(vz) +
+                        static_cast<double>(nx) * static_cast<double>(vx) +
+                        static_cast<double>(static_cast<float>(ny)) * static_cast<double>(vy);
+    const float factor = static_cast<float>(
+        -((static_cast<double>(restitution) + 1.0) * dotD) / static_cast<double>(nLenSq));
+    out.vx = static_cast<float>(static_cast<double>(nx) * static_cast<double>(factor) + static_cast<double>(vx));
+    out.vy = static_cast<float>(static_cast<double>(static_cast<float>(ny)) * static_cast<double>(factor) +
+                                static_cast<double>(vy));
+    out.vz = static_cast<float>(static_cast<double>(nz) * static_cast<double>(factor) + static_cast<double>(vz));
     return out;
 }
 

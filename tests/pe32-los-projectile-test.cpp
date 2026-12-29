@@ -401,6 +401,23 @@ void testVoxelRicochet4f6ae0And48ee40() {
         {100, 100, 56}, {100, 100, 60}, {100, 100, 0}, {100, 100, 80}, 64, 64, 4, ceilingWall, 1.0f);
     expectTrue(clampTraj.reflected, "ricochet_ceiling_reflected");
     expectEq(clampTraj.nextTargetSub.z, 0, "ricochet_ceiling_clamps_z_to_0");
+
+    // 5. Exact Chaos.exe 0x004f750c..0x004f7516 x87 intermediate precision:
+    // Flat vertical wall at subX >= 1480 with prevOpenSub=(1474,1152,113) walks to
+    // o=(1476,1152,112), solid=(1480,1156,112), giving count=8, nx=-704 (nLenSq=495616).
+    // With incoming (+96, +70, 0), factor32 = float(192 / 704) = 0.272727280855f;
+    // x87 evaluates -704 * factor32 + 96 = -96.00000572 -> -96.0000076f so
+    // trunc(1474 + vx) = 1377 (whereas SSE2 float32 intermediate product rounds
+    // -704 * factor32 to -192.0f and yields 1378; Greek_R3 seg 2 @t1041).
+    const auto greek3Wall = [](std::int32_t sx, std::int32_t, std::int32_t) { return sx >= 1480; };
+    const auto x87Traj = pe32ComputeRicochetTrajectory(
+        {1474, 1152, 113}, {1475, 1151, 113}, {1264, 1168, 113}, {1360, 1238, 113},
+        100, 100, 28, greek3Wall, 1.0f);
+    expectTrue(x87Traj.reflected, "ricochet_x87_ulp_reflected");
+    expectEq(x87Traj.surfaceNeighborCount, 8, "ricochet_x87_ulp_neighbors_8");
+    expectEq(x87Traj.nextTargetSub.x, 1377, "ricochet_x87_ulp_target_x_1377");
+    expectEq(x87Traj.nextTargetSub.y, 1222, "ricochet_x87_ulp_target_y_1222");
+    expectEq(x87Traj.nextTargetSub.z, 113, "ricochet_x87_ulp_target_z_113");
 }
 
 void testBlastWaveAttenuation49f7e0And49f6e0() {
