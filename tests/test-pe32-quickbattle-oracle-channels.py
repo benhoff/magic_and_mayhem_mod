@@ -329,6 +329,29 @@ def test_sim_channels_37_to_42_in_qb(qb) -> None:
     bad["ownerBrainHashes"] = [r for r in bad["ownerBrainHashes"] if not (r["tick"] == 2 and r["brainId"] == 1)]
     assert any("ownerBrain@t2.brainIds" in d for d in qb.evaluate_qb_oracle_channels(sc, wine, bad, require_sim_channels=True)["diffs"])
 
+    # require_ownerbrain_lockstep=True fails when lockstepAvailable is False, passes when True & valid
+    r_lock_fail = qb.evaluate_qb_oracle_channels(
+        sc, wine, native, require_sim_channels=True, require_ownerbrain_lockstep=True
+    )
+    assert any("lockstepAvailable" in d for d in r_lock_fail["diffs"]), r_lock_fail
+    lock_nat = copy.deepcopy(native)
+    lock_nat["pe32OwnerBrainLockstep"] = True
+    for r in lock_nat["ownerBrainHashes"]:
+        r["lockstepAvailable"] = True
+        r["sourceCount"] = 2
+    r_lock_ok = qb.evaluate_qb_oracle_channels(
+        sc, wine, lock_nat, require_sim_channels=True, require_ownerbrain_lockstep=True
+    )
+    assert r_lock_ok["diffs"] == [], r_lock_ok
+    lock_bad_src = copy.deepcopy(lock_nat)
+    lock_bad_src["ownerBrainHashes"][0]["sourceCount"] = 1
+    assert any(
+        "sourceCount" in d
+        for d in qb.evaluate_qb_oracle_channels(
+            sc, wine, lock_bad_src, require_sim_channels=True, require_ownerbrain_lockstep=True
+        )["diffs"]
+    )
+
     # require_sim_channels=True must fail closed when Wine trace lacks records 37..42
     sc_old, wine_old, native_old = make_synthetic_qb_traces(wizards=2, magic_items=0)
     r_req = qb.evaluate_qb_oracle_channels(sc_old, wine_old, native_old, require_records=True, require_sim_channels=True)

@@ -169,6 +169,7 @@ void enableRegionalNavigation(Profile &, unsigned capacity = 512);
 void enableRegionalDanger(Profile &);
 void enableOwnerKnowledge(Profile &);
 void enableOwnerVisibility(Profile &);
+void enablePe32DualOwnerBrain(Profile &, bool traceEnabled = false);
 void placeOwnerPlannerEncounter(Profile &);
 void enableOwnerPlanner(Profile &, const std::filesystem::path &brain, unsigned seed);
 game::Bytes loadSpeciesSkirmishInputs(const std::filesystem::path &install,

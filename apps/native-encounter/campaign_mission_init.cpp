@@ -1,4 +1,5 @@
 #include "campaign_mission_internal.hpp"
+#include "pe32_dual_owner_brain.hpp"
 #include "spell_catalog.hpp"
 #include "../../game/simulation/pe32_terrain_placement_intel.hpp"
 #include "../command-session/native_geometry.hpp"
@@ -115,6 +116,18 @@ CampaignMissionSession CampaignMissionSession::fromCheckpoint(
     const CampaignMissionCheckpoint &cp) {
   Profile effectiveProfile = profile;
   effectiveProfile.multiplayer = cp.config.multiplayer;
+  if (!cp.dualOwnerBrainSnapshot.empty()) {
+    auto restoredBrain = std::make_shared<Pe32DualOwnerBrain>();
+    if (profile.pe32DualOwnerBrain)
+      restoredBrain->traceEnabled = profile.pe32DualOwnerBrain->traceEnabled;
+    decodePe32DualOwnerBrain(cp.dualOwnerBrainSnapshot, *restoredBrain);
+    effectiveProfile.pe32DualOwnerBrain = std::move(restoredBrain);
+  } else if (profile.pe32DualOwnerBrain) {
+    auto freshBrain = std::make_shared<Pe32DualOwnerBrain>();
+    freshBrain->traceEnabled = profile.pe32DualOwnerBrain->traceEnabled;
+    freshBrain->continuousSavSegment = profile.pe32DualOwnerBrain->continuousSavSegment;
+    effectiveProfile.pe32DualOwnerBrain = std::move(freshBrain);
+  }
   auto rt = runtime(effectiveProfile, {}, {}, /*deferOwnerVisibility=*/true);
   auto live = cs::LiveSession::fromState(cp.simulationState, rt);
   runner.importSnapshot(cp.runnerSnapshot);

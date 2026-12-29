@@ -111,7 +111,7 @@ void unpackHeaderFlagsRosterAndGuards(const game::Bytes &bytes,
                                       DecodedRealmBattleInputs &d,
                                       std::string &label) {
   const unsigned flags = takeWord(bytes, at);
-  need((flags & ~131071u) == 0, "realm battle unknown flags");
+  need((flags & ~262143u) == 0, "realm battle unknown flags");
   d.humanPlayer = (flags & 1u) != 0;
   d.powerPointsOnly = (flags & 2u) != 0;
   d.sealBorder = (flags & 4u) != 0;
@@ -129,6 +129,7 @@ void unpackHeaderFlagsRosterAndGuards(const game::Bytes &bytes,
   d.hasTerrainAnimation = (flags & 16384u) != 0;
   d.hasWizardDisplayNames = (flags & 32768u) != 0;
   d.strictPe32V1000Data = (flags & 65536u) != 0;
+  d.enablePe32DualOwnerBrain = (flags & 131072u) != 0;
 
   d.poolCapacity = takeWord(bytes, at);
   d.startingMana = takeWord(bytes, at);

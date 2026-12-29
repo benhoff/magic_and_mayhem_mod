@@ -261,6 +261,8 @@ struct CampaignMissionCheckpoint {
   };
   std::map<unsigned, SavedCreaturePrintFx> savedCreaturePrintFx;
   std::vector<SavedBlastSparkle> savedBlastSparkles;
+  // MNMMIS01 v16: optional MNMDOB01 serialized Pe32DualOwnerBrain state when active.
+  game::Bytes dualOwnerBrainSnapshot;
 };
 
 game::Bytes encodeMissionCheckpoint(const CampaignMissionCheckpoint &checkpoint);

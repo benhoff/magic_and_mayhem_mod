@@ -28,7 +28,12 @@ inline constexpr std::uint32_t kMissionCheckpointV12 = 12u;
 inline constexpr std::uint32_t kMissionCheckpointV13 = 13u;
 inline constexpr std::uint32_t kMissionCheckpointV14 = 14u;
 inline constexpr std::uint32_t kMissionCheckpointV15 = 15u;
-inline constexpr std::uint32_t kMissionCheckpointCurrentVersion = kMissionCheckpointV15;
+inline constexpr std::uint32_t kMissionCheckpointV16 = 16u;
+inline constexpr std::uint32_t kMissionCheckpointCurrentVersion = kMissionCheckpointV16;
+
+inline constexpr std::array<std::uint8_t, 8> kDualOwnerBrainSnapshotMagic{
+    {'M', 'N', 'M', 'D', 'O', 'B', '0', '1'}};
+inline constexpr std::uint32_t kDualOwnerBrainSnapshotCurrentVersion = 1u;
 
 inline constexpr std::size_t kMissionCheckpointMaxBytes = 32u * 1024u * 1024u;
 inline constexpr std::uint32_t kMissionCheckpointMaxString = 8192u;

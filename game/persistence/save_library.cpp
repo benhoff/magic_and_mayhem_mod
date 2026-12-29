@@ -39,7 +39,8 @@ constexpr std::uint32_t kMissionVersionV12 = kMissionCheckpointV12;
 constexpr std::uint32_t kMissionVersionV13 = kMissionCheckpointV13;
 constexpr std::uint32_t kMissionVersionV14 = kMissionCheckpointV14;
 constexpr std::uint32_t kMissionVersionV15 = kMissionCheckpointV15;
-static_assert(kMissionCheckpointCurrentVersion == kMissionVersionV15,
+constexpr std::uint32_t kMissionVersionV16 = kMissionCheckpointV16;
+static_assert(kMissionCheckpointCurrentVersion == kMissionVersionV16,
               "Update inspectMissionCheckpointBytes() when bumping kMissionCheckpointCurrentVersion");
 constexpr std::uint32_t kMissionMaxString = kMissionCheckpointMaxString;
 constexpr std::uint32_t kMissionMaxList = kMissionCheckpointMaxList;
@@ -527,6 +528,23 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
             (void)r.i32(); // fine.z
             (void)r.u32(); // delayTicks
             (void)r.u32(); // startFrame
+        }
+    }
+    if (version >= kMissionVersionV16) {
+        const auto dobBlob = r.blob();
+        if (!dobBlob.empty()) {
+            r.need(dobBlob.size() >= 12u, "truncated MNMMIS01 dualOwnerBrainSnapshot header");
+            for (std::size_t i = 0u; i < kDualOwnerBrainSnapshotMagic.size(); ++i) {
+                r.need(dobBlob[i] == kDualOwnerBrainSnapshotMagic[i],
+                       "invalid MNMMIS01 dualOwnerBrainSnapshot signature");
+            }
+            const std::uint32_t dobVer =
+                std::uint32_t(dobBlob[8]) |
+                (std::uint32_t(dobBlob[9]) << 8u) |
+                (std::uint32_t(dobBlob[10]) << 16u) |
+                (std::uint32_t(dobBlob[11]) << 24u);
+            r.need(dobVer >= 1u && dobVer <= kDualOwnerBrainSnapshotCurrentVersion,
+                   "unsupported MNMMIS01 dualOwnerBrainSnapshot version");
         }
     }
     r.need(r.pos == bytes.size(), "unexpected trailing bytes in MNMMIS01 mission checkpoint");

@@ -6073,6 +6073,8 @@ int runQuickBattleDump(const fs::path &install,
                        const fs::path &commandsPath,
                        unsigned seed,
                        unsigned ticks,
+                       bool pe32OwnerBrainLockstep,
+                       bool pe32OwnerBrainTrace,
                        const fs::path &outPath) {
   enc::RealmBattleRequest req;
   req.realm = "Multiplayer";
@@ -6104,6 +6106,7 @@ int runQuickBattleDump(const fs::path &install,
   req.quickBattleHandicaps = hc8;
   req.quickBattleNoInitialGuards = true;
   req.sp1Balance = sp1Balance;
+  req.enablePe32DualOwnerBrain = pe32OwnerBrainLockstep;
   req.talismans = (magicItems > 0u) ? std::array<unsigned, 3>{3u, 3u, 3u}
                                     : std::array<unsigned, 3>{0u, 0u, 0u};
   req.wizards.reserve(wizardCount);
@@ -6117,6 +6120,8 @@ int runQuickBattleDump(const fs::path &install,
 
   const auto blob = enc::loadRealmBattleInputs(install, req);
   auto profile = enc::decodeInputs(blob);
+  if (pe32OwnerBrainLockstep)
+    enc::enablePe32DualOwnerBrain(profile, pe32OwnerBrainTrace);
   if (manaSpriteRegenRateOverride && *manaSpriteRegenRateOverride > 0u)
     profile.manaSpriteRegenRate = *manaSpriteRegenRateOverride;
   auto live = enc::createLive(profile, seed);
@@ -6296,6 +6301,7 @@ int runQuickBattleDump(const fs::path &install,
   *os << "  \"mode\": \"quick-battle\",\n";
   *os << "  \"regionId\": " << regionId << ",\n";
   *os << "  \"sp1Balance\": " << (sp1Balance ? "true" : "false") << ",\n";
+  *os << "  \"pe32OwnerBrainLockstep\": " << (pe32OwnerBrainLockstep ? "true" : "false") << ",\n";
   *os << "  \"header\": {"
       << "\"mapDims\":[" << c0.world.dimensions.x << "," << c0.world.dimensions.y << "," << c0.world.dimensions.z << "]"
       << ",\"popCount\":" << popCells.size()
@@ -7138,7 +7144,8 @@ int main(int argc, char **argv) try {
     return runQuickBattleDump(install, unsigned(std::max(1, regionId)), qbWizards, qbMana,
                               qbHealth, qbPops, qbManaSprites, qbArtefacts, qbControlLimit,
                               qbMagicItems, qbLives, qbGameTime, qbHandicaps, qbSp1,
-                              qbManaSpriteRegenRate, commandsPath, seed, ticks, outPath);
+                              qbManaSpriteRegenRate, commandsPath, seed, ticks,
+                              pe32OwnerBrainLockstep, pe32OwnerBrainTrace, outPath);
   }
   if (mode == "init-dump") {
     return runInitDump(install, realm, regionId, difficulty, seed, dumpTick,

@@ -383,6 +383,7 @@ RealmBattleFeatureFlags computeRealmBattleFlags(const std::filesystem::path &ins
   if (f.hasTerrainAnimation) flags |= 16384u;
   if (f.hasWizardDisplayNames) flags |= 32768u;
   if (request.strictPe32V1000Data) flags |= 65536u;
+  if (request.enablePe32DualOwnerBrain) flags |= 131072u;
   f.packedBits = flags;
   return f;
 }
@@ -649,6 +650,8 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   detail::buildMpsSummaryAndProjectMap(decoded, p);
   detail::populateWizardsAndSpellbooks(decoded, p);
   detail::placeActorsAndFinalizeBattle(decoded, p);
+  if (decoded.enablePe32DualOwnerBrain)
+    enablePe32DualOwnerBrain(p);
   return p;
 }
 

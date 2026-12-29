@@ -1,4 +1,5 @@
 #include "campaign_mission_internal.hpp"
+#include "pe32_dual_owner_brain.hpp"
 #include "../../game/persistence/mission_checkpoint_format.hpp"
 #include "../../game/persistence/snapshot.hpp"
 #include <algorithm>
@@ -385,6 +386,8 @@ game::Bytes encodeMissionCheckpoint(const CampaignMissionCheckpoint &cp) {
     w.u32(sp.delayTicks);
     w.u32(sp.startFrame);
   }
+  // MNMMIS01 v16: persist opt-in Pe32DualOwnerBrain (MNMDOB01) state across mid-tick checkpoints.
+  w.blob(cp.dualOwnerBrainSnapshot);
   return w.out;
 }
 
@@ -713,6 +716,13 @@ CampaignMissionCheckpoint decodeMissionCheckpoint(const game::Bytes &bytes) {
       cp.savedBlastSparkles.push_back(sp);
     }
   }
+  if (version >= 16u) {
+    cp.dualOwnerBrainSnapshot = r.blob();
+    if (!cp.dualOwnerBrainSnapshot.empty()) {
+      Pe32DualOwnerBrain validated;
+      decodePe32DualOwnerBrain(cp.dualOwnerBrainSnapshot, validated);
+    }
+  }
 
   need(r.pos == bytes.size(), "unexpected trailing bytes in mission checkpoint");
   return cp;
@@ -753,6 +763,8 @@ CampaignMissionCheckpoint CampaignMissionSession::exportCheckpoint() const {
   if (hasCustomEventAreas_)
     cp.eventAreas = runner_.areas().allAreas();
   cp.savedBlastSparkles = savedBlastSparkles_;
+  if (profile_.pe32DualOwnerBrain)
+    cp.dualOwnerBrainSnapshot = encodePe32DualOwnerBrain(*profile_.pe32DualOwnerBrain);
   return cp;
 }
 

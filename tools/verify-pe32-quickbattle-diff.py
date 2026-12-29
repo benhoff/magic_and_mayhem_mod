@@ -893,7 +893,8 @@ SCENARIO_SUITES: dict[str, list[str]] = {
 
 
 def run_native_quick_battle(sc: dict[str, Any], *, dump_bin: Path | None = None,
-                            actual_handicaps: tuple[int, int, int, int] | None = None) -> dict[str, Any]:
+                            actual_handicaps: tuple[int, int, int, int] | None = None,
+                            pe32_ownerbrain_lockstep: bool = False) -> dict[str, Any]:
     bin_path = dump_bin or (REPO / "working/build/native-encounter/native-pe32-parity-dump")
     media = v4.resolve_media_dir(None, "game-clean")
     hc = actual_handicaps if actual_handicaps is not None else sc["handicaps"]
@@ -920,6 +921,8 @@ def run_native_quick_battle(sc: dict[str, Any], *, dump_bin: Path | None = None,
         ]
         if sc["sp1"]:
             cmd.append("--sp1")
+        if pe32_ownerbrain_lockstep:
+            cmd.append("--pe32-ownerbrain-lockstep")
         if sc.get("manaSpriteRegenRate"):
             cmd.extend(["--mana-sprite-regen-rate", str(sc["manaSpriteRegenRate"])])
         if sc.get("commandScript"):
@@ -1130,6 +1133,7 @@ def evaluate_qb_oracle_channels(
     *,
     require_records: bool = False,
     require_sim_channels: bool = False,
+    require_ownerbrain_lockstep: bool = False,
     actual_handicaps: tuple[int, int, int, int] | None = None,
 ) -> dict[str, Any]:
     """Compare MnmOracle.dll channels (core 5 + optional sim 6) in Quick Battle.
@@ -1506,7 +1510,9 @@ def evaluate_qb_oracle_channels(
             if "tick" in r and "brainId" in r:
                 n_ob_by_t.setdefault(int(r["tick"]), {})[int(r["brainId"])] = r
         ob_common = sorted(set(w_ob_by_t) & set(n_ob_by_t))
-        for t in ob_common:
+        check_lockstep = bool(require_ownerbrain_lockstep or native_out.get("pe32OwnerBrainLockstep"))
+        prev_clock: dict[int, int] = {}
+        for idx_t, t in enumerate(ob_common):
             wb_ids = sorted(w_ob_by_t[t].keys())
             nb_ids = sorted(n_ob_by_t[t].keys())
             if wb_ids != [0, 1] or nb_ids != [0, 1]:
@@ -1514,6 +1520,32 @@ def evaluate_qb_oracle_channels(
                     f"oracle.ownerBrain@t{t}.brainIds: wine={wb_ids} native={nb_ids}"
                 )
                 break
+            if check_lockstep:
+                lock_bad = False
+                for bid in (0, 1):
+                    nb = n_ob_by_t[t][bid]
+                    if not nb.get("lockstepAvailable"):
+                        diffs.append(
+                            f"oracle.ownerBrain@t{t}.b{bid}.lockstepAvailable: expected=True native={nb.get('lockstepAvailable')}"
+                        )
+                        lock_bad = True
+                        break
+                    clk = int(nb.get("clock", -1))
+                    if clk < 1 or (bid in prev_clock and clk < prev_clock[bid]):
+                        diffs.append(
+                            f"oracle.ownerBrain@t{t}.b{bid}.clock: non-monotonic native={clk} prev={prev_clock.get(bid)}"
+                        )
+                        lock_bad = True
+                        break
+                    prev_clock[bid] = clk
+                    if idx_t == 0 and wiz_cnt > 1 and int(nb.get("sourceCount", 0)) < (wiz_cnt - 1):
+                        diffs.append(
+                            f"oracle.ownerBrain@t{t}.b{bid}.sourceCount: expected>={wiz_cnt - 1} native={nb.get('sourceCount')}"
+                        )
+                        lock_bad = True
+                        break
+                if lock_bad:
+                    break
 
     ticks_compared: dict[str, int] = {
         "terrainHash": len(th_common),
@@ -1548,6 +1580,7 @@ def diff_scenario(
     *,
     require_oracle_channels: bool = False,
     require_sim_channels: bool = False,
+    require_ownerbrain_lockstep: bool = False,
 ) -> dict[str, Any]:
     ws = summarize_wine_qb(wine_trace)
     nhdr = native_out["header"]
@@ -1873,6 +1906,7 @@ def diff_scenario(
         native_out,
         require_records=require_oracle_channels,
         require_sim_channels=require_sim_channels,
+        require_ownerbrain_lockstep=require_ownerbrain_lockstep,
         actual_handicaps=infer_wine_handicaps(ws, sc),
     )
     diffs.extend(oracle_channels["diffs"])
@@ -1920,6 +1954,11 @@ def main() -> int:
         "--require-sim-channels",
         action="store_true",
         help="Fail if Wine/Native Quick Battle traces lack any of the 6 simulation MnmOracle.dll channels (37..42)",
+    )
+    ap.add_argument(
+        "--pe32-ownerbrain-lockstep",
+        action="store_true",
+        help="Run native Quick Battle under Pe32DualOwnerBrain lockstep and enforce Channel 42 lockstepAvailable/clock/sourceCount",
     )
     args = ap.parse_args()
 
@@ -1995,7 +2034,12 @@ def main() -> int:
 
         ws = summarize_wine_qb(wine_trace)
         inferred_hc = infer_wine_handicaps(ws, sc)
-        native_out = run_native_quick_battle(sc, dump_bin=dump_bin, actual_handicaps=inferred_hc)
+        native_out = run_native_quick_battle(
+            sc,
+            dump_bin=dump_bin,
+            actual_handicaps=inferred_hc,
+            pe32_ownerbrain_lockstep=args.pe32_ownerbrain_lockstep,
+        )
         res = diff_scenario(
             name,
             sc,
@@ -2003,6 +2047,7 @@ def main() -> int:
             native_out,
             require_oracle_channels=args.require_oracle_channels,
             require_sim_channels=args.require_sim_channels,
+            require_ownerbrain_lockstep=args.pe32_ownerbrain_lockstep,
         )
         results.append(res)
         if res["status"] == "EXACT_MATCH":

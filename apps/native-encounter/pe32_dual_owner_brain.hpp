@@ -388,4 +388,11 @@ struct Pe32DualOwnerBrain {
             const Pe32DualBrainCastCallbacks *castCallbacks = nullptr);
 };
 
+// Versioned binary codec (MNMDOB01 v1) for lossless Pe32DualOwnerBrain
+// checkpoint persistence (source graph, installed tasks, paused decision /
+// general-queue state, driver clock/queues, nextSerial, admission tracking).
+std::vector<std::uint8_t> encodePe32DualOwnerBrain(const Pe32DualOwnerBrain &brain);
+void decodePe32DualOwnerBrain(const std::vector<std::uint8_t> &bytes,
+                              Pe32DualOwnerBrain &out);
+
 } // namespace mnm::encounter

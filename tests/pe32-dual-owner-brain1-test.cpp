@@ -1,9 +1,12 @@
 #include "../apps/command-session/native_owner_sources.hpp"
+#include "../apps/native-encounter/campaign_mission.hpp"
 #include "../apps/native-encounter/encounter.hpp"
 #include "../apps/native-encounter/pe32_dual_owner_brain.hpp"
 #include "../apps/native-encounter/pe32_dual_owner_brain1_internal.hpp"
 #include "../apps/native-encounter/species.hpp"
 #include "../apps/native-encounter/spell_catalog.hpp"
+#include "../game/persistence/mission_checkpoint_format.hpp"
+#include "../game/persistence/save_library.hpp"
 #include "../game/simulation/pe32_spell_ai_tasks.hpp"
 #include "../game/simulation/pe32_terrain_placement_intel.hpp"
 #include <algorithm>
@@ -758,6 +761,299 @@ void testWalkToStandArrivalCastOrderRestoreAndBudgetPause(
   }
 }
 
+void testDualOwnerBrainCodecAndMissionCheckpointRoundtrip(
+    const std::filesystem::path &installRoot) {
+  // 1. Direct MNMDOB01 codec roundtrip with paused decision, stand-search, and tasks.
+  {
+    Pe32DualOwnerBrain orig;
+    orig.initialized = true;
+    orig.continuousSavSegment = true;
+    orig.seenAliveGen = {1u, 2u, 0u, 7u};
+    orig.seenOwner = {0, 1, -1, 1};
+    orig.seenFlag8e5 = {0u, 1u, 0u, 1u};
+
+    auto &b0 = orig.brains[0];
+    b0.brainId = 0;
+    b0.driver.clock = 42;
+    b0.driver.phase = 2u;
+    b0.driver.current = 3u;
+    b0.driver.execution = {10u, 11u};
+    b0.driver.skipPlanning = true;
+    b0.nextSerial = 19u;
+    b0.sourceTasks[3u] = 10u;
+    b0.sourceTasks[1u] = 11u;
+    b0.hasDecision = true;
+    b0.decisionRoot = 3u;
+    b0.decision.reset = false;
+    b0.decision.stage = 2u;
+    b0.decision.winner = 0;
+    b0.decision.bias = 0.25f;
+    b0.decision.winningBias = 0.125f;
+    b0.selection.reset = false;
+    b0.selection.weighted = true;
+    b0.selection.evaluator = 4u;
+    b0.selection.ties = 2u;
+    b0.selection.selected = 2;
+    b0.selection.value = 0.75f;
+    b0.selection.weight = 1.5f;
+    b0.decisionNodesSnapshot = {1u, 3u, 5u};
+    b0.generalRestart = false;
+    b0.generalPhase = 1u;
+    b0.evaluators.winningKind = 8u;
+    b0.evaluators.winningMembers = {1u, 2u};
+    b0.evaluators.kind8Obs.push_back({{4u, 5u}, {10, 11, 2}, 64});
+    b0.evaluators.kind11.route.initialized = true;
+    b0.evaluators.kind11.route.best_node = 77u;
+    b0.evaluators.kind11.route.best_heuristic = 12;
+    b0.evaluators.kind11.route.open.emplace(15, 77u);
+    b0.evaluators.kind11.route.open.emplace(20, 88u);
+    mnm::reconstruction::NodeRecord rec;
+    rec.priority = 15;
+    rec.predecessor = 12u;
+    rec.movement.category = 2;
+    b0.evaluators.kind11.route.records.emplace(77u, rec);
+
+    Pe32DualOwnerBrain::InstalledTask t0;
+    t0.serial = 10u;
+    t0.root = 3u;
+    t0.owner = 1u;
+    t0.kind = 6u;
+    t0.started = 30;
+    t0.expires = 90;
+    t0.score = 0.625f;
+    t0.baseline = 0.5f;
+    t0.weighted = true;
+    t0.kind6Enemies = {0u, 2u};
+    t0.targetCell = m::Cell{12, 14, 3};
+    t0.targetActor = 0u;
+    b0.tasks.emplace(10u, std::move(t0));
+
+    auto &b1 = orig.brains[1];
+    b1.brainId = 1;
+    b1.driver.clock = 42;
+    b1.nextSerial = 7u;
+    b1.brain1Scan.eligible = true;
+    b1.brain1Scan.kind = 36u;
+    b1.brain1Scan.spellId = 71u;
+    b1.brain1Scan.caster = 1u;
+    b1.brain1Scan.standActive = true;
+    b1.brain1Scan.standGrantRemaining = 17;
+    b1.brain1Scan.standState.initialized = true;
+    b1.brain1Scan.standState.start = {8, 9, 2};
+    b1.brain1Scan.standState.startKey = 12345u;
+    b1.brain1Scan.standState.open.push({10, 0u, 100u, {9, 9, 2}});
+    b1.brain1Scan.standState.open.push({14, 1u, 101u, {9, 10, 2}});
+    b1.brain1Scan.standState.records[100u] = {10, {9, 9, 2}, 12345u, true};
+    b1.brain1Scan.standState.records[101u] = {14, {9, 10, 2}, 12345u, true};
+
+    const auto bytes1 = encodePe32DualOwnerBrain(orig);
+    Pe32DualOwnerBrain decoded;
+    decodePe32DualOwnerBrain(bytes1, decoded);
+    const auto bytes2 = encodePe32DualOwnerBrain(decoded);
+    require(bytes1 == bytes2, "MNMDOB01 codec must be byte-idempotent");
+    require(decoded.initialized && decoded.continuousSavSegment,
+            "MNMDOB01 flags restored");
+    require(decoded.brains[0].driver.clock == 42 &&
+                decoded.brains[0].nextSerial == 19u &&
+                decoded.brains[0].tasks.size() == 1u &&
+                decoded.brains[0].sourceTasks.at(3u) == 10u,
+            "MNMDOB01 Brain 0 state restored");
+    require(decoded.brains[1].brain1Scan.standState.open.size() == 2u &&
+                decoded.brains[1].brain1Scan.standState.records.size() == 2u &&
+                decoded.brains[1].brain1Scan.standGrantRemaining == 17,
+            "MNMDOB01 Brain 1 stand-search state restored");
+
+    // Corruption rejection: bad magic, truncated, trailing byte.
+    auto badMagic = bytes1;
+    badMagic[0] ^= 0xffu;
+    bool threw = false;
+    try {
+      Pe32DualOwnerBrain tmp;
+      decodePe32DualOwnerBrain(badMagic, tmp);
+    } catch (...) {
+      threw = true;
+    }
+    require(threw, "MNMDOB01 must reject corrupted signature");
+
+    auto truncated = bytes1;
+    truncated.resize(bytes1.size() / 2u);
+    threw = false;
+    try {
+      Pe32DualOwnerBrain tmp;
+      decodePe32DualOwnerBrain(truncated, tmp);
+    } catch (...) {
+      threw = true;
+    }
+    require(threw, "MNMDOB01 must reject truncated payload");
+
+    auto trailing = bytes1;
+    trailing.push_back(0x55u);
+    threw = false;
+    try {
+      Pe32DualOwnerBrain tmp;
+      decodePe32DualOwnerBrain(trailing, tmp);
+    } catch (...) {
+      threw = true;
+    }
+    require(threw, "MNMDOB01 must reject trailing bytes");
+  }
+
+  // 2. Live mid-tick MNMMIS01 v16 save/reload parity under Pe32DualOwnerBrain.
+  {
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 1;
+    opts.seed = 18u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = false;
+    opts.stitchFullRegion = true;
+    opts.loadCampaignWizardProfiles = true;
+
+    auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    enablePe32DualOwnerBrain(loaded.profile);
+
+    auto refSess = loaded.start(18u);
+    for (unsigned t = 0u; t < 18u; ++t)
+      (void)refSess.step();
+
+    require(refSess.profile().pe32DualOwnerBrain != nullptr &&
+                refSess.profile().pe32DualOwnerBrain->initialized,
+            "DualOwnerBrain initialized during mission ticks");
+    require(refSess.profile().pe32DualOwnerBrain->brains[0].driver.clock > 0 &&
+                refSess.profile().pe32DualOwnerBrain->brains[1].driver.clock > 0,
+            "DualOwnerBrain Brain 0 and Brain 1 clocks advanced before save");
+
+    const auto cpBytes = refSess.exportCheckpointBytes();
+    const auto meta = mnm::game::inspectSaveBytes(cpBytes);
+    require(meta.valid &&
+                meta.format == mnm::game::SaveFormatKind::missionCheckpoint &&
+                meta.formatVersion == mnm::game::kMissionCheckpointV16,
+            "save_library must validate MNMMIS01 v16 with dualOwnerBrainSnapshot");
+    const auto decodedCp = decodeMissionCheckpoint(cpBytes);
+    require(!decodedCp.dualOwnerBrainSnapshot.empty(),
+            "MNMMIS01 v16 must contain non-empty dualOwnerBrainSnapshot");
+
+    auto resumedSess = loaded.resume(cpBytes);
+    const auto immediateResumedBytes = resumedSess.exportCheckpointBytes();
+    require(immediateResumedBytes == cpBytes,
+            "MNMMIS01 v16 resume with Pe32DualOwnerBrain must be byte-idempotent");
+
+    for (unsigned t = 0u; t < 30u; ++t) {
+      (void)refSess.step();
+      (void)resumedSess.step();
+    }
+
+    const auto refEndBytes = refSess.exportCheckpointBytes();
+    const auto resEndBytes = resumedSess.exportCheckpointBytes();
+    require(refEndBytes == resEndBytes,
+            "MNMMIS01 v16 cold resume under Pe32DualOwnerBrain must stay bit-exact over 30 post-reload ticks");
+
+    const auto &refBrain = *refSess.profile().pe32DualOwnerBrain;
+    const auto &resBrain = *resumedSess.profile().pe32DualOwnerBrain;
+    require(refBrain.brains[0].driver.clock == resBrain.brains[0].driver.clock &&
+                refBrain.brains[1].driver.clock == resBrain.brains[1].driver.clock &&
+                refBrain.brains[0].nextSerial == resBrain.brains[0].nextSerial &&
+                refBrain.brains[1].nextSerial == resBrain.brains[1].nextSerial,
+            "Post-reload Brain 0/1 clocks and task serials must match uninterrupted run");
+
+    // Verify corrupted dualOwnerBrainSnapshot inside MNMMIS01 v16 is rejected by save_library.
+    auto badCp = decodedCp;
+    badCp.dualOwnerBrainSnapshot[0] ^= 0xffu;
+    const auto badCpBytes = encodeMissionCheckpoint(badCp);
+    const auto badMeta = mnm::game::inspectSaveBytes(badCpBytes);
+    require(!badMeta.valid,
+            "save_library must reject MNMMIS01 v16 with corrupted MNMDOB01 header");
+  }
+}
+
+void testQuickBattleDualOwnerBrainLockstepAndRespawn(
+    const std::filesystem::path &installRoot) {
+  RealmBattleRequest req;
+  req.realm = "Multiplayer";
+  req.regionId = 1u;
+  req.regionSeed = 18u;
+  req.summonRoster = allCreatureSpecies();
+  req.poolCapacity = 96u;
+  req.startingMana = 200u;
+  req.difficulty = 0u;
+  req.humanPlayer = true;
+  req.powerPointsOnly = true;
+  req.enableFullSpellbook = true;
+  req.enableStrategicAI = true;
+  req.enablePe32DualOwnerBrain = true;
+  req.playerControlLimit = 20u;
+  req.playerMaxHealth = 400u;
+  req.quickBattlePlacesOfPower = 4u;
+  req.quickBattleManaSprites = 5u;
+  req.quickBattleArtefacts = 5u;
+  req.quickBattleHealth = 400u;
+  req.quickBattleControlLimit = 20u;
+  req.quickBattleLives = 2u;
+  req.quickBattleGameTime = 45u;
+  req.quickBattleMagicItems = 10u;
+  req.quickBattleNoInitialGuards = true;
+  req.talismans = {3u, 3u, 3u};
+  for (unsigned w = 0u; w < 4u; ++w) {
+    WizardSlotSpec ws;
+    ws.human = (w == 0u);
+    ws.team = w;
+    ws.useAuthenticSpellbook = false;
+    req.wizards.push_back(std::move(ws));
+  }
+
+  const auto blob = loadRealmBattleInputs(installRoot, req);
+  auto profile = decodeInputs(blob);
+  require(profile.pe32DualOwnerBrain != nullptr,
+          "Quick Battle RealmBattleRequest::enablePe32DualOwnerBrain must populate Profile::pe32DualOwnerBrain");
+
+  auto live = createLive(profile, 18u);
+  for (unsigned t = 0u; t < 40u; ++t)
+    (void)live.step();
+
+  const auto &brain = *profile.pe32DualOwnerBrain;
+  require(brain.initialized, "Quick Battle Pe32DualOwnerBrain must initialize on step");
+  require(brain.brains[0].driver.clock == 40 && brain.brains[1].driver.clock == 40,
+          "Quick Battle Brain 0 and Brain 1 clocks must advance every tick");
+  require(brain.brains[0].storage.manager.nodes.size() >= 3u &&
+              brain.brains[1].storage.manager.nodes.size() >= 3u,
+          "Quick Battle must admit all 3 AI wizards to Brain 0 and Brain 1");
+  require(brain.brains[0].nextSerial > 0u && brain.brains[1].nextSerial > 0u,
+          "Quick Battle AI wizards must install Brain 0 and Brain 1 tasks");
+
+  // Kill AI wizard owner 1 (2 lives -> 1 life) and verify clean prune + 50-tick respawn re-admission.
+  unsigned wiz1Slot = UINT32_MAX;
+  live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+    require(c.native.wizards && c.native.wizards->controllers.size() >= 2u,
+            "Quick Battle wizard controllers present");
+    wiz1Slot = c.native.wizards->controllers[1].actor;
+    auto &victim = c.world.creatures.at(wiz1Slot);
+    auto fx = consequences(profile)(c);
+    fx.bindCommands(commands);
+    fx.damage(victim, 10000, 0, c.native.wizards->controllers[0].actor);
+    cs::updateNativeWorldPlannerSources(c);
+  });
+  require(wiz1Slot != UINT32_MAX, "Found Quick Battle AI wizard slot 1");
+
+  for (unsigned t = 0u; t < 10u; ++t)
+    (void)live.step();
+  require(!live.continuation().world.creatures.at(wiz1Slot).ai.active ||
+              live.continuation().world.creatures.at(wiz1Slot).ai.health == 0u,
+          "Killed AI wizard stays dead during 50-tick Quick Battle respawn timer");
+  require(!brain.brains[1].storage.sources.roots.at(wiz1Slot)[1].has_value(),
+          "Dead Quick Battle AI wizard leaf must be pruned from Brain 1");
+
+  for (unsigned t = 0u; t < 50u; ++t)
+    (void)live.step();
+  const auto &afterCont = live.continuation();
+  require(afterCont.world.creatures.at(wiz1Slot).ai.active &&
+              afterCont.world.creatures.at(wiz1Slot).ai.health > 0u,
+          "Quick Battle AI wizard must respawn with remaining life");
+  require(brain.brains[0].storage.sources.roots.at(wiz1Slot)[0].has_value() &&
+              brain.brains[1].storage.sources.roots.at(wiz1Slot)[1].has_value(),
+          "Respawned Quick Battle AI wizard must be re-admitted into Brain 0 and Brain 1");
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -769,6 +1065,8 @@ int main(int argc, char **argv) {
   testAll45Brain1KindsTableCompleteness();
   testAllBrain1FamiliesEndToEnd(installRoot);
   testWalkToStandArrivalCastOrderRestoreAndBudgetPause(installRoot);
-  std::cout << "pe32-dual-owner-brain1-test: ALL PASS (45/45 Brain 1 kinds verified)\n";
+  testDualOwnerBrainCodecAndMissionCheckpointRoundtrip(installRoot);
+  testQuickBattleDualOwnerBrainLockstepAndRespawn(installRoot);
+  std::cout << "pe32-dual-owner-brain1-test: ALL PASS (45/45 Brain 1 kinds + MNMMIS01 v16 checkpoint + Quick Battle lockstep/respawn verified)\n";
   return 0;
 }

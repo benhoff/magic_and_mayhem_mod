@@ -814,28 +814,81 @@ void Combat::advancePreCreatureSystems() {
       auto &wiz = c.world.creatures[ctrl.actor];
       if (wiz.ai.active && wiz.ai.health > 0u)
         continue;
-      // Pick an unoccupied Place of Power if available, else wizard's original home cell.
-      m::Cell respawnPos = wiz.ai.home;
+      // Pick an unoccupied Place of Power if available, else wizard's original home cell
+      // or nearest legal unoccupied tile (avoiding occupancy reservation conflicts when
+      // summoned creatures occupy the PoP / home cell).
       cs::NativeCreatureGeometry geom(c, p->native);
+      const auto dims = c.world.dimensions;
+      auto footprintFree = [&](const m::Cell &pos) -> bool {
+        if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0 ||
+            pos.z < 0 || pos.z >= dims.z)
+          return false;
+        const unsigned wSpan = std::max(1u, wiz.width);
+        const unsigned hSpan = std::max(1u, wiz.height);
+        for (unsigned dy = 0u; dy < wSpan; ++dy) {
+          for (unsigned dx = 0u; dx < wSpan; ++dx) {
+            for (unsigned dz = 0u; dz < hSpan && pos.z + int(dz) < dims.z; ++dz) {
+              const int cx = ((pos.x + int(dx)) % dims.x + dims.x) % dims.x;
+              const int cy = ((pos.y + int(dy)) % dims.y + dims.y) % dims.y;
+              const int cz = pos.z + int(dz);
+              const std::size_t idx =
+                  (std::size_t(cz) * std::size_t(dims.y) + std::size_t(cy)) *
+                      std::size_t(dims.x) +
+                  std::size_t(cx);
+              if (idx >= c.native.cells.size())
+                return false;
+              const auto &cell = c.native.cells[idx];
+              if ((cell.flags & 3u) != 0u && cell.occupant != 0xffffu &&
+                  cell.occupant != wiz.ai.slot + 1u)
+                return false;
+            }
+          }
+        }
+        return true;
+      };
+      std::optional<m::Cell> chosenRespawn;
       if (p->mps && !p->mps->powerPoints.empty()) {
         const std::size_t nPops = p->mps->powerPoints.size();
         const std::size_t startIdx =
             std::size_t(m::nextRandom(c.native.wizards->random) & 0x7fffffffu) % nPops;
         for (std::size_t i = 0u; i < nPops; ++i) {
           const auto &pt = p->mps->powerPoints[(startIdx + i) % nPops];
-          bool busy = false;
-          for (const auto &other : c.world.creatures) {
-            if (other.ai.active && other.ai.health > 0u && other.ai.position == pt) {
-              busy = true;
-              break;
-            }
-          }
-          if (!busy && geom.legal(wiz, pt)) {
-            respawnPos = pt;
+          if (footprintFree(pt) && geom.legal(wiz, pt)) {
+            chosenRespawn = pt;
             break;
           }
         }
       }
+      if (!chosenRespawn && footprintFree(wiz.ai.home) && geom.legal(wiz, wiz.ai.home))
+        chosenRespawn = wiz.ai.home;
+      if (!chosenRespawn && dims.x > 0 && dims.y > 0 && dims.z > 0) {
+        for (int rad = 1; rad <= 8 && !chosenRespawn; ++rad) {
+          for (int dy = -rad; dy <= rad && !chosenRespawn; ++dy) {
+            for (int dx = -rad; dx <= rad && !chosenRespawn; ++dx) {
+              if (std::abs(dx) != rad && std::abs(dy) != rad)
+                continue;
+              const int cx = ((wiz.ai.home.x + dx) % dims.x + dims.x) % dims.x;
+              const int cy = ((wiz.ai.home.y + dy) % dims.y + dims.y) % dims.y;
+              for (int dz : {0, 1, -1, 2, -2}) {
+                const int cz = wiz.ai.home.z + dz;
+                if (cz < 0 || cz >= dims.z)
+                  continue;
+                const m::Cell cand{cx, cy, cz};
+                if (footprintFree(cand) && geom.legal(wiz, cand)) {
+                  chosenRespawn = cand;
+                  break;
+                }
+              }
+            }
+          }
+        }
+      }
+      if (!chosenRespawn) {
+        // Every nearby stand is momentarily occupied; retry on the next tick.
+        rt.respawnTimerTicks = 1u;
+        continue;
+      }
+      const m::Cell respawnPos = *chosenRespawn;
       if (wiz.ai.active)
         geom.reserve(wiz, wiz.ai.position, false);
       resetCombatSlot(c, ctrl.actor, wiz.ai.maximumHealth);

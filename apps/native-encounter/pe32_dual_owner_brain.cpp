@@ -1070,6 +1070,12 @@ void Pe32DualOwnerBrain::reset() {
   drawLog.clear();
 }
 
+void enablePe32DualOwnerBrain(Profile &profile, bool traceEnabled) {
+  if (!profile.pe32DualOwnerBrain)
+    profile.pe32DualOwnerBrain = std::make_shared<Pe32DualOwnerBrain>();
+  profile.pe32DualOwnerBrain->traceEnabled = traceEnabled;
+}
+
 void Pe32DualOwnerBrain::resetFromContinuation(const cs::Continuation &c,
                                                bool) {
   brains[0].clear(0);
