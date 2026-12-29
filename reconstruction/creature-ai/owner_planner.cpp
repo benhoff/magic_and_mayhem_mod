@@ -13,7 +13,8 @@ void validateOwnerTaskSelection(const OwnerTaskSelection &s, unsigned count) {
 bool advanceOwnerTaskSelection(
     OwnerTaskSelection &s, int &budget, RandomState &random,
     const OwnerTaskSelectionServices &p, float bias, bool save, bool rejectOne,
-    const std::function<bool()> &timedBudgetExpired) {
+    const std::function<bool()> &timedBudgetExpired,
+    const std::function<bool(float)> &acceptCandidate) {
   validateOwnerTaskSelection(s, p.count);
   if (!std::isfinite(bias) || !p.prepare || !p.next || !p.save || !p.finish)
     throw std::invalid_argument("owner task selection services");
@@ -49,6 +50,11 @@ bool advanceOwnerTaskSelection(
          candidate = p.next(i, budget)) {
       if (!std::isfinite(*candidate) || *candidate < -1 || *candidate > 1)
         throw std::invalid_argument("owner task candidate value");
+      // Exact Chaos.exe 0x0042867c..0x0042874b: when evaluating a merge against
+      // a partner's active task (old != nullptr), skip candidates that do not
+      // pass replaceOwnerSourceTask before applying bias / weighted selection.
+      if (acceptCandidate && !acceptCandidate(*candidate))
+        continue;
       if (rejectOne && *candidate == 1)
         continue;
       // The original stores the biased result back to a 32-bit float.

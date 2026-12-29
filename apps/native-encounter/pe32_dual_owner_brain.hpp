@@ -322,7 +322,7 @@ struct Pe32DualOwnerBrain {
     bool traceSearch = false;
     cs::model::OwnerBrainDriver driver;
     cs::model::OwnerSourceStorage storage;
-    std::uint32_t nextSerial = 1u;
+    std::uint32_t nextSerial = 0u;
     std::map<unsigned, InstalledTask> tasks;
     std::unordered_map<unsigned, unsigned> sourceTasks; // root -> serial
 

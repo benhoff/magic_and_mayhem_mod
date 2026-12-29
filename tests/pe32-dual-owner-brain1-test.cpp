@@ -393,6 +393,21 @@ void testAllBrain1FamiliesEndToEnd(const std::filesystem::path &installRoot) {
 
   Pe32DualOwnerBrain brain;
   brain.resetFromContinuation(c, true);
+  // Exact Chaos.exe 0x00416b57 -> 0x00416fe0: newly registered leaf nodes start
+  // with activity = 1 (queued into pending.general + pending.other, not
+  // pending.wizard) and nextSerial = 0 until Brain::Update promotes activity = 3.
+  require(brain.brains[0].nextSerial == 0u && brain.brains[1].nextSerial == 0u,
+          "Pe32DualOwnerBrain starts nextSerial at 0 (0x004156b0)");
+  require(brain.brains[1].storage.pending.wizard.empty() &&
+              !brain.brains[1].storage.pending.other.empty(),
+          "Freshly registered wizard leaf routes to pending.other while activity==1 (0x00416b57)");
+  // Promote activity to 3 as Brain::Update does before direct evaluator tests.
+  for (int bi = 0; bi < 2; ++bi) {
+    for (unsigned nid : brain.brains[unsigned(bi)].storage.manager.nodes) {
+      if (brain.brains[unsigned(bi)].storage.sources.graph[nid].actor)
+        brain.brains[unsigned(bi)].storage.sources.graph[nid].activity = 3u;
+    }
+  }
   std::vector<RecordedCast> casts;
   auto cb = makeTestCallbacks(c, casts, true);
   auto rng = m::seedRandom(12345u);
@@ -613,6 +628,21 @@ void testWalkToStandArrivalCastOrderRestoreAndBudgetPause(
 
   Pe32DualOwnerBrain brain;
   brain.resetFromContinuation(c, true);
+  // Exact Chaos.exe 0x00416b57 -> 0x00416fe0: newly registered leaf nodes start
+  // with activity = 1 (queued into pending.general + pending.other, not
+  // pending.wizard) and nextSerial = 0 until Brain::Update promotes activity = 3.
+  require(brain.brains[0].nextSerial == 0u && brain.brains[1].nextSerial == 0u,
+          "Pe32DualOwnerBrain starts nextSerial at 0 (0x004156b0)");
+  require(brain.brains[1].storage.pending.wizard.empty() &&
+              !brain.brains[1].storage.pending.other.empty(),
+          "Freshly registered wizard leaf routes to pending.other while activity==1 (0x00416b57)");
+  // Promote activity to 3 as Brain::Update does before direct evaluator tests.
+  for (int bi = 0; bi < 2; ++bi) {
+    for (unsigned nid : brain.brains[unsigned(bi)].storage.manager.nodes) {
+      if (brain.brains[unsigned(bi)].storage.sources.graph[nid].actor)
+        brain.brains[unsigned(bi)].storage.sources.graph[nid].activity = 3u;
+    }
+  }
   std::vector<RecordedCast> casts;
   // clearShot = false at current tile forces stand-search (0x0042ed60) to expand!
   auto cbNoCurLos = makeTestCallbacks(c, casts, false);

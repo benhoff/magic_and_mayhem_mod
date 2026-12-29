@@ -260,13 +260,18 @@ void captureDraws(Pe32DualOwnerBrain &self, unsigned tick, int brainId,
 }
 
 void addLeafNodeToBrain(Pe32DualOwnerBrain::BrainInstance &brain,
-                        const cs::Continuation &c, unsigned slot,
+                        const cs::Continuation &, unsigned slot,
                         bool pushGeneralQueue) {
   auto &st = brain.storage;
   const unsigned nodeId = unsigned(st.sources.graph.size());
   m::SourceGraphNode node;
   node.actor = slot;
-  node.activity = 3u;
+  // Exact Chaos.exe 0x00416b57: Brain::RegisterCreature sets leaf activity = 1
+  // before calling 0x00416fe0 (PushPendingQueues). Because 0x00407a02 skips
+  // nodes with activity < ds:0x5d854c (3), newly registered leaves always land
+  // in pending.general + pending.other (never pending.wizard) until Brain::Update
+  // promotes activity to 3.
+  node.activity = 1u;
   node.free.fill(1u);
   st.sources.graph.push_back(node);
 
@@ -281,11 +286,7 @@ void addLeafNodeToBrain(Pe32DualOwnerBrain::BrainInstance &brain,
     // Exact Chaos.exe 0x00416b6f -> 0x00416fe0 (std::deque::push_front):
     // pops from .back() in FIFO registration order (ascending pe32Slot).
     st.pending.general.insert(st.pending.general.begin(), nodeId);
-    const auto &a = c.world.creatures.at(slot);
-    if (isWizardSpecies(a.ai.kind) && a.block7c == 0u)
-      st.pending.wizard.insert(st.pending.wizard.begin(), nodeId);
-    else
-      st.pending.other.insert(st.pending.other.begin(), nodeId);
+    st.pending.other.insert(st.pending.other.begin(), nodeId);
   }
 }
 
@@ -942,7 +943,7 @@ void Pe32DualOwnerBrain::BrainInstance::clear(int id) {
   storage = {};
   storage.manager.kind = unsigned(id);
   storage.sources.mode = 3u;
-  nextSerial = 1u;
+  nextSerial = 0u;
   tasks.clear();
   sourceTasks.clear();
   hasDecision = false;
@@ -987,7 +988,10 @@ void Pe32DualOwnerBrain::resetFromContinuation(const cs::Continuation &c,
   const unsigned creatureCount = unsigned(c.world.creatures.size());
   for (int b = 0; b < 2; ++b) {
     auto &br = brains[unsigned(b)];
-    br.driver.clock = int(c.native.tick);
+    // Exact Chaos.exe 0x004156b0 (OwnerBrain::Reset): brain clock always resets
+    // to 0 on battle start and post-.sav LoadGame, then increments +1 per
+    // OwnerBrain::Update (advanceOwnerBrainDriver).
+    br.driver.clock = 0;
     br.storage.sources.roots.assign(creatureCount, {});
     br.storage.sources.actorFlag8e5.assign(creatureCount, 0u);
     if (c.native.ownerSources &&
@@ -1336,7 +1340,8 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
   for (int b = 0; b < 2; ++b) {
     auto &br = brains[unsigned(b)];
     br.traceSearch = traceEnabled;
-    br.driver.clock = int(tick > 0u ? tick - 1u : 0u);
+    // Note: advanceOwnerBrainDriver increments br.driver.clock at entry (0->1->2...),
+    // matching Chaos.exe OwnerBrain::Update (+0x14) across both fresh starts and .sav loads.
 
     // Sync actor admission & leaf activity before OwnerBrain::Update.
     const unsigned creatureCount = unsigned(c.world.creatures.size());
@@ -1393,8 +1398,8 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
       task.root = root;
       task.owner = owner;
       task.kind = kind;
-      task.started = int(tick);
-      task.expires = int(tick) + std::max(1, duration);
+      task.started = br.driver.clock;
+      task.expires = br.driver.clock + std::max(1, duration);
       task.score = std::clamp(score, -1.0f, 1.0f);
       const auto [succ, att] = ownerOutcomes(c, owner);
       task.baseline = float(double(succ) / double(att + 1));
@@ -1444,10 +1449,10 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
       m::bindOwnerSourceTask(br.storage, root, serial);
       if (traceEnabled) {
         std::fprintf(stderr,
-                     "[BRAIN-LOCKSTEP] INSTALL t=%u brain=%d root=%u serial=%u "
+                     "[BRAIN-LOCKSTEP] INSTALL t=%u clk=%d brain=%d root=%u serial=%u "
                      "kind=%u score=%.4f dur=%d exp=%d\n",
-                     tick, b, root, serial, kind, double(score), duration,
-                     int(tick) + std::max(1, duration));
+                     tick, br.driver.clock, b, root, serial, kind, double(score), duration,
+                     br.driver.clock + std::max(1, duration));
       }
     };
 
@@ -1464,7 +1469,8 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
         prev.baseline = task.baseline;
         prev.completed = task.complete;
         m::OwnerReplacementPolicy pol;
-        if (mem.empty() || m::retireOwnerTask(prev, task.complete, int(tick), pol))
+        if (mem.empty() ||
+            m::retireOwnerTask(prev, task.complete, br.driver.clock, pol))
           toRetire.push_back(task.root);
       }
       for (unsigned root : toRetire) {
@@ -1567,11 +1573,11 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
                                       members.size() == 1u
                                           ? std::optional<m::CampaignTaskId>(members.front())
                                           : std::nullopt};
-            m::prepareCampaignRetreatTask(br.generalKind12, src, int(tick), prep, rprep);
+            m::prepareCampaignRetreatTask(br.generalKind12, src, br.driver.clock, prep, rprep);
           }
           const auto before = brainRng;
           const auto sc = m::nextCampaignRetreatCandidate(
-              br.generalKind12, br.generalKind12Scan, int(tick), budget,
+              br.generalKind12, br.generalKind12Scan, br.driver.clock, budget,
               brainRng, cand, rcand);
           captureDraws(*this, tick, b, root, 12u, "0x421f70_k12", before,
                        brainRng, budget);
@@ -1722,8 +1728,8 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
       };
 
       dsvc.select = [&](const std::vector<unsigned> &evalMembers, bool isRoot,
-                        float bias, const m::OwnerPreviousTask *, bool rejectOne,
-                        int &remBudget) -> bool {
+                        float bias, const m::OwnerPreviousTask *oldTask,
+                        bool rejectOne, int &remBudget) -> bool {
         auto cand = buildCandidateServices(c, profile, geometry, br, evalMembers);
         auto prep = buildPrepServices(c, evalMembers);
         // Exact Chaos.exe 0x0044a0c2 ([source+0x5] != 0): source already has an active task.
@@ -2212,7 +2218,7 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
           auto &bank = br.evaluators;
           if (brain1_detail::isBrain1SpellKind(kind)) {
             brain1_detail::prepareBrain1Spell(br.brain1Scan, kind, c, profile,
-                                              *this, b, root, int(tick), src,
+                                              *this, b, root, br.driver.clock, src,
                                               castCallbacks);
             return;
           }
@@ -2224,41 +2230,41 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
             prepareKind5(bank.kind5, commandBridge, b, evalMembers);
             break;
           case 6u:
-            prepareKind6(bank.kind6, c, geometry, b, int(tick), owner, evalMembers);
+            prepareKind6(bank.kind6, c, geometry, b, br.driver.clock, owner, evalMembers);
             break;
           case 8u:
             bank.kind8 = {};
             bank.kind8.owner = owner;
             bank.kind8.source = root;
             bank.kind8Scan = {};
-            m::prepareCampaignCellTask(bank.kind8, src, int(tick), prep, cellPrep);
+            m::prepareCampaignCellTask(bank.kind8, src, br.driver.clock, prep, cellPrep);
             break;
           case 9u:
             bank.kind9 = {};
             bank.kind9.owner = owner;
             bank.kind9.source = root;
             bank.kind9Scan = {};
-            m::prepareCampaignItemTask(bank.kind9, src, int(tick), prep);
+            m::prepareCampaignItemTask(bank.kind9, src, br.driver.clock, prep);
             break;
           case 11u:
             bank.kind11 = {};
             bank.kind11.owner = owner;
             bank.kind11.source = root;
-            m::prepareCampaignKind11Task(bank.kind11, src, int(tick), k11prep);
+            m::prepareCampaignKind11Task(bank.kind11, src, br.driver.clock, k11prep);
             break;
           case 12u:
             bank.kind12 = {};
             bank.kind12.owner = owner;
             bank.kind12.source = root;
             bank.kind12Scan = {};
-            m::prepareCampaignRetreatTask(bank.kind12, src, int(tick), prep, rprep);
+            m::prepareCampaignRetreatTask(bank.kind12, src, br.driver.clock, prep, rprep);
             break;
           case 13u:
             bank.kind13 = {};
             bank.kind13.owner = owner;
             bank.kind13.source = root;
             bank.kind13Scan = {};
-            m::prepareCampaignEffectTask(bank.kind13, src, int(tick), prep);
+            m::prepareCampaignEffectTask(bank.kind13, src, br.driver.clock, prep);
             break;
           case 14u:
             bank.kind14 = {};
@@ -2266,7 +2272,7 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
             bank.kind14.source = root;
             bank.kind14.allowWizardGroup = false;
             bank.kind14Scan = {};
-            m::prepareCampaignGuardTask(bank.kind14, src, int(tick), prep, gprep);
+            m::prepareCampaignGuardTask(bank.kind14, src, br.driver.clock, prep, gprep);
             break;
           case 15u:
             bank.kind15 = {};
@@ -2282,7 +2288,7 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
                 }
               }
               if (hasFreeSlot)
-                m::prepareCampaignSummonTask(bank.kind15, src, int(tick), sumPrep);
+                m::prepareCampaignSummonTask(bank.kind15, src, br.driver.clock, sumPrep);
             }
             break;
           case 59u:
@@ -2301,7 +2307,7 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
           std::optional<float> res;
           if (brain1_detail::isBrain1SpellKind(kind)) {
             res = brain1_detail::nextBrain1SpellCandidate(
-                br.brain1Scan, c, profile, *this, int(tick), bLeft, brainRng,
+                br.brain1Scan, c, profile, *this, br.driver.clock, bLeft, brainRng,
                 castCallbacks);
           } else {
             switch (kind) {
@@ -2312,39 +2318,39 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
               res = nextKind5(bank.kind5, commandBridge, c, int(tick), bLeft, cand);
               break;
             case 6u:
-              res = nextKind6(bank.kind6, c, profile, int(tick), bLeft, brainRng,
+              res = nextKind6(bank.kind6, c, profile, br.driver.clock, bLeft, brainRng,
                               cand);
               break;
             case 8u:
-              res = m::nextCampaignCellCandidate(bank.kind8, bank.kind8Scan, int(tick),
+              res = m::nextCampaignCellCandidate(bank.kind8, bank.kind8Scan, br.driver.clock,
                                                  bLeft, brainRng, cand, cellCand);
               break;
             case 9u:
-              res = m::nextCampaignItemCandidate(bank.kind9, bank.kind9Scan, int(tick),
+              res = m::nextCampaignItemCandidate(bank.kind9, bank.kind9Scan, br.driver.clock,
                                                  bLeft, brainRng, cand);
               break;
             case 11u: {
               m::CampaignWizardBudget wb{0, 0, bLeft};
-              res = m::nextCampaignKind11Candidate(bank.kind11, int(tick), wb,
+              res = m::nextCampaignKind11Candidate(bank.kind11, br.driver.clock, wb,
                                                    brainRng, k11cand);
               bLeft = wb.count;
               break;
             }
             case 12u:
               res = m::nextCampaignRetreatCandidate(bank.kind12, bank.kind12Scan,
-                                                    int(tick), bLeft, brainRng,
+                                                    br.driver.clock, bLeft, brainRng,
                                                     cand, rcand);
               break;
             case 13u:
               res = m::nextCampaignEffectCandidate(bank.kind13, bank.kind13Scan,
-                                                   int(tick), bLeft, brainRng, cand);
+                                                   br.driver.clock, bLeft, brainRng, cand);
               break;
             case 14u:
               res = m::nextCampaignGuardCandidate(bank.kind14, bank.kind14Scan,
                                                   bLeft, brainRng, cand, noGuardObs);
               break;
             case 15u:
-              res = m::nextCampaignSummonCandidate(bank.kind15, int(tick), bLeft,
+              res = m::nextCampaignSummonCandidate(bank.kind15, br.driver.clock, bLeft,
                                                    sumCand);
               break;
             case 59u: {
@@ -2411,9 +2417,26 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
         };
         selSvc.finish = []() {};
 
+        std::function<bool(float)> acceptCandidate;
+        if (oldTask) {
+          m::OwnerReplacementPolicy selPol;
+          if (c.native.regionalDanger && owner < 8u) {
+            selPol.ownerAvailable = true;
+            selPol.ownerNumerator = std::clamp(
+                c.native.regionalDanger->state.dangerTotals.at(owner), 0,
+                1000000);
+            selPol.ownerDenominator = std::max(
+                0, c.native.regionalDanger->state.deductionTotals.at(owner));
+          }
+          const int brainClock = br.driver.clock;
+          acceptCandidate = [oldTask, brainClock, selPol](float score) {
+            return m::replaceOwnerSourceTask(score, oldTask, brainClock, selPol);
+          };
+        }
         const auto beforeSel = brainRng;
         const bool changed = m::advanceOwnerTaskSelection(
-            br.selection, remBudget, brainRng, selSvc, bias, true, rejectOne);
+            br.selection, remBudget, brainRng, selSvc, bias, true, rejectOne,
+            {}, acceptCandidate);
         captureDraws(*this, tick, b, root,
                      br.selection.evaluator < kPe32OwnerTaskOrder.size()
                          ? kPe32OwnerTaskOrder[br.selection.evaluator]
@@ -2453,8 +2476,8 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
       }
       if (winnerStage >= 0 &&
           m::replaceOwnerSourceTask(unbiasedScore,
-                                    prevTask ? &*prevTask : nullptr, int(tick),
-                                    policy)) {
+                                    prevTask ? &*prevTask : nullptr,
+                                    br.driver.clock, policy)) {
         auto &winBank = br.bestEvaluators;
         const unsigned winKind = winBank.winningKind;
         int duration = m::ownerFallbackDuration();
@@ -2544,7 +2567,7 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
       if (it == br.tasks.end())
         return;
       auto &task = it->second;
-      if (task.complete || int(tick) >= task.expires)
+      if (task.complete || br.driver.clock >= task.expires)
         return;
       const auto members = m::ownerSourceMembers(br.storage.sources.graph, task.root, 3);
       if (members.empty()) {
@@ -2574,7 +2597,7 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
         if (kit == b1.tasks.end())
           return false;
         const auto &bt = kit->second;
-        return !bt.complete && int(tick) < bt.expires && bt.kind != 59u;
+        return !bt.complete && b1.driver.clock < bt.expires && bt.kind != 59u;
       };
       // Exact Chaos.exe 0x00432c5f..0x00432c91 / 0x00437749..0x0043777b /
       // 0x00438ae8..0x00438b16: all Brain-0 movement/attack executors skip

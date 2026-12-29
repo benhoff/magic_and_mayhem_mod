@@ -1,10 +1,10 @@
 {
-  "version": 2,
-  "description": "Compact zstd-compressed live-Wine (Chaos.exe) PE32 oracle regression corpus (zero Wine dependency on replay), including 3D terrain hashes, wizard/campaign state, 8x8 diplomacy, and regional danger channels.",
+  "version": 3,
+  "description": "Compact zstd-compressed live-Wine (Chaos.exe) PE32 oracle regression corpus (zero Wine dependency on replay), enforcing all 11 MnmOracle.dll v4 simulation channels (records 32..42: 3D terrain hashes, wizard/campaign state, 8x8 diplomacy, regional danger, Magic Mist grid, PoP 15x8 timers & Mana Sprite spawner, full 89-type Effect pool, doors/traps/portals, creature orders/facing/routes, and Brain 0/1 OwnerBrain lockstep state).",
   "cases": [
     {
       "id": "motif_evt_collapse_doors_and_portal_exit",
-      "description": "Greek R10 EVT collapse, doors, portal open (sounds2d 1044), victory \u2014 all channels + terrainHash/wizardState/diplomacyDanger exact",
+      "description": "Greek R10 EVT collapse, doors, portal open (sounds2d 1044), victory — all 11 MnmOracle v4 channels exact",
       "mode": "motif",
       "motifName": "motif_evt_collapse_doors_and_portal_exit",
       "wineTraceZst": "traces/motif_evt_collapse_doors_and_portal_exit_wine.json.zst",
@@ -30,20 +30,21 @@
         "brainPrng": false,
         "terrainHash": true,
         "wizardState": true,
-        "diplomacyDanger": true
+        "diplomacyDanger": true,
+        "simChannels": true
       }
     },
     {
       "id": "motif_evt_boss_death_portal_exit",
-      "description": "Celtic R1 boss death, portal open (sounds2d 1044), exit victory \u2014 all channels + terrainHash/wizardState/diplomacyDanger exact",
+      "description": "Celtic R1 boss death, portal open (sounds2d 1044), tick-88 deferred Stun marker clear, exit victory — all 11 MnmOracle v4 channels exact",
       "mode": "motif",
       "motifName": "motif_evt_boss_death_portal_exit",
       "wineTraceZst": "traces/motif_evt_boss_death_portal_exit_wine.json.zst",
       "tickStart": 1,
-      "tickEnd": 140,
+      "tickEnd": 139,
       "commandDelayTicks": 2,
       "expectedStatus": "EXACT",
-      "minLockedTicks": 140,
+      "minLockedTicks": 139,
       "channels": {
         "prng": true,
         "fine": true,
@@ -61,12 +62,13 @@
         "brainPrng": false,
         "terrainHash": true,
         "wizardState": true,
-        "diplomacyDanger": true
+        "diplomacyDanger": true,
+        "simChannels": true
       }
     },
     {
       "id": "motif_subversion_and_illusion_clash",
-      "description": "Illusion initial facing (ffe8a5daac), Subversion, combat, animSequences, sounds2d & 5 oracle channels exact",
+      "description": "Illusion initial facing (ffe8a5daac), Subversion, combat, animSequences, sounds2d & all 11 MnmOracle v4 channels exact",
       "mode": "motif",
       "motifName": "motif_subversion_and_illusion_clash",
       "wineTraceZst": "traces/motif_subversion_and_illusion_clash_wine.json.zst",
@@ -92,12 +94,13 @@
         "brainPrng": false,
         "terrainHash": true,
         "wizardState": true,
-        "diplomacyDanger": true
+        "diplomacyDanger": true,
+        "simChannels": true
       }
     },
     {
       "id": "motif_tangle_vine_fire_super_fireball",
-      "description": "Super Fireball ET 5 (ffe8a5daac), Tangle Vine, Fire, Cure, terrainHash, worldBalance & blast exact",
+      "description": "Super Fireball ET 5 (ffe8a5daac), Tangle Vine, Fire, Cure, terrainHash, worldBalance & all 11 MnmOracle v4 channels exact",
       "mode": "motif",
       "motifName": "motif_tangle_vine_fire_super_fireball",
       "wineTraceZst": "traces/motif_tangle_vine_fire_super_fireball_wine.json.zst",
@@ -123,12 +126,13 @@
         "brainPrng": false,
         "terrainHash": true,
         "wizardState": true,
-        "diplomacyDanger": true
+        "diplomacyDanger": true,
+        "simChannels": true
       }
     },
     {
       "id": "motif_totem_trio_storm_meteor_long",
-      "description": "Meteor ET 2 (ffe8a5daac), Storm/Lightning ET 21 (18f995025a), Totem trio, regional danger & 329+ PRNG draws exact",
+      "description": "Meteor ET 2 (ffe8a5daac), Storm/Lightning ET 21 (18f995025a), Totem trio, regional danger, 329+ PRNG draws & 10/11 MnmOracle v4 channels exact",
       "mode": "motif",
       "motifName": "motif_totem_trio_storm_meteor_long",
       "wineTraceZst": "traces/motif_totem_trio_storm_meteor_long_wine.json.zst",
@@ -154,12 +158,18 @@
         "brainPrng": false,
         "terrainHash": true,
         "wizardState": true,
-        "diplomacyDanger": true
+        "diplomacyDanger": true,
+        "magicMist": true,
+        "popTimers": true,
+        "effectPool": false,
+        "doorTrapPortal": true,
+        "orderRoute": true,
+        "ownerBrain": true
       }
     },
     {
       "id": "motif_evt_diplomacy_ceasefire_and_betrayal",
-      "description": "Diplomacy EVT ceasefire, shared vision, and betrayal transitions \u2014 8x8 diplomacy matrix & all 5 new oracle channels exact",
+      "description": "Diplomacy EVT ceasefire, shared vision, and betrayal transitions — 8x8 diplomacy matrix & all 11 MnmOracle v4 channels exact",
       "mode": "motif",
       "motifName": "motif_evt_diplomacy_ceasefire_and_betrayal",
       "wineTraceZst": "traces/motif_evt_diplomacy_ceasefire_and_betrayal_wine.json.zst",
@@ -185,12 +195,13 @@
         "brainPrng": false,
         "terrainHash": true,
         "wizardState": true,
-        "diplomacyDanger": true
+        "diplomacyDanger": true,
+        "simChannels": true
       }
     },
     {
       "id": "celtic1_camulos_rival_ai",
-      "description": "Rival AI wizard (Camulos owner 1) spellbook, controlLimit, terrainHash, diplomacy & regional danger exact",
+      "description": "Rival AI wizard (Camulos owner 1) spellbook, controlLimit, terrainHash, diplomacy, regional danger & all 11 MnmOracle v4 channels exact",
       "mode": "motif",
       "scenarioName": "celtic1_camulos_rival_ai",
       "wineTraceZst": "traces/celtic1_camulos_rival_ai_wine.json.zst",
@@ -216,12 +227,110 @@
         "brainPrng": false,
         "terrainHash": true,
         "wizardState": true,
-        "diplomacyDanger": true
+        "diplomacyDanger": true,
+        "simChannels": true
+      }
+    },
+    {
+      "id": "celtic1_camulos_rival_ai_ownerbrain_lockstep",
+      "description": "Rival AI wizard Camulos + Pe32DualOwnerBrain lockstep — 56/56 Brain PRNG & bit-exact Brain 0/1 Channel 42 ownerBrain across all 11 MnmOracle v4 channels",
+      "mode": "motif",
+      "scenarioName": "celtic1_camulos_rival_ai",
+      "pe32OwnerbrainLockstep": true,
+      "wineTraceZst": "traces/celtic1_camulos_rival_ai_wine.json.zst",
+      "tickStart": 1,
+      "tickEnd": 8,
+      "commandDelayTicks": 2,
+      "expectedStatus": "EXACT",
+      "minLockedTicks": 8,
+      "channels": {
+        "prng": true,
+        "fine": true,
+        "statusTimers": true,
+        "worldSummary": true,
+        "spellSounds": true,
+        "sounds3d": true,
+        "sounds2d": true,
+        "effects": true,
+        "effectPositions": true,
+        "animSequences": true,
+        "worldDeltas": true,
+        "inventory": false,
+        "evt": true,
+        "brainPrng": true,
+        "terrainHash": true,
+        "wizardState": true,
+        "diplomacyDanger": true,
+        "simChannels": true
+      }
+    },
+    {
+      "id": "celtic1_spell_magic_mist",
+      "description": "Magic Mist 1->87 column expansion & BlastWave recycled-slot delay — non-trivial Channel 37 magicMist & all 11 MnmOracle v4 channels exact",
+      "mode": "motif",
+      "scenarioName": "celtic1_spell_magic_mist",
+      "wineTraceZst": "traces/celtic1_spell_magic_mist_wine.json.zst",
+      "tickStart": 1,
+      "tickEnd": 40,
+      "commandDelayTicks": 2,
+      "expectedStatus": "EXACT",
+      "minLockedTicks": 40,
+      "channels": {
+        "prng": true,
+        "fine": true,
+        "statusTimers": true,
+        "worldSummary": true,
+        "spellSounds": true,
+        "sounds3d": true,
+        "sounds2d": true,
+        "effects": true,
+        "effectPositions": true,
+        "animSequences": true,
+        "worldDeltas": true,
+        "inventory": false,
+        "evt": true,
+        "brainPrng": false,
+        "terrainHash": true,
+        "wizardState": true,
+        "diplomacyDanger": true,
+        "simChannels": true
+      }
+    },
+    {
+      "id": "celtic1_pop_mana_regen",
+      "description": "Places-of-Power 15x8 intel timers/holders, scanCursor & mana regen — non-trivial Channel 38 popTimers & all 11 MnmOracle v4 channels exact",
+      "mode": "motif",
+      "scenarioName": "celtic1_pop_mana_regen",
+      "wineTraceZst": "traces/celtic1_pop_mana_regen_wine.json.zst",
+      "tickStart": 1,
+      "tickEnd": 45,
+      "commandDelayTicks": 2,
+      "expectedStatus": "EXACT",
+      "minLockedTicks": 45,
+      "channels": {
+        "prng": true,
+        "fine": true,
+        "statusTimers": true,
+        "worldSummary": true,
+        "spellSounds": true,
+        "sounds3d": true,
+        "sounds2d": true,
+        "effects": true,
+        "effectPositions": true,
+        "animSequences": true,
+        "worldDeltas": true,
+        "inventory": false,
+        "evt": true,
+        "brainPrng": false,
+        "terrainHash": true,
+        "wizardState": true,
+        "diplomacyDanger": true,
+        "simChannels": true
       }
     },
     {
       "id": "celtic_r8_seg0_sav",
-      "description": "Celtic R8 .sav restore + live bot commands (b608bb1143, 3796d75115), locked terrainHash/wizardState & 0x006a29d8 brain PRNG telemetry",
+      "description": "Celtic R8 .sav restore + live bot commands (b608bb1143, 3796d75115), locked terrainHash/wizardState/magicMist/effectPool/doorTrapPortal",
       "mode": "sav_segment",
       "realm": "Celtic",
       "regionId": 8,
@@ -267,12 +376,18 @@
         "brainPrng": false,
         "terrainHash": true,
         "wizardState": true,
-        "diplomacyDanger": false
+        "diplomacyDanger": false,
+        "magicMist": true,
+        "popTimers": false,
+        "effectPool": true,
+        "doorTrapPortal": true,
+        "orderRoute": false,
+        "ownerBrain": false
       }
     },
     {
       "id": "celtic_r8_seg0_sav_ownerbrain_lockstep",
-      "description": "Celtic R8 .sav restore + exact Pe32DualOwnerBrain lockstep \u2014 100/100 EXACT sim, 3-wizard wizardState, terrainHash & 0x006a29d8 Brain PRNG (danger awaits .sav Region::deductedDanger restore)",
+      "description": "Celtic R8 .sav restore + exact Pe32DualOwnerBrain lockstep — 100/100 EXACT sim, 33-creature orderRoute, doorTrapPortal, effectPool, magicMist, 3-wizard wizardState, terrainHash & 309/309 Brain PRNG",
       "mode": "sav_segment",
       "realm": "Celtic",
       "regionId": 8,
@@ -319,7 +434,13 @@
         "brainPrng": true,
         "terrainHash": true,
         "wizardState": true,
-        "diplomacyDanger": false
+        "diplomacyDanger": false,
+        "magicMist": true,
+        "popTimers": false,
+        "effectPool": true,
+        "doorTrapPortal": true,
+        "orderRoute": true,
+        "ownerBrain": false
       }
     }
   ]

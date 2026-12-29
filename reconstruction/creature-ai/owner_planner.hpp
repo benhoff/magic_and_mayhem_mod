@@ -20,14 +20,16 @@ struct OwnerTaskSelectionServices {
   std::function<void(unsigned)> save;
   std::function<void()> finish;
 };
-// Taskless old-plan domain, count-based (6e1f64=0) or timed (6e1f64=1) budget,
+// Logical projection of 4284e0, including optional old-task replacement gate
+// (0x0042867c..0x0042874b), count-based (6e1f64=0) or timed (6e1f64=1) budget,
 // finite [-1,1] candidate values, optional additive bias and rejection of exact score 1.
 // true means this slice saved a candidate; reset indicates completed sweep.
 bool advanceOwnerTaskSelection(
     OwnerTaskSelection &, int &budget, RandomState &,
     const OwnerTaskSelectionServices &, float bias = 0, bool save = true,
     bool rejectOne = false,
-    const std::function<bool()> &timedBudgetExpired = {});
+    const std::function<bool()> &timedBudgetExpired = {},
+    const std::function<bool(float)> &acceptCandidate = {});
 void validateOwnerTaskSelection(const OwnerTaskSelection &,
                                 unsigned evaluators);
 } // namespace mnm::reconstruction::combat

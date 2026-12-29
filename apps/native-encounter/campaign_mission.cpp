@@ -1333,6 +1333,8 @@ void CampaignMissionSession::capturePlayerPortalEntry() {
               session_.mutate([pSlot](cs::Continuation &mut) {
                 if (pSlot < mut.world.creatures.size()) {
                   auto &wiz = mut.world.creatures[pSlot];
+                  // Exact Chaos.exe 0x0050d1ac (Creature::Stun): clear routePresent (+0xb8b).
+                  wiz.ai.marker = 0u;
                   wiz.ai.pending = 8u;
                   wiz.mode = 3u;
                 }

@@ -34,12 +34,20 @@ def test_manifest_and_fixtures(reg_mod) -> None:
     th_cases = 0
     ws_cases = 0
     dd_cases = 0
+    mm_cases = 0
+    pt_cases = 0
+    ep_cases = 0
+    dtp_cases = 0
+    or_cases = 0
+    ob_cases = 0
+    ob_lockstep_cases = 0
     for c in cases:
         cid = c["id"]
         assert cid not in seen_ids, f"duplicate case id: {cid}"
         seen_ids.add(cid)
         modes.add(c.get("mode", "motif"))
         ch = c.get("channels") or {}
+        sim_all = bool(ch.get("simChannels", False))
         trace_path = corpus_dir / c["wineTraceZst"]
         assert trace_path.is_file(), f"missing trace fixture: {trace_path}"
         decoded = reg_mod.load_zstd_json(trace_path)
@@ -65,12 +73,48 @@ def test_manifest_and_fixtures(reg_mod) -> None:
             assert isinstance(decoded.get("dangerHashes"), list) and len(decoded["dangerHashes"]) > 0, (
                 f"{cid} enables diplomacyDanger but trace lacks dangerHashes"
             )
+        if ch.get("magicMist", sim_all):
+            mm_cases += 1
+            assert isinstance(decoded.get("magicMistHashes"), list) and len(decoded["magicMistHashes"]) > 0, (
+                f"{cid} enables magicMist but trace lacks magicMistHashes"
+            )
+        if ch.get("popTimers", sim_all):
+            pt_cases += 1
+            assert isinstance(decoded.get("popTimersHashes"), list) and len(decoded["popTimersHashes"]) > 0, (
+                f"{cid} enables popTimers but trace lacks popTimersHashes"
+            )
+        if ch.get("effectPool", sim_all):
+            ep_cases += 1
+            assert isinstance(decoded.get("effectPoolHashes"), list) and len(decoded["effectPoolHashes"]) > 0, (
+                f"{cid} enables effectPool but trace lacks effectPoolHashes"
+            )
+        if ch.get("doorTrapPortal", sim_all):
+            dtp_cases += 1
+            assert isinstance(decoded.get("doorTrapPortalStates"), list) and len(decoded["doorTrapPortalStates"]) > 0, (
+                f"{cid} enables doorTrapPortal but trace lacks doorTrapPortalStates"
+            )
+        if ch.get("orderRoute", sim_all):
+            or_cases += 1
+            assert isinstance(decoded.get("orderRouteHashes"), list) and len(decoded["orderRouteHashes"]) > 0, (
+                f"{cid} enables orderRoute but trace lacks orderRouteHashes"
+            )
+        if ch.get("ownerBrain", sim_all):
+            ob_cases += 1
+            if c.get("pe32OwnerbrainLockstep"):
+                ob_lockstep_cases += 1
+            assert isinstance(decoded.get("ownerBrainHashes"), list) and len(decoded["ownerBrainHashes"]) > 0, (
+                f"{cid} enables ownerBrain but trace lacks ownerBrainHashes"
+            )
         if c.get("savFile"):
             sav_path = corpus_dir / c["savFile"]
             assert sav_path.is_file(), f"missing .sav fixture: {sav_path}"
     assert "motif" in modes and "sav_segment" in modes, f"expected both motif & sav_segment cases, got {modes}"
     assert th_cases >= 5 and ws_cases >= 5 and dd_cases >= 5, (
-        f"expected >=5 cases covering new oracle channels, got th={th_cases} ws={ws_cases} dd={dd_cases}"
+        f"expected >=5 cases covering oracle channels 32..36, got th={th_cases} ws={ws_cases} dd={dd_cases}"
+    )
+    assert mm_cases >= 9 and pt_cases >= 9 and ep_cases >= 9 and dtp_cases >= 9 and or_cases >= 9 and ob_cases >= 9 and ob_lockstep_cases >= 1, (
+        f"expected >=9 cases covering sim channels 37..42 (and >=1 ownerBrain lockstep), "
+        f"got mm={mm_cases} pt={pt_cases} ep={ep_cases} dtp={dtp_cases} or={or_cases} ob={ob_cases} ob_lock={ob_lockstep_cases}"
     )
 
 
