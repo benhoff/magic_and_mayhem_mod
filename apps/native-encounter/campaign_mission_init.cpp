@@ -103,6 +103,12 @@ CampaignMissionSession CampaignMissionSession::create(const Profile &profile,
                                                       CampaignMissionConfig config) {
   Profile effectiveProfile = profile;
   effectiveProfile.multiplayer = config.multiplayer;
+  if (profile.pe32DualOwnerBrain) {
+    auto freshBrain = std::make_shared<Pe32DualOwnerBrain>();
+    freshBrain->traceEnabled = profile.pe32DualOwnerBrain->traceEnabled;
+    freshBrain->continuousSavSegment = profile.pe32DualOwnerBrain->continuousSavSegment;
+    effectiveProfile.pe32DualOwnerBrain = std::move(freshBrain);
+  }
   auto rt = runtime(effectiveProfile, {}, {}, /*deferOwnerVisibility=*/true);
   cs::LiveSession live(rt, seed);
   return CampaignMissionSession(std::move(effectiveProfile), std::move(rt),

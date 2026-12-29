@@ -1485,6 +1485,7 @@ encounter::RealmBattleRequest PureNativeBattleWindow::buildStartRealmBattleReque
     req.quickBattleHandicaps = *options_.quickBattleHandicaps;
   req.quickBattleNoInitialGuards = options_.quickBattleNoInitialGuards;
   req.sp1Balance = nativeOptions_.sp1Balance;
+  req.enablePe32DualOwnerBrain = options_.pe32DualOwnerBrain;
   const unsigned wizardCount =
       !req.wizards.empty() ? unsigned(req.wizards.size()) : 2u;
   if (req.initialGuards.empty() && !req.quickBattleNoInitialGuards && !req.summonRoster.empty()) {
@@ -1519,6 +1520,7 @@ encounter::InstalledMissionLoadOptions PureNativeBattleWindow::buildStartMission
   mopts.startEnemyWizardDormant = true;
   mopts.poolCapacity = 96u;
   mopts.sp1Balance = nativeOptions_.sp1Balance;
+  mopts.enablePe32DualOwnerBrain = options_.pe32DualOwnerBrain;
   mopts.completedRegions = options_.mission.completedRegions;
   mopts.deadCampaignCharacters = options_.mission.deadCampaignCharacters;
   mopts.initialCampaignFlags = options_.mission.initialCampaignFlags;

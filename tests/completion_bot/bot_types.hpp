@@ -243,6 +243,7 @@ struct BotOracleOptions {
   fs::path loadSavPath;
   std::optional<std::uint32_t> reseed;
   bool strictPe32 = false;
+  bool pe32DualOwnerBrain = false;
   fs::path dumpOracleScriptPath;
   bool enableSearch = true;
   bool enableMilestoneBeam = true;

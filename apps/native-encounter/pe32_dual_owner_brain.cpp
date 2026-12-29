@@ -259,6 +259,123 @@ void captureDraws(Pe32DualOwnerBrain &self, unsigned tick, int brainId,
   }
 }
 
+// Allocate a small reusable binding slot in OwnerSourceStorage::recipientRoot
+// so long-running battles (nextSerial > 4096) never exceed source_lifecycle's
+// 4096 handle bound while br.nextSerial stays monotonic for Chaos.exe parity.
+unsigned allocateRecipientHandle(m::OwnerSourceStorage &st) {
+  auto &rr = st.sources.recipientRoot;
+  for (unsigned i = 0u; i < rr.size(); ++i) {
+    if (rr[i] == UINT32_MAX)
+      return i;
+  }
+  return unsigned(rr.size());
+}
+
+// Compact pruned tombstone slots in OwnerSourceStorage when graph.size() nears
+// source_lifecycle's 4096-node ceiling on multi-thousand-tick endurance battles.
+// Only runs when no decision/current root is paused and preserves exact relative
+// node/queue/task ordering.
+void compactOwnerSourceGraphIfNeeded(Pe32DualOwnerBrain::BrainInstance &br) {
+  auto &st = br.storage;
+  if (st.sources.graph.size() < 3072u || br.hasDecision || br.hasOther ||
+      br.driver.current.has_value())
+    return;
+  const unsigned oldSize = unsigned(st.sources.graph.size());
+  std::vector<unsigned> remap(oldSize, UINT32_MAX);
+  std::vector<m::SourceGraphNode> newGraph;
+  std::vector<m::SourceNodeInformation> newInfo;
+  newGraph.reserve(st.manager.nodes.size());
+  newInfo.reserve(st.manager.nodes.size());
+  for (unsigned oldId : st.manager.nodes) {
+    if (oldId >= oldSize || remap[oldId] != UINT32_MAX)
+      continue;
+    const unsigned newId = unsigned(newGraph.size());
+    remap[oldId] = newId;
+    newGraph.push_back(std::move(st.sources.graph[oldId]));
+    newInfo.push_back(st.sources.information[oldId]);
+  }
+  auto mapId = [&](unsigned oldId) -> unsigned {
+    return (oldId < oldSize) ? remap[oldId] : UINT32_MAX;
+  };
+  for (auto &n : newGraph) {
+    if (n.parent) {
+      const unsigned p = mapId(*n.parent);
+      if (p != UINT32_MAX)
+        n.parent = p;
+      else
+        n.parent.reset();
+    }
+    std::vector<unsigned> mappedChildren;
+    mappedChildren.reserve(n.children.size());
+    for (unsigned ch : n.children) {
+      const unsigned mc = mapId(ch);
+      if (mc != UINT32_MAX)
+        mappedChildren.push_back(mc);
+    }
+    n.children = std::move(mappedChildren);
+  }
+  st.sources.graph = std::move(newGraph);
+  st.sources.information = std::move(newInfo);
+  std::vector<unsigned> newNodes;
+  newNodes.reserve(st.sources.graph.size());
+  for (unsigned i = 0u; i < st.sources.graph.size(); ++i)
+    newNodes.push_back(i);
+  st.manager.nodes = std::move(newNodes);
+  for (auto &ex : st.manager.excluded) {
+    if (ex) {
+      const unsigned m = mapId(*ex);
+      if (m != UINT32_MAX)
+        ex = m;
+      else
+        ex.reset();
+    }
+  }
+  for (auto &pair : st.sources.roots) {
+    auto &slot = pair[st.manager.kind];
+    if (slot) {
+      const unsigned m = mapId(*slot);
+      if (m != UINT32_MAX)
+        slot = m;
+      else
+        slot.reset();
+    }
+  }
+  for (unsigned &rr : st.sources.recipientRoot) {
+    if (rr != UINT32_MAX) {
+      const unsigned m = mapId(rr);
+      rr = m;
+    }
+  }
+  auto remapQueue = [&](auto &q) {
+    auto out = q;
+    out.clear();
+    for (unsigned id : q) {
+      const unsigned m = mapId(id);
+      if (m != UINT32_MAX)
+        out.push_back(m);
+    }
+    q = std::move(out);
+  };
+  remapQueue(st.pending.general);
+  remapQueue(st.pending.wizard);
+  remapQueue(st.pending.other);
+  remapQueue(st.pendingRoots);
+  std::unordered_map<unsigned, unsigned> newSourceTasks;
+  newSourceTasks.reserve(br.sourceTasks.size());
+  for (const auto &[oldRoot, serial] : br.sourceTasks) {
+    const unsigned m = mapId(oldRoot);
+    if (m != UINT32_MAX)
+      newSourceTasks.emplace(m, serial);
+  }
+  br.sourceTasks = std::move(newSourceTasks);
+  for (auto &[serial, task] : br.tasks) {
+    (void)serial;
+    const unsigned m = mapId(task.root);
+    if (m != UINT32_MAX)
+      task.root = m;
+  }
+}
+
 void addLeafNodeToBrain(Pe32DualOwnerBrain::BrainInstance &brain,
                         const cs::Continuation &, unsigned slot,
                         bool pushGeneralQueue) {
@@ -1355,7 +1472,7 @@ void Pe32DualOwnerBrain::syncAdmissions(cs::Continuation &c) {
                       st, *st.sources.information[r].recipient);
                 }
                 br.sourceTasks[parentId] = serial;
-                m::bindOwnerSourceTask(st, parentId, serial);
+                m::bindOwnerSourceTask(st, parentId, allocateRecipientHandle(st));
                 if (auto tk = br.tasks.find(serial); tk != br.tasks.end())
                   tk->second.root = parentId;
               }
@@ -1436,6 +1553,7 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
   for (int b = 0; b < 2; ++b) {
     auto &br = brains[unsigned(b)];
     br.traceSearch = traceEnabled;
+    compactOwnerSourceGraphIfNeeded(br);
     // Note: advanceOwnerBrainDriver increments br.driver.clock at entry (0->1->2...),
     // matching Chaos.exe OwnerBrain::Update (+0x14) across both fresh starts and .sav loads.
 
@@ -1552,7 +1670,7 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
       }
       br.tasks[serial] = std::move(task);
       br.sourceTasks[root] = serial;
-      m::bindOwnerSourceTask(br.storage, root, serial);
+      m::bindOwnerSourceTask(br.storage, root, allocateRecipientHandle(br.storage));
       if (traceEnabled) {
         std::fprintf(stderr,
                      "[BRAIN-LOCKSTEP] INSTALL t=%u clk=%d brain=%d root=%u serial=%u "
@@ -2786,11 +2904,25 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
                    !br.storage.sources.graph[root].parent) {
           const auto retained =
               m::ownerSourceSplitMembers(br.decisionInputs, 125u);
+          const auto liveAll =
+              m::ownerSourceMembers(br.storage.sources.graph, root, 2);
           std::vector<unsigned> moved;
           for (unsigned nid : br.storage.manager.nodes) {
-            const auto act = br.storage.sources.graph[nid].actor;
-            if (act &&
-                std::find(br.decisionInputs.members.begin(),
+            const auto &node = br.storage.sources.graph[nid];
+            const auto act = node.actor;
+            if (!act || !node.parent || node.activity < 2u)
+              continue;
+            unsigned anc = *node.parent;
+            while (anc < br.storage.sources.graph.size() &&
+                   br.storage.sources.graph[anc].parent) {
+              anc = *br.storage.sources.graph[anc].parent;
+            }
+            if (anc != root)
+              continue;
+            if (std::find(liveAll.begin(), liveAll.end(), *act) ==
+                liveAll.end())
+              continue;
+            if (std::find(br.decisionInputs.members.begin(),
                           br.decisionInputs.members.end(),
                           *act) != br.decisionInputs.members.end() &&
                 std::find(retained.begin(), retained.end(), *act) ==
@@ -2798,7 +2930,7 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
               moved.push_back(nid);
             }
           }
-          if (!moved.empty() && moved.size() < br.decisionInputs.members.size()) {
+          if (!moved.empty() && moved.size() < liveAll.size()) {
             retireTaskForRoot(root);
             const auto change =
                 m::splitOwnerSource(br.storage, c.world, root, moved);

@@ -50,6 +50,7 @@ def run_one(
     max_ticks: int | None,
     hint_arm: str | None,
     no_search: bool,
+    pe32_dual_owner_brain: bool = False,
 ) -> dict:
     rk = f"{realm}_R{rid}"
     with tempfile.NamedTemporaryFile(prefix=f"bot_{rk}_{mode}_", suffix=".json", delete=False) as tf:
@@ -74,6 +75,8 @@ def run_one(
         cmd.extend(["--max-ticks", str(max_ticks)])
     if no_search:
         cmd.append("--no-search")
+    if pe32_dual_owner_brain:
+        cmd.append("--pe32-dual-owner-brain")
     if hint_arm:
         cmd.extend(["--hint-arm", hint_arm])
     if mode == "sav":
@@ -184,6 +187,7 @@ def main():
     ap.add_argument("--search-budget-ticks", type=int, default=75000)
     ap.add_argument("--max-ticks", type=int, default=None)
     ap.add_argument("--no-search", action="store_true")
+    ap.add_argument("--pe32-dual-owner-brain", action="store_true")
     ap.add_argument("--hint-manifest", type=Path, default=None, help="JSON map of {mode:{region:arm}} winning-arm hints")
     ap.add_argument("--write-manifest", type=Path, default=None, help="Write winning-arm hints JSON from this run")
     ap.add_argument("--json-out", type=Path, default=None)
@@ -221,6 +225,7 @@ def main():
                     args.max_ticks,
                     h,
                     args.no_search,
+                    args.pe32_dual_owner_brain,
                 )
             ] = (rlm, rid, m)
         for fut in concurrent.futures.as_completed(futs):

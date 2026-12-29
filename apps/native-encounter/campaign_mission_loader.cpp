@@ -177,6 +177,7 @@ RealmBattleRequest buildCampaignBattleRequest(const std::filesystem::path &insta
   req.playerMaxHealth = options.playerMaxHealth;
   req.sp1Balance = options.sp1Balance;
   req.strictPe32V1000Data = options.strictPe32V1000Data;
+  req.enablePe32DualOwnerBrain = options.enablePe32DualOwnerBrain;
   return req;
 }
 

@@ -913,6 +913,33 @@ void testDualOwnerBrainCodecAndMissionCheckpointRoundtrip(
     auto loaded = loadInstalledCampaignMission(installRoot, opts);
     enablePe32DualOwnerBrain(loaded.profile);
 
+    // Also verify InstalledMissionLoadOptions::enablePe32DualOwnerBrain and
+    // per-session isolation when starting multiple sessions from one LoadedCampaignMission.
+    {
+      auto optDual = opts;
+      optDual.enablePe32DualOwnerBrain = true;
+      const auto loadedDual = loadInstalledCampaignMission(installRoot, optDual);
+      require(loadedDual.profile.pe32DualOwnerBrain != nullptr,
+              "InstalledMissionLoadOptions::enablePe32DualOwnerBrain populates Profile::pe32DualOwnerBrain");
+      auto sessA = loadedDual.start(18u);
+      auto sessB = loadedDual.start(18u);
+      require(sessA.profile().pe32DualOwnerBrain != nullptr &&
+                  sessB.profile().pe32DualOwnerBrain != nullptr &&
+                  sessA.profile().pe32DualOwnerBrain != sessB.profile().pe32DualOwnerBrain &&
+                  sessA.profile().pe32DualOwnerBrain != loadedDual.profile.pe32DualOwnerBrain,
+              "CampaignMissionSession::create must isolate Pe32DualOwnerBrain per session");
+      // Step once so resetFromContinuation initializes the brains, then bump
+      // nextSerial > 4096 and step further so new task installs bind cleanly
+      // via reusable recipient handles without throwing 'source task binding domain'.
+      (void)sessA.step();
+      sessA.profile().pe32DualOwnerBrain->brains[0].nextSerial = 4100u;
+      sessA.profile().pe32DualOwnerBrain->brains[1].nextSerial = 4100u;
+      for (unsigned t = 0u; t < 15u; ++t)
+        (void)sessA.step();
+      require(sessA.profile().pe32DualOwnerBrain->brains[0].nextSerial > 4100u,
+              "High task serial > 4096 binds cleanly via reusable recipient handles");
+    }
+
     auto refSess = loaded.start(18u);
     for (unsigned t = 0u; t < 18u; ++t)
       (void)refSess.step();

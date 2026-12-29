@@ -46,6 +46,7 @@ struct ArmSpec {
   bool scriptShowcaseSpells = false;
   std::optional<unsigned> stitchedRegionId{};
   bool isCampaignMission = false;
+  bool pe32DualOwnerBrain = false;
 };
 
 encounter::RealmBattleRequest buildRequest(const ArmSpec &spec) {
@@ -62,6 +63,7 @@ encounter::RealmBattleRequest buildRequest(const ArmSpec &spec) {
   req.humanPlayer = true;
   req.enableFullSpellbook = true;
   req.enableStrategicAI = true;
+  req.enablePe32DualOwnerBrain = spec.pe32DualOwnerBrain;
   req.defaultCastWindup = 2u;
   req.talismans = {5u, 5u, 5u};
   req.playerControlLimit = 14u;
@@ -313,6 +315,7 @@ render::EngineLoopArmSummary runArm(const std::filesystem::path &install,
     mopts.startEnemyWizardDormant = false;
     mopts.loadCampaignWizardProfiles = true;
     mopts.autoCompleteDialogue = true;
+    mopts.enablePe32DualOwnerBrain = spec.pe32DualOwnerBrain;
     scenePtr = scene::EncounterScene::createMissionUnique(
         install, mopts, presenter ? &presenter->context() : nullptr);
   } else {
@@ -621,9 +624,13 @@ int main(int argc, char **argv) try {
       {"medieval_camelot_4ffa_full", "MCsec00_4w_seed41", "Medieval/Camelot", "MCsec00",
        41u, 4u, false, true, true, false, std::nullopt, false},
       {"multiplayer_r2_100x100_8ffa_full", "MP_R2_100x100_8w_seed29", "Multiplayer", "REGION2",
-       29u, 8u, false, true, true, false, 2u, false},
+       29u, 8u, false, true, true, false, 2u, false, false},
+      {"multiplayer_r2_100x100_8ffa_dualbrain", "MP_R2_100x100_8w_seed29", "Multiplayer", "REGION2",
+       29u, 8u, false, true, true, false, 2u, false, true},
       {"campaign_dinas_emrys_100x100_7w_full", "Medieval_R16_100x100_7w_seed17", "Medieval", "REGION16",
-       17u, 7u, false, true, true, false, 16u, true},
+       17u, 7u, false, true, true, false, 16u, true, false},
+      {"campaign_dinas_emrys_100x100_7w_dualbrain", "Medieval_R16_100x100_7w_seed17", "Medieval", "REGION16",
+       17u, 7u, false, true, true, false, 16u, true, true},
   };
 
   if (lifecycleCycles > 0u) {
@@ -675,11 +682,23 @@ int main(int argc, char **argv) try {
   std::vector<render::EngineLoopArmComparison> comparisons;
   const render::EngineLoopArmSummary *celticOff = nullptr;
   const render::EngineLoopArmSummary *celticFull = nullptr;
+  const render::EngineLoopArmSummary *mp8Full = nullptr;
+  const render::EngineLoopArmSummary *mp8Dual = nullptr;
+  const render::EngineLoopArmSummary *dinasFull = nullptr;
+  const render::EngineLoopArmSummary *dinasDual = nullptr;
   for (const auto &s : summaries) {
     if (s.meta.armId == "celtic_forest_vfx_off")
       celticOff = &s;
     else if (s.meta.armId == "celtic_forest_full_vfx")
       celticFull = &s;
+    else if (s.meta.armId == "multiplayer_r2_100x100_8ffa_full")
+      mp8Full = &s;
+    else if (s.meta.armId == "multiplayer_r2_100x100_8ffa_dualbrain")
+      mp8Dual = &s;
+    else if (s.meta.armId == "campaign_dinas_emrys_100x100_7w_full")
+      dinasFull = &s;
+    else if (s.meta.armId == "campaign_dinas_emrys_100x100_7w_dualbrain")
+      dinasDual = &s;
   }
   if (celticOff && celticFull) {
     if (!(celticFull->maxVfxDraws > 0u && celticFull->maxDynamicLights > 0u &&
@@ -696,6 +715,10 @@ int main(int argc, char **argv) try {
     }
     comparisons.push_back(render::compareEngineLoopArms(*celticOff, *celticFull));
   }
+  if (mp8Full && mp8Dual)
+    comparisons.push_back(render::compareEngineLoopArms(*mp8Full, *mp8Dual));
+  if (dinasFull && dinasDual)
+    comparisons.push_back(render::compareEngineLoopArms(*dinasFull, *dinasDual));
 
   if (emitJson) {
     const std::string json = render::formatEngineLoopReportJson(summaries, comparisons);

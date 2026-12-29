@@ -100,6 +100,7 @@ BotMissionContext BotMissionContext::load(const fs::path &installRoot,
   opts.stitchFullRegion = true;
   opts.loadCampaignWizardProfiles = true;
   opts.poolCapacity = 96u;
+  opts.enablePe32DualOwnerBrain = oracleOpts.pe32DualOwnerBrain;
   if (ctx.fromSav && ctx.loadedSavCampaign && ctx.loadedSavWorld) {
     enc::populateLoadOptionsFromSavedBattle(opts, *ctx.loadedSavCampaign, *ctx.loadedSavWorld);
   } else if (!ctx.fromSav) {

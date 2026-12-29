@@ -91,6 +91,7 @@ struct PureNativeBattleOptions {
   std::optional<unsigned> quickBattleGameTime;
   std::optional<std::array<unsigned, 8>> quickBattleHandicaps;
   bool quickBattleNoInitialGuards = false;
+  bool pe32DualOwnerBrain = false;
   int localOwner = 0;
   mnm::net::QtLockstepPeerClient *lockstepClient = nullptr;
   bool awaitingReconnectSnapshot = false;

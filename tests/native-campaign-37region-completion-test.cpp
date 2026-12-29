@@ -95,7 +95,7 @@ int main(int argc, char **argv) {
     std::cerr << "Usage: " << argv[0]
               << " <game-install-root> [--realm Celtic|Greek|Medieval] [--region N] [--ticks N]"
                  " [--max-ticks N] [--load-sav PATH] [--reseed SEED] [--strict-pe32]"
-                 " [--dump-oracle-script PATH] [--verify-tape] [--no-search]"
+                 " [--pe32-dual-owner-brain] [--dump-oracle-script PATH] [--verify-tape] [--no-search]"
                  " [--no-milestone-beam] [--search-budget-ms N] [--search-budget-ticks N]"
                  " [--arm NAME] [--hint-arm NAME] [--json-report PATH]"
                  " [--smoke] [--quiet] [--verbose]\n";
@@ -128,6 +128,8 @@ int main(int argc, char **argv) {
       oracleOpts.reseed = static_cast<std::uint32_t>(std::stoul(argv[++i]));
     else if (arg == "--strict-pe32")
       oracleOpts.strictPe32 = true;
+    else if (arg == "--pe32-dual-owner-brain")
+      oracleOpts.pe32DualOwnerBrain = true;
     else if (arg == "--dump-oracle-script" && i + 1 < argc)
       oracleOpts.dumpOracleScriptPath = argv[++i];
     else if (arg == "--verify-tape")

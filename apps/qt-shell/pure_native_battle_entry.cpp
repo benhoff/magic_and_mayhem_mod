@@ -36,6 +36,7 @@ QWidget *createEmbeddedPureNativeBattle(PureNativeEmbeddedBattleSpec spec, QWidg
   opts.quickBattleGameTime = spec.quickBattleGameTime;
   opts.quickBattleHandicaps = spec.quickBattleHandicaps;
   opts.quickBattleNoInitialGuards = spec.quickBattleNoInitialGuards;
+  opts.pe32DualOwnerBrain = spec.pe32DualOwnerBrain;
   opts.localOwner = spec.localOwner;
   opts.lockstepClient = spec.lockstepClient;
   opts.awaitingReconnectSnapshot = spec.awaitingReconnectSnapshot;
