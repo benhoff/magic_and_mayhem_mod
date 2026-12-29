@@ -360,14 +360,106 @@ def extract_wine_inventory_at_tick(trace: dict[str, Any], target_tick: int) -> d
     return carried
 
 
+# All 11 MnmOracle.dll v4 channels (5 core state channels 32..36 + 6 sim channels 37..42).
+# Layer A diffs Wine(Original .sav) vs Wine(Native-encoded .sav), so every field must
+# match bit-for-bit on every tick in [tick_start, tick_end].
+V4_SINGLE_RECORD_CHANNELS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (
+        "terrainHashes",
+        ("terrainHash", "rawKindHash", "nonEmptyCells", "flaggedCells", "kindSum", "mapDims", "mutatedThisTick"),
+    ),
+    (
+        "campaignStates",
+        (
+            "ratingMax", "ratingEarned", "campaignFlagsHash", "completedRegionsHash",
+            "worldBalance", "regionId", "difficulty", "gameMode",
+            "activeFlagsCount", "completedRegionsCount", "realmCode",
+        ),
+    ),
+    (
+        "diplomacyStates",
+        ("friendlyMask", "canViewMask", "allianceLockedHash", "activeOwnersMask", "friendlyDmgHash24"),
+    ),
+    (
+        "dangerHashes",
+        (
+            "dangerHash", "deductionHash", "dangerTotalsHash", "deductionTotalsHash",
+            "regionCount", "nonZeroDangerRegions", "nonZeroDeductRegions", "nonZeroBaseRegions",
+        ),
+    ),
+    (
+        "magicMistHashes",
+        ("geomHash", "fullHash", "activeCols", "ttlSum", "activeFlag", "phase", "reportedActive", "cellCount"),
+    ),
+    (
+        "popTimersHashes",
+        (
+            "timersHash", "holdersHash", "nextManaSpriteTick", "activeManaSprites",
+            "anchorCount", "seenCount", "scanCursor", "maxManaSprites", "manaSpriteRegenRate",
+        ),
+    ),
+    (
+        "effectPoolHashes",
+        (
+            "allHash", "typeHistHash", "coreHash", "allCount", "coreCount",
+            "distinctTypes", "effectHighWater", "fireCount", "projectileCount",
+        ),
+    ),
+    (
+        "doorTrapPortalStates",
+        (
+            "doorsHash", "trapsHash", "portalsHash", "unlockedDoorCells", "lockedDoorCells",
+            "trapTotal", "trapActive", "trapCompleted", "openPortals", "portalActiveFlag", "portalAuxCount",
+        ),
+    ),
+    (
+        "orderRouteHashes",
+        (
+            "facingHash", "routeHash", "orderHash", "livingCount", "routingCount",
+            "movingCount", "orderedCreatures", "totalOrders", "followingCount",
+        ),
+    ),
+)
+
+V4_KEYED_CHANNELS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    (
+        "wizardStates",
+        "owner",
+        (
+            "wizSlot", "unlockedSpellCount", "controlLimit", "spellsHash",
+            "ingredientMask", "talismanCounts", "hasSpellbox", "talismanSlotsHash",
+            "wizardXp", "rangedCooldownRem", "actionCooldown", "painCooldown",
+        ),
+    ),
+    (
+        "ownerBrainHashes",
+        "brainId",
+        (
+            "lockstepAvailable", "phase", "clock", "tasksHash", "kindHistHash",
+            "sourceCount", "activeTaskCount", "pendingRootsCount", "execPendingCount",
+            "specialQueues", "nextSerialMod256",
+        ),
+    ),
+)
+
+ALL_V4_CHANNEL_NAMES: tuple[str, ...] = tuple(k for k, _ in V4_SINGLE_RECORD_CHANNELS) + tuple(
+    k for k, _, _ in V4_KEYED_CHANNELS
+)
+
+
+def _norm_v4_val(val: Any) -> Any:
+    return val.lower() if isinstance(val, str) else val
+
+
 def diff_wine_vs_wine_traces(
     orig: dict[str, Any],
     reenc: dict[str, Any],
     *,
     tick_start: int,
     tick_end: int,
+    require_v4_channels: bool = False,
 ) -> dict[str, Any]:
-    """Compare two Wine oracle v4 traces tick-by-tick across all channels."""
+    """Compare two Wine oracle v4 traces tick-by-tick across all channels (including v4 32..42)."""
     orig_snaps = {int(s["tick"]): s for s in (orig.get("simSnapshots") or [])}
     reenc_snaps = {int(s["tick"]): s for s in (reenc.get("simSnapshots") or [])}
 
@@ -442,6 +534,29 @@ def diff_wine_vs_wine_traces(
             reenc_anims.setdefault(t, []).append(
                 (int(a["ownerKind"]), int(a["speciesOrType"]), int(a["slot"]), int(a["seq"]), int(a["actionOrSpell"]))
             )
+
+    # Index all 11 MnmOracle.dll v4 channels (records 32..42) by tick (and key for keyed channels).
+    v4_single_orig: dict[str, dict[int, dict[str, Any]]] = {}
+    v4_single_reenc: dict[str, dict[int, dict[str, Any]]] = {}
+    for ch_name, _fields in V4_SINGLE_RECORD_CHANNELS:
+        v4_single_orig[ch_name] = {int(r["tick"]): r for r in (orig.get(ch_name) or []) if "tick" in r}
+        v4_single_reenc[ch_name] = {int(r["tick"]): r for r in (reenc.get(ch_name) or []) if "tick" in r}
+
+    v4_keyed_orig: dict[str, dict[int, dict[int, dict[str, Any]]]] = {}
+    v4_keyed_reenc: dict[str, dict[int, dict[int, dict[str, Any]]]] = {}
+    for ch_name, key_field, _fields in V4_KEYED_CHANNELS:
+        om: dict[int, dict[int, dict[str, Any]]] = {}
+        for r in orig.get(ch_name) or []:
+            if "tick" in r and key_field in r:
+                om.setdefault(int(r["tick"]), {})[int(r[key_field])] = r
+        rm: dict[int, dict[int, dict[str, Any]]] = {}
+        for r in reenc.get(ch_name) or []:
+            if "tick" in r and key_field in r:
+                rm.setdefault(int(r["tick"]), {})[int(r[key_field])] = r
+        v4_keyed_orig[ch_name] = om
+        v4_keyed_reenc[ch_name] = rm
+
+    v4_ticks_compared: dict[str, int] = {ch: 0 for ch in ALL_V4_CHANNEL_NAMES}
 
     first_diff: dict[str, Any] | None = None
     locked_ticks = 0
@@ -569,25 +684,133 @@ def diff_wine_vs_wine_traces(
         if tick_diff is None:
             of = orig_fow.get(t)
             rf = reenc_fow.get(t)
-            if of and rf and (of.get("shroudHash") != rf.get("shroudHash") or of.get("fowHash") != rf.get("fowHash")):
+            if (of is None) != (rf is None):
                 tick_diff = {
                     "tick": t,
-                    "channel": "fow",
-                    "orig": {"shroud": of.get("shroudHash"), "fow": of.get("fowHash")},
-                    "reenc": {"shroud": rf.get("shroudHash"), "fow": rf.get("fowHash")},
+                    "channel": "fow.presence",
+                    "orig": of is not None,
+                    "reenc": rf is not None,
                 }
+            elif of and rf:
+                for ffield in ("shroudHash", "fowHash", "shroudExplored", "fowLit", "visByOwner"):
+                    if ffield in of or ffield in rf:
+                        if _norm_v4_val(of.get(ffield)) != _norm_v4_val(rf.get(ffield)):
+                            tick_diff = {
+                                "tick": t,
+                                "channel": "fow" if ffield in ("shroudHash", "fowHash") else f"fow.{ffield}",
+                                "orig": of.get(ffield),
+                                "reenc": rf.get(ffield),
+                            }
+                            break
+
+        # All 11 MnmOracle.dll v4 channels (5 core state channels 32..36 + 6 sim channels 37..42).
+        if tick_diff is None:
+            for ch_name, fields in V4_SINGLE_RECORD_CHANNELS:
+                o_rec = v4_single_orig[ch_name].get(t)
+                r_rec = v4_single_reenc[ch_name].get(t)
+                has_any = bool(v4_single_orig[ch_name] or v4_single_reenc[ch_name])
+                if o_rec is None and r_rec is None:
+                    if require_v4_channels:
+                        tick_diff = {
+                            "tick": t,
+                            "channel": f"v4.{ch_name}.presence",
+                            "orig": False,
+                            "reenc": False,
+                        }
+                        break
+                    continue
+                if o_rec is None or r_rec is None:
+                    if require_v4_channels or has_any:
+                        tick_diff = {
+                            "tick": t,
+                            "channel": f"v4.{ch_name}.presence",
+                            "orig": o_rec is not None,
+                            "reenc": r_rec is not None,
+                        }
+                        break
+                    continue
+                for fld in fields:
+                    if _norm_v4_val(o_rec.get(fld)) != _norm_v4_val(r_rec.get(fld)):
+                        tick_diff = {
+                            "tick": t,
+                            "channel": f"v4.{ch_name}.{fld}",
+                            "orig": o_rec.get(fld),
+                            "reenc": r_rec.get(fld),
+                        }
+                        break
+                if tick_diff is not None:
+                    break
+                v4_ticks_compared[ch_name] += 1
+
+        if tick_diff is None:
+            for ch_name, key_field, fields in V4_KEYED_CHANNELS:
+                o_map = v4_keyed_orig[ch_name].get(t)
+                r_map = v4_keyed_reenc[ch_name].get(t)
+                has_any = bool(v4_keyed_orig[ch_name] or v4_keyed_reenc[ch_name])
+                if not o_map and not r_map:
+                    if require_v4_channels:
+                        tick_diff = {
+                            "tick": t,
+                            "channel": f"v4.{ch_name}.presence",
+                            "orig": False,
+                            "reenc": False,
+                        }
+                        break
+                    continue
+                if not o_map or not r_map:
+                    if require_v4_channels or has_any:
+                        tick_diff = {
+                            "tick": t,
+                            "channel": f"v4.{ch_name}.presence",
+                            "orig": bool(o_map),
+                            "reenc": bool(r_map),
+                        }
+                        break
+                    continue
+                o_keys = sorted(o_map.keys())
+                r_keys = sorted(r_map.keys())
+                if o_keys != r_keys:
+                    tick_diff = {
+                        "tick": t,
+                        "channel": f"v4.{ch_name}.keys",
+                        "orig": o_keys,
+                        "reenc": r_keys,
+                    }
+                    break
+                for kv in o_keys:
+                    o_rec = o_map[kv]
+                    r_rec = r_map[kv]
+                    for fld in fields:
+                        if _norm_v4_val(o_rec.get(fld)) != _norm_v4_val(r_rec.get(fld)):
+                            tick_diff = {
+                                "tick": t,
+                                "channel": f"v4.{ch_name}.{fld}",
+                                key_field: kv,
+                                "orig": o_rec.get(fld),
+                                "reenc": r_rec.get(fld),
+                            }
+                            break
+                    if tick_diff is not None:
+                        break
+                if tick_diff is not None:
+                    break
+                v4_ticks_compared[ch_name] += 1
 
         if tick_diff is not None:
             first_diff = tick_diff
             break
         locked_ticks += 1
 
+    v4_channels_matched = sum(1 for ch in ALL_V4_CHANNEL_NAMES if v4_ticks_compared[ch] > 0)
     return {
         "exact": first_diff is None and checked_ticks > 0,
         "tickStart": tick_start,
         "tickEnd": tick_end,
         "checkedTicks": checked_ticks,
         "lockedTicks": locked_ticks,
+        "v4ChannelsChecked": bool(require_v4_channels or v4_channels_matched > 0),
+        "v4ChannelsMatched": v4_channels_matched,
+        "v4TicksCompared": v4_ticks_compared,
         "firstDiff": first_diff,
     }
 
@@ -599,6 +822,7 @@ def run_case(
     out_dir: Path,
     ticks_override: int,
     skip_mutation: bool,
+    require_v4_channels: bool = False,
 ) -> dict[str, Any]:
     name = case["name"]
     sav_in = resolve_sav_path(case["sav"])
@@ -667,6 +891,7 @@ def run_case(
         reenc_run,
         tick_start=start_tick,
         tick_end=stop_tick - 1,
+        require_v4_channels=require_v4_channels,
     )
 
     mutation_ok: bool | None = None
@@ -1058,6 +1283,7 @@ def run_live_native_export_case(
     install_dir: Path,
     out_dir: Path,
     roundtrip_bin: Path | None = None,
+    require_v4_channels: bool = False,
 ) -> dict[str, Any]:
     """Layer B: Step Native forward through active combat/spells/artifacts/statuses from a
     base .sav, export Native's live mid-battle state to a fresh .sav, load that .sav in BOTH
@@ -1191,6 +1417,15 @@ def run_live_native_export_case(
         compare_inventory=True,
         compare_effects=bool(case.get("expect_effect_check", False)),
         compare_fow=bool(case.get("expect_shroud_check", False)),
+        compare_terrain_hash=require_v4_channels,
+        compare_wizard_state=require_v4_channels,
+        compare_diplomacy_danger=require_v4_channels,
+        compare_magic_mist=require_v4_channels,
+        compare_pop_timers=require_v4_channels,
+        compare_effect_pool=require_v4_channels,
+        compare_door_trap_portal=require_v4_channels,
+        compare_order_route=require_v4_channels,
+        compare_owner_brain=require_v4_channels,
     )
     ticks_compared = int(diff.get("ticksCompared", 0))
     first_div = diff.get("firstDivergence")
@@ -1251,6 +1486,11 @@ def main() -> int:
     ap.add_argument("--skip-mutation", action="store_true", help="Skip live Wine HP/mana/status/inventory mutation check")
     ap.add_argument("--live-export", action="store_true", help="Run Layer B active-combat live Native->.sav->Wine suite")
     ap.add_argument("--skip-layer-a", action="store_true", help="Skip Layer A re-encode checks (run only Layer B)")
+    ap.add_argument(
+        "--require-v4-channels",
+        action="store_true",
+        help="Require and compare all 11 MnmOracle.dll v4 channels (records 32..42) across every tick",
+    )
     args = ap.parse_args()
 
     roundtrip_bin = resolve_roundtrip_bin(args.roundtrip_bin)
@@ -1272,6 +1512,7 @@ def main() -> int:
             out_dir=out_dir,
             ticks_override=args.ticks,
             skip_mutation=args.skip_mutation,
+            require_v4_channels=args.require_v4_channels,
         )
         results.append(r)
         wd = r.get("wineDiff") or {}
@@ -1279,6 +1520,7 @@ def main() -> int:
         print(
             f"[{r['status']:4s}] {r['name']:24s} "
             f"lock={wd.get('lockedTicks', 0):3d}/{wd.get('checkedTicks', 0):3d} "
+            f"v4={wd.get('v4ChannelsMatched', 0):2d}/{len(ALL_V4_CHANNEL_NAMES)} "
             f"crDiff={rr.get('sizeMismatchSlots', '?')}/{rr.get('byteMismatchSlots', '?')} "
             f"efDiff={rr.get('effectSizeMismatchSlots', '?')}/{rr.get('effectByteMismatchSlots', '?')} "
             f"obDiff={rr.get('objectSizeMismatchSlots', '?')}/{rr.get('objectByteMismatchSlots', '?')} "
@@ -1305,6 +1547,7 @@ def main() -> int:
                 install_dir=install_dir,
                 out_dir=out_dir,
                 roundtrip_bin=roundtrip_bin,
+                require_v4_channels=args.require_v4_channels,
             )
             results.append(r)
             lc = r.get("loadCheck") or {}

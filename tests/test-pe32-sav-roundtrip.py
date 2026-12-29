@@ -88,6 +88,160 @@ def test_diff_wine_vs_wine_exact_and_mismatch() -> None:
     assert not d_fow["exact"] and d_fow["firstDiff"]["channel"] == "fow", d_fow
 
 
+def test_diff_wine_vs_wine_v4_11_channels() -> None:
+    snap0 = {
+        "tick": 100,
+        "creatures": [
+            {
+                "slot": 0, "species": 0, "owner": 0, "hp": 200, "manaFp8": 10240,
+                "fine": [320, 640, 64], "cell": [10, 20, 4], "behavior": 1, "action": 1,
+                "statusMask": 0, "flying": 0, "magicResist": 30,
+                "statuses": {
+                    "magicResist": 30, "stone": 0, "invisibility": 0, "ironSkin": 0,
+                    "bloodLust": 0, "earthbind": 0, "onFire": 0, "haste": 0, "slow": 0,
+                    "fear": 0, "levitate": 0, "poison": 0, "pestilence": False, "lucifer": False,
+                },
+            }
+        ],
+    }
+    base = {
+        "simSnapshots": [snap0],
+        "playerItems": [],
+        "prngDraws": [],
+        "fowHashes": [{
+            "tick": 100, "shroudHash": "0x11111111", "fowHash": "0x22222222",
+            "shroudExplored": 1234, "fowLit": 56, "visByOwner": [1, 0, 0, 0, 0, 0, 0, 0],
+        }],
+        "evtTransitions": [],
+        "effects": [],
+        "animSequences": [],
+        "terrainHashes": [{
+            "tick": 100, "terrainHash": "0xaaaa0001", "rawKindHash": "0xaaaa0002",
+            "nonEmptyCells": 19000, "flaggedCells": 14000, "kindSum": 500000,
+            "mapDims": [80, 80, 24], "mutatedThisTick": 0,
+        }],
+        "wizardStates": [
+            {
+                "tick": 100, "owner": 0, "wizSlot": 0, "unlockedSpellCount": 9,
+                "controlLimit": 20, "spellsHash": "0xbbbb0001", "ingredientMask": 0x7FFF,
+                "talismanCounts": [3, 3, 3], "hasSpellbox": True, "talismanSlotsHash": "0xbbbb0002",
+                "wizardXp": 100, "rangedCooldownRem": 0, "actionCooldown": 0, "painCooldown": 0,
+            },
+            {
+                "tick": 100, "owner": 1, "wizSlot": 1, "unlockedSpellCount": 9,
+                "controlLimit": 20, "spellsHash": "0xbbbb0003", "ingredientMask": 0x7FFF,
+                "talismanCounts": [3, 3, 3], "hasSpellbox": False, "talismanSlotsHash": "0x00000000",
+                "wizardXp": 0, "rangedCooldownRem": 0, "actionCooldown": 0, "painCooldown": 0,
+            },
+        ],
+        "campaignStates": [{
+            "tick": 100, "ratingMax": 500, "ratingEarned": 100,
+            "campaignFlagsHash": "0xcccc0001", "completedRegionsHash": "0xcccc0002",
+            "worldBalance": 10, "regionId": 1, "difficulty": 1, "gameMode": 0,
+            "activeFlagsCount": 2, "completedRegionsCount": 1, "realmCode": 0,
+        }],
+        "diplomacyStates": [{
+            "tick": 100, "friendlyMask": "0x0000000000000101", "canViewMask": "0x0000000000000101",
+            "allianceLockedHash": "0xdddd0001", "activeOwnersMask": 3, "friendlyDmgHash24": "0x123456",
+        }],
+        "dangerHashes": [{
+            "tick": 100, "dangerHash": "0xeeee0001", "deductionHash": "0xeeee0002",
+            "dangerTotalsHash": "0xeeee0003", "deductionTotalsHash": "0xeeee0004",
+            "regionCount": 402, "nonZeroDangerRegions": 12, "nonZeroDeductRegions": 4, "nonZeroBaseRegions": 2,
+        }],
+        "magicMistHashes": [{
+            "tick": 100, "geomHash": "0x11110001", "fullHash": "0x11110002",
+            "activeCols": 5, "ttlSum": 120, "activeFlag": True, "phase": 0,
+            "reportedActive": 5, "cellCount": 6400,
+        }],
+        "popTimersHashes": [{
+            "tick": 100, "timersHash": "0x22220001", "holdersHash": "0x22220002",
+            "nextManaSpriteTick": 4000, "activeManaSprites": 4, "anchorCount": 5,
+            "seenCount": 3, "scanCursor": 12, "maxManaSprites": 5, "manaSpriteRegenRate": 4000,
+        }],
+        "effectPoolHashes": [{
+            "tick": 100, "allHash": "0x33330001", "typeHistHash": "0x33330002",
+            "coreHash": "0x33330003", "allCount": 8, "coreCount": 3,
+            "distinctTypes": 4, "effectHighWater": 12, "fireCount": 1, "projectileCount": 2,
+        }],
+        "doorTrapPortalStates": [{
+            "tick": 100, "doorsHash": "0x44440001", "trapsHash": "0x44440002",
+            "portalsHash": "0x44440003", "unlockedDoorCells": 2, "lockedDoorCells": 1,
+            "trapTotal": 6, "trapActive": 1, "trapCompleted": 2, "openPortals": 1,
+            "portalActiveFlag": False, "portalAuxCount": 0,
+        }],
+        "orderRouteHashes": [{
+            "tick": 100, "facingHash": "0x55550001", "routeHash": "0x55550002",
+            "orderHash": "0x55550003", "livingCount": 10, "routingCount": 3,
+            "movingCount": 2, "orderedCreatures": 4, "totalOrders": 5, "followingCount": 1,
+        }],
+        "ownerBrainHashes": [
+            {
+                "tick": 100, "brainId": 0, "lockstepAvailable": True, "phase": 2, "clock": 100,
+                "tasksHash": "0x66660001", "kindHistHash": "0x66660002", "sourceCount": 3,
+                "activeTaskCount": 2, "pendingRootsCount": 1, "execPendingCount": 0,
+                "specialQueues": [0, 0, 0], "nextSerialMod256": 7,
+            },
+            {
+                "tick": 100, "brainId": 1, "lockstepAvailable": True, "phase": 0, "clock": 100,
+                "tasksHash": "0x66660003", "kindHistHash": "0x66660004", "sourceCount": 2,
+                "activeTaskCount": 1, "pendingRootsCount": 0, "execPendingCount": 0,
+                "specialQueues": [0, 0, 0], "nextSerialMod256": 8,
+            },
+        ],
+    }
+
+    ok = rt.diff_wine_vs_wine_traces(base, base, tick_start=100, tick_end=100, require_v4_channels=True)
+    assert ok["exact"] and ok["v4ChannelsChecked"] and ok["v4ChannelsMatched"] == 11, ok
+    assert all(v == 1 for v in ok["v4TicksCompared"].values()), ok
+
+    # Case-insensitive hex matching passes
+    upper = json.loads(json.dumps(base))
+    upper["terrainHashes"][0]["terrainHash"] = "0xAAAA0001"
+    ok_ci = rt.diff_wine_vs_wine_traces(base, upper, tick_start=100, tick_end=100, require_v4_channels=True)
+    assert ok_ci["exact"], ok_ci
+
+    # 1-field mutation in every single one of the 11 v4 channels must fail closed.
+    mutations = (
+        ("terrainHashes", 0, "terrainHash", "0xdeadbeef"),
+        ("wizardStates", 1, "spellsHash", "0xdeadbeef"),
+        ("campaignStates", 0, "worldBalance", 11),
+        ("diplomacyStates", 0, "friendlyMask", "0x0000000000000303"),
+        ("dangerHashes", 0, "deductionHash", "0xdeadbeef"),
+        ("magicMistHashes", 0, "ttlSum", 121),
+        ("popTimersHashes", 0, "nextManaSpriteTick", 3999),
+        ("effectPoolHashes", 0, "allHash", "0xdeadbeef"),
+        ("doorTrapPortalStates", 0, "trapsHash", "0xdeadbeef"),
+        ("orderRouteHashes", 0, "routeHash", "0xdeadbeef"),
+        ("ownerBrainHashes", 1, "tasksHash", "0xdeadbeef"),
+    )
+    for ch_name, idx, fld, bad_val in mutations:
+        mut = json.loads(json.dumps(base))
+        mut[ch_name][idx][fld] = bad_val
+        res = rt.diff_wine_vs_wine_traces(base, mut, tick_start=100, tick_end=100, require_v4_channels=True)
+        assert not res["exact"] and res["firstDiff"]["channel"] == f"v4.{ch_name}.{fld}", (ch_name, fld, res)
+
+    # Presence asymmetry fails even with require_v4_channels=False
+    asym = json.loads(json.dumps(base))
+    asym["effectPoolHashes"] = []
+    res_asym = rt.diff_wine_vs_wine_traces(base, asym, tick_start=100, tick_end=100, require_v4_channels=False)
+    assert not res_asym["exact"] and res_asym["firstDiff"]["channel"] == "v4.effectPoolHashes.presence", res_asym
+
+    # Keyed-channel key set mismatch fails closed
+    bad_keys = json.loads(json.dumps(base))
+    bad_keys["ownerBrainHashes"].pop()
+    res_keys = rt.diff_wine_vs_wine_traces(base, bad_keys, tick_start=100, tick_end=100, require_v4_channels=True)
+    assert not res_keys["exact"] and res_keys["firstDiff"]["channel"] == "v4.ownerBrainHashes.keys", res_keys
+
+    # Missing v4 channel in both traces fails closed when require_v4_channels=True
+    missing_both = json.loads(json.dumps(base))
+    missing_both["magicMistHashes"] = []
+    res_req = rt.diff_wine_vs_wine_traces(
+        missing_both, missing_both, tick_start=100, tick_end=100, require_v4_channels=True
+    )
+    assert not res_req["exact"] and res_req["firstDiff"]["channel"] == "v4.magicMistHashes.presence", res_req
+
+
 def test_verify_wine_loaded_native_export() -> None:
     exp_meta = {
         "exportTick": 48,
@@ -319,6 +473,7 @@ def test_offline_reencode_cli_if_built() -> None:
 
 def main() -> int:
     test_diff_wine_vs_wine_exact_and_mismatch()
+    test_diff_wine_vs_wine_v4_11_channels()
     test_verify_wine_loaded_native_export()
     test_partition_commands_at_cutover()
     test_offline_reencode_cli_if_built()
