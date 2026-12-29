@@ -226,15 +226,17 @@ void testRegionalDangerAndStartupGraphFinalization(const std::filesystem::path &
       ef.active = false;
       ef.extended.reset();
     }
-    if (efs.size() < 7u)
-      efs.resize(7u);
-    auto makeZone = [&](std::size_t idx, unsigned spell, unsigned owner, int dmg, unsigned rad) {
+    if (efs.size() < 8u)
+      efs.resize(8u);
+    auto makeZone = [&](std::size_t idx, unsigned spell, unsigned owner, int dmg, unsigned rad,
+                        cs::NativeExtendedEffectKind kind =
+                            cs::NativeExtendedEffectKind::persistentZone) {
       cs::NativeWizardEffect ef;
       ef.active = true;
       ef.generation = unsigned(idx + 1u);
       ef.spell = spell;
       cs::NativeExtendedEffect ex;
-      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex.kind = kind;
       ex.owner = owner;
       ex.source = owner;
       ex.aim = regPos;
@@ -253,7 +255,10 @@ void testRegionalDangerAndStartupGraphFinalization(const std::filesystem::path &
     makeZone(3, 91u, 0u, 0, 8u);   // 0x5b Totem of Fear (hostile to AI 1) -> danger[1][5] +5
     makeZone(4, 92u, 0u, 0, 8u);   // 0x5c Lorelei (hostile to AI 1) -> danger[1][6] +20
     makeZone(5, 75u, 1u, 0, 6u);   // Tornado hazard -> dangerBase +10
-    makeZone(6, 34u, 1u, 80, 6u);  // Meteor Shower hazard -> dangerBase +8
+    makeZone(6, 34u, 1u, 80, 6u,
+             cs::NativeExtendedEffectKind::bombardment); // Meteor Shower controller -> dangerBase +8
+    makeZone(7, 34u, 1u, 80, 6u,
+             cs::NativeExtendedEffectKind::persistentZone); // Meteor explosion ET 36 -> must NOT register as hazard
   });
 
   // Step enough ticks for the round-robin danger & deduction producers to publish all owners + base.

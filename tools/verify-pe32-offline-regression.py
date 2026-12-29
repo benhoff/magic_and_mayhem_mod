@@ -4,7 +4,8 @@
 Replays a compact zstd-compressed corpus of real Chaos.exe (Wine) oracle traces
 against native-pe32-parity-dump with zero Wine dependency, catching simulation,
 spell, trajectory (effectPositions), animation (animSequences), 2D/3D SFX,
-EVT, inventory, PRNG, and .sav-restore regressions in seconds.
+EVT, inventory, PRNG, 3D terrain grid hashes, wizard/campaign state, 8x8
+diplomacy, regional danger, and .sav-restore regressions in seconds.
 """
 from __future__ import annotations
 
@@ -65,6 +66,173 @@ def resolve_dump_binary(explicit: Path | None) -> Path:
     )
 
 
+def _earliest_divergence(*divs: dict[str, Any] | None) -> dict[str, Any] | None:
+    best: dict[str, Any] | None = None
+    for d in divs:
+        if d is not None and (best is None or int(d["tick"]) < int(best["tick"])):
+            best = d
+    return best
+
+
+def _check_oracle_channel_coverage(
+    wine_trace: dict[str, Any],
+    native_trace: dict[str, Any],
+    diff: dict[str, Any],
+    *,
+    first_tick: int,
+    compare_terrain_hash: bool,
+    compare_wizard_state: bool,
+    compare_diplomacy_danger: bool,
+) -> dict[str, Any]:
+    """Validate 5 new MnmOracle.dll channels and refuse silent passes on empty traces."""
+    first_th = diff.get("firstTerrainHashDivergence")
+    th_ticks = int(diff.get("terrainHashTicksCompared", 0))
+    if compare_terrain_hash and first_th is None and th_ticks == 0:
+        first_th = {
+            "tick": first_tick,
+            "category": "terrain_hash",
+            "field": "missingRecords",
+            "wine": len(wine_trace.get("terrainHashes") or []),
+            "native": len(native_trace.get("terrainHashes") or []),
+        }
+
+    first_ws = diff.get("firstWizardStateDivergence")
+    ws_ticks = int(diff.get("wizardStateTicksCompared", 0))
+    if compare_wizard_state and first_ws is None:
+        if ws_ticks == 0:
+            first_ws = {
+                "tick": first_tick,
+                "category": "wizard_state",
+                "field": "missingRecords",
+                "wine": len(wine_trace.get("wizardStates") or []),
+                "native": len(native_trace.get("wizardStates") or []),
+            }
+        elif not (wine_trace.get("campaignStates") and native_trace.get("campaignStates")):
+            first_ws = {
+                "tick": first_tick,
+                "category": "campaign_state",
+                "field": "missingRecords",
+                "wine": len(wine_trace.get("campaignStates") or []),
+                "native": len(native_trace.get("campaignStates") or []),
+            }
+
+    first_dip = diff.get("firstDiplomacyDivergence")
+    dip_ticks = int(diff.get("diplomacyTicksCompared", 0))
+    first_dng = diff.get("firstDangerDivergence")
+    dng_ticks = int(diff.get("dangerTicksCompared", 0))
+    if compare_diplomacy_danger:
+        if first_dip is None and dip_ticks == 0:
+            first_dip = {
+                "tick": first_tick,
+                "category": "diplomacy",
+                "field": "missingRecords",
+                "wine": len(wine_trace.get("diplomacyStates") or []),
+                "native": len(native_trace.get("diplomacyStates") or []),
+            }
+        if first_dng is None and dng_ticks == 0:
+            first_dng = {
+                "tick": first_tick,
+                "category": "danger",
+                "field": "missingRecords",
+                "wine": len(wine_trace.get("dangerHashes") or []),
+                "native": len(native_trace.get("dangerHashes") or []),
+            }
+
+    first_div = _earliest_divergence(first_th, first_ws, first_dip, first_dng)
+    return {
+        "passed": first_div is None,
+        "firstDivergence": first_div,
+        "firstTerrainHashDivergence": first_th,
+        "terrainHashTicksCompared": th_ticks,
+        "firstWizardStateDivergence": first_ws,
+        "wizardStateTicksCompared": ws_ticks,
+        "firstDiplomacyDivergence": first_dip,
+        "diplomacyTicksCompared": dip_ticks,
+        "firstDangerDivergence": first_dng,
+        "dangerTicksCompared": dng_ticks,
+    }
+
+
+def _evaluate_locked_oracle_channels(
+    wine_trace: dict[str, Any],
+    native_trace: dict[str, Any],
+    *,
+    micro_diff,
+    t_start: int,
+    t_end: int,
+    first_div_t: int | None,
+    compare_terrain_hash: bool,
+    compare_wizard_state: bool,
+    compare_diplomacy_danger: bool,
+) -> dict[str, Any]:
+    """Compare terrainHash/wizardState/diplomacyDanger on the locked prefix [t_start+1..locked_end]."""
+    if not (compare_terrain_hash or compare_wizard_state or compare_diplomacy_danger):
+        return {
+            "passed": True,
+            "checkedTicks": 0,
+            "firstDivergence": None,
+            "firstTerrainHashDivergence": None,
+            "terrainHashTicksCompared": 0,
+            "firstWizardStateDivergence": None,
+            "wizardStateTicksCompared": 0,
+            "firstDiplomacyDivergence": None,
+            "diplomacyTicksCompared": 0,
+            "firstDangerDivergence": None,
+            "dangerTicksCompared": 0,
+        }
+    locked_end = (int(first_div_t) - 1) if first_div_t is not None else int(t_end)
+    if locked_end < int(t_start) + 1:
+        return {
+            "passed": True,
+            "checkedTicks": 0,
+            "firstDivergence": None,
+            "firstTerrainHashDivergence": None,
+            "terrainHashTicksCompared": 0,
+            "firstWizardStateDivergence": None,
+            "wizardStateTicksCompared": 0,
+            "firstDiplomacyDivergence": None,
+            "diplomacyTicksCompared": 0,
+            "firstDangerDivergence": None,
+            "dangerTicksCompared": 0,
+        }
+    od = micro_diff.diff_micro_traces(
+        wine_trace,
+        native_trace,
+        min_tick=t_start,
+        delta_min_tick=t_start + 1,
+        max_ticks=locked_end,
+        compare_prng=False,
+        compare_brain_prng=False,
+        compare_fine=False,
+        compare_status_timers=False,
+        compare_world_summary=False,
+        compare_spell_sounds=False,
+        compare_sounds_3d=False,
+        compare_sounds_2d=False,
+        compare_effects=False,
+        compare_effect_positions=False,
+        compare_anim_sequences=False,
+        compare_world_deltas=False,
+        compare_inventory=False,
+        compare_evt=False,
+        compare_fow=False,
+        compare_terrain_hash=compare_terrain_hash,
+        compare_wizard_state=compare_wizard_state,
+        compare_diplomacy_danger=compare_diplomacy_danger,
+    )
+    cov = _check_oracle_channel_coverage(
+        wine_trace,
+        native_trace,
+        od,
+        first_tick=t_start + 1,
+        compare_terrain_hash=compare_terrain_hash,
+        compare_wizard_state=compare_wizard_state,
+        compare_diplomacy_danger=compare_diplomacy_danger,
+    )
+    cov["checkedTicks"] = locked_end - int(t_start)
+    return cov
+
+
 def evaluate_offline_case_traces(
     case: dict[str, Any],
     wine_trace: dict[str, Any],
@@ -119,6 +287,17 @@ def evaluate_offline_case_traces(
             compare_anim_sequences=bool(ch.get("animSequences", True)),
             compare_sounds_2d=bool(ch.get("sounds2d", True)),
         )
+        oracle_res = _evaluate_locked_oracle_channels(
+            wine_trace,
+            native_trace,
+            micro_diff=micro_diff,
+            t_start=t_start,
+            t_end=t_end,
+            first_div_t=first_div_t,
+            compare_terrain_hash=bool(ch.get("terrainHash", False)),
+            compare_wizard_state=bool(ch.get("wizardState", False)),
+            compare_diplomacy_danger=bool(ch.get("diplomacyDanger", False)),
+        )
         brain_res = sim_sweep.evaluate_brain_prng(
             wine_trace,
             native_trace,
@@ -137,10 +316,15 @@ def evaluate_offline_case_traces(
 
         locked_ticks = int(d2.get("lockedTicks", 0))
         first_div = d2.get("firstDivergence")
-        if not extra_res["passed"] and actual_status in ("EXACT", "AI_DRIFT_ONLY"):
+        extra_passed = bool(extra_res["passed"]) and bool(oracle_res["passed"])
+        extra_first_div = _earliest_divergence(
+            extra_res.get("firstDivergence"),
+            oracle_res.get("firstDivergence"),
+        )
+        if not extra_passed and actual_status in ("EXACT", "AI_DRIFT_ONLY"):
             actual_status = "SIM_FAIL"
-            first_div = extra_res["firstDivergence"]
-            locked_ticks = max(0, int(first_div["tick"]) - t_start - 1)
+            first_div = extra_first_div
+            locked_ticks = max(0, int(first_div["tick"]) - t_start - 1) if first_div else 0
 
         require_brain_prng = bool(ch.get("brainPrng", False))
         brain_ok = (not require_brain_prng) or (
@@ -153,7 +337,7 @@ def evaluate_offline_case_traces(
         passed = (
             actual_status in allowed_statuses
             and locked_ticks >= min_locked
-            and bool(extra_res["passed"])
+            and extra_passed
             and brain_ok
             and int(sim_diff.get("ticksCompared", 0)) >= max(1, seg_len)
         )
@@ -166,17 +350,30 @@ def evaluate_offline_case_traces(
             "ticksCompared": int(sim_diff.get("ticksCompared", 0)),
             "lockedTicks": locked_ticks,
             "minLockedTicks": min_locked,
-            "extraChannelsPassed": bool(extra_res["passed"]),
-            "extraChannelsCheckedTicks": int(extra_res["checkedTicks"]),
+            "extraChannelsPassed": extra_passed,
+            "extraChannelsCheckedTicks": max(
+                int(extra_res["checkedTicks"]), int(oracle_res["checkedTicks"])
+            ),
             "winePrngDraws": int(sim_diff.get("winePrngDrawsTotal", 0)),
             "nativePrngDraws": int(sim_diff.get("nativePrngDrawsTotal", 0)),
             "wineBrainPrngDraws": int(brain_res["wineBrainPrngDraws"]),
             "nativeBrainPrngDraws": int(brain_res["nativeBrainPrngDraws"]),
             "firstDivergence": first_div,
             "firstBrainPrngDivergence": brain_res["firstBrainPrngDivergence"],
+            "firstTerrainHashDivergence": oracle_res["firstTerrainHashDivergence"],
+            "terrainHashTicksCompared": oracle_res["terrainHashTicksCompared"],
+            "firstWizardStateDivergence": oracle_res["firstWizardStateDivergence"],
+            "wizardStateTicksCompared": oracle_res["wizardStateTicksCompared"],
+            "firstDiplomacyDivergence": oracle_res["firstDiplomacyDivergence"],
+            "diplomacyTicksCompared": oracle_res["diplomacyTicksCompared"],
+            "firstDangerDivergence": oracle_res["firstDangerDivergence"],
+            "dangerTicksCompared": oracle_res["dangerTicksCompared"],
         }
 
     # Standard micro-diff / motif exact-match case (full channel lock).
+    cmp_th = bool(ch.get("terrainHash", False))
+    cmp_ws = bool(ch.get("wizardState", False))
+    cmp_dd = bool(ch.get("diplomacyDanger", False))
     diff = micro_diff.diff_micro_traces(
         wine_trace,
         native_trace,
@@ -196,9 +393,29 @@ def evaluate_offline_case_traces(
         compare_world_deltas=bool(ch.get("worldDeltas", True)),
         compare_inventory=bool(ch.get("inventory", False)),
         compare_evt=bool(ch.get("evt", True)),
+        compare_terrain_hash=cmp_th,
+        compare_wizard_state=cmp_ws,
+        compare_diplomacy_danger=cmp_dd,
+    )
+    oracle_cov = _check_oracle_channel_coverage(
+        wine_trace,
+        native_trace,
+        diff,
+        first_tick=t_start,
+        compare_terrain_hash=cmp_th,
+        compare_wizard_state=cmp_ws,
+        compare_diplomacy_danger=cmp_dd,
     )
     ticks_compared = int(diff.get("ticksCompared", 0))
-    exact = bool(diff.get("exactMatch")) and ticks_compared >= max(1, min_locked)
+    exact = (
+        bool(diff.get("exactMatch"))
+        and bool(oracle_cov["passed"])
+        and ticks_compared >= max(1, min_locked)
+    )
+    first_div = _earliest_divergence(
+        diff.get("firstDivergence"),
+        oracle_cov.get("firstDivergence"),
+    )
     return {
         "id": case["id"],
         "mode": mode,
@@ -212,16 +429,25 @@ def evaluate_offline_case_traces(
             diff.get("firstEffectPosDivergence") is None
             and diff.get("firstAnimDivergence") is None
             and diff.get("firstSound2dDivergence") is None
+            and bool(oracle_cov["passed"])
         ),
         "winePrngDraws": int(diff.get("winePrngDrawsTotal", 0)),
         "nativePrngDraws": int(diff.get("nativePrngDrawsTotal", 0)),
         "wineBrainPrngDraws": int(diff.get("wineBrainPrngDrawsTotal", 0)),
         "nativeBrainPrngDraws": int(diff.get("nativeBrainPrngDrawsTotal", 0)),
-        "firstDivergence": diff.get("firstDivergence"),
+        "firstDivergence": first_div,
         "firstEffectPosDivergence": diff.get("firstEffectPosDivergence"),
         "firstAnimDivergence": diff.get("firstAnimDivergence"),
         "firstSound2dDivergence": diff.get("firstSound2dDivergence"),
         "firstBrainPrngDivergence": diff.get("firstBrainPrngDivergence"),
+        "firstTerrainHashDivergence": oracle_cov["firstTerrainHashDivergence"],
+        "terrainHashTicksCompared": oracle_cov["terrainHashTicksCompared"],
+        "firstWizardStateDivergence": oracle_cov["firstWizardStateDivergence"],
+        "wizardStateTicksCompared": oracle_cov["wizardStateTicksCompared"],
+        "firstDiplomacyDivergence": oracle_cov["firstDiplomacyDivergence"],
+        "diplomacyTicksCompared": oracle_cov["diplomacyTicksCompared"],
+        "firstDangerDivergence": oracle_cov["firstDangerDivergence"],
+        "dangerTicksCompared": oracle_cov["dangerTicksCompared"],
     }
 
 
@@ -252,6 +478,18 @@ def run_offline_case(
         script_override = ar.script
         player_wzd = ar.player_wzd
         cmd_script = mc.command_script()
+        sav_path = None
+        sav_base_tick = None
+    elif mode == "motif" and case.get("scenarioName"):
+        sc = micro_diff.MICRO_SCENARIOS[case["scenarioName"]]
+        realm = str(sc["realm"])
+        region_id = int(sc["regionId"])
+        difficulty = int(sc.get("difficulty", 1))
+        seed = int(sc["seed"])
+        ticks = int(case.get("tickEnd", sc["ticks"]))
+        script_override = sc.get("customScript")
+        player_wzd = sc.get("playerWzd")
+        cmd_script = str(sc.get("commandsNative", sc.get("commands", "")))
         sav_path = None
         sav_base_tick = None
     else:

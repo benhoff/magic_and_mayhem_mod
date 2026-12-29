@@ -31,19 +31,47 @@ def test_manifest_and_fixtures(reg_mod) -> None:
 
     seen_ids: set[str] = set()
     modes: set[str] = set()
+    th_cases = 0
+    ws_cases = 0
+    dd_cases = 0
     for c in cases:
         cid = c["id"]
         assert cid not in seen_ids, f"duplicate case id: {cid}"
         seen_ids.add(cid)
         modes.add(c.get("mode", "motif"))
+        ch = c.get("channels") or {}
         trace_path = corpus_dir / c["wineTraceZst"]
         assert trace_path.is_file(), f"missing trace fixture: {trace_path}"
         decoded = reg_mod.load_zstd_json(trace_path)
         assert isinstance(decoded.get("simSnapshots"), list) and len(decoded["simSnapshots"]) > 0
+        if ch.get("terrainHash"):
+            th_cases += 1
+            assert isinstance(decoded.get("terrainHashes"), list) and len(decoded["terrainHashes"]) > 0, (
+                f"{cid} enables terrainHash but trace lacks terrainHashes"
+            )
+        if ch.get("wizardState"):
+            ws_cases += 1
+            assert isinstance(decoded.get("wizardStates"), list) and len(decoded["wizardStates"]) > 0, (
+                f"{cid} enables wizardState but trace lacks wizardStates"
+            )
+            assert isinstance(decoded.get("campaignStates"), list) and len(decoded["campaignStates"]) > 0, (
+                f"{cid} enables wizardState but trace lacks campaignStates"
+            )
+        if ch.get("diplomacyDanger"):
+            dd_cases += 1
+            assert isinstance(decoded.get("diplomacyStates"), list) and len(decoded["diplomacyStates"]) > 0, (
+                f"{cid} enables diplomacyDanger but trace lacks diplomacyStates"
+            )
+            assert isinstance(decoded.get("dangerHashes"), list) and len(decoded["dangerHashes"]) > 0, (
+                f"{cid} enables diplomacyDanger but trace lacks dangerHashes"
+            )
         if c.get("savFile"):
             sav_path = corpus_dir / c["savFile"]
             assert sav_path.is_file(), f"missing .sav fixture: {sav_path}"
     assert "motif" in modes and "sav_segment" in modes, f"expected both motif & sav_segment cases, got {modes}"
+    assert th_cases >= 5 and ws_cases >= 5 and dd_cases >= 5, (
+        f"expected >=5 cases covering new oracle channels, got th={th_cases} ws={ws_cases} dd={dd_cases}"
+    )
 
 
 def test_synthetic_regression_controls(reg_mod, micro_mod, triple_mod, sweep_mod) -> None:
@@ -83,6 +111,74 @@ def test_synthetic_regression_controls(reg_mod, micro_mod, triple_mod, sweep_mod
         "terrainDeltas": [],
         "worldObjectDeltas": [],
         "evtTransitions": [],
+        "terrainHashes": [
+            {
+                "tick": t,
+                "terrainHash": "0x11223344",
+                "nonEmptyCells": 500,
+                "flaggedCells": 12,
+                "kindSum": 12345,
+                "mapDims": [64, 64, 16],
+            }
+            for t in range(1, 6)
+        ],
+        "wizardStates": [
+            {
+                "tick": t,
+                "owner": 0,
+                "wizSlot": 0,
+                "unlockedSpellCount": 3,
+                "controlLimit": 25,
+                "spellsHash": "0x1178af75",
+                "ingredientMask": 26,
+                "talismanCounts": [1, 1, 1],
+                "hasSpellbox": False,
+                "talismanSlotsHash": "0x00000000",
+                "wizardXp": 0,
+                "rangedCooldownRem": 0,
+                "actionCooldown": 0,
+                "painCooldown": 0,
+            }
+            for t in range(1, 6)
+        ],
+        "campaignStates": [
+            {
+                "tick": t,
+                "ratingMax": 0,
+                "ratingEarned": 0,
+                "campaignFlagsHash": "0xabcdef01",
+                "completedRegionsHash": "0xabcdef02",
+                "worldBalance": 20 if t >= 3 else 0,
+                "regionId": 1,
+                "difficulty": 1,
+                "gameMode": 5,
+                "activeFlagsCount": 0,
+                "completedRegionsCount": 0,
+                "realmCode": 0,
+            }
+            for t in range(1, 6)
+        ],
+        "diplomacyStates": [
+            {
+                "tick": t,
+                "friendlyMask": "0x0102040810204080",
+                "canViewMask": "0x0102040810204080",
+                "allianceLockedHash": "0xdeadbeef",
+                "friendlyDmgHash24": "0x00123456",
+            }
+            for t in range(1, 6)
+        ],
+        "dangerHashes": [
+            {
+                "tick": t,
+                "regionCount": 32,
+                "dangerHash": "0xfeedface",
+                "deductionHash": "0x0badc0de",
+                "dangerTotalsHash": "0x12345678",
+                "deductionTotalsHash": "0x87654321",
+            }
+            for t in range(1, 6)
+        ],
     }
     native_m = copy.deepcopy(wine_m)
     native_m["prngDraws"] = [{"seq": 1, "tick": 2, "stream": "main", "value": 1234}]
@@ -108,12 +204,17 @@ def test_synthetic_regression_controls(reg_mod, micro_mod, triple_mod, sweep_mod
             "worldDeltas": True,
             "inventory": False,
             "evt": True,
+            "terrainHash": True,
+            "wizardState": True,
+            "diplomacyDanger": True,
         },
     }
     r_ok = reg_mod.evaluate_offline_case_traces(
         case_m, wine_m, native_m, micro_diff=micro_mod, triple_check=triple_mod, sim_sweep=sweep_mod
     )
     assert r_ok["passed"] is True and r_ok["status"] == "EXACT"
+    assert r_ok["terrainHashTicksCompared"] == 5 and r_ok["wizardStateTicksCompared"] == 5
+    assert r_ok["diplomacyTicksCompared"] == 5 and r_ok["dangerTicksCompared"] == 5
 
     # Mutate effectPositions -> must fail!
     bad_ep = copy.deepcopy(native_m)
@@ -130,6 +231,51 @@ def test_synthetic_regression_controls(reg_mod, micro_mod, triple_mod, sweep_mod
         case_m, wine_m, bad_s2, micro_diff=micro_mod, triple_check=triple_mod, sim_sweep=sweep_mod
     )
     assert r_s2["passed"] is False and r_s2["firstSound2dDivergence"]["tick"] == 4
+
+    # Mutate terrainHashes, wizardStates, campaignStates, diplomacyStates, dangerHashes -> all must fail!
+    bad_th = copy.deepcopy(native_m)
+    bad_th["terrainHashes"][2]["terrainHash"] = "0x99999999"
+    r_th = reg_mod.evaluate_offline_case_traces(
+        case_m, wine_m, bad_th, micro_diff=micro_mod, triple_check=triple_mod, sim_sweep=sweep_mod
+    )
+    assert r_th["passed"] is False and r_th["firstTerrainHashDivergence"]["tick"] == 3
+
+    bad_ws = copy.deepcopy(native_m)
+    bad_ws["wizardStates"][1]["controlLimit"] = 8
+    r_ws = reg_mod.evaluate_offline_case_traces(
+        case_m, wine_m, bad_ws, micro_diff=micro_mod, triple_check=triple_mod, sim_sweep=sweep_mod
+    )
+    assert r_ws["passed"] is False and r_ws["firstWizardStateDivergence"]["tick"] == 2
+
+    bad_cs = copy.deepcopy(native_m)
+    bad_cs["campaignStates"][2]["worldBalance"] = 0
+    r_cs = reg_mod.evaluate_offline_case_traces(
+        case_m, wine_m, bad_cs, micro_diff=micro_mod, triple_check=triple_mod, sim_sweep=sweep_mod
+    )
+    assert r_cs["passed"] is False and r_cs["firstWizardStateDivergence"]["tick"] == 3
+    assert r_cs["firstWizardStateDivergence"]["field"] == "worldBalance"
+
+    bad_dip = copy.deepcopy(native_m)
+    bad_dip["diplomacyStates"][3]["friendlyMask"] = "0x0102040810204083"
+    r_dip = reg_mod.evaluate_offline_case_traces(
+        case_m, wine_m, bad_dip, micro_diff=micro_mod, triple_check=triple_mod, sim_sweep=sweep_mod
+    )
+    assert r_dip["passed"] is False and r_dip["firstDiplomacyDivergence"]["tick"] == 4
+
+    bad_dng = copy.deepcopy(native_m)
+    bad_dng["dangerHashes"][4]["dangerHash"] = "0x00000001"
+    r_dng = reg_mod.evaluate_offline_case_traces(
+        case_m, wine_m, bad_dng, micro_diff=micro_mod, triple_check=triple_mod, sim_sweep=sweep_mod
+    )
+    assert r_dng["passed"] is False and r_dng["firstDangerDivergence"]["tick"] == 5
+
+    # Missing trace records when enabled must fail (never silently pass!).
+    missing_th = copy.deepcopy(wine_m)
+    missing_th["terrainHashes"] = []
+    r_mth = reg_mod.evaluate_offline_case_traces(
+        case_m, missing_th, native_m, micro_diff=micro_mod, triple_check=triple_mod, sim_sweep=sweep_mod
+    )
+    assert r_mth["passed"] is False and r_mth["firstTerrainHashDivergence"]["field"] == "missingRecords"
 
     # 2. sav_segment mode: checks locked-prefix extra channels + brain PRNG telemetry.
     seg_snaps = [
@@ -164,14 +310,77 @@ def test_synthetic_regression_controls(reg_mod, micro_mod, triple_mod, sweep_mod
         "effectPositions": [],
         "animSequences": [],
         "sounds2d": [],
+        "terrainHashes": [
+            {
+                "tick": t,
+                "terrainHash": "0x22334455",
+                "nonEmptyCells": 500,
+                "flaggedCells": 12,
+                "kindSum": 12345,
+                "mapDims": [64, 64, 16],
+            }
+            for t in range(25, 31)
+        ],
+        "wizardStates": [
+            {
+                "tick": t,
+                "owner": 0,
+                "wizSlot": 0,
+                "unlockedSpellCount": 3,
+                "controlLimit": 15,
+                "spellsHash": "0x1178af75",
+                "ingredientMask": 26,
+                "talismanCounts": [1, 1, 1],
+                "hasSpellbox": False,
+                "talismanSlotsHash": "0x00000000",
+                "wizardXp": 100,
+                "rangedCooldownRem": 0,
+                "actionCooldown": 0,
+                "painCooldown": 0,
+            }
+            for t in range(25, 31)
+        ],
+        "campaignStates": [
+            {
+                "tick": t,
+                "ratingMax": 0,
+                "ratingEarned": 0,
+                "campaignFlagsHash": "0xabcdef01",
+                "completedRegionsHash": "0xabcdef02",
+                "worldBalance": 0,
+                "regionId": 8,
+                "difficulty": 1,
+                "gameMode": 5,
+                "activeFlagsCount": 0,
+                "completedRegionsCount": 0,
+                "realmCode": 0,
+            }
+            for t in range(25, 31)
+        ],
+        "diplomacyStates": [
+            {
+                "tick": t,
+                "friendlyMask": "0x0102040810204080",
+                "canViewMask": "0x0102040810204080",
+                "allianceLockedHash": "0xdeadbeef",
+                "friendlyDmgHash24": "0x00123456",
+            }
+            for t in range(25, 31)
+        ],
+        "dangerHashes": [
+            {
+                "tick": t,
+                "regionCount": 32,
+                "dangerHash": "0xfeedface",
+                "deductionHash": "0x0badc0de",
+                "dangerTotalsHash": "0x12345678",
+                "deductionTotalsHash": "0x87654321",
+            }
+            for t in range(25, 31)
+        ],
     }
-    native_s = {
-        "simSnapshots": copy.deepcopy(seg_snaps),
-        "prngDraws": [],
-        "effectPositions": [],
-        "animSequences": [],
-        "sounds2d": [],
-    }
+    native_s = copy.deepcopy(wine_s)
+    native_s["prngDraws"] = []
     case_s = {
         "id": "synthetic_sav_seg",
         "mode": "sav_segment",
@@ -179,13 +388,32 @@ def test_synthetic_regression_controls(reg_mod, micro_mod, triple_mod, sweep_mod
         "tickEnd": 30,
         "expectedStatus": "AI_DRIFT_ONLY",
         "minLockedTicks": 5,
-        "channels": {"prng": True, "effectPositions": True, "animSequences": True, "sounds2d": True},
+        "channels": {
+            "prng": True,
+            "effectPositions": True,
+            "animSequences": True,
+            "sounds2d": True,
+            "terrainHash": True,
+            "wizardState": True,
+            "diplomacyDanger": True,
+        },
     }
     rs_ok = reg_mod.evaluate_offline_case_traces(
         case_s, wine_s, native_s, micro_diff=micro_mod, triple_check=triple_mod, sim_sweep=sweep_mod
     )
     assert rs_ok["passed"] is True and rs_ok["status"] == "EXACT"
     assert rs_ok["wineBrainPrngDraws"] == 1 and rs_ok["firstBrainPrngDivergence"]["tick"] == 26
+    assert rs_ok["terrainHashTicksCompared"] == 5 and rs_ok["wizardStateTicksCompared"] == 5
+    assert rs_ok["diplomacyTicksCompared"] == 5 and rs_ok["dangerTicksCompared"] == 5
+
+    # Locked-prefix dangerHash regression at tick 28 must promote to SIM_FAIL!
+    bad_s_dng = copy.deepcopy(native_s)
+    bad_s_dng["dangerHashes"][3]["dangerHash"] = "0x11111111"
+    rs_bad_dng = reg_mod.evaluate_offline_case_traces(
+        case_s, wine_s, bad_s_dng, micro_diff=micro_mod, triple_check=triple_mod, sim_sweep=sweep_mod
+    )
+    assert rs_bad_dng["passed"] is False and rs_bad_dng["status"] == "SIM_FAIL"
+    assert rs_bad_dng["firstDangerDivergence"]["tick"] == 28
 
     # Player HP regression at tick 27 must trigger SIM_FAIL!
     bad_s = copy.deepcopy(native_s)

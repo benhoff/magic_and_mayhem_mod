@@ -42,7 +42,13 @@ void populateWizardStatsAndTypes(DecodedRealmBattleInputs &d, Profile &p) {
     // like Medieval43 Ambrosius / Medieval82 Lucan), ControlLimit=25, MagicResistance=50,
     // Intelligence=50 when omitted from .wzd (e.g. _startGREEK/_startMEDIEVAL).
     baseStats.mana = std::max(0, wd.stats.maxMana.value_or(50));
-    baseStats.controlLimit = std::clamp(wd.stats.controlLimit.value_or(25), 1, 40);
+    // Exact Chaos.exe Wizard::Load non-zero overwrite guard (0x00590e1a..0x00590f1e):
+    // omitted or 0 ControlLimit preserves Wizard::Reset default 25 (e.g. Celtic82/84.wzd).
+    const int rawControlLimit =
+        (wd.stats.controlLimit && *wd.stats.controlLimit != 0)
+            ? *wd.stats.controlLimit
+            : 25;
+    baseStats.controlLimit = std::clamp(rawControlLimit, 1, 40);
     baseStats.magicResist = std::clamp(wd.stats.magicResistance.value_or(50), 0, 1000);
     baseStats.intelligence = std::clamp(wd.stats.intelligence.value_or(50), 0, 1000);
     baseStats.combatRating = wd.stats.combatModifier.value_or(0);

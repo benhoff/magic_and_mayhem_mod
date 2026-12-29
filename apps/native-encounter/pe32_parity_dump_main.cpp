@@ -1522,6 +1522,8 @@ int runMicroDiff(const fs::path &install,
     return 3u;
   }();
 
+  int blockedCastWorldBalanceDelta = 0;
+
   auto emitWizardAndCampaignState = [&](const cs::Continuation &snapC) {
     const int localOwner =
         (snapC.world.localOwner >= 0 && snapC.world.localOwner < 8) ? snapC.world.localOwner : 0;
@@ -1537,15 +1539,15 @@ int runMicroDiff(const fs::path &install,
         }
       }
     }
-    int worldBalancePe32 = 0;
-    if (snapC.native.wizards) {
-      for (const auto &ctrl : snapC.native.wizards->controllers) {
-        if (ctrl.spellbook.enabled) {
-          // Native adds for Law and subtracts for Chaos; Chaos.exe 0x00657d44 does the opposite.
-          worldBalancePe32 -= ctrl.spellbook.alignmentBalance;
-        }
-      }
-    }
+    // Exact Chaos.exe 0x00657d44 (g_worldBalance): updated at 0x0057bd23..0x0057bd44
+    // inside CastSpell (admitCast -> admission.resourceCounter; Law -= delta, Chaos += delta)
+    // before the 0x004e1db0 throw-arc check and never rolled back on arc refusal.
+    const int worldBalancePe32 =
+        (snapC.native.wizards
+             ? static_cast<int>(static_cast<std::int32_t>(
+                   snapC.native.wizards->admission.resourceCounter))
+             : 0) +
+        blockedCastWorldBalanceDelta;
     for (const auto &[peOwn, ci] : peOwnerToCtrlIdx) {
       const auto &ctrl = snapC.native.wizards->controllers[ci];
       const unsigned actorSlot = ctrl.actor;
@@ -2481,6 +2483,24 @@ int runMicroDiff(const fs::path &install,
                         << ",\"auxArg\":" << cue.auxArg
                         << ",\"cell\":[" << cue.position.x << "," << cue.position.y << "," << cue.position.z << "]}";
           if (cue.kind == enc::SimulationCueKind::cast && cue.spellOrCueId > 0u) {
+            if (!accepted && cue.actorSlot != UINT32_MAX) {
+              // Exact Chaos.exe 0x0057bd23..0x0057bd44: when LiveSession::command
+              // rolls back a cast refused by throw-arc check ("Cast blocked"),
+              // g_worldBalance (0x00657d44) was already shifted before castCue
+              // and is not reverted by the mana refund.
+              const auto &curCont = mission.continuation();
+              if (curCont.native.wizards &&
+                  cue.spellOrCueId < curCont.native.wizards->admission.spells.size() &&
+                  cue.actorSlot < curCont.world.creatures.size() &&
+                  curCont.world.creatures[cue.actorSlot].block7c == 0u) {
+                const auto &admSpell =
+                    curCont.native.wizards->admission.spells[cue.spellOrCueId];
+                if (admSpell.resourceMode == 0u)
+                  blockedCastWorldBalanceDelta -= static_cast<int>(admSpell.resourceDelta);
+                else if (admSpell.resourceMode == 2u)
+                  blockedCastWorldBalanceDelta += static_cast<int>(admSpell.resourceDelta);
+              }
+            }
             if (!firstSpellSound) spellSoundsJson << ",\n";
             firstSpellSound = false;
             spellSoundsJson << "    {\"tick\":" << phase1Tick

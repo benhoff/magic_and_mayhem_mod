@@ -3105,6 +3105,29 @@ static void sample_wizard_and_campaign_state(uint32_t tick) {
           ranged_cd_rem = rdead - tick;
         action_cd = read_u32_safe(cp + 0x66cu);
         pain_cd = read_u32_safe(cp + 0x660u);
+        /* Rival AI wizards deployed via 0x00592780 from temporary .wzd structs outside
+         * 0x0065b250[80] get Army[o]+0x10 = -1, while 0x00592780 copies controlLimit to
+         * Creature+0x8f1 and registers knownSpells via Creature::AddSpell (0x00509b60)
+         * into Creature+0x56c (count <= 30) / Creature+0x570..+0x5e4. */
+        if (wiz_idx < 0 || wiz_idx >= 80) {
+          control_limit = read_u32_safe(cp + 0x8f1u);
+          uint32_t kcnt = read_u32_safe(cp + 0x56cu);
+          if (kcnt > 30u)
+            kcnt = 30u;
+          for (uint32_t k = 0u; k < kcnt; ++k) {
+            uint32_t sp = read_u32_safe(cp + 0x570u + k * 4u);
+            if (sp < 104u) {
+              uint8_t bit = (uint8_t)(1u << (sp & 7u));
+              if ((spell_bits[sp >> 3] & bit) == 0u) {
+                spell_bits[sp >> 3] |= bit;
+                ++unique_spells;
+              }
+            }
+          }
+          spells_hash = 2166136261u;
+          for (uint32_t bi = 0u; bi < 13u; ++bi)
+            spells_hash = fnv1a_32_byte(spells_hash, spell_bits[bi]);
+        }
       }
     }
 

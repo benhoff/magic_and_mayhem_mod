@@ -123,9 +123,12 @@ void observe(Continuation &c, const NativeCreatureProfile &p) {
                       ? ws.spellMeta[75u].strength
                       : int(std::max(1u, ex.radius));
         in.hazards.push_back({ex.aim, std::max(0, rad), 10u});
-      } else if ((sp == 34u || sp == 88u) && in.hazards.size() < 128u) {
-        // Lists 2/3 (0x6898fc / 0x6898f0): Meteor Shower (34) / Storm Lightning (88),
-        // amount = Damage / 10 (0x6b7387 / 0x6c0b9d).
+      } else if ((sp == 34u || sp == 88u) &&
+                 ex.kind == NativeExtendedEffectKind::bombardment &&
+                 in.hazards.size() < 128u) {
+        // Lists 2/3 (0x6898fc / 0x6898f0): Meteor Shower (34) / Storm Lightning (88)
+        // bombardment controllers only (exclude spawned falling meteor ET 35 / blast ET 36
+        // projectiles), amount = Damage / 10 (0x6b7387 / 0x6c0b9d).
         int rad = int(ex.radius);
         if (rad <= 0 && sp < ws.spellMeta.size())
           rad = int(ws.spellMeta[sp].radius);

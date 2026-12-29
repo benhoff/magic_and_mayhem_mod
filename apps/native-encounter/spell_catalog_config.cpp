@@ -281,15 +281,24 @@ void initializeWizardSpellbook(
   if (overrideTalismans) {
     sb.talismanCounts = *overrideTalismans;
   } else {
+    // Exact Chaos.exe Wizard::Reset (0x00590a19..0x00590a25): omitted startTalismans_*
+    // default to 0 (all retail _start*.wzd files specify explicit counts; rival AI .wzd
+    // files omit them).
     sb.talismanCounts[0] =
-        unsigned(std::clamp(wzd.stats.startTalismansLaw.value_or(3), 0, 21));
+        unsigned(std::clamp(wzd.stats.startTalismansLaw.value_or(0), 0, 21));
     sb.talismanCounts[1] =
-        unsigned(std::clamp(wzd.stats.startTalismansNeutral.value_or(3), 0, 21));
+        unsigned(std::clamp(wzd.stats.startTalismansNeutral.value_or(0), 0, 21));
     sb.talismanCounts[2] =
-        unsigned(std::clamp(wzd.stats.startTalismansChaos.value_or(3), 0, 21));
+        unsigned(std::clamp(wzd.stats.startTalismansChaos.value_or(0), 0, 21));
   }
-  sb.controlLimit =
-      unsigned(std::clamp(wzd.stats.controlLimit.value_or(8), 1, 40));
+  // Exact Chaos.exe Wizard::Reset (0x005909eb..0x005909fb) + Wizard::Load non-zero
+  // overwrite guard (0x00590e1a..0x00590f1e): omitted or 0 ControlLimit keeps default
+  // 25 (e.g. _startGREEK.wzd, _startMEDIEVAL.wzd, Celtic82/84.wzd).
+  const int rawControlLimit =
+      (wzd.stats.controlLimit && *wzd.stats.controlLimit != 0)
+          ? *wzd.stats.controlLimit
+          : 25;
+  sb.controlLimit = unsigned(std::clamp(rawControlLimit, 1, 40));
   sb.magicResistance =
       unsigned(std::clamp(wzd.stats.magicResistance.value_or(50), 0, 1000));
   sb.intelligence =
