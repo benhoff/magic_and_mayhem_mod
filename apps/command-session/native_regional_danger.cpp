@@ -79,14 +79,21 @@ void observe(Continuation &c, const NativeCreatureProfile &p) {
         out.inventoryResource += entry.magnitude * 256u;
     out.animationKind = a.animationKind;
     out.ranged = a.ai.ranged != 0;
-    out.attackRange = int(a.ai.ranged);
+    // Exact Chaos.exe CreatureDef+0x34 (FireRange in tiles, stored in a.rangedDistance);
+    // fall back to a.ai.ranged for synthetic unit-test fixtures that omit rangedDistance.
+    out.attackRange = a.rangedDistance > 0 ? int(a.rangedDistance) : int(a.ai.ranged);
     out.flying = a.ai.flying != 0;
     out.flag104 = a.flag104 != 0;
     out.status114 = c.maintenance.at(a.ai.slot).status114 != 0;
     out.block7c = a.block7c != 0;
     out.block723 = a.block723 != 0;
     out.behavior14 = a.ai.behavior == 14;
-    unsigned age = unsigned(p.types.at(a.ai.type).routeCostFactor);
+    int routeCost = p.types.at(a.ai.type).routeCostFactor;
+    if (const auto ovIt = c.native.actorMotionOverrides.find(a.ai.slot);
+        ovIt != c.native.actorMotionOverrides.end() && ovIt->second.routeCostFactor > 0) {
+      routeCost = ovIt->second.routeCostFactor;
+    }
+    unsigned age = unsigned(routeCost);
     if (c.maintenance.at(a.ai.slot).status778)
       age *= 2;
     std::memcpy(&out.aging, &age, 4);

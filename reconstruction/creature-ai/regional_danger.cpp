@@ -372,8 +372,18 @@ void updateRegionalDanger(std::vector<NavigationRegion> &g,
     for (;;) {
       if (owners++ == 8)
         return;
-      if (++s.dangerOwner == 8) {
-        s.dangerOwner = 7;
+      int nextIdx = 0;
+      if (s.dangerOwner >= 0) {
+        nextIdx = 8;
+        for (int oi = 0; oi < 8; ++oi) {
+          if (in.ownerOrder[unsigned(oi)] == s.dangerOwner) {
+            nextIdx = oi + 1;
+            break;
+          }
+        }
+      }
+      if (nextIdx >= 8) {
+        s.dangerOwner = in.ownerOrder[7];
         unsigned regions = 0;
         while (unsigned(s.dangerRegion) < g.size()) {
           if (regions++ == 32)
@@ -387,8 +397,9 @@ void updateRegionalDanger(std::vector<NavigationRegion> &g,
         for (unsigned i = 0; i < g.size(); ++i)
           g[i].dangerBase = s.pendingBase[i];
         std::fill(s.pendingBase.begin(), s.pendingBase.end(), 0);
-        s.dangerOwner = 0;
+        nextIdx = 0;
       }
+      s.dangerOwner = in.ownerOrder[unsigned(nextIdx)];
       const auto &m = in.memories.at(unsigned(s.dangerOwner));
       s.memoryKey = m.empty() ? -1 : m.front().key;
       if (in.enabled.at(unsigned(s.dangerOwner))) {
@@ -446,8 +457,19 @@ void updateRegionalDeduction(std::vector<NavigationRegion> &g,
     do {
       if (owners++ == 8)
         return;
-      if (++s.deductionOwner == 8)
-        s.deductionOwner = 0;
+      int nextIdx = 0;
+      if (s.deductionOwner >= 0) {
+        nextIdx = 8;
+        for (int oi = 0; oi < 8; ++oi) {
+          if (in.ownerOrder[unsigned(oi)] == s.deductionOwner) {
+            nextIdx = oi + 1;
+            break;
+          }
+        }
+      }
+      if (nextIdx >= 8)
+        nextIdx = 0;
+      s.deductionOwner = in.ownerOrder[unsigned(nextIdx)];
     } while (!in.enabled.at(unsigned(s.deductionOwner)));
     s.actorCursor = 0;
   }

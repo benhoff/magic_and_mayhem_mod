@@ -402,6 +402,7 @@ bool WizardFrame::summon(unsigned actor, unsigned spell, m::Cell aim, bool expli
       c.native.worldSummonGenerations->at(slot) = c.generations.at(slot);
     resetCombatSlot(c, slot, sp.maximumHealth);
     at->ai.active = true;
+    refreshPe32CreatureValuation(c, profile, slot);
     s.usedSummonSlots.at(slot) = 1;
     if (!c.native.pe32PhaseSlots.empty() && slot < c.native.pe32PhaseSlots.size()) {
       // Exact Chaos.exe CreatureManager::Alloc: reuse lowest PE32 slot not held

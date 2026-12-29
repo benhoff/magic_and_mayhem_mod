@@ -97,6 +97,7 @@ bool cellObservedByOwner(const cs::Continuation &, const Profile &, int owner,
 void initializeVeterancy(cs::Continuation &);
 void resetVeterancy(cs::Continuation &, unsigned slot);
 void resetCombatSlot(cs::Continuation &, unsigned slot, unsigned maxHealth);
+void refreshPe32CreatureValuation(cs::Continuation &, const Profile &, unsigned slot);
 std::optional<Veterancy> veterancy(const cs::Continuation &, game::Handle);
 
 void editTerrain(game::CreatureRuleSession &, const Profile &,

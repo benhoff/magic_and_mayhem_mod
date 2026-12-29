@@ -19,6 +19,8 @@
 #include "../../reconstruction/pathfinding/route_search.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_visibility.hpp"
+#include "../command-session/native_regional.hpp"
+#include "../command-session/native_regional_graph.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -511,9 +513,9 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
   loaded.missionConfig.creatureDeployOffsets = inputs.region.creatureDeployOffsets;
   for (const auto &a : inputs.region.armies) {
     const std::string key = asciiLower(trim(a.name));
-    if (!key.empty() && key != "null") {
+    if (!key.empty()) {
       loaded.missionConfig.pe32ArmyIndices[key] = static_cast<int>(a.index);
-      if (a.controlCode >= 0 && a.controlCode < 12) {
+      if (key != "null" && a.controlCode >= 0 && a.controlCode < 12) {
         loaded.missionConfig.pe32ArmyMarkerColors[key] =
             static_cast<std::uint32_t>(a.controlCode);
       }
@@ -4368,7 +4370,6 @@ std::set<std::uint32_t> CampaignMissionSession::restoreSavedEventsAndDiplomacy(
     }
   }
 
-  std::vector<std::pair<std::string, std::string>> lockedPairs;
   if (anyStateSlotDiplomacy && !snap.diplomacy.armyNames.empty()) {
     const std::size_t nArmies = snap.diplomacy.armyNames.size();
     if (snap.diplomacy.visionMatrix.size() != nArmies) {
@@ -4376,6 +4377,7 @@ std::set<std::uint32_t> CampaignMissionSession::restoreSavedEventsAndDiplomacy(
       for (std::size_t i = 0; i < nArmies; ++i)
         snap.diplomacy.visionMatrix[i][i] = 1u;
     }
+    snap.diplomacy.allianceLockMatrix.assign(nArmies, std::vector<std::uint8_t>(nArmies, 0u));
     auto findArmyIdx = [&](std::string_view name) -> std::optional<std::size_t> {
       for (std::size_t i = 0; i < nArmies; ++i) {
         if (eqIgnoreCase(snap.diplomacy.armyNames[i], name))
@@ -4410,18 +4412,14 @@ std::set<std::uint32_t> CampaignMissionSession::restoreSavedEventsAndDiplomacy(
         // means viewerOwner sees through sourceOwner's eyes -> visionMatrix[viewer][viewed].
         snap.diplomacy.visionMatrix[idxB][idxA] =
             (slotA.canView[peSlotB] != 0u) ? 1u : 0u;
-        if (slotA.allianceLocked[peSlotB] != 0u) {
-          lockedPairs.emplace_back(snap.diplomacy.armyNames[idxA],
-                                   snap.diplomacy.armyNames[idxB]);
-        }
+        snap.diplomacy.allianceLockMatrix[idxA][idxB] =
+            (slotA.allianceLocked[peSlotB] != 0u) ? 1u : 0u;
         ++report.restoredDiplomacyPairs;
       }
     }
   }
 
   runner_.restore(snap);
-  for (const auto &[armyA, armyB] : lockedPairs)
-    runner_.lockArmyAlliance(armyA, armyB, true);
   return completedPortalEventIds;
 }
 
@@ -4587,6 +4585,14 @@ CampaignMissionSession::applyOriginalSavedWorld(
         eqIgnoreCase(slot.name, config_.playerName) ||
         (!anyExplicitPlayerSlot && slot.slot == 0u && slot.name.empty());
     std::string armyName = slot.name;
+    if (armyName.empty() && !isPlayerSlot) {
+      for (const auto &[cfgKey, cfgIdx] : config_.pe32ArmyIndices) {
+        if (cfgIdx == peOwner) {
+          armyName = cfgKey;
+          break;
+        }
+      }
+    }
     if (armyName.empty())
       armyName = isPlayerSlot ? config_.playerArmy : ("Army_" + std::to_string(slot.slot));
     pe32OwnerName[peOwner] = armyName;
@@ -4794,6 +4800,24 @@ CampaignMissionSession::applyOriginalSavedWorld(
           rd.state.pendingDeduction.resize(nReg);
           rd.state.pendingBase.resize(nReg);
           rd.state.actorSupport.resize(rd.inputs.actors.size());
+          // Exact Chaos.exe 0x0041a060 / 0x0041d270: restore published per-owner
+          // regional dangerTotal (+0x922) and deductionTotal (+0x926) from each
+          // active army's commander creature record in the .sav.
+          for (const auto &ss : savedWorld.stateSlots) {
+            if (ss.slot >= 8u || ss.commanderId < 0)
+              continue;
+            std::string dummyArmy;
+            const int natOwner = resolveNativeOwner(static_cast<int>(ss.slot), dummyArmy);
+            if (natOwner < 0 || natOwner >= 8)
+              continue;
+            for (const auto &sc : savedWorld.creatures) {
+              if (sc.active && sc.creatureId == static_cast<std::uint32_t>(ss.commanderId)) {
+                rd.state.dangerTotals[static_cast<std::size_t>(natOwner)] = sc.dangerTotal922;
+                rd.state.deductionTotals[static_cast<std::size_t>(natOwner)] = sc.deductionTotal926;
+                break;
+              }
+            }
+          }
           for (auto &a : rd.inputs.actors)
             a.region = -1;
           for (auto &memVec : rd.inputs.memories) {
@@ -4828,6 +4852,56 @@ CampaignMissionSession::applyOriginalSavedWorld(
     // Second pass: place all living non-wizard creatures (species 1..23) and active corpses.
     restoreSavedCreatures(c, commands, savedWorld, firstCreatureSlot,
                           resolveNativeOwner, scriptCharById, pe32IdToSlot, newBindings, report);
+    // Exact Chaos.exe 0x0046b4b5..0x0046b596 (World::Update first-tick-after-load):
+    // refresh Creature+0xde7 (region) for every living creature against the restored
+    // RegionManager graph before BrainManager::Update / UpdateRegionalDeduction runs.
+    if (c.native.route.useRegions && !c.native.regions.empty()) {
+      for (unsigned slot = 0u; slot < c.world.creatures.size(); ++slot) {
+        auto &cr = c.world.creatures[slot];
+        if (!cr.ai.active || cr.ai.health == 0u)
+          continue;
+        const auto regQuery =
+            cs::nativeRegionalQuery(geom, cr, {slot, cr.ai.owner, 0, 0});
+        const auto regServices =
+            cs::nativeRegionalServices(c, profile_.native, geom, cr);
+        const int freshReg = cs::model::lookupNavigationRegion(
+            c.native.regions, cr.ai.position, regQuery, c.world.dimensions,
+            profile_.native.boundary, 0, 0, regServices);
+        if (freshReg >= 0)
+          cr.region = freshReg;
+      }
+    }
+    // Exact Chaos.exe 0x0041a1c6..0x0041a1da / 0x0041d4ce..0x0041d4db: sync
+    // regionalDanger->inputs.commander & enabled with the restored living wizards
+    // and savedWorld.stateSlots (Army+0x0c commanderId != -1 && Army+0x04 isHuman == 0).
+    if (c.native.regionalDanger) {
+      auto &rd = *c.native.regionalDanger;
+      for (unsigned o = 0u; o < 8u; ++o) {
+        const int wizSlot = c.environment.ownerController[o];
+        c.world.ownerEligible[o] = (wizSlot >= 0);
+        rd.inputs.commander[o] = wizSlot;
+        rd.inputs.enabled[o] = (wizSlot >= 0) && !c.world.human[o];
+      }
+      for (const auto &ss : savedWorld.stateSlots) {
+        if (ss.slot >= 8u)
+          continue;
+        std::string dummyArmy;
+        const int natOwner = resolveNativeOwner(static_cast<int>(ss.slot), dummyArmy);
+        if (natOwner < 0 || natOwner >= 8)
+          continue;
+        const auto uo = static_cast<std::size_t>(natOwner);
+        if (ss.commanderId < 0) {
+          rd.inputs.commander[uo] = -1;
+          rd.inputs.enabled[uo] = false;
+        } else if (const auto slotIt =
+                       pe32IdToSlot.find(static_cast<std::uint32_t>(ss.commanderId));
+                   slotIt != pe32IdToSlot.end()) {
+          rd.inputs.commander[uo] = static_cast<int>(slotIt->second);
+          rd.inputs.enabled[uo] = !ss.isHuman;
+          c.world.ownerEligible[uo] = true;
+        }
+      }
+    }
     // Preserve decoded CColorEffect PrintFX state (creature-word-lists, +0xbf3..+0xcfb)
     // keyed by native slot so EncounterScene restores in-flight summon/illusion/fade
     // PrintFX programs across .sav loads and visual re-anchors.

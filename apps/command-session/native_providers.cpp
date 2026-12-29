@@ -1020,12 +1020,28 @@ public:
           valuation.configured[i] = p_->types[i].isUndead;
         valuation.response = type.lrc;
         valuation.statusBonus = {50, 100};
-        valuation.factor5c5 = int(type.magicResist);
+        // Exact Chaos.exe 0x005245da & 0x00524700:
+        //   animationKind == 1 adds SPELL[83].Damage (0x6bfd88) to HTH values;
+        //   animationKind == 2 adds SPELL[98].Damage (0x6c27c7) to LRC values.
+        if (c_.native.wizards->spellMeta.size() > 83u)
+          valuation.hthBonus = std::max(0, c_.native.wizards->spellMeta[83].damage);
+        if (c_.native.wizards->spellMeta.size() > 98u)
+          valuation.responseBonus = std::max(0, c_.native.wizards->spellMeta[98].damage);
+        // Exact Chaos.exe 0x00504bf5 / 0x00524862: CreatureDef+0x5c5 is Bravery (not MagicResist).
+        valuation.factor5c5 = int(a.ai.bravery);
         valuation.factor5a9 = int(type.burnTime);
         valuation.factor5ad = type.burnDamage > 0u ? int(type.burnDamage) : int(type.routeFlagPenalty);
         valuation.factor589 = type.routeCostFactor;
+        if (const auto ovIt = c_.native.actorMotionOverrides.find(slot);
+            ovIt != c_.native.actorMotionOverrides.end() && ovIt->second.routeCostFactor > 0) {
+          valuation.factor589 = ovIt->second.routeCostFactor;
+        }
       } else if(c_.native.regionalDanger){
         const auto &type=p_->types.at(a.ai.type);valuation.factor589=type.routeCostFactor;valuation.factor5ad=type.routeFlagPenalty;
+        if (const auto ovIt = c_.native.actorMotionOverrides.find(slot);
+            ovIt != c_.native.actorMotionOverrides.end() && ovIt->second.routeCostFactor > 0) {
+          valuation.factor589 = ovIt->second.routeCostFactor;
+        }
       }
       model::updateCreatureValue(a,c_.execution.at(slot),valuation);};schedule.region=[this](unsigned slot){auto &a=c_.world.creatures.at(slot);if(c_.native.route.useRegions)return model::lookupNavigationRegion(c_.native.regions,a.ai.position,nativeRegionalQuery(geometry_,a,{slot,a.ai.owner,0,0}),c_.world.dimensions,p_->boundary,0,0,nativeRegionalServices(c_,*p_,geometry_,a));need(bool(fx_.region),"native region service unavailable");return fx_.region(a);};schedule.ownerWork=[this](unsigned slot){need(bool(fx_.ownerWork),"native owner service unavailable");fx_.ownerWork(c_.world.creatures.at(slot));};
     if (c_.native.wizards) {

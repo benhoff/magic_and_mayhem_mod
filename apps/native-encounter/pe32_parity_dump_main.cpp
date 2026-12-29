@@ -1696,6 +1696,31 @@ int runMicroDiff(const fs::path &install,
     mission.setSimulationTick(baseTick);
     if (savContinuousCommands)
       mission.preserveRestoredActiveCommands();
+    // On .sav load, Chaos.exe Wizard[0].unlockedSpells (+0x92a) contains strictly
+    // savedCampaign.playerWizard.unlockedSpells (not pre-populated _start*.wzd
+    // defaults or un-unlocked spellbox assignments). Mark any extra controller-0
+    // learned bits present at baseTick as syntheticCastUnlocked so casting stays
+    // permissive while wizardStates matches Chaos.exe bit-for-bit.
+    const auto &postSavSnap = mission.continuation();
+    if (postSavSnap.native.wizards && !postSavSnap.native.wizards->controllers.empty()) {
+      if (syntheticCastUnlocked.size() < postSavSnap.native.wizards->controllers.size()) {
+        const std::size_t oldSz = syntheticCastUnlocked.size();
+        syntheticCastUnlocked.resize(postSavSnap.native.wizards->controllers.size());
+        for (std::size_t i = oldSz; i < syntheticCastUnlocked.size(); ++i)
+          syntheticCastUnlocked[i].fill(false);
+      }
+      std::array<bool, 104> savUnlocked{};
+      savUnlocked.fill(false);
+      for (std::uint32_t sp : loadedSavCampaign->playerWizard.unlockedSpells) {
+        if (sp < savUnlocked.size())
+          savUnlocked[sp] = true;
+      }
+      const auto &pCtrl = postSavSnap.native.wizards->controllers[0];
+      for (unsigned sp = 0u; sp < 104u && sp < pCtrl.learned.size(); ++sp) {
+        if (pCtrl.learned[sp] && !savUnlocked[sp])
+          syntheticCastUnlocked[0][sp] = true;
+      }
+    }
   }
 
   std::vector<PrngDrawRecord> allDraws;

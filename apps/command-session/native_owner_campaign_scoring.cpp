@@ -528,12 +528,22 @@ model::OwnerPlannerActor campaignPlannerActor(const Continuation &c,
       for (std::size_t ti = 0; ti < valuation.configured.size() && ti < p.types.size(); ++ti)
         valuation.configured[ti] = p.types[ti].isUndead;
     }
+    if (c.native.wizards) {
+      if (valuation.hthBonus == 0 && c.native.wizards->spellMeta.size() > 83u)
+        valuation.hthBonus = std::max(0, c.native.wizards->spellMeta[83].damage);
+      if (valuation.responseBonus == 0 && c.native.wizards->spellMeta.size() > 98u)
+        valuation.responseBonus = std::max(0, c.native.wizards->spellMeta[98].damage);
+    }
     if (valuation.factor5c5 == 0)
       valuation.factor5c5 = out.defense5c5;
     if (valuation.factor5a9 == 0)
       valuation.factor5a9 = out.factor5a9;
     if (c.native.regionalDanger) {
       valuation.factor589 = type.routeCostFactor;
+      if (const auto ovIt = c.native.actorMotionOverrides.find(slot);
+          ovIt != c.native.actorMotionOverrides.end() && ovIt->second.routeCostFactor > 0) {
+        valuation.factor589 = ovIt->second.routeCostFactor;
+      }
       valuation.factor5ad = out.factor5ad;
     }
     model::updateCreatureValue(tempActor, tempExec, valuation);

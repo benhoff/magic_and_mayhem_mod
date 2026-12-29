@@ -889,6 +889,7 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
     }
   }
   at->ai.active = true;
+  refreshPe32CreatureValuation(c, profile, slot);
   s.usedSummonSlots.at(slot) = nonOrdinaryClone ? 0u : 1u;
   if (!c.native.pe32PhaseSlots.empty() && slot < c.native.pe32PhaseSlots.size()) {
     unsigned cand = 0u;

@@ -856,6 +856,7 @@ std::optional<cs::model::Cell> CampaignMissionSession::initializeHermesActorAndS
   actor.ai.active = true;
   actor.ai.position = *stand;
   actor.ai.flying = geom.ground(actor, *stand) ? 0u : 1u;
+  refreshPe32CreatureValuation(c, profile_, chosenSlot);
   actor.ai.home = *stand;
   actor.destination = *stand;
   // Exact Chaos.exe: +0x650/+0x654/+0x658 (chosenDestination) is zero-initialized on spawn.

@@ -1008,6 +1008,21 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       deployedDead = true;
       return;
     }
+    // Exact Chaos.exe Creature::Init -> UpdateCreatureValue (0x005244f0):
+    // populate combatValue[0..5] immediately on EVT deployment so regional
+    // danger/deduction and AI valuation observe live threat before the first tick.
+    refreshPe32CreatureValuation(c, profile_, chosenSlot);
+    // Exact Chaos.exe Army::SetCommander (0x0041d4ce..0x0041d4db): deploying a
+    // living wizard activates its owner's commander and regional danger/deduction pass.
+    if (isWiz && owner >= 0 && owner < 8) {
+      const auto uo = static_cast<std::size_t>(owner);
+      c.environment.ownerController[uo] = static_cast<int>(chosenSlot);
+      c.world.ownerEligible[uo] = true;
+      if (c.native.regionalDanger) {
+        c.native.regionalDanger->inputs.commander[uo] = static_cast<int>(chosenSlot);
+        c.native.regionalDanger->inputs.enabled[uo] = !c.world.human[uo];
+      }
+    }
     // Exact Chaos.exe 0x00496219 / 0x00499040..0x0049907d: when an EVT deployment
     // spawns a living creature onto a Place of Power during a live tick (after
     // Phase 15 advanceExtendedWizardEffects), Creature+0xfc (gateFC) becomes 1

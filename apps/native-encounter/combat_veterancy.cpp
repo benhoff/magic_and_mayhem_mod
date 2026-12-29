@@ -80,6 +80,55 @@ void resetCombatSlot(cs::Continuation &c, unsigned slot, unsigned maxHealth) {
   if (c.backend.size() >= 8 && std::equal(c.backend.begin(), c.backend.begin() + 8, "MNMECB02"))
     resetVeterancy(c, slot);
 }
+void refreshPe32CreatureValuation(cs::Continuation &c, const Profile &profile,
+                                  unsigned slot) {
+  if (slot >= c.world.creatures.size() || slot >= c.execution.size())
+    return;
+  auto &a = c.world.creatures[slot];
+  if (a.ai.type >= profile.native.types.size())
+    return;
+  auto &e = c.execution[slot];
+  e.dirtyValue = 1u;
+  auto valuation = profile.native.valuation;
+  const bool defaultValuation =
+      std::none_of(valuation.configured.begin(), valuation.configured.end(),
+                   [](bool v) { return v; }) &&
+      valuation.statusBonus[0] == 0 && valuation.statusBonus[1] == 0 &&
+      valuation.factor5c5 == 0 && valuation.factor5a9 == 0;
+  if (defaultValuation && c.native.wizards) {
+    const auto &type = profile.native.types.at(a.ai.type);
+    for (unsigned i = 0u; i < 28u && i < profile.native.types.size(); ++i)
+      valuation.configured[i] = profile.native.types[i].isUndead;
+    valuation.response = type.lrc;
+    valuation.statusBonus = {50, 100};
+    // Exact Chaos.exe 0x005245da & 0x00524700:
+    //   animationKind == 1 adds SPELL[83].Damage (0x6bfd88) to HTH values;
+    //   animationKind == 2 adds SPELL[98].Damage (0x6c27c7) to LRC values.
+    if (c.native.wizards->spellMeta.size() > 83u)
+      valuation.hthBonus = std::max(0, c.native.wizards->spellMeta[83].damage);
+    if (c.native.wizards->spellMeta.size() > 98u)
+      valuation.responseBonus = std::max(0, c.native.wizards->spellMeta[98].damage);
+    // Exact Chaos.exe 0x00504bf5 / 0x00524862: CreatureDef+0x5c5 is Bravery (not MagicResist).
+    valuation.factor5c5 = int(a.ai.bravery);
+    valuation.factor5a9 = int(type.burnTime);
+    valuation.factor5ad =
+        type.burnDamage > 0u ? int(type.burnDamage) : int(type.routeFlagPenalty);
+    valuation.factor589 = type.routeCostFactor;
+    if (const auto ovIt = c.native.actorMotionOverrides.find(slot);
+        ovIt != c.native.actorMotionOverrides.end() && ovIt->second.routeCostFactor > 0) {
+      valuation.factor589 = ovIt->second.routeCostFactor;
+    }
+  } else if (c.native.regionalDanger) {
+    const auto &type = profile.native.types.at(a.ai.type);
+    valuation.factor589 = type.routeCostFactor;
+    if (const auto ovIt = c.native.actorMotionOverrides.find(slot);
+        ovIt != c.native.actorMotionOverrides.end() && ovIt->second.routeCostFactor > 0) {
+      valuation.factor589 = ovIt->second.routeCostFactor;
+    }
+    valuation.factor5ad = type.routeFlagPenalty;
+  }
+  cs::model::updateCreatureValue(a, e, valuation);
+}
 void initializeVeterancy(cs::Continuation &c) {
   checkBackend(c, false);
   std::vector<ActiveArtifactPickup> preserved;

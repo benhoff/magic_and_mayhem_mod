@@ -1099,6 +1099,27 @@ void CampaignMissionSession::syncDiplomacyToSession(bool refreshActorVisibility)
         c.native.regionalDanger->inputs.shared[i].fill(0u);
         c.native.regionalDanger->inputs.shared[i][i] = 1u;
       }
+      std::array<int, 8> ownerOrder{};
+      ownerOrder.fill(-1);
+      std::array<bool, 8> usedNat{};
+      for (int natO = 0; natO < 8; ++natO) {
+        const int peO = pe32OwnerForNativeOwner(natO);
+        if (peO >= 0 && peO < 8 && ownerOrder[static_cast<std::size_t>(peO)] < 0) {
+          ownerOrder[static_cast<std::size_t>(peO)] = natO;
+          usedNat[static_cast<std::size_t>(natO)] = true;
+        }
+      }
+      for (int natO = 0; natO < 8; ++natO) {
+        if (usedNat[static_cast<std::size_t>(natO)])
+          continue;
+        for (int slot = 0; slot < 8; ++slot) {
+          if (ownerOrder[static_cast<std::size_t>(slot)] < 0) {
+            ownerOrder[static_cast<std::size_t>(slot)] = natO;
+            break;
+          }
+        }
+      }
+      c.native.regionalDanger->inputs.ownerOrder = ownerOrder;
     }
     for (std::size_t i = 0; i < names.size(); ++i) {
       const int ownerA = ownerForArmy(names[i]);
@@ -1123,9 +1144,14 @@ void CampaignMissionSession::syncDiplomacyToSession(bool refreshActorVisibility)
               shareVision ? 1u : 0u;
         }
         if (c.native.regionalDanger) {
+          // Exact Chaos.exe 0x0041d33d (UpdateRegionalDeduction): tests
+          // Army[actorOwner]+0x28 (allianceLocked[deductionOwner]), not +0x20 (canView).
+          const auto &lockMat = dip.allianceLockMatrix();
+          const bool allianceLocked =
+              (i < lockMat.size() && j < lockMat[i].size() && lockMat[i][j] != 0u);
           c.native.regionalDanger->inputs.shared[static_cast<std::size_t>(ownerA)]
                                                 [static_cast<std::size_t>(ownerB)] =
-              shareVision ? 1u : 0u;
+              allianceLocked ? 1u : 0u;
         }
       }
     }

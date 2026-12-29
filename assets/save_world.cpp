@@ -308,6 +308,7 @@ void Reader::parse() {
                         SavedWorldStateSlot s;
                         s.slot=i;
                         s.isHuman=persistence_detail::word(c.b,slotOff)!=0u;
+                        s.commanderId=persistence_detail::signedWord(c.b,slotOff+0x08u);
                         s.hasDiplomacy=true;
                         for(std::size_t k=0;k<8u;++k) {
                             s.friendly[k]=c.b[slotOff+0x14u+k];
@@ -716,6 +717,8 @@ void Reader::creature() {
         rec.valueScale8ed=persistence_detail::word(c.b,s56Off+44u);
         rec.field8f1=persistence_detail::word(c.b,s56Off+48u);
         rec.field8f5=persistence_detail::word(c.b,s56Off+52u);
+        rec.dangerTotal922=persistence_detail::signedWord(c.b,s737Off+29u);
+        rec.deductionTotal926=persistence_detail::signedWord(c.b,s737Off+33u);
         rec.dirty932=persistence_detail::word(c.b,s737Off+45u);
         rec.canCastOnAllies95a=persistence_detail::word(c.b,s737Off+85u);
         rec.hasRouteSnapshot=true;
@@ -1211,6 +1214,8 @@ bool encodeSavedWorldCreature(
             putI32(s737, 685u, is2x2 ? 64 : 8);
         }
     }
+    putI32(s737, 29u, creature.dangerTotal922);
+    putI32(s737, 33u, creature.deductionTotal926);
     putI32(s737, 45u, static_cast<std::int32_t>(creature.dirty932));
     putI32(s737, 85u, static_cast<std::int32_t>(creature.canCastOnAllies95a));
     if (creature.hasRouteSnapshot) {

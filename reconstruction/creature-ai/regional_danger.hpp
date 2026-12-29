@@ -28,6 +28,9 @@ struct RegionalDangerInputs {
   int tick = 0;
   std::array<bool, 8> enabled{};
   std::array<int, 8> commander{{-1, -1, -1, -1, -1, -1, -1, -1}};
+  // Iteration order over native owner indices (0..7), matching Chaos.exe PE32
+  // army slot order 0..7 when native owners are permuted relative to PE32 slots.
+  std::array<int, 8> ownerOrder{{0, 1, 2, 3, 4, 5, 6, 7}};
   std::array<std::array<std::uint8_t, 8>, 8> allied{}, shared{};
   std::array<std::vector<RegionalDangerMemory>, 8> memories;
   std::vector<RegionalDangerActor> actors;

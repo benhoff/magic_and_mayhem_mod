@@ -118,7 +118,8 @@ void updateCreatureValue(AutonomousCreature &a, CreatureExecution &e,
                  0x1.a36e2eb1c432dp-15L;
   multiplier *=
       1.0L + static_cast<long double>(e.power84) * 0x1.0624dd2f1a9fcp-10L;
-  multiplier *= 1.0L + static_cast<long double>(unsigned(a.ai.bravery)) *
+  // Exact Chaos.exe 0x00524810..0x0052484e: Creature+0x88 (intelligence), not bravery.
+  multiplier *= 1.0L + static_cast<long double>(unsigned(std::max(0, a.intelligence))) *
                            0x1.5d867c3ece2a5p-12L;
   multiplier *=
       1.0L + static_cast<long double>(env.factor5c5) * 0x1.47ae147ae147bp-7L;

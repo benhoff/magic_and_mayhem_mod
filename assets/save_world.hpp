@@ -13,6 +13,7 @@ struct WorldBlock {
 struct SavedWorldStateSlot {
     std::uint32_t slot=0; // 0..7 army slot index
     bool isHuman=false; // +0x00 (struct +0x04) nonzero for human player army
+    std::int32_t commanderId=-1; // +0x08 (struct +0x0c) commander PE32 creature slot or -1
     std::string name; // +0x4c (struct +0x50, 32+ bytes, e.g. "Cornelius", "Camulos", "Wandering")
     std::int32_t wizardIndex=-1; // +0x14c (struct +0x150) index into SavedGame::wizards
     bool hasDiplomacy=false; // true when decoded from 0x150 eight-state-slots record
@@ -174,6 +175,8 @@ struct SavedWorldCreature {
     std::uint32_t poisonSource8dd=0u; // esi+0x8dd (s56Off+32): Poison owner slot (0x0052682c)
     std::uint32_t strategyGuard8e5=0u; // esi+0x8e5 (s56Off+36): active COMMAND strategy guard (0x00526858)
     std::uint32_t valueScale8ed=0u; // esi+0x8ed (s56Off+44): combat value scale / veteran rank (0x005268b0)
+    std::int32_t dangerTotal922=0; // esi+0x922 (s737Off+29): published regional danger total (0x0041a060)
+    std::int32_t deductionTotal926=0; // esi+0x926 (s737Off+33): published regional support/deduction total (0x0041d270)
     std::uint32_t dirty932=0u; // esi+0x932 (s737Off+45)
     std::uint32_t canCastOnAllies95a=0u; // esi+0x95a (s737Off+85): CanCastOnAllies flag
     bool hasRouteSnapshot=false;
