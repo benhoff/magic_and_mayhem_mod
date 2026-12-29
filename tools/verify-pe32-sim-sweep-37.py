@@ -375,15 +375,28 @@ def evaluate_locked_extra_channels(
     compare_sounds_2d: bool = True,
     compare_fow: bool = True,
     require_fow_subtick_sync: bool = False,
+    compare_terrain_hash: bool = False,
+    compare_wizard_state: bool = False,
+    compare_diplomacy_danger: bool = False,
+    require_oracle_records: bool = False,
 ) -> dict[str, Any]:
-    """Compare effectPositions, animSequences, sounds2d, and FOW hashes on the AI-lock prefix [t_start+1..locked_end].
+    """Compare locked-prefix extra channels on [t_start+1..locked_end].
 
-    Bounding to locked_end = (first_div_t - 1) avoids false positives from rival-AI
-    drift at or after first_div_t while catching any trajectory, creature-animation,
-    direct 2D sound, or FOW shroud/visibility parity bug occurring while the core
-    simulation is bit-locked.
+    Covers effectPositions, animSequences, sounds2d, FOW hashes, and optional
+    MnmOracle.dll v4 channels (terrainHash, wizardState/campaignState,
+    diplomacy, danger). Bounding to locked_end = (first_div_t - 1) avoids
+    false positives from rival-AI drift at or after first_div_t while catching
+    any parity bug occurring while the core simulation is bit-locked.
     """
-    any_enabled = compare_effect_positions or compare_anim_sequences or compare_sounds_2d or compare_fow
+    any_enabled = (
+        compare_effect_positions
+        or compare_anim_sequences
+        or compare_sounds_2d
+        or compare_fow
+        or compare_terrain_hash
+        or compare_wizard_state
+        or compare_diplomacy_danger
+    )
     locked_end = (first_div_t - 1) if first_div_t is not None else t_end
     if not any_enabled or locked_end < (t_start + 1):
         return {
@@ -394,6 +407,14 @@ def evaluate_locked_extra_channels(
             "firstAnimDivergence": None,
             "firstSound2dDivergence": None,
             "firstFowDivergence": None,
+            "firstTerrainHashDivergence": None,
+            "terrainHashTicksCompared": 0,
+            "firstWizardStateDivergence": None,
+            "wizardStateTicksCompared": 0,
+            "firstDiplomacyDivergence": None,
+            "diplomacyTicksCompared": 0,
+            "firstDangerDivergence": None,
+            "dangerTicksCompared": 0,
         }
     ex_diff = micro_diff.diff_micro_traces(
         wine_seg,
@@ -416,11 +437,65 @@ def evaluate_locked_extra_channels(
         compare_evt=False,
         compare_fow=compare_fow,
         require_fow_subtick_sync=require_fow_subtick_sync,
+        compare_terrain_hash=compare_terrain_hash,
+        compare_wizard_state=compare_wizard_state,
+        compare_diplomacy_danger=compare_diplomacy_danger,
     )
     first_ep = ex_diff.get("firstEffectPosDivergence")
     first_an = ex_diff.get("firstAnimDivergence")
     first_s2 = ex_diff.get("firstSound2dDivergence")
     first_fw = ex_diff.get("firstFowDivergence")
+    first_th = ex_diff.get("firstTerrainHashDivergence")
+    th_ticks = int(ex_diff.get("terrainHashTicksCompared", 0))
+    first_ws = ex_diff.get("firstWizardStateDivergence")
+    ws_ticks = int(ex_diff.get("wizardStateTicksCompared", 0))
+    first_dp = ex_diff.get("firstDiplomacyDivergence")
+    dp_ticks = int(ex_diff.get("diplomacyTicksCompared", 0))
+    first_dg = ex_diff.get("firstDangerDivergence")
+    dg_ticks = int(ex_diff.get("dangerTicksCompared", 0))
+    if require_oracle_records:
+        if compare_terrain_hash and first_th is None and th_ticks == 0:
+            first_th = {
+                "tick": t_start + 1,
+                "category": "terrain_hash",
+                "field": "missingRecords",
+                "wine": len(wine_seg.get("terrainHashes") or []),
+                "native": len(native_seg.get("terrainHashes") or []),
+            }
+        if compare_wizard_state and first_ws is None:
+            if ws_ticks == 0:
+                first_ws = {
+                    "tick": t_start + 1,
+                    "category": "wizard_state",
+                    "field": "missingRecords",
+                    "wine": len(wine_seg.get("wizardStates") or []),
+                    "native": len(native_seg.get("wizardStates") or []),
+                }
+            elif not (wine_seg.get("campaignStates") and native_seg.get("campaignStates")):
+                first_ws = {
+                    "tick": t_start + 1,
+                    "category": "campaign_state",
+                    "field": "missingRecords",
+                    "wine": len(wine_seg.get("campaignStates") or []),
+                    "native": len(native_seg.get("campaignStates") or []),
+                }
+        if compare_diplomacy_danger:
+            if first_dp is None and dp_ticks == 0:
+                first_dp = {
+                    "tick": t_start + 1,
+                    "category": "diplomacy",
+                    "field": "missingRecords",
+                    "wine": len(wine_seg.get("diplomacyStates") or []),
+                    "native": len(native_seg.get("diplomacyStates") or []),
+                }
+            if first_dg is None and dg_ticks == 0:
+                first_dg = {
+                    "tick": t_start + 1,
+                    "category": "danger",
+                    "field": "missingRecords",
+                    "wine": len(wine_seg.get("dangerHashes") or []),
+                    "native": len(native_seg.get("dangerHashes") or []),
+                }
     # When d2 already classified first_div_t as rival-AI-wizard AI_DRIFT_ONLY,
     # Chaos.exe can emit a 1-tick-earlier anim on tick (first_div_t - 1) for a
     # rival-AI-wizard creature right before its behavior/position diverges at
@@ -504,7 +579,7 @@ def evaluate_locked_extra_channels(
             ):
                 first_an = None
     first_ex = None
-    for cand in (first_ep, first_an, first_s2, first_fw):
+    for cand in (first_ep, first_an, first_s2, first_fw, first_th, first_ws, first_dp, first_dg):
         if cand is not None and (first_ex is None or int(cand["tick"]) < int(first_ex["tick"])):
             first_ex = cand
     return {
@@ -515,6 +590,14 @@ def evaluate_locked_extra_channels(
         "firstAnimDivergence": first_an,
         "firstSound2dDivergence": first_s2,
         "firstFowDivergence": first_fw,
+        "firstTerrainHashDivergence": first_th,
+        "terrainHashTicksCompared": th_ticks,
+        "firstWizardStateDivergence": first_ws,
+        "wizardStateTicksCompared": ws_ticks,
+        "firstDiplomacyDivergence": first_dp,
+        "diplomacyTicksCompared": dp_ticks,
+        "firstDangerDivergence": first_dg,
+        "dangerTicksCompared": dg_ticks,
     }
 
 
@@ -539,6 +622,10 @@ def process_one_region(
     compare_anim_sequences: bool = True,
     compare_sounds_2d: bool = True,
     compare_fow: bool = True,
+    compare_terrain_hash: bool = False,
+    compare_wizard_state: bool = False,
+    compare_diplomacy_danger: bool = False,
+    require_oracle_records: bool = False,
     fail_on_extra_channels: bool = True,
     compare_brain_prng: bool = True,
     fail_on_brain_prng: bool = False,
@@ -826,6 +913,10 @@ def process_one_region(
                 compare_sounds_2d=compare_sounds_2d,
                 compare_fow=compare_fow,
                 require_fow_subtick_sync=(wine_fow_at_start is not None),
+                compare_terrain_hash=compare_terrain_hash,
+                compare_wizard_state=compare_wizard_state,
+                compare_diplomacy_danger=compare_diplomacy_danger,
+                require_oracle_records=require_oracle_records,
             )
             brain_res = (
                 evaluate_brain_prng(
@@ -892,6 +983,14 @@ def process_one_region(
                 "firstAnimDivergence": extra_res["firstAnimDivergence"],
                 "firstSound2dDivergence": extra_res["firstSound2dDivergence"],
                 "firstFowDivergence": extra_res["firstFowDivergence"],
+                "firstTerrainHashDivergence": extra_res["firstTerrainHashDivergence"],
+                "terrainHashTicksCompared": extra_res["terrainHashTicksCompared"],
+                "firstWizardStateDivergence": extra_res["firstWizardStateDivergence"],
+                "wizardStateTicksCompared": extra_res["wizardStateTicksCompared"],
+                "firstDiplomacyDivergence": extra_res["firstDiplomacyDivergence"],
+                "diplomacyTicksCompared": extra_res["diplomacyTicksCompared"],
+                "firstDangerDivergence": extra_res["firstDangerDivergence"],
+                "dangerTicksCompared": extra_res["dangerTicksCompared"],
                 "wineBrainPrngDraws": brain_res["wineBrainPrngDraws"],
                 "nativeBrainPrngDraws": brain_res["nativeBrainPrngDraws"],
                 "firstBrainPrngDivergence": brain_res["firstBrainPrngDivergence"],
@@ -939,6 +1038,10 @@ def process_one_region(
     n_sim_fail = sum(1 for s in segments_out if s["status"] == "SIM_FAIL")
     n_cmd_fail = sum(1 for s in segments_out if s["status"] == "CMD_FAIL")
     n_extra_fail = sum(1 for s in segments_out if not s.get("extraChannelsPassed", True))
+    n_th_fail = sum(1 for s in segments_out if s.get("firstTerrainHashDivergence") is not None)
+    n_ws_fail = sum(1 for s in segments_out if s.get("firstWizardStateDivergence") is not None)
+    n_dp_fail = sum(1 for s in segments_out if s.get("firstDiplomacyDivergence") is not None)
+    n_dg_fail = sum(1 for s in segments_out if s.get("firstDangerDivergence") is not None)
     n_brain_div = sum(1 for s in segments_out if s.get("firstBrainPrngDivergence") is not None)
     fail_segs = n_sav_fail + n_sim_fail + n_cmd_fail
     total_seg_ticks = sum(int(s["ticks"]) for s in segments_out)
@@ -973,6 +1076,10 @@ def process_one_region(
         "simFailSegments": n_sim_fail,
         "cmdFailSegments": n_cmd_fail,
         "extraChannelFailSegments": n_extra_fail,
+        "terrainHashFailSegments": n_th_fail,
+        "wizardStateFailSegments": n_ws_fail,
+        "diplomacyFailSegments": n_dp_fail,
+        "dangerFailSegments": n_dg_fail,
         "brainPrngDivergentSegments": n_brain_div,
         "failSegments": fail_segs,
         "totalSegmentTicks": total_seg_ticks,
@@ -1007,6 +1114,10 @@ def write_leaderboard(
     sim_fail_segs = sum(int(r.get("simFailSegments", 0)) for r in ordered)
     cmd_fail_segs = sum(int(r.get("cmdFailSegments", 0)) for r in ordered)
     extra_fail_segs = sum(int(r.get("extraChannelFailSegments", 0)) for r in ordered)
+    th_fail_segs = sum(int(r.get("terrainHashFailSegments", 0)) for r in ordered)
+    ws_fail_segs = sum(int(r.get("wizardStateFailSegments", 0)) for r in ordered)
+    dp_fail_segs = sum(int(r.get("diplomacyFailSegments", 0)) for r in ordered)
+    dg_fail_segs = sum(int(r.get("dangerFailSegments", 0)) for r in ordered)
     brain_div_segs = sum(int(r.get("brainPrngDivergentSegments", 0)) for r in ordered)
     brain_caller_counts: dict[str, int] = {}
     for r in ordered:
@@ -1039,6 +1150,10 @@ def write_leaderboard(
         "simFailSegments": sim_fail_segs,
         "cmdFailSegments": cmd_fail_segs,
         "extraChannelFailSegments": extra_fail_segs,
+        "terrainHashFailSegments": th_fail_segs,
+        "wizardStateFailSegments": ws_fail_segs,
+        "diplomacyFailSegments": dp_fail_segs,
+        "dangerFailSegments": dg_fail_segs,
         "brainPrngDivergentSegments": brain_div_segs,
         "topBrainPrngCallers": [{"callerVa": cva, "segments": cnt} for cva, cnt in top_brain_callers],
         "totalSegmentTicks": total_ticks,
@@ -1050,12 +1165,17 @@ def write_leaderboard(
     }
     (out_root / "summary.json").write_text(json.dumps(agg, indent=2) + "\n", encoding="utf-8")
 
+    oracle_fail_note = ""
+    if th_fail_segs or ws_fail_segs or dp_fail_segs or dg_fail_segs:
+        oracle_fail_note = (
+            f", oracle-5ch fails: th={th_fail_segs}/ws={ws_fail_segs}/dip={dp_fail_segs}/dng={dg_fail_segs}"
+        )
     md = [
         "# 37-Region End-to-End Segmented Tick-by-Tick Simulation Parity Leaderboard",
         "",
         f"- **Updated:** {agg['updatedAt']} (elapsed {elapsed_s}s / {elapsed_s/3600.0:.2f}h)",
         f"- **Regions:** {agg['passRegions']} PASS, {agg['failRegions']} FAIL ({agg['completedRegions']} finished)",
-        f"- **Segments:** {total_segs} total — **{exact_segs} EXACT**, {ai_segs} AI_DRIFT_ONLY, **{sav_fail_segs} SAV_LOAD_FAIL**, **{sim_fail_segs} SIM_FAIL**, **{cmd_fail_segs} CMD_FAIL** (extra-channel fails: {extra_fail_segs}, brain-PRNG divs: {brain_div_segs})",
+        f"- **Segments:** {total_segs} total — **{exact_segs} EXACT**, {ai_segs} AI_DRIFT_ONLY, **{sav_fail_segs} SAV_LOAD_FAIL**, **{sim_fail_segs} SIM_FAIL**, **{cmd_fail_segs} CMD_FAIL** (extra-channel fails: {extra_fail_segs}{oracle_fail_note}, brain-PRNG divs: {brain_div_segs})",
         f"- **Ticks:** {locked_ticks:,} locked / {total_ticks:,} segment ticks",
         f"- **Storage:** {total_disk_mb} MB used, {agg['freeDiskGib']} GiB free",
         "",
@@ -1126,6 +1246,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-compare-anim-sequences", dest="compare_anim_sequences", action="store_false", default=True, help="Disable locked-prefix creature body animSequences checks")
     ap.add_argument("--no-compare-sounds-2d", dest="compare_sounds_2d", action="store_false", default=True, help="Disable locked-prefix direct gameplay sounds2d checks")
     ap.add_argument("--no-compare-fow", dest="compare_fow", action="store_false", default=True, help="Disable locked-prefix FOW shroud/live grid hash & per-owner visibility checks")
+    ap.add_argument("--compare-terrain-hash", action="store_true", default=False, help="Enable locked-prefix 3D terrain grid hash checks (REC_TERRAIN_HASH)")
+    ap.add_argument("--compare-wizard-state", action="store_true", default=False, help="Enable locked-prefix wizard spellbook/cooldown/talisman & campaign carry-over checks (REC_WIZARD_STATE, REC_CAMPAIGN_STATE)")
+    ap.add_argument("--compare-diplomacy-danger", action="store_true", default=False, help="Enable locked-prefix 8x8 diplomacy matrix & regional danger hash checks (REC_DIPLOMACY, REC_DANGER_HASH)")
+    ap.add_argument("--compare-oracle-channels", action="store_true", default=False, help="Enable all 3 new MnmOracle.dll channel groups (terrainHash + wizardState + diplomacyDanger)")
+    ap.add_argument("--require-oracle-records", action="store_true", default=False, help="Fail closed with missingRecords if an enabled oracle channel has 0 compared ticks on a non-empty locked prefix")
     ap.add_argument("--no-fail-on-extra-channels", dest="fail_on_extra_channels", action="store_false", default=True, help="Report locked-prefix extra-channel divergences without failing segments")
     ap.add_argument("--no-compare-brain-prng", dest="compare_brain_prng", action="store_false", default=True, help="Disable OwnerBrain AI PRNG (0x006a29d8) diagnostic diffing")
     ap.add_argument("--fail-on-brain-prng", action="store_true", default=False, help="Treat OwnerBrain AI PRNG (0x006a29d8) divergences as SIM_FAIL")
@@ -1246,6 +1371,10 @@ def main(argv: list[str] | None = None) -> int:
                     compare_anim_sequences=args.compare_anim_sequences,
                     compare_sounds_2d=args.compare_sounds_2d,
                     compare_fow=args.compare_fow,
+                    compare_terrain_hash=(args.compare_terrain_hash or args.compare_oracle_channels),
+                    compare_wizard_state=(args.compare_wizard_state or args.compare_oracle_channels),
+                    compare_diplomacy_danger=(args.compare_diplomacy_danger or args.compare_oracle_channels),
+                    require_oracle_records=args.require_oracle_records,
                     fail_on_extra_channels=args.fail_on_extra_channels,
                     compare_brain_prng=args.compare_brain_prng,
                     fail_on_brain_prng=args.fail_on_brain_prng,

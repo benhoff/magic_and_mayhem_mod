@@ -333,6 +333,85 @@ def test_evaluate_locked_extra_channels(sweep_mod, micro_mod) -> None:
         fw_w, fw_n, micro_diff=micro_mod, t_start=t_start, t_end=t_end, first_div_t=28, compare_fow=False,
     )["passed"] is True
 
+    # 7c. Locked-prefix 5 new MnmOracle.dll channels (terrainHash, wizardState/campaignState, diplomacy, danger).
+    oc_w = copy.deepcopy(base_w)
+    oc_w["terrainHashes"] = [
+        {"tick": t, "terrainHash": "0x11223344", "nonEmptyCells": 500, "flaggedCells": 12, "kindSum": 12345, "mapDims": [64, 64, 16]}
+        for t in range(t_start, t_end + 1)
+    ]
+    oc_w["wizardStates"] = [
+        {"tick": t, "owner": 0, "wizSlot": 0, "unlockedSpellCount": 3, "controlLimit": 25, "spellsHash": "0x1178af75", "ingredientMask": 26, "talismanCounts": [1, 1, 1], "hasSpellbox": False, "talismanSlotsHash": "0x00000000", "wizardXp": 0, "rangedCooldownRem": 0, "actionCooldown": 0, "painCooldown": 0}
+        for t in range(t_start, t_end + 1)
+    ]
+    oc_w["campaignStates"] = [
+        {"tick": t, "ratingMax": 0, "ratingEarned": 0, "campaignFlagsHash": "0xabcdef01", "completedRegionsHash": "0xabcdef02", "worldBalance": 0, "regionId": 1, "difficulty": 1, "gameMode": 5, "activeFlagsCount": 0, "completedRegionsCount": 0, "realmCode": 0}
+        for t in range(t_start, t_end + 1)
+    ]
+    oc_w["diplomacyStates"] = [
+        {"tick": t, "friendlyMask": "0x0102040810204080", "canViewMask": "0x0102040810204080", "allianceLockedHash": "0xdeadbeef", "friendlyDmgHash24": "0x00123456"}
+        for t in range(t_start, t_end + 1)
+    ]
+    oc_w["dangerHashes"] = [
+        {"tick": t, "regionCount": 32, "dangerHash": "0xfeedface", "deductionHash": "0x0badc0de", "dangerTotalsHash": "0x12345678", "deductionTotalsHash": "0x87654321"}
+        for t in range(t_start, t_end + 1)
+    ]
+    oc_n = copy.deepcopy(oc_w)
+
+    # Exact match across locked prefix [26..27] (first_div_t=28) with boundary mutations at t_start=25 & t=28 ignored!
+    oc_n["terrainHashes"][0]["terrainHash"] = "0xbad00025"  # t_start ignored
+    oc_n["terrainHashes"][3]["terrainHash"] = "0xbad00028"  # t==first_div_t ignored
+    oc_n["wizardStates"][3]["controlLimit"] = 99
+    oc_n["diplomacyStates"][3]["friendlyMask"] = "0xffffffffffffffff"
+    oc_n["dangerHashes"][3]["dangerHash"] = "0x99999999"
+    res_oc_ok = sweep_mod.evaluate_locked_extra_channels(
+        oc_w, oc_n, micro_diff=micro_mod, t_start=t_start, t_end=t_end, first_div_t=28,
+        compare_terrain_hash=True, compare_wizard_state=True, compare_diplomacy_danger=True,
+        require_oracle_records=True,
+    )
+    assert res_oc_ok["passed"] is True, f"expected pass on locked prefix [26..27], got {res_oc_ok}"
+    assert res_oc_ok["terrainHashTicksCompared"] == 2
+    assert res_oc_ok["wizardStateTicksCompared"] == 2
+    assert res_oc_ok["diplomacyTicksCompared"] == 2
+    assert res_oc_ok["dangerTicksCompared"] == 2
+
+    # 1-field mutations inside [26..27] must each fail and report per-channel divergence!
+    for key, idx, fld, val, res_key in (
+        ("terrainHashes", 1, "terrainHash", "0xdead0026", "firstTerrainHashDivergence"),
+        ("wizardStates", 2, "controlLimit", 8, "firstWizardStateDivergence"),
+        ("campaignStates", 2, "worldBalance", 20, "firstWizardStateDivergence"),
+        ("diplomacyStates", 1, "friendlyMask", "0x0000000000000000", "firstDiplomacyDivergence"),
+        ("dangerHashes", 2, "dangerHash", "0x00000001", "firstDangerDivergence"),
+    ):
+        bad_oc = copy.deepcopy(oc_n)
+        bad_oc[key][idx][fld] = val
+        r_bad = sweep_mod.evaluate_locked_extra_channels(
+            oc_w, bad_oc, micro_diff=micro_mod, t_start=t_start, t_end=t_end, first_div_t=28,
+            compare_terrain_hash=True, compare_wizard_state=True, compare_diplomacy_danger=True,
+            require_oracle_records=True,
+        )
+        assert r_bad["passed"] is False, f"{key}.{fld} mutation should fail"
+        assert r_bad[res_key] is not None and r_bad[res_key]["tick"] == t_start + idx, r_bad
+        assert r_bad["firstDivergence"] == r_bad[res_key]
+
+    # Missing oracle records: fail closed when require_oracle_records=True, pass when False (pre-v4 compat).
+    empty_oc = copy.deepcopy(base_w)
+    r_miss_req = sweep_mod.evaluate_locked_extra_channels(
+        empty_oc, oc_n, micro_diff=micro_mod, t_start=t_start, t_end=t_end, first_div_t=28,
+        compare_terrain_hash=True, compare_wizard_state=True, compare_diplomacy_danger=True,
+        require_oracle_records=True,
+    )
+    assert r_miss_req["passed"] is False
+    assert r_miss_req["firstTerrainHashDivergence"]["field"] == "missingRecords"
+    assert r_miss_req["firstWizardStateDivergence"]["field"] == "missingRecords"
+    assert r_miss_req["firstDiplomacyDivergence"]["field"] == "missingRecords"
+    assert r_miss_req["firstDangerDivergence"]["field"] == "missingRecords"
+    r_miss_compat = sweep_mod.evaluate_locked_extra_channels(
+        empty_oc, oc_n, micro_diff=micro_mod, t_start=t_start, t_end=t_end, first_div_t=28,
+        compare_terrain_hash=True, compare_wizard_state=True, compare_diplomacy_danger=True,
+        require_oracle_records=False,
+    )
+    assert r_miss_compat["passed"] is True
+
     # 8. OwnerBrain AI PRNG (0x006a29d8 <-> native stream="brain") diagnostic evaluation.
     br_w = copy.deepcopy(base_w)
     br_n = copy.deepcopy(base_n)
@@ -375,6 +454,10 @@ def test_cli_signature_and_leaderboard(sweep_mod) -> None:
         ("compare_anim_sequences", True),
         ("compare_sounds_2d", True),
         ("compare_fow", True),
+        ("compare_terrain_hash", False),
+        ("compare_wizard_state", False),
+        ("compare_diplomacy_danger", False),
+        ("require_oracle_records", False),
         ("fail_on_extra_channels", True),
         ("compare_brain_prng", True),
         ("fail_on_brain_prng", False),
@@ -395,6 +478,11 @@ def test_cli_signature_and_leaderboard(sweep_mod) -> None:
         "--no-compare-anim-sequences",
         "--no-compare-sounds-2d",
         "--no-compare-fow",
+        "--compare-terrain-hash",
+        "--compare-wizard-state",
+        "--compare-diplomacy-danger",
+        "--compare-oracle-channels",
+        "--require-oracle-records",
         "--no-fail-on-extra-channels",
         "--no-compare-brain-prng",
         "--fail-on-brain-prng",
@@ -414,6 +502,10 @@ def test_cli_signature_and_leaderboard(sweep_mod) -> None:
             "simFailSegments": 1,
             "cmdFailSegments": 0,
             "extraChannelFailSegments": 1,
+            "terrainHashFailSegments": 1,
+            "wizardStateFailSegments": 0,
+            "diplomacyFailSegments": 1,
+            "dangerFailSegments": 0,
             "brainPrngDivergentSegments": 1,
             "failSegments": 1,
             "totalSegmentTicks": 1000,
@@ -464,10 +556,15 @@ def test_cli_signature_and_leaderboard(sweep_mod) -> None:
         sweep_mod.write_leaderboard(out_dir, {"Celtic_R1": fake_res}, 0.0)
         summary = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
         assert summary["extraChannelFailSegments"] == 1
+        assert summary["terrainHashFailSegments"] == 1
+        assert summary["wizardStateFailSegments"] == 0
+        assert summary["diplomacyFailSegments"] == 1
+        assert summary["dangerFailSegments"] == 0
         assert summary["brainPrngDivergentSegments"] == 1
         assert summary["topBrainPrngCallers"] == [{"callerVa": "0x0042888a", "segments": 1}]
         lb_md = (out_dir / "leaderboard.md").read_text(encoding="utf-8")
         assert "extra-channel fails: 1" in lb_md
+        assert "oracle-5ch fails: th=1/ws=0/dip=1/dng=0" in lb_md
         assert "brain-PRNG divs: 1" in lb_md
 
 
