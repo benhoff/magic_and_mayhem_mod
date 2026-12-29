@@ -143,6 +143,7 @@ struct StrategicCandidateContext {
   cs::NativeCreatureGeometry geometry;
   m::Extent dims;
   std::optional<unsigned> stationedPi;
+  bool wizardStationedOnPoP = false;
   const cs::NativeWizardController *wizCtrl = nullptr;
   int pOccupy = 120;
   int pCollect = 120;
@@ -164,6 +165,13 @@ struct StrategicCandidateContext {
         lead(cIn.world.creatures.at(membersIn.front())),
         geometry(cIn, profileIn.native), dims(cIn.world.dimensions),
         stationedPi(findStationedPoP(cIn, ws.strategic, membersIn)),
+        wizardStationedOnPoP(
+            wizardOnlyIn &&
+            std::any_of(ws.strategic.powerPoints.begin(),
+                        ws.strategic.powerPoints.end(),
+                        [&](const m::Cell &pt) {
+                          return isOnExactPowerPoint(lead.ai.position, pt);
+                        })),
         wizCtrl(findOwnerWizardConst(cIn, int(ownerIn))) {
     const bool hasSb = wizCtrl && wizCtrl->spellbook.enabled;
     const auto armySnap = buildAiArmySnapshot(c, int(owner), wizCtrl);
@@ -574,7 +582,8 @@ void evaluateOccupyPowerPoint(StrategicCandidateContext &ctx) {
 }
 
 void evaluateCollectItems(StrategicCandidateContext &ctx) {
-  if (ctx.stationedPi || (ctx.pCollect <= 0 && ctx.pFood <= 0) ||
+  if (ctx.stationedPi || ctx.wizardStationedOnPoP ||
+      (ctx.pCollect <= 0 && ctx.pFood <= 0) ||
       (ctx.strat.items.empty() && ctx.c.native.worldObjects.empty()))
     return;
   const bool injured = ctx.lead.ai.health * 5u < ctx.lead.ai.maximumHealth * 4u;
@@ -645,7 +654,8 @@ void evaluateCollectItems(StrategicCandidateContext &ctx) {
 }
 
 void evaluateScout(StrategicCandidateContext &ctx) {
-  if (ctx.stationedPi || ctx.pScout <= 0 || ctx.c.native.regions.empty())
+  if (ctx.stationedPi || ctx.wizardStationedOnPoP || ctx.pScout <= 0 ||
+      ctx.c.native.regions.empty())
     return;
   for (const auto &other : ctx.c.world.creatures) {
     if (living(other) && !isAllied(ctx.c, int(ctx.owner), other.ai.owner) &&

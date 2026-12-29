@@ -1130,6 +1130,7 @@ def evaluate_qb_oracle_channels(
     *,
     require_records: bool = False,
     require_sim_channels: bool = False,
+    actual_handicaps: tuple[int, int, int, int] | None = None,
 ) -> dict[str, Any]:
     """Compare MnmOracle.dll channels (core 5 + optional sim 6) in Quick Battle.
 
@@ -1243,6 +1244,7 @@ def evaluate_qb_oracle_channels(
     n_ws_t1 = {int(r["owner"]): r for r in n_ws if int(r.get("tick", 0)) == 1}
     wiz_cnt = int(sc["wizards"])
     expected_items = min(21, max(0, int(sc.get("magicItems", 0))))
+    hc_vec = actual_handicaps if actual_handicaps is not None else tuple(sc.get("handicaps") or (0, 0, 0, 0))
     if w_ws and n_ws:
       for o in range(wiz_cnt):
         ww = w_ws_t1.get(o)
@@ -1269,13 +1271,17 @@ def evaluate_qb_oracle_channels(
                 if wv != nv:
                     diffs.append(f"oracle.wizardState@t1.owner[{o}].{fld}: wine={wv} native={nv}")
         else:
+            # Exact Chaos.exe 0x004ae710..0x004ae749: each wizard receives
+            # magicItems - (magicItems * handicap[o]) // 100 ingredients.
+            hc_o = int(hc_vec[o]) if o < len(hc_vec) else 0
+            expected_o = expected_items - (expected_items * hc_o) // 100
             w_pop = bin(int(ww.get("ingredientMask", 0)) & 0x1FFFFF).count("1")
             n_pop = bin(int(nw.get("ingredientMask", 0)) & 0x1FFFFF).count("1")
-            if w_pop != expected_items or n_pop != expected_items:
+            if w_pop != expected_o or n_pop != expected_o:
                 diffs.append(
-                    f"oracle.wizardState@t1.owner[{o}].ingredientCount: expected={expected_items} wine={w_pop} native={n_pop}"
+                    f"oracle.wizardState@t1.owner[{o}].ingredientCount: expected={expected_o} wine={w_pop} native={n_pop}"
                 )
-            if o > 0 and (int(ww.get("unlockedSpellCount", 0)) == 0 or int(nw.get("unlockedSpellCount", 0)) == 0):
+            if o > 0 and expected_o > 0 and (int(ww.get("unlockedSpellCount", 0)) == 0 or int(nw.get("unlockedSpellCount", 0)) == 0):
                 diffs.append(
                     f"oracle.wizardState@t1.owner[{o}].aiUnlockedSpells: wine={ww.get('unlockedSpellCount')} native={nw.get('unlockedSpellCount')}"
                 )
@@ -1441,20 +1447,29 @@ def evaluate_qb_oracle_channels(
                 if diffs and diffs[-1].startswith("oracle.effectPool@"):
                     break
 
-        # 9. doorTrapPortalStates
+        # 9. doorTrapPortalStates (compare MultiplayerScript<regionId>.CFG traps
+        # bit-for-bit Wine-vs-Native; Quick Battle has zero campaign exit portals).
         w_dtp_by_t = {int(r["tick"]): r for r in w_dtp if "tick" in r}
         n_dtp_by_t = {int(r["tick"]): r for r in n_dtp if "tick" in r}
         dtp_common = sorted(set(w_dtp_by_t) & set(n_dtp_by_t))
         for t in dtp_common:
             wd = w_dtp_by_t[t]
             nd = n_dtp_by_t[t]
+            mismatch = False
+            for fld in ("trapTotal", "trapActive", "trapCompleted", "trapsHash"):
+                wv = str(wd.get(fld)).lower() if isinstance(wd.get(fld), str) else wd.get(fld)
+                nv = str(nd.get(fld)).lower() if isinstance(nd.get(fld), str) else nd.get(fld)
+                if wv != nv:
+                    diffs.append(
+                        f"oracle.doorTrapPortal@t{t}.{fld}: wine={wv} native={nv}"
+                    )
+                    mismatch = True
+                    break
+            if mismatch:
+                break
             for fld, exp in (
-                ("trapTotal", 0),
-                ("trapActive", 0),
-                ("trapCompleted", 0),
                 ("openPortals", 0),
                 ("portalActiveFlag", False),
-                ("trapsHash", "0x00000000"),
                 ("portalsHash", "0x00000000"),
             ):
                 wv = str(wd.get(fld)).lower() if isinstance(wd.get(fld), str) else wd.get(fld)
@@ -1463,8 +1478,9 @@ def evaluate_qb_oracle_channels(
                     diffs.append(
                         f"oracle.doorTrapPortal@t{t}.{fld}: expected={exp} wine={wv} native={nv}"
                     )
+                    mismatch = True
                     break
-            if diffs and diffs[-1].startswith("oracle.doorTrapPortal@"):
+            if mismatch:
                 break
 
         # 10. orderRouteHashes
@@ -1857,6 +1873,7 @@ def diff_scenario(
         native_out,
         require_records=require_oracle_channels,
         require_sim_channels=require_sim_channels,
+        actual_handicaps=infer_wine_handicaps(ws, sc),
     )
     diffs.extend(oracle_channels["diffs"])
 

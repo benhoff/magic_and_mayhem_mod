@@ -360,11 +360,12 @@ void configureWizardSpellbook(const DecodedRealmBattleInputs &d, const Profile &
             mitemEntries[idx].spellManaCosts[a] = 0u;
         }
       }
-      // Exact Chaos.exe 0x004ae6a8..0x004ae6b7 -> 0x005751b0: Quick Battle samples
-      // one shared match pool of `quickBattleMagicItems` ingredients using the
-      // match's base mana limit (0x6c375c), and then each AI wizard independently
-      // optimizes its 9 talisman slots via 0x00579D30 against its own handicap-
-      // scaled maxMana.
+      // Exact Chaos.exe 0x004ae6a8..0x004ae749: Quick Battle samples one shared
+      // match pool of `quickBattleMagicItems` ingredients via 0x005751b0 using the
+      // match's base mana limit (0x6c375c), grants each wizard `w` the prefix of
+      // length `count - (count * handicap[w]) / 100`, and each AI wizard then
+      // independently optimizes its 9 talisman slots via 0x00579D30 against its
+      // own handicap-scaled maxMana.
       auto rng = cs::model::seedRandom(
           d.stitchedRegionSeed != 0u ? d.stitchedRegionSeed : 0x6d6e6d31u);
       const unsigned matchManaLimit =
@@ -373,9 +374,13 @@ void configureWizardSpellbook(const DecodedRealmBattleInputs &d, const Profile &
           mitemEntries, static_cast<std::int32_t>(*d.quickBattleMagicItems),
           matchManaLimit,
           [&]() { return cs::model::nextRandom(rng); });
-      qbIngredients.reserve(sampled.pickedIds.size());
-      for (const std::uint32_t id : sampled.pickedIds)
-        qbIngredients.push_back(static_cast<unsigned>(id));
+      const unsigned handicapPct =
+          w < p.quickBattleHandicaps.size() ? p.quickBattleHandicaps[w] : 0u;
+      const unsigned baseCount = static_cast<unsigned>(sampled.pickedIds.size());
+      const unsigned grantedCount = baseCount - (baseCount * handicapPct) / 100u;
+      qbIngredients.reserve(grantedCount);
+      for (unsigned idx = 0u; idx < grantedCount; ++idx)
+        qbIngredients.push_back(static_cast<unsigned>(sampled.pickedIds[idx]));
     }
     const std::vector<unsigned> &grantForWiz =
         (w == primaryHuman && !d.grantIngredients.empty()) ? d.grantIngredients : qbIngredients;

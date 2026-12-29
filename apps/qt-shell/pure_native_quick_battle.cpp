@@ -947,10 +947,17 @@ bool buildQuickBattleEmbeddedSpec(const PureNativeQuickBattleConfig &config,
         std::clamp(config.talismans[1], 0u, 7u),
         std::clamp(config.talismans[2], 0u, 7u),
     };
-    // Exact PE32 0x005751b0 weighted without-replacement sampling over mitems.cfg
-    // (clamped SelectionWeight [0, 100], all 3 spells ManaCost <= startingMana).
+    // Exact PE32 0x005751b0 + 0x004ae710..0x004ae749 weighted without-replacement
+    // sampling over mitems.cfg, truncated by slot 0's handicap percentage:
+    // count - (count * handicap[0]) / 100.
     spec.spellbox.grantIngredients =
         sampleQuickBattleIngredients(config, assetsRoot, sp1Balance);
+    {
+      const unsigned h0 = std::min(config.handicaps[0], 50u);
+      const unsigned baseCount = static_cast<unsigned>(spec.spellbox.grantIngredients.size());
+      const unsigned grantedCount = baseCount - (baseCount * h0) / 100u;
+      spec.spellbox.grantIngredients.resize(grantedCount);
+    }
     const bool hasExplicitTalismanLoadout =
         config.talismanAssignments.has_value() &&
         std::any_of(config.talismanAssignments->begin(), config.talismanAssignments->end(),

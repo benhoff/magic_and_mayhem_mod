@@ -214,6 +214,28 @@ def test_with_magic_items(qb) -> None:
     r2 = qb.evaluate_qb_oracle_channels(sc, wine, bad2, require_records=True)
     assert any("aiUnlockedSpells" in d for d in r2["diffs"]), r2
 
+    # Exact Chaos.exe 0x004ae710 handicap-scaled magicItems:
+    # magicItems=15 with handicaps=(12, 0, 5, 0) -> owner counts (14, 15, 15).
+    sc_hc, wine_hc, native_hc = make_synthetic_qb_traces(wizards=3, magic_items=15)
+    sc_hc["handicaps"] = (12, 0, 5, 0)
+    for row in wine_hc["wizardStates"]:
+        if row["owner"] == 0:
+            row["ingredientMask"] = (1 << 14) - 1
+    for row in native_hc["wizardStates"]:
+        if row["owner"] == 0:
+            row["ingredientMask"] = ((1 << 14) - 1) << 1
+    r_hc = qb.evaluate_qb_oracle_channels(
+        sc_hc, wine_hc, native_hc, require_records=True, actual_handicaps=(12, 0, 5, 0)
+    )
+    assert r_hc["checked"] is True and r_hc["diffs"] == [], r_hc
+    # Unscaled owner[0] (15 instead of 14) must fail!
+    bad_hc = copy.deepcopy(native_hc)
+    bad_hc["wizardStates"][0]["ingredientMask"] = (1 << 15) - 1
+    r_hc_bad = qb.evaluate_qb_oracle_channels(
+        sc_hc, wine_hc, bad_hc, require_records=True, actual_handicaps=(12, 0, 5, 0)
+    )
+    assert any("owner[0].ingredientCount: expected=14" in d for d in r_hc_bad["diffs"]), r_hc_bad
+
 
 def add_sim_channels_to_qb_trace(trace: dict, *, wizards: int = 3, ticks: int = 5) -> None:
     trace["magicMistHashes"] = [
@@ -284,6 +306,20 @@ def test_sim_channels_37_to_42_in_qb(qb) -> None:
     bad = copy.deepcopy(native)
     bad["doorTrapPortalStates"][3]["openPortals"] = 1
     assert any("doorTrapPortal@t4.openPortals" in d for d in qb.evaluate_qb_oracle_channels(sc, wine, bad, require_sim_channels=True)["diffs"])
+
+    # Matching non-zero MultiplayerScript<regionId>.CFG traps pass; mismatch fails.
+    w_traps = copy.deepcopy(wine)
+    n_traps = copy.deepcopy(native)
+    for tr in (w_traps, n_traps):
+        for r in tr["doorTrapPortalStates"]:
+            r["trapTotal"] = 25
+            r["trapsHash"] = "0x346083b5"
+    r_traps_ok = qb.evaluate_qb_oracle_channels(sc, w_traps, n_traps, require_sim_channels=True)
+    assert r_traps_ok["diffs"] == [], r_traps_ok
+    n_traps_bad = copy.deepcopy(n_traps)
+    n_traps_bad["doorTrapPortalStates"][0]["trapsHash"] = "0xdeadbeef"
+    r_traps_bad = qb.evaluate_qb_oracle_channels(sc, w_traps, n_traps_bad, require_sim_channels=True)
+    assert any("doorTrapPortal@t1.trapsHash" in d for d in r_traps_bad["diffs"]), r_traps_bad
 
     bad = copy.deepcopy(native)
     bad["orderRouteHashes"][0]["livingCount"] = 2

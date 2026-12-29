@@ -547,7 +547,8 @@ void appendDoorTrapPortalJson(std::ostringstream &os,
                               bool &first,
                               unsigned tick,
                               const cs::Continuation &snapC,
-                              const enc::CampaignMissionSession *mission) {
+                              const enc::CampaignMissionSession *mission,
+                              const assets::ScenarioScript *qbScript = nullptr) {
   const auto dims = snapC.world.dimensions;
   const std::size_t expectedCells =
       (dims.x > 0 && dims.y > 0 && dims.z > 0)
@@ -624,6 +625,29 @@ void appendDoorTrapPortalJson(std::ostringstream &os,
       ++openPortals;
       if (p.entryStarted)
         portalActiveFlag = true;
+    }
+  } else if (qbScript) {
+    // Exact Chaos.exe EventManager::LoadScript (0x0055aa49): Quick Battle loads
+    // Realms/Multiplayer/MultiplayerScript<regionId>.CFG sequentially for
+    // contiguous [EVENT_1], [EVENT_2], ..., stopping at the first missing ID
+    // (e.g. MultiplayerScript36.CFG loads EVENT_1..25 and stops before EVENT_28).
+    std::map<std::uint32_t, const assets::ScenarioEvent *> byId;
+    for (const auto &ev : qbScript->events)
+      byId.emplace(ev.id, &ev);
+    for (std::uint32_t eid = 1u; ; ++eid) {
+      const auto it = byId.find(eid);
+      if (it == byId.end())
+        break;
+      const auto &ev = *it->second;
+      if (!ev.valid || ev.type != assets::ScenarioEventType::trap)
+        continue;
+      const std::int32_t limit = ev.numberOfActions.value_or(1);
+      const std::uint32_t rem =
+          (limit <= 0) ? 0xffffffffu
+                       : static_cast<std::uint32_t>(std::max<std::int32_t>(0, limit));
+      ++trapTotal;
+      trapsHash = oracleFnv1a32U32(trapsHash, ev.id & 0xffffu);
+      trapsHash = oracleFnv1a32U32(trapsHash, rem);
     }
   }
   if (trapTotal == 0u)
@@ -6066,6 +6090,35 @@ int runQuickBattleDump(const fs::path &install,
 
   const auto popCells = collectPowerPoints(c0, profile);
 
+  // Load optional Realms/Multiplayer/MultiplayerScript<regionId>.CFG so Channel 40
+  // (doorTrapPortalStates) matches Chaos.exe EventManager::LoadScript (0x0055aa49).
+  std::optional<assets::ScenarioScript> qbScript;
+  {
+    const fs::path mpDir = install / "Realms" / "Multiplayer";
+    const std::string wantName = "multiplayerscript" + std::to_string(regionId) + ".cfg";
+    std::error_code ec;
+    if (fs::exists(mpDir, ec) && fs::is_directory(mpDir, ec)) {
+      for (const auto &entry : fs::directory_iterator(mpDir, ec)) {
+        if (!entry.is_regular_file(ec))
+          continue;
+        std::string fn = entry.path().filename().string();
+        std::transform(fn.begin(), fn.end(), fn.begin(),
+                       [](unsigned char ch) { return char(std::tolower(ch)); });
+        if (fn == wantName) {
+          std::ifstream sf(entry.path(), std::ios::binary);
+          if (sf) {
+            std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(sf)),
+                                            std::istreambuf_iterator<char>());
+            auto decoded = assets::decodeScenarioScript(bytes);
+            if (std::holds_alternative<assets::ScenarioScript>(decoded))
+              qbScript = std::move(std::get<assets::ScenarioScript>(decoded));
+          }
+          break;
+        }
+      }
+    }
+  }
+
   auto writeObjList = [&](std::ostream &os, const cs::Continuation &cont) {
     os << "[";
     bool first = true;
@@ -6638,7 +6691,8 @@ int runQuickBattleDump(const fs::path &install,
     appendPopTimersHashJson(qbPopTimersHashesJson, firstQbPopTimersHash, tick, ct, profile,
                             qbIdentityOwners, qbIdOwner);
     appendEffectPoolHashJson(qbEffectPoolHashesJson, firstQbEffectPoolHash, tick, ct, nullptr);
-    appendDoorTrapPortalJson(qbDoorTrapPortalJson, firstQbDoorTrapPortal, tick, ct, nullptr);
+    appendDoorTrapPortalJson(qbDoorTrapPortalJson, firstQbDoorTrapPortal, tick, ct, nullptr,
+                             qbScript ? &*qbScript : nullptr);
     appendOrderRouteHashJson(qbOrderRouteHashesJson, firstQbOrderRouteHash, tick, ct, nullptr);
     appendOwnerBrainHashJson(qbOwnerBrainHashesJson, firstQbOwnerBrainHash, tick, ct, profile,
                              qbIdOwner);

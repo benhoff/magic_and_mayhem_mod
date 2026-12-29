@@ -263,7 +263,9 @@ bool applyStitchedNodNavigationGraph(
 }
 void enableRegionalDanger(Profile &p) {
   cs::model::RegionalDangerInputs inputs;
-  for (const auto &a : p.initial.world.creatures)
+  for (const auto &a : p.initial.world.creatures) {
+    if (!a.ai.active)
+      continue;
     if (inputs.commander.at(unsigned(a.ai.owner)) < 0) {
       inputs.commander.at(unsigned(a.ai.owner)) = int(a.ai.slot);
       // Exact Chaos.exe 0x0041a1d4 & 0x0041d2fb: human armies (Army+0x04 != 0)
@@ -272,6 +274,7 @@ void enableRegionalDanger(Profile &p) {
           p.initial.world.ownerEligible.at(unsigned(a.ai.owner)) &&
           !p.initial.world.human.at(unsigned(a.ai.owner));
     }
+  }
   for (unsigned i = 0; i < 8; ++i)
     inputs.shared[i][i] = 1;
   // GAP-512B-24: seed observationPoints and regionalRiskPowers (SPELL_91/92
