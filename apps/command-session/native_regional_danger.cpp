@@ -215,11 +215,11 @@ void updateNativeRegionalDanger(Continuation &c,
     observations.reserve(in.actors.size());
     for (const auto &actor : in.actors) {
       const auto &live = c.world.creatures.at(unsigned(actor.slot));
-      if (c.native.ownerPlanner && c.native.wizards && live.ai.type == 0)
+      const bool stageS6 = c.native.wizards && !c.native.wizards->spellMeta.empty();
+      if (!stageS6 && c.native.ownerPlanner && c.native.wizards && live.ai.type == 0)
         continue;
       observations.push_back({actor, live.finePosition, live.ai.visible,
                              p.types.at(actor.type).routeCostFactor});
-      const bool stageS6 = c.native.wizards && !c.native.wizards->spellMeta.empty();
       if (c.native.ownerPlanner &&
           (stageS6
                ? (live.ai.type < 28u && (live.ai.kind == 0 || live.ai.kind == 1))

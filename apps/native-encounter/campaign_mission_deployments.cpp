@@ -262,7 +262,11 @@ void applyDeploymentStatusesAndDirectives(
   }
 
   // Apply scripted deployment AI directives (exact Chaos.exe 0x005690bb & 0x00569169..0x005691d9):
-  actor.ai.flag704 = (!isWiz && dep.guard) ? 1u : 0u;
+  // Note: for live ticks (tick > 0), Chaos.exe calls Creature::Spawn (flag704=0,
+  // registering into Brain 0 and drawing 0x004166ec at 0x005064c5) BEFORE setting
+  // flag704=1 at 0x005690bb, so live-tick Guard=True is applied right after
+  // registerDeployedSummonOwnership().
+  actor.ai.flag704 = (c.native.tick == 0u && !isWiz && dep.guard) ? 1u : 0u;
   if (chosenSlot < c.execution.size()) {
     auto &exec = c.execution[chosenSlot];
     exec.fearBias = (!isWiz && dep.guard) ? 5 : 0;
@@ -1000,6 +1004,8 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     placedCell = *stand;
 
     registerDeployedSummonOwnership(c, actor, chosenSlot, chosenGen, isWiz, firstCreatureSlot);
+    if (c.native.tick > 0u && !isWiz && dep.guard)
+      actor.ai.flag704 = 1u;
     // Exact Chaos.exe EVT DEPLOYMENT Rank promotion (LORD +50%, KING +100% HP/MR/combat)
     // runs before InitialHealth % scaling (0x00568c96..0x00568ced -> 0x514e40, no wizard gate here).
     applyDeploymentRankPromotion(c, profile_, dep, chosenSlot, chosenGen);

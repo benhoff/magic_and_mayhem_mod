@@ -115,9 +115,31 @@ unsigned flightTicksBetween(const cs::Continuation &c, m::Cell stand,
   return unsigned(dist / double(speed));
 }
 
-bool isActorOnPowerPoint(const cs::Continuation &c, m::Cell pos) {
-  if (!c.native.wizards)
+bool isActorOnPowerPoint(const cs::Continuation &c, unsigned actorSlot) {
+  if (!c.native.wizards || actorSlot >= c.world.creatures.size())
     return false;
+  const auto dims = c.world.dimensions;
+  const std::uint16_t want = static_cast<std::uint16_t>(actorSlot + 1u);
+  if (dims.x > 0 && dims.y > 0 && dims.z > 0 && !c.native.cells.empty()) {
+    for (const auto &pt : c.native.wizards->strategic.powerPoints) {
+      int x = pt.x % dims.x;
+      if (x < 0)
+        x += dims.x;
+      int y = pt.y % dims.y;
+      if (y < 0)
+        y += dims.y;
+      if (pt.z < 0 || pt.z >= dims.z)
+        continue;
+      const std::size_t idx =
+          (std::size_t(pt.z) * std::size_t(dims.y) + std::size_t(y)) *
+              std::size_t(dims.x) +
+          std::size_t(x);
+      if (idx < c.native.cells.size() && c.native.cells[idx].occupant == want)
+        return true;
+    }
+    return false;
+  }
+  const auto &pos = c.world.creatures[actorSlot].ai.position;
   for (const auto &pt : c.native.wizards->strategic.powerPoints) {
     if (pos.x == pt.x && pos.y == pt.y && pos.z == pt.z)
       return true;
@@ -331,7 +353,9 @@ void restoreSavedOrder(Pe32DualOwnerBrain::InstalledTask::Brain1SpellTask &bt,
   if (caster >= c.world.creatures.size() || !actorLiving(c.world.creatures[caster]))
     return;
   auto &wiz = c.world.creatures[caster];
-  if (bt.savedBehavior == 2u && !(wiz.ai.position == bt.savedDestination)) {
+  if (bt.savedBehavior == 1u) {
+    commands.reset(wiz);
+  } else if (bt.savedBehavior == 2u && !(wiz.ai.position == bt.savedDestination)) {
     commands.move(wiz, bt.savedDestination);
   } else if (bt.savedBehavior == 3u && bt.savedTarget >= 0 &&
              std::size_t(bt.savedTarget) < c.world.creatures.size() &&
@@ -958,10 +982,10 @@ void prepareBrain1Spell(Pe32DualOwnerBrain::Brain1SpellScanState &st,
   }
 
   case 28u: { // Teleport (55)
+    // Exact Chaos.exe 0x00451056: GetOrder() must strictly be 2 (Move).
     if (caster.ai.action == 9u || caster.ai.action == 10u)
       return;
-    if (!strategic_detail::isPe32MoveOrderBehavior(caster.ai.behavior) ||
-        caster.destination == caster.ai.position)
+    if (caster.ai.behavior != 2u || caster.destination == caster.ai.position)
       return;
     m::Cell dest = caster.destination;
     if (!adjustTeleportDestination(c, profile, casterId, dest))
@@ -1069,10 +1093,10 @@ void prepareBrain1Spell(Pe32DualOwnerBrain::Brain1SpellScanState &st,
   }
 
   case 53u: { // Self Haste (82)
+    // Exact Chaos.exe 0x0045d432..0x0045d43c: GetOrder() must strictly be 2 (Move).
     if (c.maintenance.at(casterId).status778 != 0u)
       return;
-    if (!strategic_detail::isPe32MoveOrderBehavior(caster.ai.behavior) ||
-        caster.destination == caster.ai.position)
+    if (caster.ai.behavior != 2u || caster.destination == caster.ai.position)
       return;
     st.targets.push_back(casterId);
     st.eligible = true;
@@ -1437,8 +1461,7 @@ std::optional<float> nextBrain1SpellCandidate(
       const unsigned tid = st.targets[st.cursor++];
       const auto &a = c.world.creatures.at(tid);
       if (!actorLiving(a) || a.block7c != 0u ||
-          c.maintenance.at(tid).status778 != 0u ||
-          !strategic_detail::isPe32MoveOrderBehavior(a.ai.behavior) ||
+          c.maintenance.at(tid).status778 != 0u || a.ai.behavior != 2u ||
           a.destination == a.ai.position)
         continue;
       const std::int32_t travel = strategic_detail::pe32WrappedTravelMetric(
@@ -1502,8 +1525,8 @@ std::optional<float> nextBrain1SpellCandidate(
           ++alreadyHurried;
           continue;
         }
-        if (!strategic_detail::isPe32MoveOrderBehavior(a.ai.behavior) ||
-            a.destination == wizard.ai.position ||
+        // Exact Chaos.exe 0x0045dcaf: Group Haste requires order.kind == 2 strictly.
+        if (a.ai.behavior != 2u || a.destination == wizard.ai.position ||
             unsigned(m::creatureDistance(wizard.ai.position, a.ai.position, dims)) >
                 hRange * 2u ||
             checkPe32CastAdmissible(c, profile, st.caster, 82u, aid,
@@ -1617,7 +1640,7 @@ std::optional<float> nextBrain1SpellCandidate(
       if (!actorLiving(a) || a.block7c != 0u ||
           c.execution.at(tid).mitigation90 != 0u ||
           c.maintenance.at(tid).status78c != 0u ||
-          isActorOnPowerPoint(c, a.ai.position))
+          isActorOnPowerPoint(c, tid))
         continue;
       const std::int32_t dist = strategic_detail::pe32WrappedTravelMetric(
           wizard.ai.position, a.ai.position, dims, wrapToroidal);
@@ -2940,9 +2963,16 @@ std::optional<float> nextBrain1SpellCandidate(
         ++st.cursor;
         continue;
       }
-      const m::Cell aim =
-          (st.kind == 32u) ? ctx.findTotemHazardCell(e.ai.position, 65u)
-                           : e.ai.position;
+      m::Cell aim = e.ai.position;
+      if (st.kind == 32u) {
+        const auto placed = ctx.tryFindTotemHazardCell(e.ai.position, 65u);
+        if (!placed) {
+          resetStandSearch(st);
+          ++st.cursor;
+          continue;
+        }
+        aim = *placed;
+      }
       if (selfHarming &&
           game::pe32AiCasterWillEnterEffect(ctx.casterRouteState,
                                             {aim.x, aim.y, aim.z},
@@ -3163,7 +3193,15 @@ std::optional<float> nextBrain1SpellCandidate(
         ++st.cursor;
         continue;
       }
-      const m::Cell placeCell = ctx.findTotemHazardCell(clCell, st.spellId);
+      // Exact Chaos.exe 0x00412fc0 / owner_campaign_summon_effects.cpp:253:
+      // skip cluster when no valid totem placement cell (headroom 6/7) exists.
+      const auto placedOpt = ctx.tryFindTotemHazardCell(clCell, st.spellId);
+      if (!placedOpt) {
+        resetStandSearch(st);
+        ++st.cursor;
+        continue;
+      }
+      const m::Cell placeCell = *placedOpt;
       if (strategic_detail::hasActiveEffectForSpell(sWiz, st.spellId, st.owner,
                                                     placeCell, exclRad)) {
         resetStandSearch(st);
@@ -3272,9 +3310,16 @@ int installBrain1SpellLifetime(
     return 1;
 
   auto &wiz = c.world.creatures[plan.caster];
-  if (plan.usesStandSearch && !(wiz.ai.position == plan.stand)) {
-    if (wiz.ai.behavior == 2u && !(wiz.destination == wiz.ai.position) &&
-        !(wiz.destination == plan.stand)) {
+  // Exact Chaos.exe 0x004620b0 / owner_campaign_summon_effects.cpp:289:
+  // stand-search spell tasks unconditionally snapshot the previous order and
+  // issue Creature::OrderMove(winner.stand) on install (even when already at
+  // winner.stand, halting an in-progress move so Execute casts immediately).
+  if (plan.usesStandSearch) {
+    if (wiz.ai.behavior == 1u) {
+      bt.hasSavedOrder = true;
+      bt.savedBehavior = 1u;
+    } else if (wiz.ai.behavior == 2u && !(wiz.destination == wiz.ai.position) &&
+               !(wiz.destination == plan.stand)) {
       bt.hasSavedOrder = true;
       bt.savedBehavior = 2u;
       bt.savedDestination = wiz.destination;
@@ -3527,12 +3572,11 @@ void executeBrain1SpellTask(Pe32DualOwnerBrain::InstalledTask &task,
 
   // Kind-specific pre-cast validation right before issuing.
   if (plan.kind == 53u) {
-    if (!strategic_detail::isPe32MoveOrderBehavior(casterA.ai.behavior) ||
-        casterA.destination == casterA.ai.position)
+    if (casterA.ai.behavior != 2u || casterA.destination == casterA.ai.position)
       return;
   } else if (plan.kind == 28u) {
     if (casterA.ai.action == 9u || casterA.ai.action == 10u ||
-        !strategic_detail::isPe32MoveOrderBehavior(casterA.ai.behavior))
+        casterA.ai.behavior != 2u)
       return;
     const std::int32_t travel = strategic_detail::pe32WrappedTravelMetric(
         casterA.ai.position, plan.aim, dims, wrapToroidal);

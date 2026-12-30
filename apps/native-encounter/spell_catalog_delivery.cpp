@@ -351,14 +351,18 @@ bool launchSpecialSummonDelivery(cs::Continuation &c, const Profile &profile,
             allocatePe32FireClusterOrd(s, c.native.tick, 2u, &c.native.projectiles);
         e.placement.parameters[kPe32CastPoolUsedParam] =
             pe32DynamicEffectPoolContiguousPrefix(s, c.native.tick);
-        // Exact Chaos.exe tick phase order: Phase 2 EffectManager::Update runs
-        // BEFORE Phase 12 OwnerBrain::Update (AI wizard casts), so an AI-cast
-        // ET 7 (SPELL_86 Illusion) never steps or detonates on its cast tick.
+        // Exact Chaos.exe World::Update (0x0046afc0) phase order:
+        // Phase 5 OwnerBrain::Update (0x0046b5a2) and Phase 12 Creature::Update
+        // (0x0046b7a9) both run BEFORE Phase 15 EffectManager::Update (0x0046b805),
+        // so an AI-cast ET 7 (SPELL_86 Illusion) spawned under Pe32DualOwnerBrain
+        // steps on its cast tick. Retain the legacy defer only when Pe32DualOwnerBrain
+        // is disabled (legacy non-lockstep AI cast timing).
         const int owner = c.world.creatures.at(actor).ai.owner;
         const bool isHumanCaster =
             owner >= 0 && unsigned(owner) < c.world.human.size() &&
             c.world.human[unsigned(owner)];
-        if (spell == 86u && castDeliv == 7u && !isHumanCaster)
+        if (spell == 86u && castDeliv == 7u && !isHumanCaster &&
+            !profile.pe32DualOwnerBrain)
           e.placement.parameters[kPe32CastDeferTickParam] = c.native.tick + 1u;
       }
       return true;

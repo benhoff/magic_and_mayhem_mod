@@ -113,7 +113,7 @@ int livingCommanderForOwner(const cs::Continuation &c, unsigned owner) {
 }
 
 bool creatureAdmittedToBrain(const cs::Continuation &c, int brainId,
-                             unsigned slot) {
+                             unsigned slot, bool ignoreFlag704 = false) {
   if (slot >= c.world.creatures.size())
     return false;
   const auto &a = c.world.creatures[slot];
@@ -124,7 +124,7 @@ bool creatureAdmittedToBrain(const cs::Continuation &c, int brainId,
   const unsigned owner = unsigned(a.ai.owner);
   if (c.world.human.at(owner))
     return false;
-  if (a.ai.flag704 || a.ai.type == 22u)
+  if ((!ignoreFlag704 && a.ai.flag704) || a.ai.type == 22u)
     return false;
   const bool isWiz = isWizardSpecies(a.ai.kind);
   if (brainId == 1) {
@@ -373,6 +373,11 @@ void compactOwnerSourceGraphIfNeeded(Pe32DualOwnerBrain::BrainInstance &br) {
     const unsigned m = mapId(task.root);
     if (m != UINT32_MAX)
       task.root = m;
+    if (task.effectTask) {
+      const unsigned ms = mapId(unsigned(task.effectTask->winner.source));
+      if (ms != UINT32_MAX)
+        task.effectTask->winner.source = ms;
+    }
   }
 }
 
@@ -474,11 +479,34 @@ float scoreTaskWithBrainModel(const cs::Continuation &c, const Profile &profile,
   return float(std::clamp(adjusted + double(influence), -1.0, 1.0));
 }
 
-bool isActorOnPowerPoint(const cs::Continuation &c, const m::Cell &pos) {
-  if (!c.native.wizards)
+bool isActorOnPowerPoint(const cs::Continuation &c, unsigned actorSlot) {
+  if (!c.native.wizards || actorSlot >= c.world.creatures.size())
     return false;
-  // c.native.wizards->strategic.powerPoints stores the standing tile (x, y, z)
-  // of each Place of Power (type 61 world object), matching actor.ai.position.
+  const auto dims = c.world.dimensions;
+  const std::uint16_t want = static_cast<std::uint16_t>(actorSlot + 1u);
+  if (dims.x > 0 && dims.y > 0 && dims.z > 0 && !c.native.cells.empty()) {
+    // Exact Chaos.exe 0x00522690 (Creature::IsOnPowerPoint): check live
+    // Map::cells[popPos].occupant == creatureId rather than actor.ai.position,
+    // handling 2x2 footprints and in-flight step occupancy handoffs accurately.
+    for (const auto &pt : c.native.wizards->strategic.powerPoints) {
+      int x = pt.x % dims.x;
+      if (x < 0)
+        x += dims.x;
+      int y = pt.y % dims.y;
+      if (y < 0)
+        y += dims.y;
+      if (pt.z < 0 || pt.z >= dims.z)
+        continue;
+      const std::size_t idx =
+          (std::size_t(pt.z) * std::size_t(dims.y) + std::size_t(y)) *
+              std::size_t(dims.x) +
+          std::size_t(x);
+      if (idx < c.native.cells.size() && c.native.cells[idx].occupant == want)
+        return true;
+    }
+    return false;
+  }
+  const auto &pos = c.world.creatures[actorSlot].ai.position;
   for (const auto &pt : c.native.wizards->strategic.powerPoints) {
     if (pos.x == pt.x && pos.y == pt.y && pos.z == pt.z)
       return true;
@@ -495,12 +523,20 @@ m::CampaignCandidateServices buildCandidateServices(
   m::CampaignCandidateServices s;
   s.dimensions = c.world.dimensions;
   s.members = [evalMembers](m::CampaignTaskId) { return evalMembers; };
-  s.leaves = [evalMembers](m::CampaignTaskId source,
-                           std::optional<m::CampaignTaskId>) {
+  s.leaves = [&brain, evalMembers](m::CampaignTaskId source,
+                                   std::optional<m::CampaignTaskId>) {
     std::vector<m::CampaignCandidateLeaf> out;
     out.reserve(evalMembers.size());
-    for (unsigned a : evalMembers)
-      out.push_back({source, a});
+    const unsigned kindIdx = brain.storage.manager.kind;
+    for (unsigned a : evalMembers) {
+      m::CampaignTaskId leafNode = source;
+      if (a < brain.storage.sources.roots.size() &&
+          kindIdx < brain.storage.sources.roots[a].size() &&
+          brain.storage.sources.roots[a][kindIdx].has_value()) {
+        leafNode = *brain.storage.sources.roots[a][kindIdx];
+      }
+      out.push_back({leafNode, a});
+    }
     return out;
   };
   s.actorPool = [&c]() {
@@ -585,7 +621,7 @@ m::CampaignCandidateServices buildCandidateServices(
     out.maximumHealth = int(a.ai.maximumHealth);
     // Exact Chaos.exe 0x00438f23: [creature + 0x7c] == 0 (illusion/block7c gate).
     out.busy = a.block7c != 0u;
-    out.stationed = isActorOnPowerPoint(c, a.ai.position);
+    out.stationed = isActorOnPowerPoint(c, unsigned(id));
     out.freeWizard = isWizardSpecies(a.ai.kind) && a.block7c == 0u;
     return out;
   };
@@ -807,7 +843,7 @@ m::CampaignTaskPreparationServices buildPrepServices(
   };
   p.offSpecialCells = [&c, evalMembers](m::CampaignTaskId) {
     for (unsigned id : evalMembers) {
-      if (isActorOnPowerPoint(c, c.world.creatures.at(id).ai.position))
+      if (isActorOnPowerPoint(c, id))
         return false;
     }
     return true;
@@ -997,7 +1033,7 @@ void prepareKind6(Pe32DualOwnerBrain::Kind6ScanState &st,
     const auto &a = c.world.creatures.at(id);
     if (a.region < 0)
       return;
-    if (isActorOnPowerPoint(c, a.ai.position))
+    if (isActorOnPowerPoint(c, id))
       allOffSpecialCells = false;
     if (isWizardSpecies(a.ai.kind) && a.block7c == 0u)
       hasWiz = true;
@@ -1371,8 +1407,12 @@ void Pe32DualOwnerBrain::syncAdmissions(cs::Continuation &c) {
 
     std::vector<unsigned> newSlots;
     for (unsigned slot = 0; slot < creatureCount; ++slot) {
+      const bool registeredInWorldSources =
+          (b == 0) && c.native.ownerSources &&
+          slot < c.native.ownerSources->storage.sources.roots.size() &&
+          c.native.ownerSources->storage.sources.roots[slot][0].has_value();
       if (br.storage.sources.roots[slot][unsigned(b)].has_value() ||
-          !creatureAdmittedToBrain(c, b, slot))
+          !creatureAdmittedToBrain(c, b, slot, registeredInWorldSources))
         continue;
       const auto &a = c.world.creatures[slot];
       const std::uint32_t curGen =
@@ -1619,7 +1659,7 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
       if (!node.actor)
         continue;
       const unsigned slot = *node.actor;
-      if (!creatureAdmittedToBrain(c, b, slot)) {
+      if (!creatureAdmittedToBrain(c, b, slot, /*ignoreFlag704=*/true)) {
         if (node.activity == 3u)
           node.activity = 2u;
         else if (node.activity == 1u)
@@ -2142,7 +2182,7 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
             if (own < 8u &&
                 c.world.relation[own][unsigned(cr.ai.owner)] == 0u)
               continue;
-            if (!isActorOnPowerPoint(c, cr.ai.position))
+            if (!isActorOnPowerPoint(c, cr.ai.slot))
               continue;
             if (wrappedDistSq(c.world.dimensions, cr.ai.position, popCell) <= 9)
               return true;
@@ -2161,10 +2201,18 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
         cellCand.restrictedSpells = [&](int region) {
           return regionSkyBlocked(c, profile, region);
         };
-        cellCand.spellWait = [&](m::CampaignTaskId actorId, unsigned spell)
+        cellCand.spellWait = [&](m::CampaignTaskId leafSourceId, unsigned spell)
             -> std::optional<int> {
-          if (!castCallbacks || !castCallbacks->wait ||
-              actorId >= c.world.creatures.size())
+          if (!castCallbacks || !castCallbacks->wait)
+            return std::nullopt;
+          // Exact Chaos.exe 0x004348b0: owner_campaign_candidates.cpp passes
+          // leaf.source (a SourceGraphNode id), so resolve its leaf actor slot.
+          const auto leafMembers = m::ownerSourceMembers(
+              br.storage.sources.graph, unsigned(leafSourceId), 3);
+          if (leafMembers.empty())
+            return std::nullopt;
+          const unsigned actorId = leafMembers.front();
+          if (actorId >= c.world.creatures.size())
             return std::nullopt;
           const auto &a = c.world.creatures[actorId];
           if (!isWizardSpecies(a.ai.kind) || a.block7c != 0u)
@@ -2588,7 +2636,7 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
             m::WizardManaProducer pr;
             pr.active = true;
             pr.eligible = true;
-            pr.producing = ctrl.producing || isActorOnPowerPoint(c, a.ai.position);
+            pr.producing = ctrl.producing || isActorOnPowerPoint(c, ctrl.actor);
             pr.owner = a.ai.owner >= 0 ? unsigned(a.ai.owner) : 0u;
             out.push_back(pr);
           }
@@ -3723,7 +3771,19 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
           if (!active) {
             task.complete = true;
           } else if (!members.empty()) {
-            const unsigned leaderId = members.front();
+            // Exact Chaos.exe 0x004376ca..0x0043772a (Kind 9) &
+            // 0x0043c3d3..0x0043c46a (Kind 13): [ebx+0x173] is the winning
+            // leaf source node (`effectTask->winner.source`), whose single
+            // actor is the leader (not `members.front()`).
+            unsigned leaderId = members.front();
+            const auto winMembers = m::ownerSourceMembers(
+                br.storage.sources.graph,
+                unsigned(task.effectTask->winner.source), 3);
+            if (!winMembers.empty() &&
+                std::find(members.begin(), members.end(), winMembers.front()) !=
+                    members.end()) {
+              leaderId = winMembers.front();
+            }
             const auto &leader = c.world.creatures[leaderId];
             const auto dims = c.world.dimensions;
             const bool wrapXY = profile.navigationSeal.empty() && dims.x > 0 && dims.y > 0;

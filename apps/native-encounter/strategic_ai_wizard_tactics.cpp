@@ -340,24 +340,68 @@ WizardTacticalContext::WizardTacticalContext(
         ownedManaGain += 33;
     }
   }
+  // Exact Chaos.exe 0x0040fc40 (OwnerBrain::CollectAttackersOf(friendlyGroup)):
+  // iterates ALL living creatures (0x52a710 with 0x412aa0, no visible[owner] gate)
+  // whose active order is Attack (kind == 3) or combat behavior (3, 9, 10, 11)
+  // and whose target matches any living strict-owned friendly creature.
+  auto isActivelyAttackingSlot = [&](const m::AutonomousCreature &e,
+                                     unsigned targetSlot) -> bool {
+    const auto &ex = c.execution.at(e.ai.slot);
+    const m::CreatureOrder *curOrder = nullptr;
+    if (ex.orderCursor) {
+      for (const auto &ord : ex.orders) {
+        if (ord.serial == *ex.orderCursor) {
+          curOrder = &ord;
+          break;
+        }
+      }
+    }
+    const bool orderAttack = curOrder && curOrder->kind == 3u;
+    const bool behAttack =
+        (e.ai.behavior == 3u || e.ai.behavior == 9u || e.ai.behavior == 10u ||
+         e.ai.behavior == 11u);
+    if (!orderAttack && !behAttack)
+      return false;
+    return (orderAttack && curOrder->target == int(targetSlot)) ||
+           e.ai.target == int(targetSlot);
+  };
   enemyMetrics.reserve(enemies.size());
   for (unsigned eid : enemies) {
-    const auto &e = c.world.creatures[eid];
-    const auto &em = metricsOf(eid);
-    enemyMetrics.push_back(em);
-    // Exact 0x0040FC40 threatGroup: visible hostile actively attacking/targeting
-    // any creature in friendlyGroup (owned by caster's owner).
-    const bool targetingFriendly =
-        e.ai.target >= 0 && std::size_t(e.ai.target) < c.world.creatures.size() &&
-        living(c.world.creatures[std::size_t(e.ai.target)]) &&
-        c.world.creatures[std::size_t(e.ai.target)].ai.owner == owner;
-    if (targetingFriendly ||
-        ((e.ai.behavior == 3u || e.ai.engaged != 0u) &&
-         std::any_of(allies.begin(), allies.end(), [&](unsigned aid) {
-           return c.world.creatures[aid].ai.owner == owner &&
-                  withinRadius(e.ai.position, c.world.creatures[aid].ai.position, 4u);
-         }))) {
-      threatMetrics.push_back(em);
+    enemyMetrics.push_back(metricsOf(eid));
+  }
+  if (s.economy.originalRules) {
+    for (const auto &e : c.world.creatures) {
+      if (!living(e))
+        continue;
+      bool hitsOwned = false;
+      for (unsigned aid : allies) {
+        if (c.world.creatures[aid].ai.owner == owner &&
+            isActivelyAttackingSlot(e, aid)) {
+          hitsOwned = true;
+          break;
+        }
+      }
+      if (hitsOwned)
+        threatMetrics.push_back(metricsOf(e.ai.slot));
+    }
+  } else {
+    for (unsigned eid : enemies) {
+      const auto &e = c.world.creatures[eid];
+      const auto &em = metricsOf(eid);
+      const bool targetingFriendly =
+          e.ai.target >= 0 &&
+          std::size_t(e.ai.target) < c.world.creatures.size() &&
+          living(c.world.creatures[std::size_t(e.ai.target)]) &&
+          c.world.creatures[std::size_t(e.ai.target)].ai.owner == owner;
+      if (targetingFriendly ||
+          ((e.ai.behavior == 3u || e.ai.engaged != 0u) &&
+           std::any_of(allies.begin(), allies.end(), [&](unsigned aid) {
+             return c.world.creatures[aid].ai.owner == owner &&
+                    withinRadius(e.ai.position, c.world.creatures[aid].ai.position,
+                                 4u);
+           }))) {
+        threatMetrics.push_back(em);
+      }
     }
   }
 
@@ -911,8 +955,9 @@ WizardTacticalContext::collectPe32ObsGroup(
   return out;
 }
 
-m::Cell WizardTacticalContext::findTotemHazardCell(m::Cell targetPos,
-                                                   unsigned spellId) const {
+std::optional<m::Cell>
+WizardTacticalContext::tryFindTotemHazardCell(m::Cell targetPos,
+                                              unsigned spellId) const {
   // Exact PE32 0x00412fc0 27-offset 3D totem/hazard cell finder (headroom 6 or 7).
   const auto dims = c.world.dimensions;
   const bool wrapToroidal = profile.navigationSeal.empty();
@@ -924,7 +969,14 @@ m::Cell WizardTacticalContext::findTotemHazardCell(m::Cell targetPos,
       {targetPos.x, targetPos.y, targetPos.z}, spellId,
       {dims.x, dims.y, dims.z}, wrapToroidal, probeFn);
   if (found.found)
-    return {found.baseCell.x, found.baseCell.y, found.baseCell.z};
+    return m::Cell{found.baseCell.x, found.baseCell.y, found.baseCell.z};
+  return std::nullopt;
+}
+
+m::Cell WizardTacticalContext::findTotemHazardCell(m::Cell targetPos,
+                                                   unsigned spellId) const {
+  if (const auto found = tryFindTotemHazardCell(targetPos, spellId))
+    return *found;
   return targetPos;
 }
 
@@ -956,13 +1008,41 @@ std::vector<game::Pe32AiCreatureMetrics>
 WizardTacticalContext::threatsForAlly(unsigned aid, unsigned radius) {
   std::vector<game::Pe32AiCreatureMetrics> out;
   const auto &a = c.world.creatures[aid];
+  if (s.economy.originalRules) {
+    // Exact Chaos.exe 0x0040fc40 (OwnerBrain::CollectAttackersOf(subject)):
+    // iterates ALL living creatures (0x52a710 with 0x412aa0, no visible[owner]
+    // or distance filter) with active order.kind == 3 or behavior in {9,10,11}
+    // targeting `aid` via order.target or Creature+0x64c targetId.
+    for (const auto &e : c.world.creatures) {
+      if (!living(e))
+        continue;
+      const auto &ex = c.execution.at(e.ai.slot);
+      const m::CreatureOrder *curOrder = nullptr;
+      if (ex.orderCursor) {
+        for (const auto &ord : ex.orders) {
+          if (ord.serial == *ex.orderCursor) {
+            curOrder = &ord;
+            break;
+          }
+        }
+      }
+      const bool orderAttack = curOrder && curOrder->kind == 3u;
+      const bool behAttack =
+          (e.ai.behavior == 3u || e.ai.behavior == 9u ||
+           e.ai.behavior == 10u || e.ai.behavior == 11u);
+      if (!orderAttack && !behAttack)
+        continue;
+      if ((orderAttack && curOrder->target == int(aid)) ||
+          e.ai.target == int(aid)) {
+        out.push_back(metricsOf(e.ai.slot));
+      }
+    }
+    return out;
+  }
   for (unsigned eid : enemies) {
     const auto &e = c.world.creatures[eid];
     const bool targetingA = (e.ai.target == int(aid));
-    // Exact Chaos.exe 0x0044f577 / 0x00446300 / 0x004511a0 (ObsFilter +0x35 targetingCreature):
-    // threat groups contain only visible hostiles actively targeting `aid`.
-    if (targetingA ||
-        (!s.economy.originalRules && withinRadius(e.ai.position, a.ai.position, radius)))
+    if (targetingA || withinRadius(e.ai.position, a.ai.position, radius))
       out.push_back(metricsOf(eid));
   }
   return out;

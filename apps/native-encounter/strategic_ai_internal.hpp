@@ -526,6 +526,8 @@ struct WizardTacticalContext {
   game::Pe32AiTotemCellInfo probeCellForAi(std::int32_t x, std::int32_t y,
                                             std::int32_t z) const;
   m::Cell findTotemHazardCell(m::Cell targetPos, unsigned spellId) const;
+  std::optional<m::Cell> tryFindTotemHazardCell(m::Cell targetPos,
+                                                unsigned spellId) const;
   std::vector<game::Pe32AiCreatureMetrics>
   collectBlastExposedMetrics(const std::vector<unsigned> &slots, m::Cell center,
                              unsigned radius, const game::Pe32BlastWaveGrid &wave,

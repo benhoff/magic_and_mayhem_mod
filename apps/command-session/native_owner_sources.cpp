@@ -623,8 +623,9 @@ void validateNativeOwnerSources(const Continuation &c, bool advancing) {
     for (const auto &actor : c.world.creatures) {
       const auto &a = actor.ai;
       const bool wizard = isWizardControllerActor(c, a.slot);
-      const bool admitted = mixedOwnerBrainAdmitted(c, s, a.slot);
       const auto leaf = s.storage.sources.roots.at(a.slot)[0];
+      const bool admitted =
+          mixedOwnerBrainAdmitted(c, s, a.slot, /*ignoreFlag704=*/leaf.has_value());
       need(leaf.has_value() == admitted, "mixed World source roster");
       if (wizard && leaf) {
         const auto parent = s.storage.sources.graph.at(*leaf).parent;

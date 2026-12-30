@@ -82,9 +82,17 @@ m::OwnedCreatureCommands makeDirectCommands(cs::Continuation &c) {
     es.terrainHeight = [](m::Cell p) { return p.z; };
     return es;
   };
+  auto makeBehSvc = [](unsigned) {
+    m::BehaviorExecutionServices bs;
+    bs.immediate = [](m::AutonomousCreature &) { return false; };
+    bs.interaction = [](m::AutonomousCreature &) { return false; };
+    bs.follow = [](m::AutonomousCreature &) { return false; };
+    bs.queue = [](m::AutonomousCreature &) { return false; };
+    bs.action = [](m::AutonomousCreature &a, unsigned act) { a.ai.action = act; };
+    return bs;
+  };
   return m::OwnedCreatureCommands(
-      c.world, c.execution, c.bindings, makeExecSvc,
-      [](unsigned) { return m::BehaviorExecutionServices{}; },
+      c.world, c.execution, c.bindings, makeExecSvc, makeBehSvc,
       [](unsigned) { return m::FollowServices{}; }, makeExecSvc,
       [](m::AutonomousCreature &, unsigned) {},
       [](m::AutonomousCreature &) {}, [](unsigned) {},
@@ -99,8 +107,8 @@ struct Brain1TestHarness {
 
   explicit Brain1TestHarness(const std::filesystem::path &installRoot) {
     RealmBattleRequest req;
-    req.realm = "Celtic/Forest";
-    req.section = "CFsec01";
+    req.realm = "Celtic/Plains";
+    req.section = "CPsec01";
     req.summonRoster = allCreatureSpecies();
     req.poolCapacity = 24;
     req.startingMana = 200;
@@ -170,42 +178,82 @@ void placeCreatureAt(cs::Continuation &c, const Profile &profile, unsigned slot,
   }
 }
 
+bool isFlatOpenPatchAt(const cs::Continuation &c, const Profile &profile,
+                       int px, int py, int pz, int halfExtent, int headroom) {
+  const auto dims = c.world.dimensions;
+  if (px - halfExtent < 1 || px + halfExtent >= dims.x - 1 ||
+      py - halfExtent < 1 || py + halfExtent >= dims.y - 1 ||
+      pz < 1 || pz + headroom > dims.z)
+    return false;
+  auto cellAt = [&](int cx, int cy, int cz) -> const auto & {
+    return c.native.cells.at(
+        (std::size_t(cz) * std::size_t(dims.y) + std::size_t(cy)) *
+            std::size_t(dims.x) +
+        std::size_t(cx));
+  };
+  for (int dy = -halfExtent; dy <= halfExtent; ++dy) {
+    for (int dx = -halfExtent; dx <= halfExtent; ++dx) {
+      const auto &below = cellAt(px + dx, py + dy, pz - 1);
+      if (below.kind == 0u || below.kind >= profile.native.terrain.size() ||
+          profile.native.terrain[below.kind].classification_94 != 0x10 ||
+          (profile.native.terrain[below.kind].flags_b0 & 0x08u) == 0u) {
+        return false;
+      }
+      for (int dz = 0; dz < headroom; ++dz) {
+        const auto &up = cellAt(px + dx, py + dy, pz + dz);
+        if (up.kind != 0u || (up.flags & 0x4000u) != 0u) {
+          return false;
+        }
+      }
+    }
+  }
+  return true;
+}
+
 m::Cell findFlatOpenGround(const cs::Continuation &c, const Profile &profile) {
   const auto dims = c.world.dimensions;
+  for (int y = 4; y < dims.y - 4; ++y) {
+    for (int x = 4; x < dims.x - 4; ++x) {
+      for (int z = 1; z + 7 < dims.z; ++z) {
+        if (isFlatOpenPatchAt(c, profile, x, y, z, 2, 8))
+          return {x, y, z};
+      }
+    }
+  }
   for (int y = 6; y < dims.y - 6; ++y) {
     for (int x = 6; x < dims.x - 6; ++x) {
       for (int z = 1; z < dims.z - 5; ++z) {
-        auto cellAt = [&](int cx, int cy, int cz) -> const auto & {
-          return c.native.cells.at(
-              (std::size_t(cz) * std::size_t(dims.y) + std::size_t(cy)) *
-                  std::size_t(dims.x) +
-              std::size_t(cx));
-        };
-        bool patchOk = true;
-        for (int dy = -2; dy <= 2 && patchOk; ++dy) {
-          for (int dx = -2; dx <= 2 && patchOk; ++dx) {
-            const auto &below = cellAt(x + dx, y + dy, z - 1);
-            if (below.kind == 0u || below.kind >= profile.native.terrain.size() ||
-                profile.native.terrain[below.kind].classification_94 != 0x10 ||
-                (profile.native.terrain[below.kind].flags_b0 & 0x08u) == 0u) {
-              patchOk = false;
-              break;
-            }
-            for (int dz = 0; dz < 4; ++dz) {
-              const auto &up = cellAt(x + dx, y + dy, z + dz);
-              if (up.kind != 0u || (up.flags & 0x4000u) != 0u) {
-                patchOk = false;
-                break;
-              }
-            }
-          }
-        }
-        if (patchOk)
+        if (isFlatOpenPatchAt(c, profile, x, y, z, 2, 4))
           return {x, y, z};
       }
     }
   }
   return c.world.creatures.at(1).ai.position;
+}
+
+m::Cell findFlatOpenTargetAtRange(const cs::Continuation &c,
+                                  const Profile &profile, m::Cell origin,
+                                  int minDist, int maxDist) {
+  const auto dims = c.world.dimensions;
+  for (int halfExt : {1, 0}) {
+    for (int y = 3; y < dims.y - 3; ++y) {
+      for (int x = 3; x < dims.x - 3; ++x) {
+        const int dx = x - origin.x;
+        const int dy = y - origin.y;
+        const int d2 = dx * dx + dy * dy;
+        if (d2 < minDist * minDist || d2 > maxDist * maxDist)
+          continue;
+        const int ax = x + (origin.x > x ? 1 : (origin.x < x ? -1 : 0));
+        const int ay = y + (origin.y > y ? 1 : (origin.y < y ? -1 : 0));
+        for (int z = 1; z + 7 < dims.z; ++z) {
+          if (isFlatOpenPatchAt(c, profile, x, y, z, halfExt, 8) &&
+              isFlatOpenPatchAt(c, profile, ax, ay, z, 0, 8))
+            return {x, y, z};
+        }
+      }
+    }
+  }
+  return {origin.x + minDist, origin.y, origin.z};
 }
 
 void testAll45Brain1KindsTableCompleteness() {
@@ -385,13 +433,17 @@ void testAllBrain1FamiliesEndToEnd(const std::filesystem::path &installRoot) {
   // Mark a graveyard terrain flag near base for Kind 26 Raise Dead.
   {
     const auto dims = c.world.dimensions;
-    const std::size_t gIdx =
-        (std::size_t(base.z - 1) * std::size_t(dims.y) + std::size_t(base.y)) *
-            std::size_t(dims.x) +
-        std::size_t(base.x + 2);
-    const std::uint16_t tk = c.native.cells.at(gIdx).kind;
-    if (tk != 0u && tk < h.profile.native.terrain.size())
-      h.profile.native.terrain[tk].flags_b0 |= mnm::game::kPe32TerrainFlagGraveyard;
+    for (int dx : {2, 1, 0, -1}) {
+      const std::size_t gIdx =
+          (std::size_t(base.z - 1) * std::size_t(dims.y) + std::size_t(base.y)) *
+              std::size_t(dims.x) +
+          std::size_t(base.x + dx);
+      const std::uint16_t tk = c.native.cells.at(gIdx).kind;
+      if (tk != 0u && tk < h.profile.native.terrain.size()) {
+        h.profile.native.terrain[tk].flags_b0 |= mnm::game::kPe32TerrainFlagGraveyard;
+        break;
+      }
+    }
   }
 
   Pe32DualOwnerBrain brain;
@@ -514,16 +566,17 @@ void testAllBrain1FamiliesEndToEnd(const std::filesystem::path &installRoot) {
 
   // 7. Bombardment, Terrain, Fire/SuperFireball, AoE, Hazards, Sloth, Entangling
   //    (Kinds 17, 18, 19, 20, 22, 29, 31, 32, 33, 40, 41, 42, 46, 50)
-  // Place enemies at safe bombardment distance (>= 7 tiles) for self-harming AoE/TangleVine.
-  placeCreatureAt(c, h.profile, enemy1, 0, 10u, 1u, {base.x + 8, base.y, base.z}, 80u, 80u);
-  placeCreatureAt(c, h.profile, enemyUndead, 0, 11u, 1u, {base.x + 8, base.y + 1, base.z}, 70u, 70u);
+  // Place enemies on flat open ground (7+ headroom for 0x00412fc0) at safe bombardment distance (>= 7 tiles).
+  const m::Cell farBase = findFlatOpenTargetAtRange(c, h.profile, base, 8, 11);
+  placeCreatureAt(c, h.profile, enemy1, 0, 10u, 1u, farBase, 80u, 80u);
+  placeCreatureAt(c, h.profile, enemyUndead, 0, 11u, 1u, {farBase.x, farBase.y + 1, farBase.z}, 70u, 70u);
   c.world.creatures[enemyUndead].ai.physical = 1u;
-  placeCreatureAt(c, h.profile, enemyFlyer, 0, 4u, 1u, {base.x + 8, base.y - 2, base.z + 2}, 60u, 60u);
+  placeCreatureAt(c, h.profile, enemyFlyer, 0, 4u, 1u, {farBase.x, farBase.y - 2, farBase.z + 2}, 60u, 60u);
   c.world.creatures[enemyFlyer].ai.flying = 1u;
   c.world.creatures[enemyFlyer].flag104 = 1u;
-  placeCreatureAt(c, h.profile, enemyBuffed, 0, 10u, 1u, {base.x + 8, base.y - 1, base.z}, 80u, 80u);
+  placeCreatureAt(c, h.profile, enemyBuffed, 0, 10u, 1u, {farBase.x, farBase.y - 1, farBase.z}, 80u, 80u);
   c.execution[enemyBuffed].mitigation90 = 100u;
-  placeCreatureAt(c, h.profile, 0u, 0, 0u, 0u, {base.x + 9, base.y, base.z}, 200u, 200u);
+  placeCreatureAt(c, h.profile, 0u, 0, 0u, 0u, {farBase.x + 1, farBase.y, farBase.z}, 200u, 200u);
   // Keep friendly creatures away from blast zone so net impact stays positive.
   placeCreatureAt(c, h.profile, ally1, 1, 10u, 1u, {base.x - 1, base.y, base.z}, 40u, 100u);
   placeCreatureAt(c, h.profile, ally2, 1, 10u, 1u, {base.x - 1, base.y + 1, base.z}, 100u, 100u);
@@ -551,6 +604,7 @@ void testAllBrain1FamiliesEndToEnd(const std::filesystem::path &installRoot) {
   }
 
   // 9. Raise Dead (Kind 26) & Illusion (Kind 57)
+  placeCreatureAt(c, h.profile, wizSlot, 1, 0u, 0u, base, 150u, 200u);
   for (unsigned kind : {26u, 57u}) {
     int budget = 50;
     runSingleKindRoundTrip(h, brain, kind, wizSlot, 10, budget, rng, cb, casts);

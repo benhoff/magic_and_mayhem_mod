@@ -12,7 +12,7 @@ std::optional<unsigned> wizardSourceActor(const Continuation &c, unsigned root);
 bool isWizardControllerActor(const Continuation &c, unsigned slot);
 int livingWizardSlotForOwner(const Continuation &c, int owner);
 bool mixedOwnerBrainAdmitted(const Continuation &c, const NativeOwnerSources &s,
-                             unsigned slot);
+                             unsigned slot, bool ignoreFlag704 = false);
 
 void restartGroupPlanning(NativeOwnerPlanner &p);
 void synchronizeOwnerSources(Continuation &c);

@@ -41,7 +41,11 @@ void refreshMixedSourceStorage(Continuation &c) {
     if (isWizardControllerActor(c, actorSlot)) {
       leaf.activity = (living(a) && !c.world.human.at(unsigned(a.owner))) ? 3 : 0;
     } else {
-      const bool keepLeaf = mixedOwnerBrainAdmitted(c, s, actorSlot);
+      // Exact Chaos.exe 0x004165de / 0x005690bb: flag704 is only gated inside
+      // Brain::RegisterCreature (at spawn/load), never on already-registered
+      // leaves whose flag704 was set post-spawn by EVT Guard=True.
+      const bool keepLeaf =
+          mixedOwnerBrainAdmitted(c, s, actorSlot, /*ignoreFlag704=*/true);
       leaf.activity = keepLeaf ? 3 : 0;
     }
     if (leaf.parent) {
@@ -204,7 +208,7 @@ int livingWizardSlotForOwner(const Continuation &c, int owner) {
 //  - Reject wizardless armies (ArmyTable[owner]+0xc == -1) unless +0x8e5 != 0
 // Non-expandedPool lab scenarios keep legacy full-roster admission.
 bool mixedOwnerBrainAdmitted(const Continuation &c, const NativeOwnerSources &s,
-                             unsigned slot) {
+                             unsigned slot, bool ignoreFlag704) {
   const auto &a = c.world.creatures.at(slot).ai;
   if (!a.active || !a.health)
     return false;
@@ -216,7 +220,7 @@ bool mixedOwnerBrainAdmitted(const Continuation &c, const NativeOwnerSources &s,
     return false;
   if (!s.expandedPool)
     return true;
-  if (a.flag704 || a.type == 22u)
+  if ((!ignoreFlag704 && a.flag704) || a.type == 22u)
     return false;
   const int wizSlot = livingWizardSlotForOwner(c, a.owner);
   const bool hasEvtCmd =
