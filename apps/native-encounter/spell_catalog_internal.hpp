@@ -59,7 +59,6 @@ inline void applyPe32CreatureShock(cs::Continuation &c, const Profile &profile,
   if (!living(target) || target.ai.type >= profile.native.types.size())
     return;
   auto &exec = c.execution[targetSlot];
-  exec.block855 = 1u;
   unsigned asset = profile.native.types[target.ai.type].bodyAsset;
   if (const auto ovIt = c.native.actorMotionOverrides.find(targetSlot);
       ovIt != c.native.actorMotionOverrides.end() &&
@@ -84,6 +83,7 @@ inline void applyPe32CreatureShock(cs::Continuation &c, const Profile &profile,
         player.restore(prior);
         player.start(false);
         ch = {asset, seq, true, player.state()};
+        exec.block855 = 1u;
       }
     }
   }

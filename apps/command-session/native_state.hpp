@@ -266,6 +266,10 @@ struct NativeProviderState {
   // v48: opaque MNMDOB01 snapshot of per-session Pe32DualOwnerBrain state for
   // lossless CMD1 cold-reload, multiplayer reconnect, and MNMREP01 replay parity.
   std::vector<std::uint8_t> dualOwnerBrainSnapshot;
+  // Transient per-session Pe32DualOwnerBrain runtime instance (not serialized in
+  // CMD1; captured lazily into dualOwnerBrainSnapshot on export and reconstructed
+  // on hydrate/fromState so multiple LiveSessions sharing one Runtime never alias).
+  std::shared_ptr<void> dualOwnerBrainRuntime;
   // Per-slot movement sample overrides for rival wizards (PE32 species 24/25/26, e.g.
   // Percival.ani / Ariadne.ani / Lucan.ani) whose CreatureType+0xd8 walk sample banks
   // differ from Cornelius's CREATURE_0 wizard1/3/5.ani while retaining ai.type == 0.

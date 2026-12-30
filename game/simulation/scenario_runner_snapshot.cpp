@@ -13,7 +13,8 @@ constexpr std::array<std::uint8_t, 8> kRunnerMagic{{'M', 'N', 'M', 'S', 'C', 'R'
 constexpr std::uint32_t kRunnerVersionV1 = 1;
 constexpr std::uint32_t kRunnerVersionV2 = 2;
 constexpr std::uint32_t kRunnerVersionV3 = 3;
-constexpr std::uint32_t kRunnerVersion = 4;
+constexpr std::uint32_t kRunnerVersionV4 = 4;
+constexpr std::uint32_t kRunnerVersion = 5;
 constexpr std::size_t kMaxSnapshotBytes = 8 * 1024 * 1024;
 constexpr std::uint32_t kMaxSlots = 4096;
 constexpr std::uint32_t kMaxArmies = 64;
@@ -69,8 +70,13 @@ void validateSnapshot(const ScenarioRunnerSnapshot& s) {
         }
     }
     if (s.awardedExperience.size() > kMaxRecords || s.openedPortals.size() > kMaxRecords ||
-        s.gainedItems.size() > kMaxRecords) {
+        s.gainedItems.size() > kMaxRecords || s.lastActorPositions.size() > kMaxRecords) {
         failSnap("scenario runner snapshot log exceeds bound");
+    }
+    for (const auto& [name, pt] : s.lastActorPositions) {
+        (void)pt;
+        if (name.size() > kMaxStringBytes)
+            failSnap("scenario runner snapshot actor position key exceeds limit");
     }
 }
 
@@ -237,6 +243,15 @@ Bytes encodeScenarioRunnerSnapshot(const ScenarioRunnerSnapshot& s) {
     w.u8(s.config.deferCommandCompletion ? 1u : 0u);
     for (const auto& sl : s.slots)
         w.u8(sl.activeCommand ? 1u : 0u);
+
+    // MNMSCR01 v5 tail: previous-tick actor cell positions for repeatable TriggerLocation gating.
+    w.u32(static_cast<std::uint32_t>(s.lastActorPositions.size()));
+    for (const auto& [name, pt] : s.lastActorPositions) {
+        w.str(name);
+        w.i32(pt.x);
+        w.i32(pt.y);
+        w.i32(pt.z);
+    }
     return w.out;
 }
 
@@ -248,7 +263,8 @@ ScenarioRunnerSnapshot decodeScenarioRunnerSnapshot(const Bytes& bytes) {
     }
     const auto version = r.u32();
     if (version != kRunnerVersionV1 && version != kRunnerVersionV2 &&
-        version != kRunnerVersionV3 && version != kRunnerVersion)
+        version != kRunnerVersionV3 && version != kRunnerVersionV4 &&
+        version != kRunnerVersion)
         failSnap("unsupported scenario runner snapshot version");
 
     ScenarioRunnerSnapshot s;
@@ -364,10 +380,20 @@ ScenarioRunnerSnapshot decodeScenarioRunnerSnapshot(const Bytes& bytes) {
             if (r.flag()) p.soundDelay = r.i32();
         }
     }
-    if (version >= kRunnerVersion) {
+    if (version >= kRunnerVersionV4) {
         s.config.deferCommandCompletion = r.flag();
         for (std::uint32_t i = 0; i < slotCount; ++i)
             s.slots[i].activeCommand = r.flag();
+    }
+    if (version >= kRunnerVersion) {
+        const auto posCount = r.u32();
+        if (posCount > kMaxRecords)
+            failSnap("scenario runner snapshot actor positions count exceeds bound");
+        for (std::uint32_t i = 0; i < posCount; ++i) {
+            std::string name = r.str();
+            const auto x = r.i32(), y = r.i32(), z = r.i32();
+            s.lastActorPositions[std::move(name)] = Point{x, y, z};
+        }
     }
 
     if (r.pos != bytes.size()) failSnap("unexpected trailing bytes in scenario runner snapshot");
@@ -400,6 +426,7 @@ ScenarioRunnerSnapshot ScenarioRunner::snapshot() const {
     s.totalExperiencePoints = totalExperiencePoints_;
     s.openedPortals = openedPortals_;
     s.gainedItems = gainedItems_;
+    s.lastActorPositions = lastActorPositions_;
     return s;
 }
 
@@ -453,6 +480,7 @@ void ScenarioRunner::restore(const ScenarioRunnerSnapshot& s) {
     totalExperiencePoints_ = s.totalExperiencePoints;
     openedPortals_ = s.openedPortals;
     gainedItems_ = s.gainedItems;
+    lastActorPositions_ = s.lastActorPositions;
     recomputeTutorialWatch();
 }
 

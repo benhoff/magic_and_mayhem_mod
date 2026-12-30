@@ -3,6 +3,7 @@
 #include "pe32_doors_traps.hpp"
 #include "world.hpp"
 #include <cstddef>
+#include <map>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -232,6 +233,7 @@ struct ScenarioRunnerSnapshot {
     std::int64_t totalExperiencePoints = 0;
     std::vector<ScenarioPortalAction> openedPortals;
     std::vector<std::int32_t> gainedItems;
+    std::map<std::string, Point> lastActorPositions;
 };
 
 Bytes encodeScenarioRunnerSnapshot(const ScenarioRunnerSnapshot& snapshot);

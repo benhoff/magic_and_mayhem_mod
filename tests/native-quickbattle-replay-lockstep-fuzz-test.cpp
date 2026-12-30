@@ -1189,6 +1189,12 @@ void arm5QuickBattleRespawnSaveReloadAndLockstepFuzz(const fs::path &install, st
           !c.native.wizards->admission.resource.empty()) {
         c.native.wizards->controllers[0].maximumMana = 2000u;
         c.native.wizards->admission.resource[0] = 2000u * 256u;
+        if (72u < c.native.wizards->controllers[0].learned.size())
+          c.native.wizards->controllers[0].learned[72u] = 1u;
+        // Zero Wizard 1's opening mana so Pe32DualOwnerBrain Tick-1 bootstrap
+        // cannot immediately self-Cure above Lightning's lethal threshold before t=2.
+        if (c.native.wizards->admission.resource.size() > 1u)
+          c.native.wizards->admission.resource[1] = 0u;
       }
     });
 

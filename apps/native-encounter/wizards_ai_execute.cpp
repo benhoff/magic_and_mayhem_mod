@@ -601,7 +601,11 @@ void WizardFrame::executeMixedWizard(unsigned serial, int &budget) {
 
 void WizardFrame::runMixed() {
   brain1UnitsLeft = 7;
-  if (profile.pe32DualOwnerBrain) {
+  Pe32DualOwnerBrain *activeBrain =
+      c.native.dualOwnerBrainRuntime
+          ? static_cast<Pe32DualOwnerBrain *>(c.native.dualOwnerBrainRuntime.get())
+          : profile.pe32DualOwnerBrain.get();
+  if (activeBrain) {
     Pe32DualBrainCastCallbacks cb;
     cb.wait = [&](unsigned actor, unsigned spell, unsigned count) {
       return wait(actor, spell, count);
@@ -633,7 +637,7 @@ void WizardFrame::runMixed() {
           s.admission.resource[caster] = fixedPointMana;
       }
     };
-    profile.pe32DualOwnerBrain->step(c, profile, commands, fx, &cb);
+    activeBrain->step(c, profile, commands, fx, &cb);
     return;
   }
   if (c.native.ownerSources) {

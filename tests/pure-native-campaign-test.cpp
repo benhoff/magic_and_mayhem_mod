@@ -654,7 +654,8 @@ void testQuickBattleModelAndSpecResolver(const std::filesystem::path &assetsRoot
               spec.quickBattleArtefacts == 15u && spec.spellbox.enabled &&
               spec.spellbox.controlLimit == 15u && spec.spellbox.defaultCastWindup == 2u &&
               spec.spellbox.talismans == std::array<unsigned, 3>{4u, 2u, 5u} &&
-              spec.spellbox.grantIngredients.size() == 10 && spec.summonRoster.size() == 5,
+              // Exact Chaos.exe 0x004ae749: 10 magic items truncated by 10% slot-0 handicap -> 9.
+              spec.spellbox.grantIngredients.size() == 9 && spec.summonRoster.size() == 5,
           "FullSpellbook embedded battle spec mismatch");
 
   cfg.modMode = mnm::shell::QuickBattleModMode::PlacesOfPower;

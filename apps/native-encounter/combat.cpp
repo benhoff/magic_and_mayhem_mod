@@ -680,14 +680,15 @@ cs::NativeConsequenceFactory consequences(const Profile &p) {
   };
 }
 std::shared_ptr<const cs::Runtime> runtime(const Profile &p,cs::NativeOwnerTaskVerifier verifier, WizardVerifier wizardVerifier, bool deferOwnerVisibility) {
-  auto ownedMut = std::make_shared<Profile>(p);
-  if (!deferOwnerVisibility && ownedMut->pe32DualOwnerBrain) {
-    auto freshBrain = std::make_shared<Pe32DualOwnerBrain>(*ownedMut->pe32DualOwnerBrain);
-    ownedMut->pe32DualOwnerBrain = std::move(freshBrain);
-  }
-  const std::shared_ptr<const Profile> owned = ownedMut;
+  const auto owned = std::make_shared<const Profile>(p);
   auto lower=consequences(*owned);
   cs::NativeConsequenceFactory checked=[verifier,owned,wizardVerifier,deferOwnerVisibility](auto &c){
+    if (!deferOwnerVisibility && owned->pe32DualOwnerBrain && !c.native.dualOwnerBrainRuntime) {
+      auto freshBrain = std::make_shared<Pe32DualOwnerBrain>();
+      freshBrain->traceEnabled = owned->pe32DualOwnerBrain->traceEnabled;
+      freshBrain->continuousSavSegment = owned->pe32DualOwnerBrain->continuousSavSegment;
+      c.native.dualOwnerBrainRuntime = std::move(freshBrain);
+    }
     auto combat = std::make_shared<Combat>(c, owned);
     auto fx = combat->services(combat);
     fx.verifyOwnerTask=verifier;
@@ -722,16 +723,25 @@ std::shared_ptr<const cs::Runtime> runtime(const Profile &p,cs::NativeOwnerTaskV
     return fx;
   };
   auto providers = cs::nativeProviders(p.native, std::move(checked));
-  std::function<std::vector<std::uint8_t>()> captureDualBrain;
-  std::function<void(const std::vector<std::uint8_t> &)> restoreDualBrain;
+  std::function<std::vector<std::uint8_t>(const cs::Continuation &)> captureDualBrain;
+  std::function<void(cs::Continuation &, const std::vector<std::uint8_t> &)> restoreDualBrain;
   if (!deferOwnerVisibility && owned->pe32DualOwnerBrain) {
-    auto brainPtr = owned->pe32DualOwnerBrain;
-    captureDualBrain = [brainPtr]() { return encodePe32DualOwnerBrain(*brainPtr); };
-    restoreDualBrain = [brainPtr](const std::vector<std::uint8_t> &bytes) {
+    auto tmpl = owned->pe32DualOwnerBrain;
+    captureDualBrain = [](const cs::Continuation &c) {
+      if (const auto *b =
+              static_cast<const Pe32DualOwnerBrain *>(c.native.dualOwnerBrainRuntime.get())) {
+        return encodePe32DualOwnerBrain(*b);
+      }
+      Pe32DualOwnerBrain empty;
+      return encodePe32DualOwnerBrain(empty);
+    };
+    restoreDualBrain = [tmpl](cs::Continuation &c, const std::vector<std::uint8_t> &bytes) {
+      auto fresh = std::make_shared<Pe32DualOwnerBrain>();
+      fresh->traceEnabled = tmpl->traceEnabled;
+      fresh->continuousSavSegment = tmpl->continuousSavSegment;
       if (!bytes.empty())
-        decodePe32DualOwnerBrain(bytes, *brainPtr);
-      else
-        brainPtr->reset();
+        decodePe32DualOwnerBrain(bytes, *fresh);
+      c.native.dualOwnerBrainRuntime = std::move(fresh);
     };
   }
   return std::make_shared<const cs::Runtime>(

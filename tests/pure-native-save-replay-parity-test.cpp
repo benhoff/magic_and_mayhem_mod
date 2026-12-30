@@ -412,7 +412,7 @@ void testSyntheticOriginalSavPortalAndBoundsSafety(const fs::path &installRoot) 
   assets::SavedWorld world;
   world.mapPath = "Realms\\Celtic\\Forest\\CFsec01.map";
   world.counter = 456u;
-  world.stateSlots = {{0u, true, "Cornelius", 0}, {1u, false, "Camulos", 1}};
+  world.stateSlots = {{0u, true, -1, "Cornelius", 0}, {1u, false, -1, "Camulos", 1}};
 
   assets::SavedWorldCreature wiz;
   wiz.creatureId = 0u;

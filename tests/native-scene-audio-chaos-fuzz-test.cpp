@@ -180,9 +180,12 @@ void exercisePickingAndHud(const scene::EncounterScene &sc,
 
   const auto hud = scene::buildEncounterHudSnapshot(sc, view);
   const auto d = c.world.dimensions;
-  if (!sc.minimapVisibility().empty()) {
+  if (sc.inWorldFogOfWar() && !sc.minimapVisibility().empty()) {
     require(hud.minimap.visibility.size() == std::size_t(d.x) * std::size_t(d.y),
             "HUD minimap visibility grid size mismatch");
+  } else if (!sc.inWorldFogOfWar()) {
+    require(hud.minimap.visibility.empty(),
+            "HUD minimap visibility must clear when in-world FOW is disabled");
   }
 
   // Paint overlays at native coordinates and scaled rects.

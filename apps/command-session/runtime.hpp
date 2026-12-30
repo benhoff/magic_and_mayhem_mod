@@ -107,8 +107,8 @@ class Runtime final : public game::CreatureRuleRuntime {
   std::function<void(const Continuation &)> validateBackend_;
   // Optional hooks for external per-session state (e.g. Pe32DualOwnerBrain)
   // captured lazily on snapshot export and restored on CMD1 cold reload.
-  std::function<std::vector<std::uint8_t>()> captureDualBrain_;
-  std::function<void(const std::vector<std::uint8_t> &)> restoreDualBrain_;
+  std::function<std::vector<std::uint8_t>(const Continuation &)> captureDualBrain_;
+  std::function<void(Continuation &, const std::vector<std::uint8_t> &)> restoreDualBrain_;
   Continuation read(const game::State &) const;
   void project(game::State &, const Continuation &) const;
   void publish(game::State &, Continuation &) const;
@@ -119,8 +119,8 @@ class Runtime final : public game::CreatureRuleRuntime {
 public:
   Runtime(Continuation initial, game::Bytes profile, HookFactory,
           std::function<void(const Continuation &)> validateBackend = {},
-          std::function<std::vector<std::uint8_t>()> captureDualBrain = {},
-          std::function<void(const std::vector<std::uint8_t> &)> restoreDualBrain = {});
+          std::function<std::vector<std::uint8_t>(const Continuation &)> captureDualBrain = {},
+          std::function<void(Continuation &, const std::vector<std::uint8_t> &)> restoreDualBrain = {});
   void initialize(game::State &, std::uint32_t seed) const override;
   void validate(const game::State &) const override;
   std::vector<game::CreatureRuleEvent> step(game::State &, game::TickInput) const override;

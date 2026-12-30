@@ -944,6 +944,8 @@ void Combat::advancePreCreatureSystems() {
         ex.actionCallback = 15u;
         ex.commandMode = 0u;
         ex.absorptionTimer = 0u;
+        ex.block722 = 0u;
+        ex.block855 = 0u;
       }
       if (ctrl.actor < c.maintenance.size()) {
         auto &mt = c.maintenance[ctrl.actor];
