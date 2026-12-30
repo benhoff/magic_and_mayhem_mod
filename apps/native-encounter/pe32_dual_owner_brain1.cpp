@@ -250,9 +250,11 @@ StandSearchStepResult advanceStandSearch(
   sin.mapHeight = dims.y;
   sin.mapDepth = dims.z;
   sin.maxExpansions = grant;
-  sin.maxRadiusTiles = 5;
+  // Exact Chaos.exe 0x0042ed60: pure Dijkstra bounded only by expansion budget
+  // (no artificial 5-tile radius cap) and toroidal wrap on unsealed maps.
+  sin.maxRadiusTiles = std::max({dims.x, dims.y, dims.z, 64});
   sin.motionSpeed = motionSpeed;
-  sin.wrapXY = false;
+  sin.wrapXY = wrapToroidal;
 
   cs::NativeCreatureGeometry geom(const_cast<cs::Continuation &>(c),
                                   profile.native);
@@ -261,25 +263,35 @@ StandSearchStepResult advanceStandSearch(
   };
   auto expandNeighbors = [&](game::Pe32AiGridCell from,
                              std::vector<game::Pe32AiStandNeighbor> &out) {
+    // Exact Chaos.exe 0x004ebf0f..0x004ebf6e (0x005e178c 26-neighbor table):
+    // allows full vertical range [0, dims.z) and wraps XY toroidally on unsealed maps.
     constexpr int kDirs[8][3] = {
-        {0, -1, 10}, {1, 0, 10}, {0, 1, 10},  {-1, 0, 10},
-        {1, -1, 14}, {1, 1, 14}, {-1, 1, 14}, {-1, -1, 14}};
+        {0, -1, 10}, {1, -1, 14}, {1, 0, 10},  {1, 1, 14},
+        {0, 1, 10},  {-1, 1, 14}, {-1, 0, 10}, {-1, -1, 14}};
     const m::Cell fromCell{from.x, from.y, from.z};
-    for (const auto &d : kDirs) {
-      const int nx = from.x + d[0];
-      const int ny = from.y + d[1];
-      if (nx < 1 || nx >= dims.x - 1 || ny < 1 || ny >= dims.y - 1)
+    for (int dz : {0, 1, -1}) {
+      const int nz = from.z + dz;
+      if (nz < 0 || nz >= dims.z)
         continue;
-      for (int dz : {0, 1, -1}) {
-        const int nz = from.z + dz;
-        if (nz < 1 || nz >= dims.z - 1)
+      if (dz != 0) {
+        const m::Cell q{from.x, from.y, nz};
+        unsigned cat = 0u;
+        if (geom.move(wizard, fromCell, q, cat))
+          out.push_back({{from.x, from.y, nz}, 10});
+      }
+      for (const auto &d : kDirs) {
+        int nx = from.x + d[0];
+        int ny = from.y + d[1];
+        if (wrapToroidal && dims.x > 0 && dims.y > 0) {
+          nx = ((nx % dims.x) + dims.x) % dims.x;
+          ny = ((ny % dims.y) + dims.y) % dims.y;
+        } else if (nx < 0 || nx >= dims.x || ny < 0 || ny >= dims.y) {
           continue;
+        }
         const m::Cell q{nx, ny, nz};
         unsigned cat = 0u;
-        if (geom.move(wizard, fromCell, q, cat)) {
+        if (geom.move(wizard, fromCell, q, cat))
           out.push_back({{nx, ny, nz}, d[2]});
-          break;
-        }
       }
     }
   };
@@ -1084,7 +1096,7 @@ void prepareBrain1Spell(Pe32DualOwnerBrain::Brain1SpellScanState &st,
     return;
   }
 
-  case 57u: { // Illusion (86)
+  case 57u: { // Illusion (86) — Exact Chaos.exe 0x00461920..0x00461bff
     if (ownedCombat + 2u >= summonCap)
       return;
     unsigned wizIllusions = 0u;
@@ -1092,32 +1104,29 @@ void prepareBrain1Spell(Pe32DualOwnerBrain::Brain1SpellScanState &st,
       const auto &a = c.world.creatures[aid];
       if (!isWizardSpecies(a.ai.kind))
         continue;
-      const auto &am = c.maintenance.at(aid);
-      if (a.block7c != 0u || (am.lifespan > 0 && a.block723 == 0u))
+      if (a.block7c != 0u)
         ++wizIllusions;
     }
     const bool includeWizards = wizIllusions < 2u;
-    const unsigned illRange =
-        86u < sWiz.spells.size() ? unsigned(std::max(1, sWiz.spells[86u].range)) : 8u;
+    // Exact Chaos.exe 0x00461a2e (0x40ff50 opponents) then 0x00461a96 (0x411ab0
+    // same-owner allies), both using 0x00419920 inSpellRange(caster, target, [0x6c049e]).
+    for (unsigned eid : visibleEnemies) {
+      const auto &e = c.world.creatures[eid];
+      if (!includeWizards && isWizardSpecies(e.ai.kind))
+        continue;
+      if (!inSpellRange(e.ai.position))
+        continue;
+      st.targets.push_back(eid);
+    }
     for (unsigned aid : ownedAllies) {
       const auto &a = c.world.creatures[aid];
-      if (a.block7c != 0u || (!includeWizards && isWizardSpecies(a.ai.kind)))
+      if (!includeWizards && isWizardSpecies(a.ai.kind))
         continue;
-      if (unsigned(m::creatureDistance(caster.ai.position, a.ai.position, dims)) >
-          illRange * 2u)
+      if (!inSpellRange(a.ai.position))
         continue;
       if (aid != casterId && a.ai.visible[owner] == 0u)
         continue;
       st.targets.push_back(aid);
-    }
-    for (unsigned eid : visibleEnemies) {
-      const auto &e = c.world.creatures[eid];
-      if (e.block7c != 0u || (!includeWizards && isWizardSpecies(e.ai.kind)))
-        continue;
-      if (unsigned(m::creatureDistance(caster.ai.position, e.ai.position, dims)) >
-          illRange * 2u)
-        continue;
-      st.targets.push_back(eid);
     }
     st.eligible = !st.targets.empty();
     return;
@@ -2232,18 +2241,25 @@ std::optional<float> nextBrain1SpellCandidate(
     const double summonBase = game::pe32AiComputeSummonBaseScore(
         ctx.friendlyMetrics, ctx.enemyMetrics, ctx.undeadMask, ctx.aiSlots,
         ctx.strengthMods);
-    const auto &illThreats =
-        ctx.threatMetrics.empty() ? ctx.enemyMetrics : ctx.threatMetrics;
+    // Exact Chaos.exe 0x00461b19 -> 0x0040f1b0: passes casterContext (threatMetrics)
+    // directly without falling back to global enemyMetrics when empty.
     while (st.cursor < st.targets.size()) {
       const unsigned cid = st.targets[st.cursor];
       const auto &cand = c.world.creatures.at(cid);
-      if (!actorLiving(cand) || cand.block7c != 0u) {
+      if (!actorLiving(cand)) {
         resetStandSearch(st);
         ++st.cursor;
         continue;
       }
+      // Exact Chaos.exe 0x00461e24 -> 0x0040b130 -> 0x00415030 -> 0x0040ad00:
+      // Spell 86 (Illusion) has LOFType = LOF_STRAIGHTCAST, so require clear shot
+      // when targeting another creature.
+      const bool needsLos = (cid != st.caster);
+      const bool curLos =
+          !needsLos ||
+          (castCallbacks->clearShot && castCallbacks->clearShot(st.caster, cid));
       const auto standRes = advanceStandSearch(
-          st, c, profile, 86u, cid, cand.ai.position, false, true, 0u, 50,
+          st, c, profile, 86u, cid, cand.ai.position, needsLos, curLos, 0u, 50,
           budget, brainRng);
       if (standRes.paused)
         return std::nullopt;
@@ -2253,8 +2269,8 @@ std::optional<float> nextBrain1SpellCandidate(
       budget -= 1; // Exact owner_campaign_actor_utility.cpp:179
       const unsigned castDist =
           strategic_detail::cellChebyshev(standRes.stand, cand.ai.position);
-      const auto prof =
-          ctx.scoreCreatureProfile(ctx.metricsOf(cid), summonBase, illThreats);
+      const auto prof = ctx.scoreCreatureProfile(ctx.metricsOf(cid), summonBase,
+                                                 ctx.threatMetrics);
       game::Pe32AiIllusionInput ii;
       ii.creatureProfileScore = prof.finalScore;
       ii.disenchantHostileCount = disenchantHostileCount;

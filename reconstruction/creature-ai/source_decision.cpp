@@ -124,7 +124,9 @@ chooseOwnerMergeCandidate(std::vector<OwnerMergeCandidate> candidates,
     throw std::invalid_argument("source merge candidate bound");
   std::array<unsigned, 128> seen;
   auto next = seen.begin();
-  // Preserve the first member at each distance and keep only two distinct ranks.
+  // Exact Chaos.exe 0x004c0446 (_Multi = 1, std::multimap<int, Source*>) +
+  // 0x00423ce0..0x00423d20: preserve insertion order across equal distances and
+  // keep the first two multimap entries (including equal-distance ties).
   const OwnerMergeCandidate *nearest = nullptr, *second = nullptr;
   for (const auto &candidate : candidates) {
     if (candidate.distance < 0 ||
@@ -134,8 +136,7 @@ chooseOwnerMergeCandidate(std::vector<OwnerMergeCandidate> candidates,
     if (!nearest || candidate.distance < nearest->distance) {
       second = nearest;
       nearest = &candidate;
-    } else if (candidate.distance != nearest->distance &&
-               (!second || candidate.distance < second->distance)) {
+    } else if (!second || candidate.distance < second->distance) {
       second = &candidate;
     }
   }

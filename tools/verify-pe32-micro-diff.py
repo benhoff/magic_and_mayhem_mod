@@ -2788,8 +2788,9 @@ def diff_micro_traces(
     # Exclude PlaySound3D internal forwarding (0x005713bd), footsteps/wing-flaps
     # (0x00571085), ambient per-tick loops (0x004ff000..0x004fffff), and UI-only
     # HUD/SpeechBox sounds (801 button click, 808 dialogue scroll suppressed under
-    # headless auto-dismiss).
-    _UI_ONLY_SOUNDS_2D = {801, 808}
+    # headless auto-dismiss, 1048 TimerHUD::StartAlarmLoop @ 0x004de610 owned by
+    # qt-shell HUD rather than headless sim).
+    _UI_ONLY_SOUNDS_2D = {801, 808, 1048}
     if compare_sounds_2d:
         def _parse_caller_va(raw) -> int:
             if isinstance(raw, int):

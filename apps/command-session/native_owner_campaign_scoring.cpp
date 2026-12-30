@@ -495,11 +495,16 @@ model::OwnerPlannerActor campaignPlannerActor(const Continuation &c,
   auto out = nativeOwnerPlannerActor(c, p, slot);
   const auto &a = c.world.creatures.at(slot);
   const auto &type = p.types.at(a.ai.type);
-  // Populate authentic Chaos.exe CreatureDef valuation fields when the session
-  // profile left global ValuationEnvironment at zero defaults (e.g. realm battles):
-  //   +0x5c5 = Bravery (0x004f4846..0x004f48a5, Brain.dat idx 6),
-  //   +0x5a9/+0x5ad = BurnTime/BurnDamage, +0x84 = power,
-  //   +0x589 = speed in Chaos.exe fine-scalar units (~300..1000, Brain.dat idx 7).
+  // Populate authentic Chaos.exe Creature/CreatureDef valuation fields:
+  //   +0x88  = Intelligence (0x0040b7ec, fid=13, Brain.dat idx 5),
+  //   +0x5c5 = Bravery (0x0040bb1e / 0x00504bf5, fid=27, Brain.dat idx 6),
+  //   +0x5a9/+0x5ad = BurnTime/BurnDamage (0x0040bc05, fid=34),
+  //   +0x84 = MagicResist/power (0x0040b55b, fid=8),
+  //   +0x589 = speed in Chaos.exe fine-scalar units (~300..1000, fid=3, Brain.dat idx 7).
+  if (a.intelligence >= 0)
+    out.bravery = a.intelligence;
+  else if (type.intelligence > 0u)
+    out.bravery = int(type.intelligence);
   if (out.defense5c5 == 0 && a.ai.bravery > 0)
     out.defense5c5 = a.ai.bravery;
   if (out.factor5a9 == 0 && (type.burnTime > 0u || type.burnDamage > 0u)) {

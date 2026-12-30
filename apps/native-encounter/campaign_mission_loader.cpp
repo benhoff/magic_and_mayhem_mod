@@ -592,6 +592,8 @@ void restoreSavedCreatureStatuses(cs::Continuation &c, unsigned chosenSlot,
           : 0u;
   if (chosenSlot < c.actions.segments.size())
     c.actions.segments[chosenSlot].scorePendingFc = (sc.onPoPFc != 0u);
+  if (sc.intelligence > 0)
+    actor.intelligence = sc.intelligence;
   if (chosenSlot < c.execution.size()) {
     auto &exec = c.execution[chosenSlot];
     if (sc.magicResist84 > 0u)
@@ -2008,10 +2010,11 @@ void restoreSavedActiveEffects(
       }
       continue;
     }
-    if (et == 77u && (spellId == 41u || spellId == 42u)) {
-      // Non-extended Cure (41) / Blood Lust (42) swirl (ET 77, Effects3.ani seq 14 / 12):
-      // restores exact NoCdAnimationController pc from se.anim.frameIndex so WizardFrame::cure
-      // / bloodLust fires on the exact tick when animate(e) hits opcode 6.
+    if ((et == 76u || et == 77u) && (spellId == 41u || spellId == 42u)) {
+      // Non-extended Cure (41, ET 77 / 0x4d) / Blood Lust (42, ET 76 / 0x4c, Chaos.exe 0x0048c48c)
+      // swirl (Effects3.ani seq 14 / 12): restores exact NoCdAnimationController pc from
+      // se.anim.frameIndex so WizardFrame::cure / bloodLust fires on the exact tick when
+      // animate(e) hits opcode 6.
       const unsigned cap = std::max<unsigned>(128u, wiz.effectCapacity);
       cs::NativeWizardEffect *slotPtr = nullptr;
       if (se.effectId >= 125u && (se.effectId - 125u) < cap) {
@@ -4868,8 +4871,10 @@ CampaignMissionSession::applyOriginalSavedWorld(
         const int freshReg = cs::model::lookupNavigationRegion(
             c.native.regions, cr.ai.position, regQuery, c.world.dimensions,
             profile_.native.boundary, 0, 0, regServices);
-        if (freshReg >= 0)
-          cr.region = freshReg;
+        // Exact Chaos.exe 0x0046b57d..0x0046b587: unconditionally store the
+        // lookup result into Creature+0xde7 (including -1 when off-graph so
+        // BrainManager 0x0040aa40 allAssigned rejects the creature).
+        cr.region = freshReg;
       }
     }
     // Exact Chaos.exe 0x0041a1c6..0x0041a1da / 0x0041d4ce..0x0041d4db: sync

@@ -193,7 +193,8 @@ inline bool hasClearOverheadCell(const cs::Continuation &c,
     return false;
   const auto &cell = c.native.cells[idx];
   return cell.kind == 0u &&
-         (cell.occupant == 0xffffu || cell.occupant == a.ai.slot);
+         (cell.occupant == 0xffffu ||
+          cell.occupant == static_cast<std::uint16_t>(a.ai.slot + 1u));
 }
 
 // Exact Chaos.exe 0x004eac10 (distance_metric): 2*max + mid + min.

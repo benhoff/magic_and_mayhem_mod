@@ -298,11 +298,13 @@ public:
             } else if (!prevAnyAlive_[s]) {
               if (isPostFowDeployed(s)) {
                 // Exact Chaos.exe Phase 24 EventManager::Update deployment:
-                // Creature::Spawn calls 0x004f2dd0 AFTER Phase 23 UpdateFow has
-                // already run on tick t, so the unit is absent from tick t's FOW
-                // probes and its force-refresh executes on tick t+1.
+                // Creature::Spawn (0x0048f902..0x0048f916) only calls 0x004f2dd0
+                // when creature->owner == localOwner, and does so AFTER Phase 23
+                // UpdateFow has already run on tick t, so the unit is absent from
+                // tick t's FOW probes and any local force-refresh runs on tick t+1.
                 skipProbeThisTick[s] = true;
-                deferForceRefreshAfterTick = true;
+                if (cr.ai.owner == opts.localOwner)
+                  deferForceRefreshAfterTick = true;
               } else if (cr.ai.owner == opts.localOwner) {
                 // Exact Chaos.exe 0x0048f902..0x0048f916: summon spawn only calls
                 // 0x004f2dd0 (g_fowForceImmediate = 1) when creature->owner == localOwner,

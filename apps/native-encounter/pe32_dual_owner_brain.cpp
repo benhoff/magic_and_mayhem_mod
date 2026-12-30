@@ -784,7 +784,8 @@ m::CampaignCandidateServices buildCandidateServices(
   s.score = [&c, &profile](unsigned kind, unsigned owner,
                            const std::vector<std::int32_t> &features,
                            float influence) {
-    return scoreTaskWithBrainModel(c, profile, kind, owner, features, influence);
+    return scoreTaskWithBrainModel(c, profile, kind, owner, features,
+                                   influence);
   };
   return s;
 }
@@ -3715,16 +3716,48 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
           }
           // Exact Chaos.exe 0x004376e8 (Kind 9) & 0x0043c428 (Kind 13):
           // both check WorldObject::active (+0x04) and complete if inactive.
+          // Leader moves to item pos; non-leader followers check
+          // 0x419920 inRange(member->dest, leader->pos, 5) and only move to
+          // leader->pos when outside range 5 (0x43772a..0x43789a, 0x43c46a..0x43c5da).
           if (!active) {
             task.complete = true;
-          } else {
+          } else if (!members.empty()) {
+            const unsigned leaderId = members.front();
+            const auto &leader = c.world.creatures[leaderId];
+            const auto dims = c.world.dimensions;
+            const bool wrapXY = profile.navigationSeal.empty() && dims.x > 0 && dims.y > 0;
+            auto inRange5 = [&](m::Cell p0, m::Cell p1) -> bool {
+              int dx = p1.x - p0.x;
+              int dy = p1.y - p0.y;
+              if (wrapXY) {
+                if (dx > dims.x / 2) dx -= dims.x;
+                else if (dx < -(dims.x / 2)) dx += dims.x;
+                if (dy > dims.y / 2) dy -= dims.y;
+                else if (dy < -(dims.y / 2)) dy += dims.y;
+              }
+              const int dz = p1.z - p0.z;
+              const std::uint32_t dsq =
+                  (std::uint32_t((dx * 32) * (dx * 32)) +
+                   std::uint32_t((dy * 32) * (dy * 32)) +
+                   std::uint32_t((dz * 16) * (dz * 16))) >>
+                  10u;
+              return dsq <= 25u;
+            };
             for (unsigned id : members) {
               auto &a = c.world.creatures[id];
-              if (wizardBlockedByBrain1(a) || actorOrderLocked(a))
-                continue;
-              if (!(a.ai.position == pos) &&
-                  !(a.ai.behavior == 2u && a.destination == pos)) {
-                commands.move(a, pos);
+              if (id == leaderId) {
+                if (wizardBlockedByBrain1(a) || actorOrderLocked(a))
+                  continue;
+                if (!(a.ai.position == pos) &&
+                    !(a.ai.behavior == 2u && a.destination == pos)) {
+                  commands.move(a, pos);
+                }
+              } else {
+                if (actorOrderLocked(a))
+                  continue;
+                if (inRange5(a.destination, leader.ai.position))
+                  continue;
+                commands.move(a, leader.ai.position);
               }
             }
           }
