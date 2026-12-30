@@ -1569,16 +1569,17 @@ void Pe32DualOwnerBrain::step(cs::Continuation &c, const Profile &profile,
                               const Pe32DualBrainCastCallbacks *castCallbacks) {
   if (!c.native.ownerSources || !c.native.wizards)
     return;
+  const unsigned tick = c.native.tick;
+  const bool bootstrap =
+      (c.native.wizards->pe32Brain1Bootstrap || tick == 1u) &&
+      !continuousSavSegment;
   if (!initialized)
-    resetFromContinuation(c, c.native.wizards->pe32Brain1Bootstrap);
+    resetFromContinuation(c, bootstrap);
   else
     syncAdmissions(c);
 
   auto &brainRng = c.native.ownerSources->storage.sources.random;
-  const unsigned tick = c.native.tick;
-  const bool bootstrap =
-      c.native.wizards->pe32Brain1Bootstrap && !continuousSavSegment;
-  // Exact Chaos.exe 0x0046b598..0x0046b5ea:
+  // Exact Chaos.exe 0x0046b598..0x0046b5ea & 0x00471af0 (+0x100b0 = 1 at World::Init):
   //   bootstrap (tick 1 / post-LoadGame): 0x7fffffff (capped to 1000000 for ownerCountAllocation)
   //   steady-state: AI_timelimit / 2 = 15 (split to 7 plan / 7 exec by ownerCountAllocation)
   const int totalBudget = bootstrap ? 1000000 : 15;

@@ -942,12 +942,15 @@ void testDualOwnerBrainCodecAndMissionCheckpointRoundtrip(
                   sessA.profile().pe32DualOwnerBrain != sessB.profile().pe32DualOwnerBrain &&
                   sessA.profile().pe32DualOwnerBrain != loadedDual.profile.pe32DualOwnerBrain,
               "CampaignMissionSession::create must isolate Pe32DualOwnerBrain per session");
-      // Step once so resetFromContinuation initializes the brains, then bump
-      // nextSerial > 4096 and step further so new task installs bind cleanly
+      // Step once so resetFromContinuation initializes the brains (and Tick-1
+      // unlimited bootstrap installs opening tasks), then mark tick-1 tasks
+      // complete and bump nextSerial > 4096 so new task installs bind cleanly
       // via reusable recipient handles without throwing 'source task binding domain'.
       (void)sessA.step();
       sessA.profile().pe32DualOwnerBrain->brains[0].nextSerial = 4100u;
       sessA.profile().pe32DualOwnerBrain->brains[1].nextSerial = 4100u;
+      for (auto &[_, task] : sessA.profile().pe32DualOwnerBrain->brains[0].tasks)
+        task.complete = true;
       for (unsigned t = 0u; t < 15u; ++t)
         (void)sessA.step();
       require(sessA.profile().pe32DualOwnerBrain->brains[0].nextSerial > 4100u,

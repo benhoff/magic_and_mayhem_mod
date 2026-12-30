@@ -1274,12 +1274,32 @@ void testQuickBattleMagicItemsAndTick1BootstrapParity(
     const Profile p = decodeInputs(loadRealmBattleInputs(installRoot, req));
     const auto &ws0 = *p.initial.native.wizards;
     require(ws0.controllers.size() == 3u, "3-wizard handicap Quick Battle has 3 controllers");
-    // Exact 0x004ae6a8..0x004ae6b7: all wizards receive the same match ingredient pool.
-    require(ws0.controllers[0].spellbook.ingredients ==
-                ws0.controllers[1].spellbook.ingredients &&
-                ws0.controllers[1].spellbook.ingredients ==
-                    ws0.controllers[2].spellbook.ingredients,
-            "0x004ae6b7: Quick Battle wizards must share the sampled match ingredient pool");
+    // Exact Chaos.exe 0x004ae6a8..0x004ae749: Quick Battle samples one shared
+    // match ingredient pool and grants each wizard the prefix of length
+    // `baseCount - (baseCount * handicap[w]) / 100`.
+    auto countOwned = [](const std::array<unsigned, 21> &ing) {
+      unsigned n = 0u;
+      for (unsigned v : ing)
+        n += v;
+      return n;
+    };
+    auto isSubsetOf = [](const std::array<unsigned, 21> &sub,
+                         const std::array<unsigned, 21> &sup) {
+      for (std::size_t i = 0u; i < sub.size(); ++i)
+        if (sub[i] > sup[i])
+          return false;
+      return true;
+    };
+    const auto &ing0 = ws0.controllers[0].spellbook.ingredients; // 25% handicap
+    const auto &ing1 = ws0.controllers[1].spellbook.ingredients; //  0% handicap (full match pool)
+    const auto &ing2 = ws0.controllers[2].spellbook.ingredients; // 50% handicap
+    const unsigned baseCount = countOwned(ing1);
+    require(baseCount > 0u && baseCount <= 15u,
+            "0x004ae710: unhandicapped Quick Battle wizard must receive sampled match pool");
+    require(countOwned(ing0) == baseCount - (baseCount * 25u) / 100u && isSubsetOf(ing0, ing1),
+            "0x004ae749: 25% handicap wizard must receive exact 75% prefix of shared match pool");
+    require(countOwned(ing2) == baseCount - (baseCount * 50u) / 100u && isSubsetOf(ing2, ing0),
+            "0x004ae749: 50% handicap wizard must receive exact 50% prefix of shared match pool");
     // Wizard 2 (50% handicap, maxMana=80, controlLimit=10) obeys bounds over 160 ticks.
     auto live = createLive(p, 18u);
     for (int t = 1; t <= 160; ++t) {
